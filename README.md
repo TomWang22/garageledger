@@ -149,3 +149,7 @@ Default host PostgreSQL port standardized to 5545. Packaged K3s examples were in
 ## v0.8.3 Compose baseline
 
 Docker Compose on the existing Colima Docker runtime is the primary development database path. Compose project `garageledger`, dedicated network/volume, host port 5545, PostgreSQL 17. Kubernetes manifests are retained only as optional untested examples and are not required for V1. See [deployment/GitHub runbook](docs/DEPLOYMENT.md), [acquisition](docs/ACQUISITION.md) and [Cursor tasks](CURSOR_TASKS.md).
+
+## v0.8.4 live reference acquisition
+
+Observed ASEC Netlify `carSingle`/`carsList` and A9Garage public `api_cars_lite.json` feed reviewed importers (`tools/asec_json_import.mjs`, `tools/a9_lite_import.mjs`) with explicit identity mapping (`src/identity-map.js`). Browser capture normalization remains supported. Raw provider dumps and personal garage exports stay private. Cohort acquisition, coverage measurement and local catalog publish are evidenced in [acquisition](docs/ACQUISITION.md); validated slot-specific EIP effects are still outstanding.

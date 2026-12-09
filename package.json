@@ -1,13 +1,13 @@
 {
   "name": "garageledger",
-  "version": "0.8.3-alpha",
+  "version": "0.8.4-alpha",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "test": "node --test 'tests/*.test.js'",
-    "test:integration": "node --test 'tests/integration/*.test.js'",
+    "test:integration": "node --test --test-concurrency=1 'tests/integration/*.test.js'",
     "api": "node --env-file=.env server/local.mjs",
     "db:up": "docker compose -p garageledger up -d db",
     "db:migrate": "./db/migrate.sh"

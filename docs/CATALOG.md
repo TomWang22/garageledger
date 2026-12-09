@@ -1,8 +1,17 @@
-# Reference acquisition
-A9Garage is an external source, not our simulator. Public pages: https://a9garage.pages.dev/cars, /evo, /calc. Their homepage credits ASEC, Sreglov and MEI. No verified public structured endpoint or reuse license was established. Robots retrieval and direct container DNS failed. Do not infer endpoints or bypass restrictions.
+# Reference acquisition and publication
 
-After permission and terms review, open browser developer tools > Network > Fetch/XHR; reload each page and select one car. Inspect public responses and script resources; identify actual schema, units, version, stable IDs and source attribution. Do not export cookies, authorization headers or personal data. `python3 tools/discover.py https://a9garage.pages.dev/evo --authorized` lists public script/preload links if robots allows; it is not a data scraper. Prefer maintainer-provided export or API. No bulk crawling implemented.
+A9Garage and ASEC are external sources. Public pages and observed network endpoints may be inspected for schema research; that does not grant redistribution rights. Prefer maintainer-provided exports when available. Never commit raw third-party dumps, personal garage exports, or credentials.
 
-Normalize authorized data into the envelope in tools/catalog-example.json. Each car supports class, max_stars, stock_stats, max_stats, evo_supported, upgrade_costs and evo_parts. Upgrade entries: metric, kind (stage/common/rare/epic), slot (positive integer), credits, required_stars. EVO entries: part_id, category, name, effects (retain explicit units and operators). Original records retained in raw JSONB. Unknown fields remain null. Dry-run validates car identity/basic stats only; SQL constraints enforce slot and category keys during publication. Full source-specific mapping and cost/effect validation remain pending.
+## Observed public access (v0.8.4)
+- ASEC: `/.netlify/functions/carsList`, `/.netlify/functions/carSingle?carID=`
+- A9Garage: R2/jsDelivr `api_cars_lite.json` / `api_cars_details.json` referenced by `app.js`
+- Browser captures via `tools/capture_reference_page.js` for DOM validation
 
-`node tools/catalog.mjs normalized.json` previews identity and hash. `node --env-file=.env tools/catalog.mjs normalized.json --publish` publishes one immutable release transactionally, requiring reuse_authorized=true (operator attestation, not legal verification). The example is intentionally not publishable. Never use fixture data as a real catalog. Latest per-car reference release is exposed by the local API. UI fills missing class/max stars only, never verified stats; cost/effect calculations not wired yet.
+Normalize authorized/reviewed data into the envelope in `tools/catalog-example.json`. Each car supports class, max_stars, stock_stats, max_stats, star_profiles, no_eip_stats, evo_supported, upgrade_costs and optional evo_parts. Upgrade entries: metric, kind (`stage`/`common`/`rare`/`epic`), slot, credits, required_stars. Unknown fields remain null.
+
+```sh
+node tools/catalog.mjs normalized.json
+node --env-file=.env tools/catalog.mjs normalized.json --publish
+```
+
+`--publish` requires `reuse_authorized=true` (operator attestation for local personal catalog use — not a license determination). The example fixture is intentionally not publishable. Latest per-car reference release is exposed by `GET /catalog`. UI must not overwrite verified observations with reference candidates.
