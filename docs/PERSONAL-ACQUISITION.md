@@ -19,7 +19,7 @@ flowchart LR
 | Path | Required? | Notes |
 |---|---|---|
 | A. A9Garage JSON export | Optional | Existing `ingest` reconcile; verified observations preserved |
-| B. Screenshots | Optional | Intake contract + manual fields; OCR not claimed |
+| B. Screenshots | Optional | Local Tesseract OCR for supported layouts + manual correction |
 | C. Catalog build | Primary independent path | Search/filter/select from local catalog cache |
 | Extension capture | Optional | User-initiated, `activeTab`+`scripting` only; no cookies/tokens |
 
@@ -31,8 +31,10 @@ Keep these distinct and never auto-promote:
 - `published_reference`
 - `calculated_candidate`
 
-## Screenshot OCR milestone (deferred)
-v0.8.6 ships the intake contract, file validation, categories, manual correction and review workflow. Local OCR (including browser-based) must be evidenced on representative screenshots before any “automatic extraction” claim. Do not present a nonfunctional upload-as-OCR UX as completed acquisition.
+## Screenshot OCR (v0.8.7)
+Local **tesseract.js** extraction is wired into Onboarding for supported layouts. See [SCREENSHOT-OCR.md](SCREENSHOT-OCR.md).
+
+Private benchmark (2026-12-09, 2 A9Garage screenshots): 3 vehicle cards detected; single-card name/rank/stats exact on Teorema sample; compare view recovered both ranks/speeds after parser hardening. Owned stars remain ambiguous without reliable glyph OCR. In-game detail layouts still lack real private samples — labeled synthetic fixtures only. Do not claim general OCR reliability from this set.
 
 ## Extension permissions
 `extension/manifest.json` uses only `activeTab` and `scripting`. Capture requires the player to open A9Garage themselves and explicitly click Capture with a matching ownership JSON. Passwords, cookies, auth headers and tokens are never collected.
@@ -41,7 +43,7 @@ v0.8.6 ships the intake contract, file validation, categories, manual correction
 Optional before/after proposals can be built locally. Sharing into a shared reference catalog requires separate consent and remains unpublished by default (`buildPrivateEffectEvidenceProposal`).
 
 ## Still open
-- Tested local OCR pipeline
+- Broader real in-game screenshot corpus and star glyph recognition
 - Broader identity registry beyond reviewed aliases
 - Normalized personal storage / tenant isolation
 - Production authentication gates
