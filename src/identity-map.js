@@ -178,3 +178,51 @@ export function mapGarageIdentities(garageCars, map = indexIdentityMap()) {
   }
   return rows;
 }
+
+/**
+ * Detect duplicate canonical IDs, ASEC IDs, A9 slugs and ambiguous alias collisions.
+ * Distinct vehicle variants must remain separate entries.
+ */
+export function detectIdentityConflicts(entries = REVIEWED_ALIASES) {
+  const conflicts = [];
+  const byCanonical = new Map();
+  const byAsec = new Map();
+  const byA9 = new Map();
+  const byAlias = new Map();
+  for (const e of entries) {
+    if (byCanonical.has(e.canonicalId)) {
+      conflicts.push({type: 'duplicate_canonical', value: e.canonicalId, entries: [byCanonical.get(e.canonicalId), e.canonicalId]});
+    } else byCanonical.set(e.canonicalId, e.canonicalId);
+    if (e.asecId != null) {
+      const id = Number(e.asecId);
+      if (byAsec.has(id) && byAsec.get(id) !== e.canonicalId) {
+        conflicts.push({type: 'duplicate_asec_id', value: id, entries: [byAsec.get(id), e.canonicalId]});
+      } else byAsec.set(id, e.canonicalId);
+    }
+    if (e.a9Slug) {
+      if (byA9.has(e.a9Slug) && byA9.get(e.a9Slug) !== e.canonicalId) {
+        conflicts.push({type: 'duplicate_a9_slug', value: e.a9Slug, entries: [byA9.get(e.a9Slug), e.canonicalId]});
+      } else byA9.set(e.a9Slug, e.canonicalId);
+    }
+    for (const a of [...(e.aliases || []), e.displayName]) {
+      const key = norm(a);
+      if (!key) continue;
+      if (byAlias.has(key) && byAlias.get(key) !== e.canonicalId) {
+        conflicts.push({type: 'ambiguous_alias', value: a, entries: [byAlias.get(key), e.canonicalId]});
+      } else byAlias.set(key, e.canonicalId);
+    }
+  }
+  return conflicts;
+}
+
+/** Build a reviewed registry snapshot with conflict visibility. */
+export function buildIdentityRegistry(entries = REVIEWED_ALIASES) {
+  const conflicts = detectIdentityConflicts(entries);
+  return {
+    entries: entries.slice(),
+    count: entries.length,
+    conflicts,
+    conflictFree: conflicts.length === 0,
+    index: indexIdentityMap(entries),
+  };
+}

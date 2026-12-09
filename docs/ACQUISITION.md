@@ -81,9 +81,16 @@ See `tools/coverage_audit.mjs` output (private). Representative measured buckets
 
 Do not claim complete garage coverage.
 
+## v0.8.5 calculator notes
+- `src/upgrade-effects.js` implements slot-specific effect records and deterministic configuration calculation.
+- Direct endpoints preferred; partial EIP subtraction requires `validated=true` effects.
+- Catalog publication (`src/catalog-release.js`, `tools/catalog.mjs`) records acquisition timestamps, game-version compatibility and reuse vs redistribution authorization.
+- Measured Dec 8 coverage after ASEC cohort + A9 lite merge (unlocked denominator 276): catalog matched 272; stock calculable 259; requested-profile fully calculable 71; validated EIP stat/rank effects still **0**; automatic batch eligible 70.
+- Synthetic fixtures exercise algorithm edges; live cohort endpoints confirm stock / star / no-EIP paths for Lotus, Temerario, Devel, Manifesto (asymmetric requirements), Camaro (zero EIP / EVO bypass).
+
 ## Still open
 - Maintainer export / explicit reuse license
-- Game-version compatibility gate on publish
-- Slot-specific effect validation and rank-table wiring into Quick Config
+- Independently validated slot-specific EIP effects (derived averages remain candidates only)
 - Full identity registry beyond reviewed aliases + provisional A9 slugs
-- Browser workflow screenshots with consented data
+- Normalized personal storage and production tenant isolation
+- Production authentication / two-account isolation evidence
