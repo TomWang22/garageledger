@@ -5,7 +5,11 @@ import {metrics} from './model.js';
 function Editor({car, reference, onSave}) {
   const [profile, setProfile] = useState(Math.min(car.raw.star, Math.max(0, car.raw.upgStar ?? 0)));
   const [missing, setMissing] = useState({});
-  const p = preview(car, reference, profile, missing);
+  const [totalEip, setTotalEip] = useState('');
+  const totalEipCount = totalEip === '' ? null : Number(totalEip);
+  const p = preview(car, reference, profile, missing, {
+    totalEipCount: Number.isInteger(totalEipCount) ? totalEipCount : null,
+  });
   const installed = Object.fromEntries(attributes.map((a) => {
     const slots = p.slots?.[a];
     if (!Number.isInteger(slots)) return [a, null];
@@ -20,7 +24,7 @@ function Editor({car, reference, onSave}) {
       </p>
       <label>
         Upgrade profile{' '}
-        <select value={profile} onChange={(e) => { setProfile(Number(e.target.value)); setMissing({}); }}>
+        <select value={profile} onChange={(e) => { setProfile(Number(e.target.value)); setMissing({}); setTotalEip(''); }}>
           {Array.from({length: car.raw.star + 1}, (_, i) => (
             <option key={i} value={i}>{i === 0 ? 'Stock' : i + ' star upgrades'}</option>
           ))}
@@ -31,11 +35,27 @@ function Editor({car, reference, onSave}) {
       )}
       <button
         disabled={!p.slots || attributes.some((a) => !Number.isInteger(p.slots[a]))}
-        onClick={() => setMissing({...p.slots})}
+        onClick={() => { setTotalEip(''); setMissing({...p.slots}); }}
       >
         No EIPs installed
       </button>
-      <button onClick={() => setMissing({})}>All EIPs installed</button>
+      <button onClick={() => { setTotalEip(''); setMissing({}); }}>All EIPs installed</button>
+      <label>
+        Total EIP count only (ambiguous){' '}
+        <input
+          type="number"
+          min="0"
+          value={totalEip}
+          onChange={(e) => setTotalEip(e.target.value)}
+          placeholder="leave blank"
+        />
+      </label>
+      {Number.isInteger(totalEipCount) && (
+        <p className="muted">
+          Total-only EIP counts cannot calculate a unique configuration. Provide per-attribute missing counts.
+          {p.candidates?.length ? ` Enumerated ${p.candidates.length} distribution candidates (not applied).` : ''}
+        </p>
+      )}
       <p className="muted">
         Assumes all regular and non-epic upgrades through this profile. Does not change your observed stats.
       </p>
@@ -78,7 +98,7 @@ function Editor({car, reference, onSave}) {
       {p.issues.map((x) => <p key={x} className="muted">{x}</p>)}
       <button
         className="primary"
-        disabled={!reference || car.raw.evo || car.raw.oc || Object.values(p.stats).every((v) => v === null)}
+        disabled={!reference || car.raw.evo || car.raw.oc || Number.isInteger(totalEipCount) || Object.values(p.stats).every((v) => v === null)}
         onClick={() => onSave(profile, missing)}
       >
         Save reference candidate

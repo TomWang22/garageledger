@@ -10,6 +10,11 @@ Extend the existing normalized catalog car record with `star_profiles` and optio
 - https://a9garage.pages.dev/car/lamborghini-sesto-elemento exposes rank-per-import-part data in its indexed page. This is not proof of an exact additive game rank model.
 - Obtain permission before bulk acquisition or redistribution. Inspect public browser resources; do not bypass access controls. Preserve source URLs, original units, timestamps, field-level provenance and coverage. Current publisher retains entire raw record but does not validate all nested profile semantics yet; finish this before publishing real data.
 
+## v0.8.8 UI notes
+- Total-only EIP count input is accepted as ambiguous configuration input: calculation returns blockers + distribution candidates and the Save button stays disabled until per-attribute missing counts are provided.
+- Garage completion (My Garage → Completion) consumes the same `preview` / candidate contract for stock and standard upgrade confirmations.
+- Field-level blockers continue to surface from `upgrade-effects` without fabricating missing gains.
+
 ## Next gates
 1. Independently validate per-slot EIP gains (stat and rank) against in-game evidence; do not promote derived averages.
 2. Persist configurations separately from candidates; add profile-derived comparison mode with source labels. Current comparison intentionally remains observed-only.
