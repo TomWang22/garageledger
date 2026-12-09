@@ -165,3 +165,7 @@ Core product use does **not** require an A9Garage account. The Onboarding worksp
 ## v0.8.7 screenshot extraction
 
 Local **tesseract.js** OCR extracts labeled A9Garage vehicle-card fields in-browser (no external upload). Unsupported layouts fall back to manual intake. Tracker-displayed values stay distinct from verified in-game observations; owned stars are not inferred from unreliable OCR alone. See [screenshot OCR](docs/SCREENSHOT-OCR.md) and [personal acquisition](docs/PERSONAL-ACQUISITION.md). In-game layout coverage and general OCR reliability remain limited to measured samples.
+
+## v0.8.8 garage enrichment and reconciliation
+
+Unified acquisition candidates and a garage completion review mode reduce manual completion effort without inventing stats. My Garage → Completion prioritizes stock confirmation, upgrade profiles, EIP configuration, missing fields, OCR/manual needs, EVO/OC, identity and reference conflicts. Calculated candidates never overwrite verified observations. Quick Config treats total-only EIP counts as ambiguous. See [personal acquisition](docs/PERSONAL-ACQUISITION.md) and the v0.9.0 [normalized persistence design](docs/NORMALIZED-PERSISTENCE.md). Measured coverage remains the acceptance metric — not catalog identity matches alone.
