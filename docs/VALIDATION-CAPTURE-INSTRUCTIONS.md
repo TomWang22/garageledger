@@ -24,15 +24,20 @@ Measured first shot: **19 / 276** captured, **257** missing, **0** duplicate IDs
 ## Extension setup
 
 1. Chrome profile already signed into A9Garage.
-2. `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` (reload after updates; manifest now includes `storage` for cumulative sessions only).
-3. Ownership file: `private/garage-2026-12-08.json`.
+2. `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` (use **Reload** after every pull; stale popups invalidate APIs).
+3. Confirm version **0.10.1+** (service worker + page collectors that never call `chrome.storage`).
+4. Ownership file: `private/garage-2026-12-08.json`.
+
+### Runtime note (v0.10.0 bug)
+
+`Cannot read properties of undefined (reading 'local')` meant `chrome.storage` was accessed from a context where it is undefined (typically page-injected live-capture code). **v0.10.1** keeps all `chrome.storage.local` access in the popup and background service worker; the A9Garage tab only uses `chrome.runtime.sendMessage`. Capture controls stay disabled until Load/resume succeeds.
 
 ## Live Start / Stop capture (preferred)
 
 1. Open `https://a9garage.pages.dev/cars?garage=1&unit=mph` (MPH-first).
-2. Reload unpacked `extension/` (v0.10+).
-3. Extension → choose ownership JSON → **Load / resume**.
-4. **Start Capture** — then scroll the garage normally (popup may close; session continues in the tab + `chrome.storage.local`).
+2. Reload unpacked `extension/` (v0.10.1+).
+3. Extension → choose ownership JSON → **Load / resume** (wait for “Initialization OK” / “Session ready”).
+4. **Start Capture** — then scroll the garage normally (popup may close; session continues via the service worker).
 5. Optionally **Pause** / **Resume**, or change class filters while live.
 6. **Stop Capture** when done scrolling.
 7. **Export session** → one consolidated JSON with missing IDs enumerated + conflicts retained.
