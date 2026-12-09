@@ -90,4 +90,30 @@ test('cumulative session dedupes, flags conflicts, and exports completeness', ()
   assert.deepEqual(exp.missing_car_ids, []);
   assert.equal(exp.progress.conflicts, 1);
   assert.equal(exp.schema, 'garageledger-display-capture-1');
+  assert.equal(exp.unit_policy.display_preference, 'mph');
+  assert.equal(exp.records[0].requested_page_unit, 'mph');
+});
+
+test('unit triad fields distinguish page request from displayed label', () => {
+  const doc = {
+    a9garage_export: 1,
+    exported_at: '2026-12-08T00:00:00.000Z',
+    cars: [{car: 'A', carId: 'car-a', locked: false}],
+  };
+  let session = emptySession(doc);
+  ({session} = mergePass(session, {
+    source_url: 'https://a9garage.pages.dev/cars?garage=1&unit=mph',
+    scanned_edit_buttons: 1,
+    unmatched_controls: 0,
+    records: [{
+      carId: 'car-a',
+      raw_visible_text: 'A\nTOP SPEED (KM/H) 250 › 260\nACCELERATION 1\nHANDLING 1\nNITRO 1',
+      match_method: 'name-heuristic',
+      source_url: 'https://a9garage.pages.dev/cars?garage=1&unit=mph',
+    }],
+  }));
+  const rec = session.records_by_id['car-a'];
+  assert.equal(rec.requested_page_unit, 'mph');
+  assert.equal(rec.displayed_speed_unit, 'km/h');
+  assert.equal(rec.resolved_numerical_unit, null);
 });

@@ -1,5 +1,7 @@
 /** Pure helpers for cumulative A9Garage display-capture sessions (no Chrome APIs). */
 
+import {requestedPageUnitFromUrl, normalizeUnitLabel} from './speed-units.js';
+
 export function emptySession(doc) {
   const unlocked = (doc.cars || []).filter((c) => !c.locked);
   return {
@@ -12,6 +14,25 @@ export function emptySession(doc) {
     records_by_id: {},
     conflicts: [],
     passes: [],
+    live: {active: false, paused: false, started_at: null, stopped_at: null, last_scan_at: null, scans: 0},
+  };
+}
+
+export function displayedSpeedUnitFromText(text) {
+  const m = String(text || '').match(/TOP\s*SPEED\s*\((MPH|KM\/H)\)/i);
+  if (!m) return null;
+  return normalizeUnitLabel(m[1]);
+}
+
+export function enrichRecordUnits(rec) {
+  const requested = requestedPageUnitFromUrl(rec.source_url);
+  const displayed = displayedSpeedUnitFromText(rec.raw_visible_text);
+  return {
+    ...rec,
+    requested_page_unit: requested,
+    displayed_speed_unit: displayed,
+    // Numerical resolution deferred to compare (dual interpret when suspicious).
+    resolved_numerical_unit: null,
   };
 }
 
@@ -21,7 +42,11 @@ export function mergePass(session, pass) {
   let added = 0;
   let refreshed = 0;
   let conflicted = 0;
-  for (const rec of pass.records || []) {
+  for (const raw of pass.records || []) {
+    const rec = enrichRecordUnits({
+      ...raw,
+      source_url: raw.source_url || pass.source_url,
+    });
     const prev = next.records_by_id[rec.carId];
     if (!prev) {
       next.records_by_id[rec.carId] = rec;
@@ -48,11 +73,32 @@ export function mergePass(session, pass) {
     scanned_edit_buttons: pass.scanned_edit_buttons,
     unmatched_controls: pass.unmatched_controls,
     batch_records: (pass.records || []).length,
+    mode: pass.mode || 'manual',
     added,
     refreshed,
     conflicted,
   });
   return {session: next, added, refreshed, conflicted};
+}
+
+export function progressView(session) {
+  const ids = Object.keys(session.records_by_id);
+  const missing = session.expected_ids.filter((id) => !session.records_by_id[id]);
+  const byClass = {D: 0, C: 0, B: 0, A: 0, S: 0, unknown: 0};
+  for (const id of ids) {
+    const g = session.records_by_id[id].page_class_guess || 'unknown';
+    byClass[g] = (byClass[g] || 0) + 1;
+  }
+  return {
+    captured: ids.length,
+    expected: session.expected_unlocked,
+    missing: missing.length,
+    conflicts: session.conflicts.length,
+    passes: session.passes.length,
+    byClass,
+    missing_sample: missing.slice(0, 12),
+    live: session.live || null,
+  };
 }
 
 export function exportPayload(session) {
@@ -64,6 +110,9 @@ export function exportPayload(session) {
     source_url: r.source_url,
     page_class_guess: r.page_class_guess ?? null,
     prior_conflict: !!r.prior_conflict,
+    requested_page_unit: r.requested_page_unit ?? requestedPageUnitFromUrl(r.source_url),
+    displayed_speed_unit: r.displayed_speed_unit ?? displayedSpeedUnitFromText(r.raw_visible_text),
+    resolved_numerical_unit: r.resolved_numerical_unit ?? null,
   }));
   const captured = new Set(records.map((r) => r.carId));
   return {
@@ -77,12 +126,11 @@ export function exportPayload(session) {
     unmatched_controls: session.passes.reduce((n, p) => n + (p.unmatched_controls || 0), 0),
     duplicate_ids: [],
     conflicts: session.conflicts,
-    progress: {
-      captured: records.length,
-      expected: session.expected_unlocked,
-      missing: session.expected_ids.filter((id) => !captured.has(id)).length,
-      conflicts: session.conflicts.length,
-      passes: session.passes.length,
+    progress: progressView(session),
+    unit_policy: {
+      display_preference: 'mph',
+      canonical_storage: 'top_speed_mph',
+      note: 'Acceleration/handling/nitro are never speed-converted. Ambiguous speeds stay unresolved.',
     },
   };
 }
