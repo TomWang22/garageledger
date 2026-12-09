@@ -1,6 +1,6 @@
 # Release acceptance matrix
 
-Current release: 0.5.0-alpha. This is not V1 and no public service is deployed.
+Current tracked release line: **0.9.3-rc** (local-first). This is not V1 and no public hosted service is deployed. See [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) for the consolidated matrix.
 
 | Milestone | Source included | Exit gate still required |
 |---|---|---|
@@ -97,3 +97,11 @@ The React alpha still has a large main component. Split it into route-level page
 - Playwright primary-workflow e2e passes on synthetic data in CI (`npm run test:e2e`).
 - Live Supabase auth acceptance remains a separate blocker when credentials are absent.
 - Do not merge/tag a production release until CI, local acceptance walkthrough and (when claimed) live auth evidence pass.
+
+### v0.9.3 data quality / local-first RC gate
+- Fresh Dec 8 coverage audit with exclusive primary blockers documented.
+- A9 `api_cars_details` intermediate profiles/costs used when locally acquired (no redistribution).
+- Isolated operator acceptance harness passes without overwriting `local`.
+- Auth setup guide present; live Supabase still environmentally blocked when keys empty.
+- Local-first RC not blocked solely by optional hosted auth — hosted/public deploy remains blocked.
+- Do not retroactively tag v0.9.0–v0.9.2; tag RC only after merge + operator approval.

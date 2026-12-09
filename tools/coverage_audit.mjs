@@ -200,6 +200,30 @@ for (const c of active) {
 }
 report.calculationBlockers = blockerBuckets;
 
+// Mutually exclusive primary reason for requested-profile calculability (first match wins).
+const primaryExclusive = {};
+for (const c of active) {
+  const ref = state.catalog[c.raw.carId];
+  const plan = plans.find((p) => p.id === c.raw.carId);
+  let reason;
+  if (!ref) reason = 'missing_identity';
+  else if (c.raw.evo || c.raw.oc) reason = 'evo_or_overclock_modifier';
+  else if (c.raw.manualRank != null) reason = 'manual_rank_override';
+  else if ((ref.raw?.conflicts || []).length) reason = 'reference_conflict';
+  else {
+    const profile = Number.isInteger(c.raw.upgStar) ? c.raw.upgStar : 0;
+    const missing = c.raw.noEip ? {...(ref.raw?.star_profiles?.[profile]?.epic || {})} : {};
+    const owned = preview(c, ref, profile, missing);
+    if (Object.values(owned.stats).every((x) => typeof x === 'number')) reason = 'calculable_requested_profile';
+    else if (plan?.reason === 'Unknown EIP limits') reason = 'missing_eip_slot_counts';
+    else if (plan?.reason === 'Incomplete reference') reason = 'incomplete_reference_or_inputs';
+    else reason = 'other_incomplete';
+  }
+  primaryExclusive[reason] = (primaryExclusive[reason] || 0) + 1;
+}
+report.primaryExclusiveBlockers = primaryExclusive;
+report.overlappingSecondaryBlockers = blockerBuckets;
+
 const completion = planGarageCompletion(active, state.catalog);
 report.garageCompletion = {
   counts: completion.counts,
