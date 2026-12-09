@@ -1,0 +1,145 @@
+import {test, expect} from '@playwright/test';
+
+const NAV = ['Overview', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Settings'];
+
+test.describe('GarageLedger primary workspaces', () => {
+  test.beforeEach(async ({page}) => {
+    await page.addInitScript(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('garageledger')) localStorage.removeItem(key);
+      }
+    });
+    await page.goto('/');
+    await page.getByRole('button', {name: /Open local workspace/i}).click();
+    await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
+  });
+
+  test('exposes six primary nav destinations', async ({page}) => {
+    for (const label of NAV) {
+      await expect(page.getByRole('button', {name: label, exact: true}).first()).toBeVisible();
+    }
+    await expect(page.getByRole('button', {name: 'Onboarding', exact: true})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Quick configuration', exact: true})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: 'Data sources', exact: true})).toHaveCount(0);
+  });
+
+  test('My Garage hosts collection, quick config and parts', async ({page}) => {
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'My Garage'})).toBeVisible();
+    for (const tab of ['Collection', 'Bulk edit', 'Completion', 'Quick config', 'Parts']) {
+      await expect(page.getByRole('button', {name: tab, exact: true}).first()).toBeVisible();
+    }
+    await page.getByRole('button', {name: 'Quick config', exact: true}).click();
+    await expect(page.getByRole('button', {name: 'Individual', exact: true})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Batch', exact: true})).toBeVisible();
+    await page.getByRole('button', {name: 'Parts', exact: true}).click();
+    await expect(page.getByText(/Record installed parts manually/i)).toBeVisible();
+  });
+
+  test('Compare workspace offers explicit modes and empty state', async ({page}) => {
+    await page.getByRole('button', {name: 'Compare', exact: true}).click();
+    await expect(page.getByLabel('Compare mode')).toBeVisible();
+    const modes = await page.getByLabel('Compare mode').locator('option').allTextContents();
+    expect(modes.join(' ')).toMatch(/Current vs current/i);
+    expect(modes.join(' ')).toMatch(/Current vs stock/i);
+    expect(modes.join(' ')).toMatch(/Current vs gold-max/i);
+    expect(modes.join(' ')).toMatch(/Reference vs reference/i);
+    await expect(page.getByText(/Select two or more cars to compare/i)).toBeVisible();
+  });
+
+  test('Import & Review unifies acquire, review, file import, sources, history', async ({page}) => {
+    await page.getByRole('button', {name: 'Import & Review', exact: true}).click();
+    for (const section of ['Acquire', 'Review queue', 'File import', 'Sources', 'History']) {
+      await expect(page.getByRole('tab', {name: section})).toBeVisible();
+    }
+    await page.getByRole('tab', {name: 'File import'}).click();
+    await expect(page.getByRole('heading', {name: 'Import garage file'})).toBeVisible();
+    await page.getByRole('tab', {name: 'History'}).click();
+    await expect(page.getByText('No historical observations yet.')).toBeVisible();
+  });
+
+  test('Investment never invents exact remaining cost without coverage', async ({page}) => {
+    await page.getByRole('button', {name: 'Investment', exact: true}).click();
+    await expect(page.getByText(/Exact remaining cost is shown only for complete schedules/i)).toBeVisible();
+    await expect(page.getByText(/Complete cost coverage/i)).toBeVisible();
+  });
+
+  test('synthetic import then compare selection flow', async ({page}) => {
+    const garage = {
+      schema: 'garageledger-1',
+      cars: [
+        {
+          raw: {carId: 'car-a', car: 'Alpha Test', star: 3, locked: false},
+          active: true,
+          status: 'verified',
+          class: 'B',
+          maxStars: 5,
+          revision: 1,
+          current: {rank: 1800, top_speed_mph: 210, acceleration: 70, handling: 60, nitro: 55},
+          history: [],
+          parts: {},
+          evoParts: {},
+        },
+        {
+          raw: {carId: 'car-b', car: 'Beta Test', star: 2, locked: false},
+          active: true,
+          status: 'verified',
+          class: 'B',
+          maxStars: 4,
+          revision: 1,
+          current: {rank: 1600, top_speed_mph: 200, acceleration: 65, handling: 58, nitro: 50},
+          history: [],
+          parts: {},
+          evoParts: {},
+        },
+        {
+          raw: {carId: 'car-c', car: 'Gamma Test', star: 1, locked: false},
+          active: true,
+          status: 'draft',
+          class: 'C',
+          maxStars: 3,
+          revision: 1,
+          current: {rank: 1200, top_speed_mph: null, acceleration: 50, handling: 40, nitro: null},
+          history: [],
+          parts: {},
+          evoParts: {},
+        },
+      ],
+      imports: [],
+      catalog: {},
+    };
+
+    await page.getByRole('button', {name: 'Import & Review', exact: true}).click();
+    await page.getByRole('tab', {name: 'File import'}).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'synthetic-garage.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(garage)),
+    });
+    await expect(page.getByText(/Preview: 3 active cars/i)).toBeVisible();
+    await page.getByRole('button', {name: 'Apply import'}).click();
+    await expect(page.getByText(/Saved locally/i)).toBeVisible();
+
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await expect(page.getByText(/3 cars/i)).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Alpha Test'})).toBeVisible();
+
+    await page.getByRole('button', {name: 'Compare', exact: true}).click();
+    await page.getByRole('button', {name: 'Select filtered'}).click();
+    await expect(page.getByText(/Select cars \(3\)/i)).toBeVisible();
+    await page.getByLabel('Compare mode').selectOption('current_vs_current');
+    await page.getByRole('button', {name: 'Table', exact: true}).click();
+    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Alpha Test'})).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Beta Test'})).toBeVisible();
+    await expect(page.getByRole('cell', {name: 'Gamma Test'})).toBeVisible();
+  });
+
+  test('mobile nav remains reachable', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.getByRole('button', {name: 'Overview', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Overview'})).toBeVisible();
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Settings'})).toBeVisible();
+  });
+});
