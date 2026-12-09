@@ -20,3 +20,6 @@ private/
 coverage/
 playwright-report/
 test-results/
+
+# Tesseract language data downloaded at runtime
+*.traineddata
