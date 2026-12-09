@@ -173,3 +173,7 @@ Unified acquisition candidates and a garage completion review mode reduce manual
 ## v0.9.0 normalized personal persistence
 
 Additive PostgreSQL tables model personal garages, configuration revisions, field-level metric observations, acquisition candidates, slot states and private evidence while **keeping** `workspaces` JSONB snapshots. Default `GL_PERSONAL_STORE=dual` writes both representations transactionally; set `jsonb` to disable normalized reads/writes. Backfill with `tools/workspace_backfill.mjs` (dry-run first). See [normalized persistence](docs/NORMALIZED-PERSISTENCE.md). Production tenant isolation / RLS remain outstanding ([AUTH.md](docs/AUTH.md)).
+
+## v0.9.1 persistence hardening
+
+Incremental normalized sync keeps stable vehicle/revision UUIDs and soft-removes absent cars instead of delete-all reconstruction. Per-metric provenance is stored independently. Nonempty Dec 8 acceptance (`tools/acceptance_backfill.mjs`) must pass before tagging v0.9.0. Authentication, RLS and two-account isolation ship in a separate PR.
