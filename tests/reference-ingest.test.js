@@ -9,5 +9,17 @@ test('missing performance does not erase valid costs',()=>{const r=parseAsec(tex
 test('unit and ordering must be explicit',()=>assert.throws(()=>parseAsec(text,{...meta,orderConfirmed:false})));
 const r=parseAsec(text,meta),ref={...r,raw:r},car={active:true,raw:{carId:'fixture',car:'Synthetic',star:2,upgStar:0,manualRank:null},revision:0,current:{rank:99},status:'verified'};
 test('batch stock candidate preserves observation and imported settings',()=>{const s={cars:[car],catalog:{fixture:ref}};assert.equal(planBatch(s.cars,s.catalog)[0].reason,null);const n=applyBatch(s,['fixture']);assert.equal(n.cars[0].quickCandidate.stats.rank,100);assert.deepEqual(n.cars[0].current,car.current);assert.deepEqual(n.cars[0].raw,car.raw)});
-test('manual rank and EVO skipped',()=>{for(const flags of [{manualRank:99},{evo:true}])assert.ok(planBatch([{...car,raw:{...car.raw,...flags}}],{fixture:ref})[0].reason)});
+test('EVO skipped; manual rank allows performance-only candidate',()=>{
+  assert.ok(planBatch([{...car,raw:{...car.raw,evo:true}}],{fixture:ref})[0].reason);
+  const row=planBatch([{...car,raw:{...car.raw,manualRank:99,upgStar:0}}],{fixture:ref})[0];
+  assert.equal(row.reason,null);
+  assert.equal(row.performanceOnly,true);
+  assert.equal(row.result.stats.rank,null);
+  assert.equal(row.result.rankReview.manualRank,99);
+  assert.equal(row.result.rankReview.calculatedRank,100);
+  const n=applyBatch({cars:[{...car,raw:{...car.raw,manualRank:99,upgStar:0}}],catalog:{fixture:ref}},['fixture']);
+  assert.equal(n.cars[0].raw.manualRank,99);
+  assert.equal(n.cars[0].quickCandidate.stats.rank,null);
+  assert.equal(n.cars[0].quickCandidate.rankReview.manualRank,99);
+});
 test('no-EIP flag cannot silently use full profile',()=>{const row=planBatch([{...car,raw:{...car.raw,upgStar:2,noEip:true}}],{fixture:ref})[0];assert.equal(row.missing.acceleration,1);assert.ok(row.reason)});

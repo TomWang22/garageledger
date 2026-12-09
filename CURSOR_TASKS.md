@@ -81,3 +81,8 @@ Continue from merged PR #7 + #8 / `main`. Feature branch: `feature/product-hci-r
 ## v0.9.3 data quality and local-first RC
 
 Continue from merged PR #9 / `main`. Feature branch: `feature/release-acceptance-data-quality`. Rerun Dec 8 coverage; consume authorized local A9 `api_cars_details` via `src/a9-details.js` (no redistribution). Run isolated operator acceptance (`tools/operator_acceptance_v093.mjs`). Auth: ship `docs/AUTH-SETUP.md`; live two-account remains blocked without credentials. Consolidate [RELEASE-ACCEPTANCE.md](docs/RELEASE-ACCEPTANCE.md). Open PR #10; do not merge/tag until CI + applicable acceptance pass. Do not retroactively tag v0.9.0–v0.9.2. Auction ETL 5544 / GarageLedger 5545 untouched.
+
+
+## v1.0.0-rc.1 local-first release candidate
+
+Continue from merged PR #10 / `main`. Branch: `feature/local-first-release-candidate`. No major features — coverage polish (manual-rank performance-only), clean-install probe, synthetic demo, docs/evidence, package `1.0.0-rc.1`. Open PR #11. Tag `v1.0.0-rc.1` only after merge + verification. Do not auto-tag `v1.0.0` final. Auction ETL 5544 / GarageLedger 5545 untouched.
