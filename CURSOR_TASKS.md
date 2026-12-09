@@ -66,3 +66,8 @@ Read docs/PERSONAL-ACQUISITION.md and docs/NORMALIZED-PERSISTENCE.md. Continue f
 ## v0.9.0 normalized PostgreSQL persistence
 
 Read docs/NORMALIZED-PERSISTENCE.md and docs/AUTH.md. Continue from tagged `v0.8.8` / `main`. Feature branch: `feature/normalized-personal-persistence`. Ship additive personal tables, dual-write API (`GL_PERSONAL_STORE`), idempotent backfill, rollback docs. Do not destroy JSONB workspaces, restart Colima, or touch Auction ETL. Preserve prior JS + integration tests; add personal persistence coverage. Open PR #6; do not merge/tag until CI and persistence walkthrough pass. Production RLS / tenant isolation remain v0.9.1.
+
+## v0.9.1 split delivery
+
+1. **Persistence hardening** — `feature/persistence-hardening` / PR #7: nonempty Dec 8 acceptance, incremental stable sync, per-metric provenance. Do not tag v0.9.0 until nonempty acceptance passes.
+2. **Auth + tenant isolation** — `feature/auth-tenant-isolation` / PR #8: Supabase hardening, RLS + runtime role, two-account tests, guest migration, local-mode safeguards. Do not claim production isolation until DB + real two-account acceptance pass.
