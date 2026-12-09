@@ -19,7 +19,7 @@ export function AcquisitionReview({state, items: initialItems = [], onApply, onC
       <h2>Acquisition review</h2>
       <p className="muted">
         Confirm identities and fields before import. Tracker-displayed and published reference values do not become verified in-game observations.
-        Confirmed observations are preserved when conflicting drafts arrive.
+        Confirmed observations are preserved when conflicting drafts arrive. Uncertain OCR fields stay editable until you confirm.
       </p>
       {dups.length > 0 && <p className="muted">Duplicate identities detected: {dups.map((d) => d.carId).join(', ')}</p>}
       <div className="scroll">

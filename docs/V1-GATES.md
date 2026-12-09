@@ -49,3 +49,10 @@ The React alpha still has a large main component. Split it into route-level page
 - Screenshot OCR is not claimed until measured on representative real screenshots.
 - Optional extension remains user-initiated with minimal permissions and no credential/cookie collection.
 - Catalog-match counts are not treated as usable current-stat coverage.
+
+### v0.8.7 screenshot OCR gate
+- Local OCR adapter runs without uploading private images to external services.
+- Supported A9Garage card extraction evidenced on real private screenshots with reported accuracy limits.
+- Unsupported layouts fall back to manual intake; owned stars not inferred from unreliable OCR alone.
+- Tracker-displayed OCR values never auto-verify as in-game observations.
+- CI uses synthetic fixtures only; private screenshots remain uncommitted.

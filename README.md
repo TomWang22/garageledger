@@ -161,3 +161,7 @@ Configuration calculation now lives in `src/upgrade-effects.js` with catalog pub
 ## v0.8.6 independent onboarding
 
 Core product use does **not** require an A9Garage account. The Onboarding workspace supports optional JSON import, screenshot intake with manual correction (OCR not claimed), and catalog-based garage creation with class filters, owned-star/upgrade-profile independence, presets and review before apply. Acquisition review preserves confirmed observations and keeps tracker/reference/calculated values distinct. See [personal acquisition](docs/PERSONAL-ACQUISITION.md). Optional MV3 capture remains user-initiated with minimal permissions. Local OCR evaluation is a follow-up milestone.
+
+## v0.8.7 screenshot extraction
+
+Local **tesseract.js** OCR extracts labeled A9Garage vehicle-card fields in-browser (no external upload). Unsupported layouts fall back to manual intake. Tracker-displayed values stay distinct from verified in-game observations; owned stars are not inferred from unreliable OCR alone. See [screenshot OCR](docs/SCREENSHOT-OCR.md) and [personal acquisition](docs/PERSONAL-ACQUISITION.md). In-game layout coverage and general OCR reliability remain limited to measured samples.
