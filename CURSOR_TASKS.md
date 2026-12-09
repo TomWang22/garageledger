@@ -62,3 +62,7 @@ Read docs/SCREENSHOT-OCR.md. Continue from tagged `v0.8.6` / `main`. Feature bra
 ## v0.8.8 garage-wide enrichment and reconciliation
 
 Read docs/PERSONAL-ACQUISITION.md and docs/NORMALIZED-PERSISTENCE.md. Continue from tagged `v0.8.7` / `main`. Feature branch: `feature/garage-enrichment-reconciliation`. Unify acquisition candidates, ship My Garage → Completion review mode, improve Quick Config total-EIP ambiguity handling, remeasure coverage against the private Dec 8 export, document normalized persistence for v0.9.0 without destructive migration. Preserve 95+ JS tests and 3 Postgres integration tests; add reconcile/completion coverage. Open PR #5; do not merge or tag until CI and acceptance pass. Keep Auction ETL (5544) and GarageLedger Compose (5545) untouched.
+
+## v0.9.0 normalized PostgreSQL persistence
+
+Read docs/NORMALIZED-PERSISTENCE.md and docs/AUTH.md. Continue from tagged `v0.8.8` / `main`. Feature branch: `feature/normalized-personal-persistence`. Ship additive personal tables, dual-write API (`GL_PERSONAL_STORE`), idempotent backfill, rollback docs. Do not destroy JSONB workspaces, restart Colima, or touch Auction ETL. Preserve prior JS + integration tests; add personal persistence coverage. Open PR #6; do not merge/tag until CI and persistence walkthrough pass. Production RLS / tenant isolation remain v0.9.1.
