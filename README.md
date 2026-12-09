@@ -41,7 +41,16 @@ flowchart TB
   PG --> GL
 ```
 
-React/Vite for interaction; Node and PostgreSQL for local snapshot persistence and normalized reference data; Python and JavaScript for extraction/validation. No production authentication or multi-user isolation yet. The API is loopback-only and must not be exposed publicly. User records currently persist in browser storage with explicit PostgreSQL snapshot save/restore, not a normalized multi-tenant store.
+```mermaid
+flowchart LR
+  Overview --> Garage[My Garage]
+  Garage --> Compare
+  Garage --> Investment
+  Import[Import and Review] --> Garage
+  Settings --> API[Loopback API / Postgres]
+```
+
+React/Vite for interaction; Node and PostgreSQL for local snapshot persistence and normalized personal tables with optional dual-write; Python and JavaScript for extraction/validation. Primary UI workspaces are Overview, My Garage, Compare, Investment, Import & Review, and Settings. Local-mode API remains loopback-only. Production multi-user isolation requires live Supabase two-account acceptance (not claimed until evidenced).
 
 Kubernetes / K3s is **not** a development or V1 dependency. Optional example manifests remain under `k8s/` and are untested.
 
@@ -181,3 +190,7 @@ Incremental normalized sync keeps stable vehicle/revision UUIDs and soft-removes
 ## v0.9.1 authentication and tenant isolation
 
 Supabase account mode verifies bearer tokens server-side and scopes personal tables with PostgreSQL RLS under `garageledger_app`. Local mode is loopback-only and rejected in production profiles. Guest→account migration is preview-only (never auto-merge). See [AUTH.md](docs/AUTH.md). Real two-account Supabase HTTP acceptance remains an operator gate before production claims.
+
+## v0.9.2 product HCI refinement
+
+Primary navigation collapses into six workspaces. My Garage hosts Collection, Bulk edit, Completion, Quick config and Parts. Compare supports explicit current/stock/gold-max/reference modes with provenance labels and never substitutes gold-max for missing verified current stats. Import & Review unifies acquire, review queue, file import, sources and history. Investment shows exact remaining cost only for complete schedules and labels partial known-slot bounds. Design tokens live in `src/style.css`. Playwright primary-workflow regression: `npm run test:e2e` (synthetic data only). Live Supabase authentication acceptance remains blocked without project credentials — continue local-mode refinement. Do not publicly deploy until production auth and isolation gates pass.

@@ -68,3 +68,4 @@ node --env-file=.env tools/workspace_backfill.mjs --apply local
 ## Known limitations
 - Production RLS / two-account isolation not claimed until auth track acceptance.
 - Do not tag v0.9.0 until nonempty acceptance (above) is reviewed.
+- v0.9.2 HCI refinement does not change the persistence contract; UI Import & Review still uses the same backup/ingest and explicit PostgreSQL save/restore paths.
