@@ -1,0 +1,63 @@
+{
+  "a9garage_export": 1,
+  "exported_at": "2026-12-09T00:00:00.000Z",
+  "demo": true,
+  "note": "Synthetic GarageLedger demonstration garage. Not a real player export.",
+  "cars": [
+    {
+      "carId": "demo-stock-sprint",
+      "car": "Demo Stock Sprint",
+      "star": 1,
+      "upgStar": 0,
+      "locked": false,
+      "manualRank": null,
+      "evo": false,
+      "oc": false,
+      "noEip": false
+    },
+    {
+      "carId": "demo-mid-eip",
+      "car": "Demo Mid EIP Coupe",
+      "star": 3,
+      "upgStar": 2,
+      "locked": false,
+      "manualRank": null,
+      "evo": false,
+      "oc": false,
+      "noEip": true
+    },
+    {
+      "carId": "demo-unknown-perf",
+      "car": "Demo Unknown Performance",
+      "star": 2,
+      "upgStar": 1,
+      "locked": false,
+      "manualRank": 2500,
+      "evo": false,
+      "oc": false,
+      "noEip": false
+    },
+    {
+      "carId": "demo-gold-max",
+      "car": "Demo Gold Max GT",
+      "star": 6,
+      "upgStar": 6,
+      "locked": false,
+      "manualRank": null,
+      "evo": false,
+      "oc": false,
+      "noEip": false
+    },
+    {
+      "carId": "demo-locked-future",
+      "car": "Demo Locked Future",
+      "star": 0,
+      "upgStar": 0,
+      "locked": true,
+      "manualRank": null,
+      "evo": false,
+      "oc": false,
+      "noEip": false
+    }
+  ]
+}
