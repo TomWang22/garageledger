@@ -73,3 +73,7 @@ Read docs/NORMALIZED-PERSISTENCE.md and docs/AUTH.md. Continue from tagged `v0.8
 2. **Auth + tenant isolation** — `feature/auth-tenant-isolation` / PR #8: Supabase hardening, RLS + runtime role, two-account tests, guest migration, local-mode safeguards. Do not claim production isolation until DB + real two-account acceptance pass.
 
 After both merge: operator walkthrough (dual-write save/load/export + optional live Supabase two-account denial). Keep Auction ETL 5544 and GarageLedger 5545 untouched.
+
+## v0.9.2 product HCI refinement
+
+Continue from merged PR #7 + #8 / `main`. Feature branch: `feature/product-hci-refinement`. Prefer six primary workspaces; keep React/Vite. Ship Compare modes (`src/compare-modes.js`), Import & Review unification, My Garage tabs for Quick config/Parts, design tokens, Playwright e2e (`e2e/`). Live Supabase acceptance is blocked without credentials — document accurately in AUTH.md; do not invent success. Open PR #9; do not merge/tag until CI (including Playwright) and acceptance walkthroughs pass. Auction ETL 5544 and GarageLedger 5545 remain untouched. Outstanding research: validated slot-specific EIP effects, intermediate-profile coverage, larger OCR benchmark, owned-star glyph recognition, third-party redistribution authorization.

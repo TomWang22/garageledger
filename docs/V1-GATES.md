@@ -86,3 +86,14 @@ The React alpha still has a large main component. Split it into route-level page
 - `garageledger_app` runtime role + personal-table RLS; missing tenant context fails closed.
 - Guest→account migration preview never auto-overwrites.
 - DB two-account isolation tested in CI; real Supabase two-account HTTP isolation required before production claim.
+
+### v0.9.2 product HCI gate
+- Six primary workspaces only: Overview, My Garage, Compare, Investment, Import & Review, Settings.
+- My Garage centralizes collection, bulk edit, completion, quick config and parts.
+- Compare modes are explicit; missing verified current values stay blank (no gold-max stand-in).
+- Import & Review unifies acquisition entry points without paid OCR or centralized scraping.
+- Investment never claims exact remaining cost on incomplete schedules.
+- Design tokens cover badges, empty states, class/star indicators; color is not the sole status cue.
+- Playwright primary-workflow e2e passes on synthetic data in CI (`npm run test:e2e`).
+- Live Supabase auth acceptance remains a separate blocker when credentials are absent.
+- Do not merge/tag a production release until CI, local acceptance walkthrough and (when claimed) live auth evidence pass.

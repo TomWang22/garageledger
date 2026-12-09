@@ -65,3 +65,28 @@ node --env-file=.env tools/setup_app_role.mjs
 - Mocked / DB-level two-account RLS tests: required in CI (`tests/integration/tenant-rls.test.js`).
 - Real Supabase two-account HTTP isolation: **operator acceptance** — not claimed until evidenced with two live accounts.
 - Do not claim production-grade isolation until both pass.
+
+## v0.9.2 live authentication status (2026-12-09)
+
+**Blocker — live Supabase credentials unavailable in this environment.**
+
+Observed local `.env`:
+
+- `GL_AUTH_MODE=local`
+- `GL_SUPABASE_URL` / `GL_SUPABASE_PUBLISHABLE_KEY` empty
+- `VITE_GL_SUPABASE_*` empty
+
+Therefore the following were **not** executed and are **not** claimed:
+
+- Registration / email verification
+- Live sign-in / sign-out / session restore
+- Password reset delivery
+- Google OAuth
+- Two-account HTTP authorization against Supabase
+- Browser cache isolation across real accounts
+- Runtime-role RLS via live bearer tokens
+- Live account export / account-associated deletion against a provider project
+
+Implemented and CI-covered remain: local mode safeguards, guest migration **preview-only**, DB-level tenant RLS tests, account UI forms, provider-verified identity adapter when credentials are configured.
+
+Continue product refinement in local mode. Do not expose an unverified public authenticated deployment.
