@@ -153,3 +153,7 @@ Docker Compose on the existing Colima Docker runtime is the primary development 
 ## v0.8.4 live reference acquisition
 
 Observed ASEC Netlify `carSingle`/`carsList` and A9Garage public `api_cars_lite.json` feed reviewed importers (`tools/asec_json_import.mjs`, `tools/a9_lite_import.mjs`) with explicit identity mapping (`src/identity-map.js`). Browser capture normalization remains supported. Raw provider dumps and personal garage exports stay private. Cohort acquisition, coverage measurement and local catalog publish are evidenced in [acquisition](docs/ACQUISITION.md); validated slot-specific EIP effects are still outstanding.
+
+## v0.8.5 upgrade effects engine
+
+Configuration calculation now lives in `src/upgrade-effects.js` with catalog publication safeguards (`src/catalog-release.js`). Direct stock / star / no-EIP endpoints are preferred. Slot-specific effect records support validated additive gains only; derived package averages stay unvalidated candidates. Unknown game versions are never auto-compatible. Reuse authorization (local research) is separate from redistribution permission. Quick Configuration and Batch Enrichment show owned stars, upgrade profile, installed/missing EIPs, future locked slots, field-level status and provenance without overwriting confirmed observations. Measured Dec 8 garage coverage and cohort checks are documented in [acquisition](docs/ACQUISITION.md) and [quick config](docs/QUICK-CONFIG.md). Independently validated EIP effects, normalized personal storage and production tenant isolation remain outstanding.

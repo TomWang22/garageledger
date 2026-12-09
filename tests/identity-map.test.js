@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveIdentity, suggestIdentities, mapGarageIdentities, REVIEWED_ALIASES} from '../src/identity-map.js';
+import {resolveIdentity, suggestIdentities, mapGarageIdentities, REVIEWED_ALIASES, buildIdentityRegistry, detectIdentityConflicts} from '../src/identity-map.js';
 import {decodeAsecPartPattern} from '../src/asec-json.js';
 import {normalizeAsecCaptureText} from '../src/asec-normalize.js';
 import {parseAsec} from '../src/reference-ingest.js';
@@ -74,4 +74,16 @@ test('garage identity mapping reports unresolved distinctly', () => {
   assert.equal(rows[0].resolved, true);
   assert.equal(rows[1].resolved, false);
   assert.ok(Array.isArray(rows[1].suggestions));
+});
+
+test('reviewed registry detects duplicate ASEC ids and keeps variants separate', () => {
+  assert.equal(buildIdentityRegistry().conflictFree, true);
+  const evo = REVIEWED_ALIASES.find((e) => e.canonicalId === 'mitsubishi-lancer-evolution-x');
+  const tekken = REVIEWED_ALIASES.find((e) => e.canonicalId === 'mitsubishi-lancer-evolution-x-tekken-ed');
+  assert.notEqual(evo.asecId, tekken.asecId);
+  const conflicts = detectIdentityConflicts([
+    evo,
+    {...tekken, asecId: evo.asecId},
+  ]);
+  assert.ok(conflicts.some((c) => c.type === 'duplicate_asec_id'));
 });

@@ -84,17 +84,57 @@ for (const p of plans) {
   if (p.reason) report.blockedReasons[p.reason] = (report.blockedReasons[p.reason] || 0) + 1;
 }
 
-report.quickConfigChecks = active.filter((c) => state.catalog[c.raw.carId]).slice(0, 25).map((c) => {
+const matched = active.filter((c) => state.catalog[c.raw.carId]);
+report.calculability = {
+  denominatorUnlocked: active.length,
+  catalogMatched: matched.length,
+  stockCalculable: 0,
+  requestedProfileCalculable: 0,
+  partialPerformanceOnly: 0,
+  blocked: 0,
+};
+report.quickConfigChecks = matched.slice(0, 40).map((c) => {
   const ref = state.catalog[c.raw.carId];
   const stock = preview(c, ref, 0, {});
   const owned = preview(c, ref, c.raw.upgStar, {});
+  const stockComplete = Object.values(stock.stats).every((x) => typeof x === 'number');
+  const profileComplete = Object.values(owned.stats).every((x) => typeof x === 'number');
+  const perfKeys = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
+  const perfOnly = !profileComplete
+    && perfKeys.every((k) => typeof owned.stats[k] === 'number')
+    && owned.stats.rank == null;
+  if (stockComplete) report.calculability.stockCalculable++;
+  if (profileComplete) report.calculability.requestedProfileCalculable++;
+  else if (perfOnly) report.calculability.partialPerformanceOnly++;
+  else report.calculability.blocked++;
   return {
     id: c.raw.carId,
-    stockComplete: Object.values(stock.stats).every((x) => typeof x === 'number'),
-    profileComplete: Object.values(owned.stats).every((x) => typeof x === 'number'),
+    stockComplete,
+    profileComplete,
+    perfOnly,
+    lockedSlots: owned.lockedSlots,
     stockIssues: stock.issues,
     profileIssues: owned.issues,
   };
 });
+// Recount full matched set for denominators (not only sample).
+report.calculability.stockCalculable = matched.filter((c) => {
+  const s = preview(c, state.catalog[c.raw.carId], 0, {});
+  return Object.values(s.stats).every((x) => typeof x === 'number');
+}).length;
+report.calculability.requestedProfileCalculable = matched.filter((c) => {
+  const s = preview(c, state.catalog[c.raw.carId], c.raw.upgStar, {});
+  return Object.values(s.stats).every((x) => typeof x === 'number');
+}).length;
+report.calculability.partialPerformanceOnly = matched.filter((c) => {
+  const s = preview(c, state.catalog[c.raw.carId], c.raw.upgStar, {});
+  const perfKeys = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
+  return Object.values(s.stats).some((x) => x == null)
+    && perfKeys.every((k) => typeof s.stats[k] === 'number')
+    && s.stats.rank == null;
+}).length;
+report.calculability.blocked = matched.length
+  - report.calculability.requestedProfileCalculable
+  - report.calculability.partialPerformanceOnly;
 
 console.log(JSON.stringify(report, null, 2));
