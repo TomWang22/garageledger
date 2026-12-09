@@ -43,19 +43,70 @@ function displayedSpeedUnit(text) {
   return m[1].toUpperCase() === 'MPH' ? 'mph' : 'km/h';
 }
 
-function emptySession(doc) {
+async function ownershipContentHash(doc) {
+  const rows = (doc.cars || [])
+    .map((c) => `${c.carId}\t${c.car}\t${c.locked ? 1 : 0}\t${c.star ?? ''}\t${c.rank ?? ''}`)
+    .sort();
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rows.join('\n')));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function emptySession(doc) {
   const unlocked = doc.cars.filter((c) => !c.locked);
   return {
     schema: 'garageledger-display-capture-session-1',
     started_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     ownership_exported_at: doc.exported_at,
+    ownership_content_hash: await ownershipContentHash(doc),
     expected_unlocked: unlocked.length,
     expected_ids: unlocked.map((c) => c.carId),
     records_by_id: {},
     conflicts: [],
     passes: [],
     live: {active: false, paused: false, started_at: null, stopped_at: null, last_scan_at: null, scans: 0},
+  };
+}
+
+function aggregateUnmatchedSignatures(session) {
+  const map = new Map();
+  for (const pass of session.passes || []) {
+    for (const u of pass.unmatched_details || []) {
+      const textKey = String(u.raw_visible_text || '')
+        .normalize('NFKC')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .toLowerCase()
+        .slice(0, 240);
+      const key = [u.rejection_reason || '', u.matched_locked_id || '', textKey].join('|');
+      const prev = map.get(key);
+      if (prev) {
+        prev.occurrence_count += 1;
+        continue;
+      }
+      const locked = /locked_excluded|key_locked/.test(u.rejection_reason || '');
+      map.set(key, {
+        manufacturer: u.manufacturer ?? null,
+        model: u.model ?? null,
+        page_class_guess: u.page_class_guess ?? null,
+        lock_state: locked ? 'locked' : ((u.lock_indicators || []).length ? 'key_indicated' : 'unlocked_or_unknown'),
+        raw_visible_text: u.raw_visible_text || '',
+        candidate_ids: [...(u.candidate_ids || [])],
+        rejection_reason: u.rejection_reason || 'unmatched',
+        matched_locked_id: u.matched_locked_id ?? null,
+        status_tokens_present: u.status_tokens_present || null,
+        occurrence_count: 1,
+      });
+    }
+  }
+  const signatures = [...map.values()].sort((a, b) => b.occurrence_count - a.occurrence_count);
+  return {
+    signature_count: signatures.length,
+    locked_exclusions: signatures.filter((s) => /locked_excluded|key_locked/.test(s.rejection_reason)),
+    unresolved_unlocked_or_unknown: signatures.filter(
+      (s) => !/locked_excluded|key_locked|edit_control_without_card/.test(s.rejection_reason),
+    ),
+    edit_control_noise: signatures.filter((s) => s.rejection_reason === 'edit_control_without_card'),
   };
 }
 
@@ -97,6 +148,7 @@ function mergePass(session, pass) {
     source_url: pass.source_url,
     scanned_edit_buttons: pass.scanned_edit_buttons,
     unmatched_controls: pass.unmatched_controls,
+    unmatched_details: Array.isArray(pass.unmatched_details) ? pass.unmatched_details : undefined,
     batch_records: (pass.records || []).length,
     mode: pass.mode || 'manual',
     added,
@@ -140,15 +192,18 @@ function exportPayload(session) {
     resolved_numerical_unit: r.resolved_numerical_unit ?? null,
   }));
   const captured = new Set(records.map((r) => r.carId));
+  const unmatched = aggregateUnmatchedSignatures(session);
   return {
     schema: 'garageledger-display-capture-1',
     session_schema: 'garageledger-display-capture-session-1',
     captured_at: new Date().toISOString(),
     source_url: session.passes.at(-1)?.source_url || 'https://a9garage.pages.dev/cars',
     exported_at: session.ownership_exported_at,
+    ownership_content_hash: session.ownership_content_hash ?? null,
     records,
     missing_car_ids: session.expected_ids.filter((id) => !captured.has(id)),
     unmatched_controls: session.passes.reduce((n, p) => n + (p.unmatched_controls || 0), 0),
+    unmatched_details: unmatched,
     duplicate_ids: [],
     conflicts: session.conflicts,
     progress: progressView(session),
@@ -296,7 +351,7 @@ document.getElementById('load').onclick = async () => {
       return;
     }
     const doc = await loadOwnershipFile();
-    const session = emptySession(doc);
+    const session = await emptySession(doc);
     session._ownership = doc;
     await setSession(session);
     renderProgress(session);

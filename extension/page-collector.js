@@ -10,6 +10,12 @@
  */
 (function pageCollector(global) {
   const norm = (s) => String(s || '').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
+  const STATUS_TOKENS = ['elite', 'expired'];
+  const stripStatus = (s) => {
+    let n = norm(s);
+    for (const token of STATUS_TOKENS) n = n.replace(new RegExp(`\\b${token}\\b`, 'g'), ' ');
+    return n.replace(/\s+/g, ' ').trim();
+  };
 
   function requestedPageUnit(url) {
     try {
@@ -48,8 +54,9 @@
   }
 
   function matchCard(rawText, hrefs, cars) {
-    const n = norm(rawText);
+    const n = stripStatus(rawText);
     const marks = editionMarkers(rawText);
+    const statusPresent = STATUS_TOKENS.filter((t) => norm(rawText).split(' ').includes(t));
     const linkIds = [];
     for (const href of hrefs || []) {
       try {
@@ -66,27 +73,37 @@
       return {car: null, method: null, reason: 'multiple_car_links', candidates: linked.map((c) => c.carId)};
     }
 
+    // Strip ELITE/EXPIRED status labels so ownership names match card titles.
     const contained = (cars || []).filter((c) => {
-      const cn = norm(c.car);
+      const cn = stripStatus(c.car);
       return cn && (` ${n} `).includes(` ${cn} `) && editionOk(marks, c.car);
     });
-    const lines = String(rawText || '').split(/\n/).map((l) => norm(l));
-    const exact = contained.filter((c) => lines.includes(norm(c.car)));
+    const lines = String(rawText || '').split(/\n/).map((l) => stripStatus(l));
+    const exact = contained.filter((c) => lines.includes(stripStatus(c.car)));
     let pool = exact.length ? exact : contained;
-    pool = pool.filter((c) => !pool.some((o) => o !== c && norm(o.car).includes(norm(c.car)) && norm(o.car) !== norm(c.car)));
+    pool = pool.filter((c) => !pool.some((o) => o !== c && stripStatus(o.car).includes(stripStatus(c.car)) && stripStatus(o.car) !== stripStatus(c.car)));
     if (pool.length === 1) {
       return {car: pool[0], method: 'name-heuristic', reason: null, candidates: contained.map((c) => c.carId)};
     }
     if (pool.length === 0) {
-      const naive = (cars || []).filter((c) => {
+      const naiveRaw = (cars || []).filter((c) => {
         const cn = norm(c.car);
+        return cn && (` ${norm(rawText)} `).includes(` ${cn} `);
+      });
+      const naiveStripped = (cars || []).filter((c) => {
+        const cn = stripStatus(c.car);
         return cn && (` ${n} `).includes(` ${cn} `);
       });
+      const naive = naiveStripped.length ? naiveStripped : naiveRaw;
+      let reason = 'no_name_candidate';
+      if (!naiveRaw.length && naiveStripped.length) reason = 'status_token_required_elite_or_expired';
+      else if (naive.length) reason = 'edition_or_name_rejected';
       return {
         car: null,
         method: null,
-        reason: naive.length ? 'edition_or_name_rejected' : 'no_name_candidate',
+        reason,
         candidates: naive.map((c) => c.carId),
+        status_tokens_present: statusPresent,
       };
     }
     return {car: null, method: null, reason: 'multiple_name_candidates', candidates: pool.map((c) => c.carId)};
@@ -142,6 +159,8 @@
               ? (base.lock_indicators.includes('NO_KEY') ? 'key_locked_excluded' : 'ownership_locked_excluded')
               : (result.reason || 'unmatched'),
             matched_locked_id: result.car?.locked ? result.car.carId : null,
+            status_tokens_present: result.status_tokens_present
+              || STATUS_TOKENS.filter((t) => norm(base.raw_visible_text).split(' ').includes(t)),
           });
         }
         handled = true;
