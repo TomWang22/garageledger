@@ -392,10 +392,12 @@ async function main() {
   // four ASEC-complete cars stay blocked by conflict-nulling (do not silently prefer ASEC).
   let state = ingest(empty(), garageMatching);
   state.catalog = mergedCat;
+  state.catalogViews = {merged: mergedCat, asec: asecCat, a9: a9Cat};
   state.meta = {
     ...(state.meta || {}),
     catalog_policy: 'strict_merge_asec_plus_a9',
-    batch_eligibility_note: 'ASEC-only would be 263; strict merge yields 259 (4 Incomplete reference after conflict-nulling).',
+    catalog_policy_default: 'merged_strict',
+    batch_eligibility_note: 'ASEC-only would be 263; strict merge yields 259 (4 Incomplete reference after conflict-nulling). Source-specific views remain available via catalogViews without relaxing merge.',
   };
   for (const c of state.cars) {
     const ref = mergedCat[c.raw.carId];

@@ -111,7 +111,15 @@ function Editor({car, reference, onSave}) {
   );
 }
 
-export function QuickConfig({cars, catalog, onSave, onManual}) {
+export function QuickConfig({
+  cars,
+  catalog,
+  catalogPolicy = 'merged_strict',
+  catalogPolicyOptions = null,
+  onCatalogPolicy,
+  onSave,
+  onManual,
+}) {
   const [id, setId] = useState('');
   const [query, setQuery] = useState('');
   const c = cars.find((x) => x.raw.carId === id);
@@ -128,6 +136,23 @@ export function QuickConfig({cars, catalog, onSave, onManual}) {
           <h2>{report.filter((x) => x.complete).length}</h2>
         </article>
       </div>
+      {onCatalogPolicy && catalogPolicyOptions && (
+        <label>
+          Calculation catalog{' '}
+          <select
+            aria-label="Quick config catalog policy"
+            value={catalogPolicy}
+            onChange={(e) => onCatalogPolicy(e.target.value)}
+          >
+            {catalogPolicyOptions.map((opt) => (
+              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <span className="muted"> Default persisted catalog remains strict merged; this only changes calculation input.</span>
+        </label>
+      )}
       <article>
         <label>
           Find vehicle <input value={query} onChange={(e) => setQuery(e.target.value)} />

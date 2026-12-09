@@ -64,26 +64,31 @@ export function preview(car, reference, profile, missing = {}, options = {}) {
   };
 }
 
-export function applyQuick(state, id, profile, missing) {
+export function applyQuick(state, id, profile, missing, {catalog} = {}) {
   const next = structuredClone(state);
   const c = next.cars.find((x) => x.active && x.raw.carId === id);
   if (!c) throw Error('Car unavailable');
-  const result = preview(c, next.catalog[id], profile, missing);
+  const calcCatalog = catalog || next.catalog;
+  const reference = calcCatalog[id];
+  const result = preview(c, reference, profile, missing);
   if (
     result.stats && Object.values(result.stats).every((x) => x === null)
     || c.raw.evo || c.raw.oc
     || !int(profile) || profile > c.raw.star
-    || !next.catalog[id]
-    || (profile !== 0 && !next.catalog[id].raw?.star_profiles?.[profile] && !next.catalog[id].star_profiles?.[profile])
+    || !reference
+    || (profile !== 0 && !reference.raw?.star_profiles?.[profile] && !reference.star_profiles?.[profile])
     || result.issues.some((x) => x.startsWith('Invalid'))
   ) throw Error(result.issues.join('; ') || 'Calculation unavailable');
   // A proposal is not an observed configuration. Never change original import or verified stats.
+  // Persisted default catalog stays untouched — selected calculation catalog is recorded via release/provenance.
   c.quickCandidate = {
     profile,
     missing: structuredClone(missing),
     ...result,
     revision: c.revision,
     recorded: new Date().toISOString(),
+    calculation_policy_release: reference.release_id ?? null,
+    calculation_policy_provider: reference.provider ?? null,
   };
   return next;
 }
