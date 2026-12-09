@@ -43,7 +43,9 @@ test.describe('GarageLedger primary workspaces', () => {
     expect(modes.join(' ')).toMatch(/Current vs current/i);
     expect(modes.join(' ')).toMatch(/Current vs stock/i);
     expect(modes.join(' ')).toMatch(/Current vs gold-max/i);
-    expect(modes.join(' ')).toMatch(/Reference vs reference/i);
+    expect(modes.join(' ')).toMatch(/Reference profile vs reference/i);
+    expect(modes.join(' ')).toMatch(/Tracker-displayed vs tracker-displayed/i);
+    expect(modes.join(' ')).toMatch(/Calculated candidate vs calculated candidate/i);
     await expect(page.getByText(/Select two or more cars to compare/i)).toBeVisible();
   });
 

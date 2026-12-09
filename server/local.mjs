@@ -121,6 +121,107 @@ http.createServer(async (req, res) => {
       return reply(res, 200, {deleted: true, ownerDerivedServerSide: true});
     }
 
+    // Local-dev only: named validation workspaces (never the account tenant path).
+    // Allowed ids: validation-rc1 or validation-rc1-<slug>. Does not read/write `local`.
+    const DEV_WS = /^\/dev\/workspace(?:\/(validation-rc1(?:-[a-z0-9-]+)?))?\/?$/;
+    const devMatch = DEV_WS.exec(req.url?.split('?')[0] || '');
+    if (devMatch) {
+      if (authConfig.mode !== 'local') {
+        return reply(res, 403, {error: 'Named validation workspaces are local-development only'});
+      }
+      if (req.method === 'GET' && !devMatch[1]) {
+        const {rows} = await pool.query(
+          `SELECT id, revision FROM workspaces
+           WHERE id = 'validation-rc1' OR id LIKE 'validation-rc1-%'
+           ORDER BY id`,
+        );
+        return reply(res, 200, {workspaces: rows, local_untouched: true});
+      }
+      const wsId = devMatch[1];
+      if (!wsId) return reply(res, 400, {error: 'Workspace id required'});
+      if (req.method === 'GET') {
+        const {rows} = await pool.query(
+          `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
+          [wsId],
+        );
+        if (!rows.length) return reply(res, 404, {error: 'Validation workspace not found', id: wsId});
+        return reply(res, 200, {
+          id: wsId,
+          revision: rows[0].revision,
+          state: rows[0].state,
+          store: 'jsonb',
+          note: 'Named validation workspace — does not overwrite local',
+        });
+      }
+      if (req.method === 'PUT') {
+        let d;
+        try {
+          d = JSON.parse(await readBody(req));
+        } catch (e) {
+          if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
+          return reply(res, 400, {error: 'Invalid JSON'});
+        }
+        if (d.ownerKey || d.owner_key || d.accountId || d.userId) {
+          return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
+        }
+        if (!/^\d+$/.test(String(d.revision)) || d.state?.schema !== 'garageledger-1'
+          || !Array.isArray(d.state.cars) || !Array.isArray(d.state.imports)) {
+          return reply(res, 400, {error: 'Invalid snapshot'});
+        }
+        try {
+          ingest(empty(), d.state);
+        } catch (e) {
+          return reply(res, 400, {error: e.message});
+        }
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const cur = await client.query(
+            `SELECT revision::text AS revision FROM workspaces WHERE id = $1 FOR UPDATE`,
+            [wsId],
+          );
+          const expected = String(d.revision);
+          if (!cur.rows.length) {
+            if (expected !== '0') {
+              await client.query('ROLLBACK');
+              return reply(res, 409, {error: 'Workspace missing; create with revision 0'});
+            }
+            await client.query(
+              `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)`,
+              [wsId, JSON.stringify(d.state)],
+            );
+          } else if (cur.rows[0].revision !== expected) {
+            await client.query('ROLLBACK');
+            return reply(res, 409, {error: 'Revision conflict', current: cur.rows[0].revision});
+          } else {
+            await client.query(
+              `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
+              [wsId, JSON.stringify(d.state)],
+            );
+          }
+          const localCheck = await client.query(`SELECT revision::text AS revision FROM workspaces WHERE id = 'local'`);
+          await client.query('COMMIT');
+          const after = await pool.query(
+            `SELECT revision::text AS revision FROM workspaces WHERE id = $1`,
+            [wsId],
+          );
+          return reply(res, 200, {
+            id: wsId,
+            revision: after.rows[0].revision,
+            store: 'jsonb',
+            local_revision: localCheck.rows[0]?.revision ?? null,
+            local_untouched: true,
+          });
+        } catch (e) {
+          try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+          throw e;
+        } finally {
+          client.release();
+        }
+      }
+      return reply(res, 405, {error: 'Method not allowed'});
+    }
+
     if (req.url !== '/workspace') return reply(res, 404, {error: 'Not found'});
     if (!identity) return reply(res, 401, {error: 'Authentication required'});
 
