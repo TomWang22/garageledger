@@ -47,10 +47,17 @@ flowchart LR
 
 ## Structured import tools
 ```sh
+# Resumable local fetch of observed public carSingle bodies for owned garage IDs (private cache only)
+node tools/asec_acquire_car_singles.mjs --dry-run
+node tools/asec_acquire_car_singles.mjs --delay-ms=350
+# Build garage-scoped reviewed identity overlay (private) when normalizing beyond the committed alias table
+node tools/asec_build_garage_identities.mjs
 # ASEC cohort from private carSingle files
 node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json
 # optional local attestation for personal DB publish only
 node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json --attest-local
+# optional overlay for full-garage normalization (overlay file is gitignored under private/)
+node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json --attest-local --identities=private/validation-rc1/garage-reviewed-identities.json
 node --env-file=.env tools/catalog.mjs private/asec-cohort-normalized.json --publish
 
 node tools/a9_lite_import.mjs private/api_cars_lite.json private/a9-lite-normalized.json

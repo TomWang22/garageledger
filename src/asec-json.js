@@ -1,5 +1,5 @@
 import {attributes} from './quick-config.js';
-import {resolveIdentity} from './identity-map.js';
+import {indexIdentityMap, resolveIdentity} from './identity-map.js';
 
 const toMph = (kmh, unit) => {
   if (kmh == null || !Number.isFinite(kmh)) return null;
@@ -87,11 +87,12 @@ function buildCosts(patterns, upgCost, maxStars) {
   return {rows: complete ? rows : [], complete, issues, totalCredits: rows.reduce((s, r) => s + r.credits, 0)};
 }
 
-export function parseAsecCarSingle(payload, {asecId, speedUnit = 'km/h', sourceUrl} = {}) {
+export function parseAsecCarSingle(payload, {asecId, speedUnit = 'km/h', sourceUrl, identityEntries} = {}) {
   const row = Array.isArray(payload) ? payload[0] : payload;
   if (!row || !row.brand || !row.model) throw new Error('Invalid ASEC carSingle payload');
   const id = Number(asecId);
-  const resolved = resolveIdentity({asecId: id, name: `${row.brand} ${row.model}`});
+  const map = identityEntries ? indexIdentityMap(identityEntries) : undefined;
+  const resolved = resolveIdentity({asecId: id, name: `${row.brand} ${row.model}`}, map);
   const carId = resolved.match?.canonicalId;
   if (!carId) throw new Error(`No reviewed identity for ASEC car ${id} (${row.brand} ${row.model})`);
   const maxStars = row.max_stars;
