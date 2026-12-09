@@ -67,12 +67,14 @@ export function planBatch(cars, catalog) {
   });
 }
 
-export function applyBatch(state, ids) {
+export function applyBatch(state, ids, {catalog} = {}) {
   const next = structuredClone(state);
+  const calcCatalog = catalog || next.catalog;
   const selected = new Set(ids);
-  for (const row of planBatch(next.cars, next.catalog)) {
+  for (const row of planBatch(next.cars, calcCatalog)) {
     if (!selected.has(row.id) || row.reason) continue;
     const c = next.cars.find((x) => x.raw.carId === row.id);
+    const reference = calcCatalog[row.id];
     // Never mutate imported manualRank or verified observations.
     c.quickCandidate = {
       profile: row.profile,
@@ -81,6 +83,8 @@ export function applyBatch(state, ids) {
       revision: c.revision,
       recorded: new Date().toISOString(),
       performanceOnly: !!row.performanceOnly,
+      calculation_policy_release: reference?.release_id ?? null,
+      calculation_policy_provider: reference?.provider ?? null,
     };
   }
   return next;

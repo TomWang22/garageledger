@@ -1,7 +1,14 @@
 import React, {useState} from 'react';
 import {planBatch} from './batch-config.js';
 
-export function BatchConfig({cars, catalog, onApply}) {
+export function BatchConfig({
+  cars,
+  catalog,
+  catalogPolicy = 'merged_strict',
+  catalogPolicyOptions = null,
+  onCatalogPolicy,
+  onApply,
+}) {
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState([]);
   const rows = planBatch(cars, catalog);
@@ -11,10 +18,26 @@ export function BatchConfig({cars, catalog, onApply}) {
     <article>
       <h2>Batch reference candidates</h2>
       <p>
-        {ready.length} of {rows.length} ready for review. Imported profiles are hints; applying candidates never verifies actual stats.
+        {ready.length} of {rows.length} ready for review under <code>{catalogPolicy}</code>. Imported profiles are hints; applying candidates never verifies actual stats.
         Manual-rank vehicles may receive performance-only candidates — calculated rank is never substituted for the imported rank.
-        Missing reference fields and unresolved identities remain visible.
+        Missing reference fields and unresolved identities remain visible. Default persisted catalog remains strict merged.
       </p>
+      {onCatalogPolicy && catalogPolicyOptions && (
+        <label>
+          Calculation catalog{' '}
+          <select
+            aria-label="Batch catalog policy"
+            value={catalogPolicy}
+            onChange={(e) => onCatalogPolicy(e.target.value)}
+          >
+            {catalogPolicyOptions.map((opt) => (
+              <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <input aria-label="Filter batch vehicles" placeholder="Search vehicles" value={query} onChange={(e) => setQuery(e.target.value)} />
       <button onClick={() => setSelection(visible.filter((r) => !r.reason).map((r) => r.id))}>Select eligible shown</button>
       <button onClick={() => setSelection([])}>Clear</button>
