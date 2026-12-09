@@ -6,6 +6,8 @@ import {
   exportGarageledgerState,
   exportParityReport,
   resolveStoreMode,
+  metricRowsFromObservation,
+  vehicleSyncKey,
 } from '../server/personal-store.mjs';
 
 function sampleState() {
@@ -113,4 +115,33 @@ test('mixed provenance candidates stay non-verified in plan', () => {
   const lotus = plan.vehicles.find((v) => v.car_id === 'lotus-e-r9');
   assert.ok(lotus.candidates.some((c) => c.kind === 'tracker_displayed_value'));
   assert.equal(lotus.status, 'verified');
+});
+
+test('metricRowsFromObservation keeps independent provenance per metric', () => {
+  const rows = metricRowsFromObservation({
+    status: 'draft',
+    data: {
+      rank: 1, top_speed_mph: 2, acceleration: 3, handling: 4, nitro: 5,
+      metricSources: {
+        rank: {kind: 'manual_observation'},
+        top_speed_mph: {kind: 'game_screenshot_observation'},
+        acceleration: {kind: 'tracker_displayed_value'},
+        handling: {kind: 'calculated_candidate'},
+        nitro: {kind: 'published_reference'},
+      },
+      metricConfirmations: {rank: 'verified', nitro: 'candidate'},
+    },
+  });
+  assert.equal(rows.find((r) => r.metric === 'rank').provenance_kind, 'manual_observation');
+  assert.equal(rows.find((r) => r.metric === 'top_speed_mph').provenance_kind, 'game_screenshot_observation');
+  assert.equal(rows.find((r) => r.metric === 'handling').provenance_kind, 'calculated_candidate');
+  assert.equal(rows.find((r) => r.metric === 'rank').confirmation_status, 'verified');
+  assert.equal(rows.find((r) => r.metric === 'nitro').confirmation_status, 'candidate');
+});
+
+test('vehicleSyncKey is stable for named unresolved vehicles', () => {
+  const a = vehicleSyncKey({raw: {car: 'No Id Car'}});
+  const b = vehicleSyncKey({display_name: 'No Id Car'});
+  assert.equal(a, b);
+  assert.match(a, /^unresolved:/);
 });
