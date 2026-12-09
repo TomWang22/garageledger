@@ -177,3 +177,7 @@ Additive PostgreSQL tables model personal garages, configuration revisions, fiel
 ## v0.9.1 persistence hardening
 
 Incremental normalized sync keeps stable vehicle/revision UUIDs and soft-removes absent cars instead of delete-all reconstruction. Per-metric provenance is stored independently. Nonempty Dec 8 acceptance (`tools/acceptance_backfill.mjs`) must pass before tagging v0.9.0. Authentication, RLS and two-account isolation ship in a separate PR.
+
+## v0.9.1 authentication and tenant isolation
+
+Supabase account mode verifies bearer tokens server-side and scopes personal tables with PostgreSQL RLS under `garageledger_app`. Local mode is loopback-only and rejected in production profiles. Guest→account migration is preview-only (never auto-merge). See [AUTH.md](docs/AUTH.md). Real two-account Supabase HTTP acceptance remains an operator gate before production claims.

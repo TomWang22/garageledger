@@ -1,22 +1,67 @@
-# Optional account development mode
+# Authentication and tenant isolation
 
-The local default is unchanged. The local API must not be publicly exposed. To test accounts, create a Supabase project and configure Google in its Auth provider settings. Add the exact local redirect origin to allowed redirects, e.g. http://localhost:5173. Set `GL_AUTH_MODE=account`, `GL_SUPABASE_URL`, `GL_SUPABASE_PUBLISHABLE_KEY`, and matching `VITE_GL_SUPABASE_URL` and `VITE_GL_SUPABASE_PUBLISHABLE_KEY` in `.env`. Never put a service-role key in a VITE variable. Restart both services.
+## Modes
 
-The frontend uses Supabase JS PKCE, email/password signup/sign-in/reset and Google OAuth. The API resolves bearer identity using the configured provider's `/auth/v1/user` endpoint and uses only the returned UUID for workspace keys. No tenant ID from request bodies is trusted. Browser cache keys are per account; guest data is separate. Use one stable origin during testing. Import the guest backup manually to migrate it into an account.
+| `GL_AUTH_MODE` | Behavior |
+|---|---|
+| `local` | Offline development. Identity is always `local`. **Never expose publicly.** Rejected when `GL_ENV=production` or non-loopback bind without explicit lab override. |
+| `account` | Supabase Auth. Bearer token verified via `/auth/v1/user`. Workspace key = `account:<uuid>` from provider only. |
 
-The backend remains loopback-only. Personal data uses workspace snapshots plus optional normalized tables keyed by the same server-derived owner key (`local` or `account:<uuid>`). No RLS, public deployment, account deletion, rate limiting, or production security audit yet. Provider integration and two-account isolation must be tested before release. Local mode has no authentication; never expose it. The public catalog endpoint is not personal data.
+## Supabase dashboard setup (manual)
 
-Docs: https://supabase.com/docs/reference/javascript/auth-signinwithoauth and https://supabase.com/docs/guides/auth/passwords .
+1. Create a Supabase project.
+2. Enable Email provider (confirmations as desired) and optionally Google OAuth with authorized redirect `http://localhost:5173` (and production origin when ready).
+3. Copy project URL + **publishable** anon key into `.env` as `GL_SUPABASE_*` and `VITE_GL_SUPABASE_*`.
+4. Set `GL_AUTH_MODE=account` for both API and matching frontend build.
+5. Never put a service-role key in any `VITE_` variable.
 
-## v0.9.1 authentication and isolation requirements
+Supported flows (implemented in `src/Account.jsx`): email/password register & sign-in, password reset / recovery, Google OAuth (`signInWithOAuth`), session restore via PKCE, sign-out. **Real Google OAuth login** requires dashboard credentials — configuration support is implemented; successful live OAuth is only claimed after operator testing.
 
-Do **not** claim production tenant isolation until all of the following are evidenced:
+## Server identity rules
 
-1. Supabase (or equivalent) account mode verified with two real accounts and cross-account denial tests against `personal_garages` / `workspaces`.
-2. PostgreSQL RLS policies (or equivalent enforced isolation) on all personal tables, using the server-resolved owner key only.
-3. Local-development bypass (`GL_AUTH_MODE=local`) refused when bind address is not loopback or when an explicit production profile is active.
-4. No temporary shared passwords, hard-coded tokens or client-supplied owner IDs accepted as a production path.
-5. Account deletion / export / backup workflows documented and tested.
-6. Rate limits and secrets handling for an internet-facing deployment.
+- `resolveIdentity` ignores body/query owner fields.
+- `PUT /workspace` rejects payloads containing `ownerKey` / `accountId` / `userId`.
+- Tenant context for SQL is `set_config('app.owner_key', …, true)` per transaction (`server/tenant-db.mjs`).
 
-v0.9.0 only prepares the relational owner boundary. RLS is not enabled.
+## RLS runtime role
+
+```sh
+./db/migrate.sh          # includes 004_tenant_rls.sql
+node --env-file=.env tools/setup_app_role.mjs
+# then run API with:
+# GL_DB_APP_USER=garageledger_app
+# GL_DB_APP_PASSWORD=...
+```
+
+- Migrations use owner role `garageledger` (bypasses RLS).
+- API runtime should use `garageledger_app` (subject to RLS).
+- Shared catalog tables are SELECT-only for the app role and have no personal RLS.
+- Missing `app.owner_key` fails closed (zero personal rows).
+
+## Guest ↔ account
+
+- Guest browser storage key remains separate from `garageledger-v01:<userId>`.
+- `POST /workspace/migration-preview` (account mode) returns guest-only rows, duplicates and observation conflicts. **`autoOverwrite: false`** — never merges automatically.
+- Sign-out / account switch remounts workspace via React `key={session?.user.id??'local'}`.
+
+## Account lifecycle
+
+| Action | Mechanism |
+|---|---|
+| Export | `GET /workspace/export` or Backup JSON in UI |
+| Delete garage data | `DELETE /workspace` with header `X-Confirm-Delete: DELETE-MY-GARAGE` |
+| Provider account deletion | Must be performed in Supabase dashboard / Auth admin — document retention with your project settings |
+| Session end | Supabase `signOut()` |
+
+## Local safeguards
+
+- `assertSafeRuntime` rejects local mode in production profile.
+- Default bind `127.0.0.1`; non-loopback requires `GL_ALLOW_PUBLIC_BIND=true` (lab only).
+- Explicit `GL_ALLOWED_ORIGINS` allowlist.
+- Upload limit 20MB; auth failures return 401 without leaking tokens.
+
+## v0.9.1 acceptance status
+
+- Mocked / DB-level two-account RLS tests: required in CI (`tests/integration/tenant-rls.test.js`).
+- Real Supabase two-account HTTP isolation: **operator acceptance** — not claimed until evidenced with two live accounts.
+- Do not claim production-grade isolation until both pass.
