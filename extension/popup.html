@@ -1,1 +1,34 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>GarageLedger Capture</title><style>body{font:14px system-ui;width:310px;padding:12px;background:#151e2d;color:#eee}button{padding:10px;margin-top:12px;background:#e8bb58;color:#141414;border:0;border-radius:4px}p{line-height:1.4}</style><h2>GarageLedger Capture</h2><p>Open your garage in A9Garage, then choose its matching ownership JSON. Only visible card text is captured.</p><input type="file" id="file" accept=".json"><button id="capture">Capture visible cards</button><p id="status" role="status"></p><script src="popup.js"></script></html>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>GarageLedger Capture</title>
+<style>
+  body { font: 13px system-ui, sans-serif; width: 340px; padding: 12px; background: #151e2d; color: #eee; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  p, li { line-height: 1.35; color: #c9d2e3; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  button { padding: 8px 10px; background: #e8bb58; color: #141414; border: 0; border-radius: 4px; cursor: pointer; font-weight: 600; }
+  button.secondary { background: #2a364c; color: #eee; }
+  button.danger { background: #5a3030; color: #f5d0d0; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  #status { margin-top: 10px; white-space: pre-wrap; font-size: 12px; }
+  #progress { margin-top: 8px; font-size: 12px; background: #0f1622; padding: 8px; border-radius: 4px; }
+  input[type=file] { width: 100%; margin-top: 6px; }
+  .hint { font-size: 11px; color: #8b97ab; }
+</style>
+<h2>GarageLedger Capture</h2>
+<p class="hint">Open <code>/cars?garage=1</code>, load ownership JSON once, then <b>Add visible</b> while scrolling. Only on-screen cards are read. No cookies/tokens.</p>
+<label class="hint">Ownership export</label>
+<input type="file" id="file" accept=".json">
+<div class="row">
+  <button id="load" class="secondary">Load / resume</button>
+  <button id="add">Add visible cards</button>
+</div>
+<div class="row">
+  <button id="export" class="secondary">Export session</button>
+  <button id="reset" class="danger">Reset session</button>
+</div>
+<div id="progress" hidden></div>
+<p id="status" role="status"></p>
+<script src="popup.js"></script>
+</html>

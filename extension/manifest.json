@@ -1,8 +1,10 @@
 {
   "manifest_version": 3,
   "name": "GarageLedger Capture",
-  "version": "0.8.6",
-  "description": "Optional user-initiated capture of visible A9Garage cards after the player opens their own session. No network transmission; no cookies or tokens collected.",
-  "permissions": ["activeTab", "scripting"],
-  "action": {"default_popup": "popup.html"}
+  "version": "0.9.1",
+  "description": "User-initiated capture of visible A9Garage garage cards. Cumulative scroll session; no network transmission; no cookies or tokens collected.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_popup": "popup.html"
+  }
 }

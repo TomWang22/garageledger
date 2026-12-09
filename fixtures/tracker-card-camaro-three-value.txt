@@ -1,0 +1,39 @@
+D
+CHEVROLET
+Camaro LT
+★★★ [2046]
+RANK
+556
+▸
+2046
+▸
+2246
+EDIT
+✓ OWNED
+BPS :
+5 / 12 / 30 (47)
+i
+TOP SPEED (MPH)
+164.7
+▸
+176.5
+▸
+181.3
+ACCELERATION
+51.40
+▸
+64.81
+▸
+71.96
+HANDLING
+41.17
+▸
+48.39
+▸
+58.39
+NITRO
+48.53
+▸
+63.29
+▸
+76.19

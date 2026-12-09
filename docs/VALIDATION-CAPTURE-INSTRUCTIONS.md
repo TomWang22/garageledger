@@ -1,70 +1,63 @@
-# Logged-in A9Garage capture — operator instructions (RC1 validation)
+# Logged-in A9Garage capture — operator instructions
 
 **Purpose:** Capture **tracker-displayed** garage card text from your own authorized A9Garage session.  
 **Not:** passwords, cookies, tokens, auth headers, or independent in-game ground truth.
 
-Keep three evidence classes separate:
+Recommended garage URL (scrollable full list):
+
+`https://a9garage.pages.dev/cars?garage=1&unit=mph`
+
+Keep evidence classes separate:
 
 | Class | Meaning | Where to store |
 |---|---|---|
-| Public / acquired reference | ASEC / A9 lite & details catalogs | already under `private/` (gitignored) |
+| Public / acquired reference | ASEC / A9 catalogs | `private/` (gitignored) |
 | Tracker-displayed | Logged-in A9Garage card values | `private/validation-rc1/tracker-captures/` |
-| Independent in-game | Live game client screenshots / manual obs | `private/validation-rc1/ground-truth/` and `in-game-screenshots/` |
+| Independent in-game | Live game screenshots / manual obs | `private/validation-rc1/ground-truth/` |
 
-## Prerequisites
+## Why a single click only got ~19 cars (Class D)
 
-1. Open Chrome/Chromium (the profile that is **already signed into** A9Garage).
-2. Go to `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select this repo’s `extension/` folder (`/Users/tom/garageledger-rc/extension`).
-3. Confirm the extension card shows “GarageLedger Capture” and no optional host permissions beyond `activeTab` / `scripting`.
-4. Have the ownership file ready: `private/garage-2026-12-08.json` (must match the garage shown in A9Garage).
-5. Do **not** paste passwords, export cookies, or share auth headers with the agent or into git.
+The extension only reads **Edit** controls that currently have layout boxes (`getClientRects().length`). Cards off-screen are not in the accessible DOM set the collector uses. The garage page holds the full collection, but **you must scroll** (and/or change class filters) so additional cards render. This is a **viewport / on-demand render** limitation, not a 19-car garage.
 
-## Subset first (required)
+Measured first shot: **19 / 276** captured, **257** missing, **0** duplicate IDs, **1** unmatched control, all **name-heuristic**, mixed **MPH (8)** and **KM/H (11)** labels on cards.
 
-Start with these representative IDs (scroll so each card’s Edit control and performance block are visible):
+## Extension setup
 
-1. Lotus E-R9 (`lotus-e-r9`)
-2. Lamborghini Temerario (`lamborghini-temerario`)
-3. Mitsubishi Lancer Evolution X (`mitsubishi-lancer-evolution-x`)
-4. Devel Sixteen (`devel-sixteen`)
-5. Lamborghini Sesto Elemento (`lamborghini-sesto-elemento`)
-6. Acura NSX GT3 Evo (`acura-nsx-gt3-evo`)
-7. Chevrolet Camaro LT (`chevrolet-camaro-lt`)
-8. One catalog `noEip` vehicle from `vehicle-validation-queue.csv`
+1. Chrome profile already signed into A9Garage.
+2. `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` (reload after updates; manifest now includes `storage` for cumulative sessions only).
+3. Ownership file: `private/garage-2026-12-08.json`.
 
-### Steps
+## Cumulative scroll session (preferred)
 
-1. Open `https://a9garage.pages.dev/` in the signed-in session.
-2. Navigate to your garage list so the subset cars are on-screen (extension only sees **visible** DOM).
-3. Click the GarageLedger Capture extension icon.
-4. Choose the matching ownership file (`garage-2026-12-08.json`).
-5. Click **Capture**.
-6. Save the downloaded `garageledger-display-capture.json` as:
+1. Open `https://a9garage.pages.dev/cars?garage=1&unit=mph`.
+2. Extension → choose ownership JSON → **Load / resume**.
+3. **Add visible cards**.
+4. Scroll down so new cards appear → **Add visible cards** again.
+5. Optionally switch class filters and repeat.
+6. Watch progress: captured / expected, per-class guesses, conflicts.
+7. **Export session** once when done (one consolidated JSON).
+8. Save as `private/validation-rc1/tracker-captures/session-full.json` (or keep `subset-01.json` for the first pass).
 
-   `private/validation-rc1/tracker-captures/subset-01.json`
+**Reset session** clears extension storage (does not touch GarageLedger DB).
 
-7. Record in a short note (private): matched count, missing IDs, unmatched controls.
+Pause/resume: close the popup anytime; **Load / resume** restores counts from `chrome.storage.local`.
 
-### Pass criteria for expansion
-
-Expand toward the full garage only if:
-
-- Matched records ≥ subset cars you made visible
-- No cookie/token fields appear in the JSON (schema should be `garageledger-display-capture-1` with `raw_visible_text` only)
-- Identities resolve via `carId` / public car links as designed
-
-Then repeat in batches (e.g. by class), saving `subset-02.json`, … or `full-pass-N.json` under `tracker-captures/`.
-
-## After capture
-
-- Do **not** treat tracker JSON as ground truth.
-- To score independent in-game evidence, fill `ground-truth-template.csv` or drop per-car JSON under `ground-truth/`, then run:
+## After each export
 
 ```bash
-node tools/validation_ground_truth_score.mjs
+node tools/tracker_capture_compare.mjs private/validation-rc1/tracker-captures/
 ```
 
-## What the extension does / does not do
+Do **not** treat tracker values as in-game ground truth. Multi-value RANK/SPEED rows are **endpoints**; position alone does not mean “current”.
 
-- **Does:** Read visible card text in the active tab; match to your local ownership export; download JSON locally.
-- **Does not:** Transmit data; collect passwords, cookies, headers, or tokens; open hidden cards off-screen without scrolling.
+## Parser notes (from real Class D cards)
+
+- Two-value and three-value layouts (arrows `▸`).
+- Extra speed numbers **without** arrows still extracted; flagged for review.
+- Mixed MPH / KM/H labels preserved — **no silent unit conversion** of suspicious values.
+- `[Stock Upg]`, `[manualRank]`, `★ MAXED`, `✓ OWNED` preserved as labels.
+- EVO / multi-endpoint cards may show three ranks/speeds — compare to ASEC/A9 stock/profile/max separately.
+
+## Class-by-class (optional)
+
+If the full scroll is awkward, filter by class and run Add passes per class, still in the **same** cumulative session so IDs dedupe automatically.
