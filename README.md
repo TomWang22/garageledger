@@ -169,3 +169,7 @@ Local **tesseract.js** OCR extracts labeled A9Garage vehicle-card fields in-brow
 ## v0.8.8 garage enrichment and reconciliation
 
 Unified acquisition candidates and a garage completion review mode reduce manual completion effort without inventing stats. My Garage → Completion prioritizes stock confirmation, upgrade profiles, EIP configuration, missing fields, OCR/manual needs, EVO/OC, identity and reference conflicts. Calculated candidates never overwrite verified observations. Quick Config treats total-only EIP counts as ambiguous. See [personal acquisition](docs/PERSONAL-ACQUISITION.md) and the v0.9.0 [normalized persistence design](docs/NORMALIZED-PERSISTENCE.md). Measured coverage remains the acceptance metric — not catalog identity matches alone.
+
+## v0.9.0 normalized personal persistence
+
+Additive PostgreSQL tables model personal garages, configuration revisions, field-level metric observations, acquisition candidates, slot states and private evidence while **keeping** `workspaces` JSONB snapshots. Default `GL_PERSONAL_STORE=dual` writes both representations transactionally; set `jsonb` to disable normalized reads/writes. Backfill with `tools/workspace_backfill.mjs` (dry-run first). See [normalized persistence](docs/NORMALIZED-PERSISTENCE.md). Production tenant isolation / RLS remain outstanding ([AUTH.md](docs/AUTH.md)).
