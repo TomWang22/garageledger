@@ -50,3 +50,7 @@ Read docs/ACQUISITION.md and docs/MULTI-SOURCE.md. Use observed ASEC Netlify `ca
 ## v0.8.5 upgrade effects and catalog integrity
 
 Read docs/QUICK-CONFIG.md and docs/ACQUISITION.md. Continue from tagged `v0.8.4` / `main`. Feature branch: `feature/upgrade-effects-engine`. Implement configuration-driven performance/rank calculation using acquired reference endpoints and **validated** slot effects only. Do not auto-promote derived averages. Preserve catalog release metadata (acquisition time, game-version compatibility, reuse vs redistribution). Expand reviewed identity registry with conflict detection; keep fuzzy matching suggestion-only. Update existing Quick Config / Batch pages. Measure actual coverage against the private Dec 8 export. Keep Auction ETL (5544) and GarageLedger Compose Postgres (5545) untouched. Do not claim normalized personal storage or tenant isolation. Open PR #2; merge only after CI and acceptance checks pass.
+
+## v0.8.6 independent personal acquisition
+
+Read docs/PERSONAL-ACQUISITION.md. Continue from tagged `v0.8.5` / `main`. Feature branch: `feature/personal-garage-acquisition`. GarageLedger must work without an A9Garage account. Ship Onboarding paths (optional JSON, screenshot intake + manual correction, catalog build) and acquisition review that preserves verified observations. Do not claim OCR until evidenced. Keep extension optional, user-initiated, no credential/cookie collection. Reuse upgrade-effects engine. Open PR #3; merge only after CI. OCR automation is a separate milestone if unfinished.

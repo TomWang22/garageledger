@@ -42,3 +42,10 @@ The React alpha still has a large main component. Split it into route-level page
 - Coverage audit run against private 276-car export with measured counts (not aspirational).
 - Catalog publish preserves complementary providers; Quick Config leaves verified observations untouched.
 - Validated slot-specific EIP effects still required before treating calculated gains as confirmed.
+
+### v0.8.6 personal acquisition gate
+- Core onboarding works without an A9Garage account (catalog build path evidenced).
+- JSON reimport and screenshot review preserve verified observations; provenance kinds stay distinct.
+- Screenshot OCR is not claimed until measured on representative real screenshots.
+- Optional extension remains user-initiated with minimal permissions and no credential/cookie collection.
+- Catalog-match counts are not treated as usable current-stat coverage.
