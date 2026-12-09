@@ -32,3 +32,22 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 
 1. Logged-in capture: [VALIDATION-CAPTURE-INSTRUCTIONS.md](VALIDATION-CAPTURE-INSTRUCTIONS.md)
 2. Ground truth intake under private `validation-rc1/ground-truth/` (gitignored)
+
+
+## Complete unlocked acquisition (2026-12-09)
+
+- Measured tracker acquisition: **276/276** unlocked IDs captured (24 locked excluded); **0** missing/duplicates/conflicts; class D/C/B/A/S **41/54/69/57/55**.
+- Card speed labels in capture: **8 MPH / 268 KM/H** (all requested MPH); per-endpoint resolve for compare: **523** resolved, **62** unresolved/ambiguous (of 585) — all 62 are KM/H-labeled endpoints under requested MPH with no dual-reference match (retained as ambiguous; not silently forced).
+- Isolated validation workspace: `validation-rc1-276` — open via `?workspace=validation-rc1-276` ([VALIDATION-WORKSPACE.md](VALIDATION-WORKSPACE.md)). Does not overwrite `local`.
+- Population catalog policy: **strict merge**. Batch applied **259** (= A9/merged ceiling). Four ASEC-complete cars remain blocked by conflict-nulling (`ferrari-12-cilindri`, `lamborghini-aventador-svj-roadster`, `mercedes-benz-clk-gtr`, `mosler-super-gt`). Conflict handling is not relaxed.
+- Independent in-game validation remains **0/276** until ground-truth evidence is added.
+- Private per-vehicle reports stay under gitignored `private/validation-rc1/`.
+
+## Population acceptance (2026-12-09)
+
+- Temp CORS server on **8799** stopped after PID identity check; API **8787**, Vite **5173**, PG **5545**, Auction ETL **5544** left running.
+- Workspace revision for `validation-rc1-276`: **1**. Operator `local` revision remains **1** / untouched after validation saves.
+- Display parse after SF90 field-level fix: **276/276** accepted (`error: null`); **1** car retains `field_issues` (SF90 extra speed fragment `235.5` preserved, leading endpoints kept).
+- Compare modes include tracker/calculated sides labeled `*_unverified` / `missing_*` — never as independently verified current; gold-max not substituted for missing current.
+- Intervention queue (overlapping): modifier **13**, manual_rank **34**, incomplete_ref/merge-blocked **4**, display_parse hard reject **0**, unknown_eip **0**. Four ASEC-complete merge-blocked cars are the only automatic recoveries if ASEC-only policy were chosen later; conflict handling stays strict.
+- Speed ambiguities: **62/585** — all `requested_mph_displayed_kmh_no_dual_reference_match`; units not forced.
