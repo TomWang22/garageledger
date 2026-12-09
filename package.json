@@ -1,6 +1,6 @@
 {
   "name": "garageledger",
-  "version": "0.9.3-rc",
+  "version": "1.0.0-rc.1",
   "private": true,
   "type": "module",
   "scripts": {

@@ -5,8 +5,8 @@ GarageLedger complements A9Garage rather than reproducing its event tools or EVO
 ## Infrastructure stance (v0.8.3+)
 Docker Compose on the existing Colima Docker runtime is the supported local PostgreSQL path. Do not add Kubernetes, microservices or unrelated infrastructure for complexity. Keep Auction ETL isolated. Product focus remains reference integration, configuration-driven calculations, reconciliation, persistence, analytics and HCI.
 
-## Current line (v0.9.3-rc)
-Local-first garage management with six workspaces, normalized personal persistence, DB RLS, A9 details-backed intermediate profiles, Playwright regression, and documented auth setup. See [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md).
+## Current line (v1.0.0-rc.1)
+Local-first **release candidate** with six workspaces, normalized personal persistence, DB RLS, A9 details-backed intermediate profiles, Playwright regression, and documented auth setup. See [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md).
 
 ## Next implementation gate
 - Independently validated slot-specific EIP effects (do not infer from totals alone).

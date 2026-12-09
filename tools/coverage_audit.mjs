@@ -208,9 +208,12 @@ for (const c of active) {
   let reason;
   if (!ref) reason = 'missing_identity';
   else if (c.raw.evo || c.raw.oc) reason = 'evo_or_overclock_modifier';
-  else if (c.raw.manualRank != null) reason = 'manual_rank_override';
   else if ((ref.raw?.conflicts || []).length) reason = 'reference_conflict';
-  else {
+  else if (c.raw.manualRank != null) {
+    reason = plan?.performanceOnly
+      ? 'manual_rank_performance_candidate'
+      : 'manual_rank_override';
+  } else {
     const profile = Number.isInteger(c.raw.upgStar) ? c.raw.upgStar : 0;
     const missing = c.raw.noEip ? {...(ref.raw?.star_profiles?.[profile]?.epic || {})} : {};
     const owned = preview(c, ref, profile, missing);

@@ -12,6 +12,7 @@ export function BatchConfig({cars, catalog, onApply}) {
       <h2>Batch reference candidates</h2>
       <p>
         {ready.length} of {rows.length} ready for review. Imported profiles are hints; applying candidates never verifies actual stats.
+        Manual-rank vehicles may receive performance-only candidates — calculated rank is never substituted for the imported rank.
         Missing reference fields and unresolved identities remain visible.
       </p>
       <input aria-label="Filter batch vehicles" placeholder="Search vehicles" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -44,9 +45,13 @@ export function BatchConfig({cars, catalog, onApply}) {
                 </td>
                 <td>{r.name}</td>
                 <td>{r.profile === 0 ? 'Stock' : r.profile + '★'}</td>
-                <td>{r.result.stats.rank ?? '—'}</td>
-                <td>{r.result.fieldStatus ? Object.entries(r.result.fieldStatus).filter(([, v]) => v === 'unknown').map(([k]) => k).join(', ') || 'resolved' : '—'}</td>
-                <td>{r.reason ?? 'Ready for review'}</td>
+                <td>
+                  {r.result.rankReview
+                    ? `manual ${r.result.rankReview.manualRank} · calc ${r.result.rankReview.calculatedRank ?? '—'} (not applied)`
+                    : (r.result.stats.rank ?? '—')}
+                </td>
+                <td>{r.result.fieldStatus ? Object.entries(r.result.fieldStatus).filter(([, v]) => v === 'unknown' || v === 'manual_rank_preserved').map(([k, v]) => `${k}:${v}`).join(', ') || 'resolved' : '—'}</td>
+                <td>{r.reason ?? (r.performanceOnly ? 'Ready · performance only' : 'Ready for review')}</td>
               </tr>
             ))}
           </tbody>
