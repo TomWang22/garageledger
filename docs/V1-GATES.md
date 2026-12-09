@@ -79,3 +79,10 @@ The React alpha still has a large main component. Split it into route-level page
 - Per-metric provenance/confirmation preserved independently.
 - Nonempty Dec 8 acceptance: 300/276 round-trip semantic parity + repeated backfill stable IDs.
 - Auth/RLS/two-account isolation tracked separately (auth PR) — not claimed here.
+
+### v0.9.1 authentication and tenant isolation gate
+- Local mode rejected in production profile / unsafe binds.
+- Server-derived owner keys only; client-supplied owner fields rejected.
+- `garageledger_app` runtime role + personal-table RLS; missing tenant context fails closed.
+- Guest→account migration preview never auto-overwrites.
+- DB two-account isolation tested in CI; real Supabase two-account HTTP isolation required before production claim.

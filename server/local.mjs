@@ -4,19 +4,19 @@ import {
   resolveStoreMode,
   readPersonalState,
   savePersonalState,
+  deletePersonalData,
 } from './personal-store.mjs';
+import {assertSafeRuntime, createPools, withTenant} from './tenant-db.mjs';
+import {previewGuestAccountMigration} from './guest-migration.mjs';
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
-import pg from 'pg';
 
-const {Pool} = pg;
-const pool = new Pool({
-  host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
-  database: 'garageledger',
-  user: 'garageledger',
-  password: process.env.GL_DB_PASSWORD,
-});
+const runtime = assertSafeRuntime();
+const storeMode = resolveStoreMode();
+const pools = createPools();
+const pool = pools.runtime;
+const port = Number(process.env.GL_API_PORT || 8787);
+const bind = runtime.bind;
 const authConfig = {
   mode: process.env.GL_AUTH_MODE || 'local',
   url: process.env.GL_SUPABASE_URL,
@@ -25,13 +25,29 @@ const authConfig = {
 if (!['local', 'account'].includes(authConfig.mode) || (authConfig.mode === 'account' && (!authConfig.url || !authConfig.key))) {
   throw Error('Invalid auth configuration');
 }
-const storeMode = resolveStoreMode();
-const port = Number(process.env.GL_API_PORT || 8787);
-const allowed = new Set(['http://127.0.0.1:5173', 'http://localhost:5173']);
+const allowed = new Set(
+  (process.env.GL_ALLOWED_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
 
 function reply(res, status, data) {
   res.writeHead(status, {'Content-Type': 'application/json'});
   res.end(JSON.stringify(data));
+}
+
+async function readBody(req, limit = 20_000_000) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (Buffer.byteLength(body) > limit) {
+      const err = new Error('Backup too large');
+      err.code = 'PAYLOAD_TOO_LARGE';
+      throw err;
+    }
+  }
+  return body;
 }
 
 http.createServer(async (req, res) => {
@@ -41,7 +57,7 @@ http.createServer(async (req, res) => {
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       return res.end();
@@ -53,6 +69,8 @@ http.createServer(async (req, res) => {
         ok: true,
         mode: authConfig.mode,
         personalStore: storeMode,
+        rlsEnforced: pools.rlsEnforced,
+        bind,
         note: authConfig.mode === 'local'
           ? 'Local-development mode must never be exposed on the public internet'
           : undefined,
@@ -69,33 +87,59 @@ http.createServer(async (req, res) => {
       return reply(res, 200, mergeReferences(rows));
     }
 
-    if (req.url !== '/workspace') return reply(res, 404, {error: 'Not found'});
-
     // Owner key is server-derived only — never trust client-supplied tenant IDs.
     const identity = await resolveIdentity(req.headers.authorization, authConfig);
+
+    if (req.url === '/workspace/migration-preview' && req.method === 'POST') {
+      if (!identity) return reply(res, 401, {error: 'Authentication required'});
+      if (authConfig.mode === 'local') return reply(res, 400, {error: 'Guest migration preview requires account mode'});
+      let d;
+      try {
+        d = JSON.parse(await readBody(req));
+      } catch (e) {
+        if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
+        return reply(res, 400, {error: 'Invalid JSON'});
+      }
+      const account = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
+      const preview = previewGuestAccountMigration(account.state, d.guestState);
+      return reply(res, 200, preview);
+    }
+
+    if (req.url === '/workspace/export' && req.method === 'GET') {
+      if (!identity) return reply(res, 401, {error: 'Authentication required'});
+      const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
+      return reply(res, 200, {revision: out.revision, state: out.state, store: out.store, exportedAt: new Date().toISOString()});
+    }
+
+    if (req.url === '/workspace' && req.method === 'DELETE') {
+      if (!identity) return reply(res, 401, {error: 'Authentication required'});
+      const confirm = req.headers['x-confirm-delete'];
+      if (confirm !== 'DELETE-MY-GARAGE') {
+        return reply(res, 400, {error: 'Confirmation required: header X-Confirm-Delete=DELETE-MY-GARAGE'});
+      }
+      await withTenant(pool, identity, async (client) => deletePersonalData(client, identity));
+      return reply(res, 200, {deleted: true, ownerDerivedServerSide: true});
+    }
+
+    if (req.url !== '/workspace') return reply(res, 404, {error: 'Not found'});
     if (!identity) return reply(res, 401, {error: 'Authentication required'});
 
     if (req.method === 'GET') {
-      const client = await pool.connect();
-      try {
-        const out = await readPersonalState(client, identity, storeMode);
-        return reply(res, 200, {revision: out.revision, state: out.state, store: out.store});
-      } finally {
-        client.release();
-      }
+      const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
+      return reply(res, 200, {revision: out.revision, state: out.state, store: out.store});
     }
 
     if (req.method === 'PUT') {
-      let body = '';
-      for await (const chunk of req) {
-        body += chunk;
-        if (Buffer.byteLength(body) > 20_000_000) return reply(res, 413, {error: 'Backup too large'});
-      }
       let d;
       try {
-        d = JSON.parse(body);
-      } catch {
+        d = JSON.parse(await readBody(req));
+      } catch (e) {
+        if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
         return reply(res, 400, {error: 'Invalid JSON'});
+      }
+      // Reject client-supplied owner impersonation fields if present.
+      if (d.ownerKey || d.owner_key || d.accountId || d.userId) {
+        return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
       }
       if (!/^\d+$/.test(String(d.revision)) || d.state?.schema !== 'garageledger-1' || !Array.isArray(d.state.cars) || !Array.isArray(d.state.imports)) {
         return reply(res, 400, {error: 'Invalid snapshot'});
@@ -117,6 +161,7 @@ http.createServer(async (req, res) => {
     return reply(res, 405, {error: 'Method not allowed'});
   } catch (e) {
     console.error(e.message);
+    if (e.code === 'MISSING_TENANT') return reply(res, 401, {error: 'Missing tenant context'});
     reply(res, 503, {error: 'Database unavailable or request failed'});
   }
-}).listen(port, '127.0.0.1', () => console.log(`Local API http://127.0.0.1:${port} personalStore=${storeMode}`));
+}).listen(port, bind, () => console.log(`Local API http://${bind}:${port} mode=${authConfig.mode} store=${storeMode} rls=${pools.rlsEnforced}`));
