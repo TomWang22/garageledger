@@ -88,9 +88,13 @@ Do not claim complete garage coverage.
 - Measured Dec 8 coverage after ASEC cohort + A9 lite merge (unlocked denominator 276): catalog matched 272; stock calculable 259; requested-profile fully calculable 71; validated EIP stat/rank effects still **0**; automatic batch eligible 70.
 - Synthetic fixtures exercise algorithm edges; live cohort endpoints confirm stock / star / no-EIP paths for Lotus, Temerario, Devel, Manifesto (asymmetric requirements), Camaro (zero EIP / EVO bypass).
 
+## Personal acquisition (v0.8.6)
+See [PERSONAL-ACQUISITION.md](PERSONAL-ACQUISITION.md). Shared reference acquisition (this document) is separate from private player onboarding. Catalog build + review do not require an A9Garage account. Screenshot OCR remains unclaimed until measured.
+
 ## Still open
 - Maintainer export / explicit reuse license
 - Independently validated slot-specific EIP effects (derived averages remain candidates only)
+- Evidenced local OCR for screenshot categories
 - Full identity registry beyond reviewed aliases + provisional A9 slugs
 - Normalized personal storage and production tenant isolation
 - Production authentication / two-account isolation evidence
