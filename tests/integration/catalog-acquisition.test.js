@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import pg from 'pg';
 import {parseAsecCarSingle} from '../../src/asec-json.js';
 
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const password = process.env.GL_DB_PASSWORD;
 const port = Number(process.env.GL_DB_PORT || 5545);
 
@@ -41,6 +45,7 @@ test('acquired-style ASEC record publishes without erasing unrelated cars', asyn
   const p = pool();
   const client = await p.connect();
   try {
+    await client.query(readFileSync(join(root, 'db/001.sql'), 'utf8'));
     await client.query('BEGIN');
     const before = await client.query('SELECT count(*)::int AS n FROM cars');
     const {rows: [release]} = await client.query(
