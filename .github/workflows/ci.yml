@@ -1,0 +1,36 @@
+name: checks
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: garageledger
+          POSTGRES_USER: garageledger
+          POSTGRES_PASSWORD: ci-test-password
+        ports:
+          - 5545:5432
+        options: >-
+          --health-cmd "pg_isready -U garageledger -d garageledger"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      GL_DB_PASSWORD: ci-test-password
+      GL_DB_PORT: '5545'
+      GL_API_PORT: '8787'
+      GL_AUTH_MODE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: python3 tools/test_capture.py
+      - name: PostgreSQL integration tests
+        run: npm run test:integration

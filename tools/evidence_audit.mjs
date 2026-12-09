@@ -1,0 +1,2 @@
+import fs from 'node:fs';import {validateEffectEvidence} from '../src/effect-evidence.js';
+const [input,output]=process.argv.slice(2);if(!input||!output)throw Error('Usage: node tools/evidence_audit.mjs observations.json report.json');const report=validateEffectEvidence(JSON.parse(fs.readFileSync(input,'utf8')));fs.writeFileSync(output,JSON.stringify(report,null,2));console.log(`${report.length} scoped transitions; no automatic validation or publication`);

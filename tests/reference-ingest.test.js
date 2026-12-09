@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {parseAsec} from '../src/reference-ingest.js';import {planBatch,applyBatch} from '../src/batch-config.js';
+const meta={carId:'fixture',name:'Synthetic',carClass:'B',maxStars:2,sourceUrl:'https://asec.tools/cars/123',speedUnit:'km/h',orderConfirmed:true};
+const stat='Rank: 100\nTop Speed: 160.9344\nAcceleration: 50\nHandling: 40\nNitro: 30\n';
+const block=(stars,stage,common,epic,cost)=>`${stars}\n${stat}Upgrades\nStage: ${stage}\nUncommon Parts:\n${common}\nRare Parts:\n0 0 0 0\nEpic Parts:\n${epic}\nCost\nCumulative: ${cost}\nGarage Value\nCumulative: 1 / 2\n`;
+const text='Stock Stats\n'+stat+block('★',1,'1 0 0 1','0 0 0 0',60)+block('★★',2,'1 2 0 1','0 1 0 0',190)+'Upgrades Cost\nStage 1: 10\nStage 2: 20\nUncommon Import Part: 10\nRare Import Part: 15\nEpic Import Part: 30\nGarage Value\nStage 1: 999\n';
+test('parse asymmetric requirements and exact cumulative costs',()=>{const r=parseAsec(text,meta);assert.equal(r.stock_stats.top_speed_mph,100);assert.equal(r.star_profiles[2].epic.acceleration,1);assert.equal(r.upgrade_costs_complete,true);assert.equal(r.upgrade_costs.reduce((s,x)=>s+x.credits,0),190);assert.equal(r.upgrade_costs.find(x=>x.kind==='epic').required_stars,2)});
+test('cost discrepancy prevents schedule publication',()=>{const r=parseAsec(text.replace('190','191'),meta);assert.equal(r.upgrade_costs_complete,false);assert.deepEqual(r.upgrade_costs,[])});
+test('missing performance does not erase valid costs',()=>{const r=parseAsec(text.replaceAll('Handling: 40','Handling: ?'),meta);assert.equal(r.stock_stats.handling,null);assert.equal(r.upgrade_costs_complete,true)});
+test('unit and ordering must be explicit',()=>assert.throws(()=>parseAsec(text,{...meta,orderConfirmed:false})));
+const r=parseAsec(text,meta),ref={...r,raw:r},car={active:true,raw:{carId:'fixture',car:'Synthetic',star:2,upgStar:0,manualRank:null},revision:0,current:{rank:99},status:'verified'};
+test('batch stock candidate preserves observation and imported settings',()=>{const s={cars:[car],catalog:{fixture:ref}};assert.equal(planBatch(s.cars,s.catalog)[0].reason,null);const n=applyBatch(s,['fixture']);assert.equal(n.cars[0].quickCandidate.stats.rank,100);assert.deepEqual(n.cars[0].current,car.current);assert.deepEqual(n.cars[0].raw,car.raw)});
+test('manual rank and EVO skipped',()=>{for(const flags of [{manualRank:99},{evo:true}])assert.ok(planBatch([{...car,raw:{...car.raw,...flags}}],{fixture:ref})[0].reason)});
+test('no-EIP flag cannot silently use full profile',()=>{const row=planBatch([{...car,raw:{...car.raw,upgStar:2,noEip:true}}],{fixture:ref})[0];assert.equal(row.missing.acceleration,1);assert.ok(row.reason)});

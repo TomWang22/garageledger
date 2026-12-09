@@ -1,0 +1,34 @@
+# Primary local development database path (v0.8.3+).
+# Project name isolates containers, volumes and networks from Auction ETL and other workloads.
+name: garageledger
+
+services:
+  db:
+    image: postgres:17
+    container_name: garageledger-db-1
+    environment:
+      POSTGRES_DB: garageledger
+      POSTGRES_USER: garageledger
+      POSTGRES_PASSWORD: ${GL_DB_PASSWORD:?Set GL_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${GL_DB_PORT:-5545}:5432"
+    volumes:
+      - ledger_pg:/var/lib/postgresql/data
+    networks:
+      - garageledger
+    healthcheck:
+      test: ["CMD", "/usr/bin/pg_isready", "-U", "garageledger", "-d", "garageledger"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 20s
+    restart: unless-stopped
+
+networks:
+  garageledger:
+    name: garageledger_net
+    driver: bridge
+
+volumes:
+  ledger_pg:
+    name: garageledger_pg

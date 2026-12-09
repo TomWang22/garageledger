@@ -1,0 +1,44 @@
+# Cursor handoff — next milestone
+
+Continue this repository, not a rewrite. First inspect README, src/model.js, src/display-capture.js, tools/capture_garage.js, db/001.sql and k8s/. Preserve existing pages, current-only comparisons, green/red deltas, star counts, backups and local API. Do not fabricate catalog data or claim production readiness.
+
+## P0 — establish a working baseline
+- Install dependencies, generate lockfile, run tests and build. Start React and inspect in browser; fix compilation/runtime issues. Use Docker Compose on the existing Colima Docker runtime (project `garageledger`, host port 5545). Do not enable Kubernetes/K3s or restart Colima. Never touch Auction ETL containers, networks, volumes or port 5544. Run migration and verify health, save/restore, volume persistence and revision conflicts. Never delete the GarageLedger volume or reset credentials blindly.
+- Use the actual A9Garage ownership export provided locally (not committed). Capture one class first, inspect real DOM and record redacted HTML fixtures for representative cards. Update selectors from evidence, not guesses. Match stable IDs where exposed; otherwise unique names with explicit ambiguity review. Ensure no hidden credentials or private storage are collected.
+- Implement robust extraction of rendered per-row columns, units, rank roles, stars, class, max stars and extra nitro badges only when semantically identified. Preserve raw values and labels; reject unknown layouts. Test virtualized or filtered card coverage; add batch capture merge/report. Do not promote website data to verified observations. Make candidate review explicit and class-wide; show counts and unresolved records.
+- Run full 276-car acceptance test and report actual coverage. Validate import, draft use, correction, verify, comparison and JSON round-trip in browser. Check no verified values overwritten or silently lost.
+
+## P1 — public catalog acquisition
+- Investigate public car list/detail resources and EVO/upgrade calculator network requests. Record exact source URLs, schemas, units, version, attribution and authorization. Prefer maintainer-provided structured dataset. No recursive collection until permissions confirmed. Build isolated adapter and tests only for observed shapes. Costs and EVO effects must preserve raw semantics, not assume additive stats.
+- Publish a staged catalog transactionally; report differences and completeness. Maintain stable car IDs and versioned reference records. Add class/max-star enrichment without changing personal observations. Test new game updates and missing records.
+
+## P2 — production data model and UX
+- Refactor large main.jsx into routes, shared design components and feature modules. Keep comparison visualizations in tabs; default two-car cards, larger selections table. No arbitrary comparison cap. Preserve keyboard focus during bulk edits.
+- Normalize personal records, upgrade stages, EIP slots, EVO owned/equipped parts, observations and comparison lists; migration from JSONB must be lossless and tested. Implement authentication and OAuth with proper user isolation, least privilege and cross-user tests before deployment. Do not expose unauthenticated local API.
+
+## Deliverables per milestone
+Actual code changes, automated test evidence, browser screenshots with synthetic or consented data, measured capture coverage, known failures, migration/rollback instructions. Do not mark a feature completed merely because source code exists. No personal export, credentials, HARs or database dumps in Git. Update README and architecture docs to describe implemented behavior only. Keep A9Garage complementary, not a simulator clone.
+
+## v0.5 alpha handoff
+Start with docs/V1-GATES.md and docs/AUTH.md. Test the MV3 extension against the actual garage before changing selectors. Report extraction coverage and include sanitized DOM fixtures. Test optional account mode against real Supabase using two accounts and verify the account UUID is server-derived; do not expose local mode. Verify the Investment page against an authorized complete cost schedule. Split main.jsx only after regression tests preserve current behavior. Do not tag 1.0 until every V1 gate has measured evidence.
+
+## v0.6 handoff
+Read docs/QUICK-CONFIG.md first. Preserve the new Quick configuration page and tests. Implement source acquisition and strict nested profile validation before publishing real data. Test stock at six owned stars, intermediate star profiles, no EIP vehicles, locked EIP slots, partial EIPs, missing effects, EVO/OC and stale observations. Finish batch confirmation and individual slot effects before release. Do not treat reference candidates as verified. Run the profile audit on the user's private export and report actual coverage. Keep Colima namespace and credentials intact.
+
+## v0.7 priority handoff
+Read docs/ASEC-INGESTION.md. Obtain permission and capture real rendered fixtures for at least one vehicle per class, including no-EIP, asymmetric requirements and missing stats. Confirm units and car identity; compare each cumulative total. Test actual browser text against the adapter before bulk acquisition. Implement a field-level multi-provider merge with explicit conflict reporting and provenance; acquire and validate A9Garage rank and stat effects. Run npm install, npm run build, browser tests, existing Colima database tests, and authenticated isolation tests. Keep existing namespace and volume. Do not publish or mark V1 complete until launch gates pass.
+
+## v0.8 continuation (supersedes earlier multi-source merger task)
+
+Read docs/MULTI-SOURCE.md. Verify live captures on a small authorized sample, explicitly map IDs and game versions, compare the actual rendered formats against the parsers, and run the merge audit with the private garage export. Resolve discrepancies before publishing; do not loosen validation to increase coverage. Test actual PostgreSQL GET /catalog with two complementary releases and a conflicting release; verify coverage UI and stale candidate protection in browser. Acquire independent evidence of stat and rank increments, including intermediate-star EIPs, and implement slot-specific effects only when supported. Next priorities: normalized personal storage and tenant isolation, browser accessibility and production acceptance. Keep the existing garageledger namespace and database volume; do not reset credentials. No V1 tag until documented acceptance gates pass.
+
+## v0.8.1 immediate handoff
+Read docs/ACQUISITION.md. Run the existing test suite, then capture authorized real public car pages using tools/capture_reference_page.js and stage them with tools/capture_review.mjs. Compare actual layouts to the offline parsers, add sanitized fixtures, and measure batch enrichment against the private export. Do not invent API endpoints or mark effect evidence validated merely because repeated deltas agree. Implement source compatibility and slot-specific effect handling after evidence is obtained. Preserve the v0.8 functionality and existing Colima database.
+
+## v0.8.2 deployment and repository checkpoint
+
+Packaged K3s handoff. Superseded for local development by v0.8.3 Compose baseline.
+
+## v0.8.3 Compose and GitHub baseline
+
+Read docs/DEPLOYMENT.md. Primary database path is Docker Compose project `garageledger` on Colima Docker (Postgres 17, host 127.0.0.1:5545, dedicated network/volume). Do not enable K3s, restart Colima, or interfere with Auction ETL. Kubernetes files under `k8s/` are optional untested examples only. Verify database persistence and API health. Preserve git history in `/Users/tom/garageledger-rc`, review staged files for private data and secrets, keep `package-lock.json`, and maintain the private GitHub repository `garageledger`. CI must use `npm ci`, unit tests, Vite build, Python normalization and isolated Postgres integration tests. After the baseline, continue acquisition, slot-specific effects, normalized persistence and auth — not additional infrastructure. Do not claim CI success without Actions evidence.

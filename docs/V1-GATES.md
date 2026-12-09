@@ -1,0 +1,37 @@
+# Release acceptance matrix
+
+Current release: 0.5.0-alpha. This is not V1 and no public service is deployed.
+
+| Milestone | Source included | Exit gate still required |
+|---|---|---|
+| 0.4 extraction | ownership import, capture parser, raw candidate review | actual DOM capture, independent identity and field-role validation, coverage report on 276 cars |
+| 0.5 application | class cards/editor, review queue, compare cards/table/charts/heatmap, investment tabs, account forms | npm install/build, browser smoke and keyboard/mobile accessibility tests |
+| 0.6 persistence | PostgreSQL snapshot API, revision checks, account-key derivation; Compose (primary) or optional K8s examples | run migrations, restore after GarageLedger-only container restart, two-account HTTP isolation tests, least privilege DB roles |
+| 0.7 catalog | reference normalizer, publication script, cost calculation | authorized data acquisition, complete cost schedules, EVO definitions/effects, validated updates |
+| 0.8 accounts | Supabase email/password, Google OAuth, reset wiring; provider-verified identity | configure provider, validate sessions and redirects, email delivery, deletion and backup workflows; verify tenant isolation |
+| 0.9 production | architecture and deployment runbook | normalized personal records or explicit reviewed snapshot tradeoff, row-level isolation, HTTPS, secrets, rate limits, monitoring, automated backups, restore drill |
+| 1.0 | scope defined | all gates passed, no unresolved critical defects, privacy and attribution reviewed |
+
+## Browser acceptance checklist
+- Import actual file: 300 unique records, 276 active, 24 locked. Repeat import and confirm unchanged verified observations persist.
+- Capture representative normal, partial, no-EIP and EVO cars, similar names, two-/three-column stats and nitro-speed badges. Inspect extracted identity and role. Rejected rows stay raw.
+- Edit a class with keyboard; confirm invalid entries cannot partially commit a batch. Test reload, unsaved navigation, import preview conflicts.
+- Select all unlocked cars, change baseline, switch tabs, sort both directions, verify missing data stays last and all tabs use same verified values.
+- Verify cost totals only for complete catalog schedules; test unknown counts and incomplete schedules.
+- Download JSON, restore and compare observations/parts/source history.
+- In account mode, use two real accounts; attempt cross-account access and stale revisions; sign out and verify guest and other account caches remain isolated. No production exposure before passing.
+- Test mobile and desktop layouts, keyboard focus and contrast. Check console and network errors.
+
+## Remaining design debt
+The React alpha still has a large main component. Split it into route-level pages after browser behavior is captured by tests. No URL-based router yet. No authoritative car images, maximum stars or actual EVO part inventory catalog bundled. No screenshot OCR or racing simulation by design. Current investment only covers standard slots. Account snapshots are manually saved/restored; no automatic cloud synchronization. Account deletion and full production deployment are not implemented.
+
+### v0.8 additional gates
+- Live provider captures reproduce normalized values; source reuse permission and game version compatibility documented.
+- PostgreSQL integration proves complementary fields survive and conflicts are visible; stale candidates cannot be applied after catalog refresh.
+- Explicit identity mapping and verified per-slot effects; no automatic use of published but unvalidated gains.
+
+### v0.8.3 infrastructure gate
+- Docker Compose on existing Colima Docker is the primary local database path; Auction ETL remains untouched.
+- Kubernetes / K3s is not required for development or V1; `k8s/` examples stay optional and untested unless explicitly validated.
+- Private GitHub repository, lockfile-based CI (`npm ci`), unit/build/Python checks and isolated Postgres integration tests have measured evidence.
+- Snapshot persistence is proven; normalized personal storage and production tenant isolation remain separate gates.

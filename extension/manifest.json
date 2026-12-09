@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"GarageLedger Capture","version":"0.5.0","description":"User-initiated capture of visible A9Garage cards. No network transmission.","permissions":["activeTab","scripting"],"action":{"default_popup":"popup.html"}}

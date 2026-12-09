@@ -1,0 +1,151 @@
+# GarageLedger
+
+**Import. Reconcile. Compare. Preserve.**
+
+GarageLedger is an independent, local-first data management companion for Asphalt Legends. Its engineering goal is to reconcile incomplete third-party exports, versioned reference datasets and human observations without inventing values or destroying provenance. The game provides a concrete case study in ETL, schema drift, identity resolution, human-in-the-loop validation, persistent state, analytical interfaces and deployment automation.
+
+## Why build it?
+
+An A9Garage export records ownership and progression but omits performance measurements, maximum stars, classes, component selections and costs. A rank is not a unique description of an upgrade configuration. The public catalog and rendered personal cards are distinct data sources; neither is proof of actual in-game performance. GarageLedger maintains these boundaries and lets a user review candidates before committing verified values.
+
+```mermaid
+flowchart LR
+  A[Ownership JSON] --> I[Identity reconciliation]
+  B[User-visible garage capture] --> P[Strict parser]
+  P --> I
+  C[Authorized public reference data] --> V[Versioned catalog validator]
+  V --> D[(PostgreSQL catalog)]
+  D --> I
+  I --> Q[Review candidates / reject ambiguities]
+  Q --> H[Human confirmation against game]
+  H --> S[Personal workspace]
+  S --> E[Comparison and analytics]
+  S --> X[Lossless JSON backup]
+  S --> R[(PostgreSQL snapshot)]
+```
+
+## Architecture and runtime
+
+```mermaid
+flowchart TB
+  subgraph Mac[macOS host]
+    UI[React Vite :5173]
+    API[Node API :8787]
+    UI --> API
+    API --> PG[Postgres 127.0.0.1:5545]
+  end
+  subgraph Colima[Colima Docker runtime]
+    GL[Compose project garageledger]
+    ETL[Auction ETL :5544 untouched]
+  end
+  PG --> GL
+```
+
+React/Vite for interaction; Node and PostgreSQL for local snapshot persistence and normalized reference data; Python and JavaScript for extraction/validation. No production authentication or multi-user isolation yet. The API is loopback-only and must not be exposed publicly. User records currently persist in browser storage with explicit PostgreSQL snapshot save/restore, not a normalized multi-tenant store.
+
+Kubernetes / K3s is **not** a development or V1 dependency. Optional example manifests remain under `k8s/` and are untested.
+
+## Quick start (Colima Docker + Compose)
+
+**v0.8.3 primary path: Docker Compose.** Host PostgreSQL port **5545** avoids Auction ETL **5544**, **5440** and standard **5432**. Availability must still be checked. Do not restart Colima or touch other containers. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).
+
+```sh
+cp .env.example .env   # set GL_DB_PASSWORD
+lsof -nP -iTCP:5545 -sTCP:LISTEN
+docker compose -p garageledger up -d db
+./db/migrate.sh
+npm ci
+```
+
+In separate terminals run `npm run api` and `npm run dev`. Open http://localhost:5173. API health: http://127.0.0.1:8787/health. Change `GL_DB_PORT` only if 5545 is occupied. Historical K3s notes: [legacy setup](docs/LEGACY-SETUP.md).
+
+## Personal extraction workflow (experimental)
+
+1. Export A9Garage JSON and import it into GarageLedger. Apply preview.
+2. Open the corresponding A9Garage garage in Chrome, clear filters and expose all cards. Select mph or km/h consistently.
+3. Review `tools/capture_garage.js`; run it as a DevTools Sources snippet on that page and select the exact original export. Download the capture. No external network calls or hidden storage access.
+4. Import the capture in GarageLedger. Preview parsed/rejected counts and apply. In My Garage > Bulk edit, expand Website capture and choose Use as draft. Check against the actual game before verifying. Rank is not inferred from a card. Unsupported rows remain raw, not guessed.
+5. Download complete JSON backup, optionally save to PostgreSQL in Settings. Comparisons use verified current values only.
+
+See [extraction runbook](docs/EXTRACTION.md) for failure handling, [catalog documentation](docs/CATALOG.md) for reference publication, and [Cursor handoff](CURSOR_TASKS.md) for the next implementation milestone.
+
+## Verification and boundaries
+
+Historical v0.4 baseline: 11 Node tests passed including the December 8 export (300 records, 276 unlocked, 24 locked). Parser tests use synthetic card-text fixtures modeled on supplied screenshots, not a live DOM. The parser retains the first, second and optional third visible values separately; their semantics require validation. Browser capture, React build, PostgreSQL and K3s integration remain untested in this environment. No real upgrade-cost/EVO dataset is bundled; permission and data endpoint discovery remain unresolved. No user garage files are included in the project ZIP. Do not use this as a production multi-user service.
+
+## Attribution
+
+A9Garage is an independent external source, not a partner. Its public catalog and EVO Lab are research references. Check applicable terms and source permissions before automated collection or redistribution. No game images or third-party catalog dump is bundled. GarageLedger is not affiliated with Gameloft or A9Garage.
+
+## v0.5 alpha continuation — towards V1
+
+This release adds a review queue, data-coverage dashboard, sortable current-stat comparisons, reference-cost accounting with coverage, source page, optional Supabase account development integration, and a Chrome MV3 capture extension. It retains the v0.4 importer and K3s deployment. Current personal persistence is explicit snapshot save/restore, not normalized or automatically synchronized.
+
+### Capture without pasting into DevTools
+
+Open Chrome `chrome://extensions`, enable Developer mode, choose **Load unpacked** and select `extension/`. On the visible A9Garage garage, open the extension, choose the matching original JSON, and capture. Import the downloaded candidate file into GarageLedger. The extension uses activeTab and scripting only, makes no network requests, and never collects cookies. It is experimental and its selectors require actual DOM validation. No public extension distribution yet.
+
+### Accounts and release gates
+
+See [account setup](docs/AUTH.md) and [V1 acceptance matrix](docs/V1-GATES.md). The account forms and server identity adapter are implemented but not live-tested. The release is still an alpha; production authentication, database isolation and extraction coverage are not proven.
+
+```mermaid
+flowchart LR
+ A[Supabase Auth] -->|Bearer token| B[Loopback API]
+ B -->|Verify token with provider| A
+ B -->|Provider UUID workspace key| C[(PostgreSQL snapshots)]
+ D[Guest browser storage] --- E[Separate account browser storage]
+ E -->|Explicit save / restore| B
+```
+
+19 dependency-free Node tests passed with the actual December 8 export supplied as a private fixture. Identity tests mock the provider; they are not end-to-end security tests. See release gates for remaining runtime checks.
+
+## v0.6 alpha — quick configuration
+
+A new Quick configuration workspace separates ownership stars, upgrade-equivalent profile and missing EIPs by attribute. Stock and star profiles are loaded from the existing catalog cache. Validated uniform additive effects can adjust stats and rank independently. Unsupported values remain unknown. Candidates are stored separately from observations and can be loaded into Bulk edit for verification. See [contract and remaining gates](docs/QUICK-CONFIG.md).
+
+```mermaid
+flowchart LR
+ A[Ownership JSON] --> B[Owned stars and profile hint]
+ C[Versioned catalog] --> D[Quick configuration]
+ B --> D
+ D --> E[Reference candidate]
+ E --> F[Explicit in-game review]
+ G[Manual stats] --> F
+ F --> H[Verified observations]
+ H --> I[Comparison]
+```
+
+Verification: 26 Node tests and one Python normalization test passed in the packaging environment. React dependency installation/build, browser and database integration are not verified. Full provider catalog and exact slot effects are not included.
+
+## v0.7 alpha — catalog staging and batch enrichment
+
+The new offline ASEC text adapter (`tools/asec_import.mjs`) normalizes star profiles and asymmetric part requirements, converts speed units, and reconciles cumulative prices before emitting a complete cost schedule. See [ASEC ingestion runbook](docs/ASEC-INGESTION.md). Quick Configuration now has Individual and Batch tabs; batch saves reference candidates, never verified observations. `tools/batch_audit.mjs` reports eligible versus blocked records. This release does not include a live scraper or an acquired external dataset.
+
+```mermaid
+flowchart LR
+  A[Authorized rendered capture] --> B[Explicit identity and unit mapping]
+  B --> C[Parser and cost reconciliation]
+  C --> D[Staged catalog JSON]
+  D --> E[Reviewed catalog publication]
+  E --> F[(PostgreSQL)]
+  F --> G[Batch reference candidates]
+  H[Ownership export] --> G
+  G --> I[Human verification]
+```
+
+## v0.8 alpha — multi-source catalog
+
+See [Multi-source integration](docs/MULTI-SOURCE.md) for architecture, acquisition instructions and remaining limitations. The API now merges the latest per-provider reference record for each mapped car, preserving field provenance and conflicts. Data sources includes a coverage matrix. The offline rank adapter retains published gains without claiming validation. A direct final-star no-EIP endpoint avoids unnecessary estimation. Current observations remain independent of reference candidates. 43 JavaScript tests and one Python normalization test pass; browser and database runtime tests are outstanding.
+
+## v0.8.1 acquisition readiness
+
+See [Acquisition and effect evidence](docs/ACQUISITION.md) for the local reference capture, SHA-256 staging and per-EIP observation audit workflow. These utilities preserve raw evidence; they do not establish an authorized live dataset or automatically validate increments. The quick configuration engine now rejects unknown EIP keys and refuses to save fully blocked candidates. No new database migration. Live acquisition, browser build, PostgreSQL and authentication remain unverified.
+
+## v0.8.2 infrastructure handoff
+
+Default host PostgreSQL port standardized to 5545. Packaged K3s examples were introduced; live cluster verification remained outstanding.
+
+## v0.8.3 Compose baseline
+
+Docker Compose on the existing Colima Docker runtime is the primary development database path. Compose project `garageledger`, dedicated network/volume, host port 5545, PostgreSQL 17. Kubernetes manifests are retained only as optional untested examples and are not required for V1. See [deployment/GitHub runbook](docs/DEPLOYMENT.md), [acquisition](docs/ACQUISITION.md) and [Cursor tasks](CURSOR_TASKS.md).

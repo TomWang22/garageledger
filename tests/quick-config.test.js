@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {preview,applyQuick,coverage} from '../src/quick-config.js';
+const stats={rank:1000,top_speed_mph:200,acceleration:80,handling:70,nitro:60};const c={active:true,raw:{carId:'x',star:6,upgStar:0},revision:1,status:'verified',current:stats};const r={stock_stats:stats,raw:{star_profiles:{5:{stats,epic:{top_speed:1,acceleration:2,handling:0,nitro:1}}},epic_effects:{top_speed:{stat_gain:1,stat_validated:true,rank_gain:10,rank_validated:true}}}};
+test('max stars stock profile independent',()=>assert.deepEqual(preview(c,r,0).stats,stats));
+test('partial epic effects independent',()=>{let p=preview(c,r,5,{top_speed:1});assert.equal(p.stats.top_speed_mph,199);assert.equal(p.stats.rank,990)});
+test('missing effects stay unknown',()=>{let p=preview(c,r,5,{acceleration:1});assert.equal(p.stats.acceleration,null);assert.equal(p.stats.rank,null)});
+test('zero slots reject missing parts',()=>assert.ok(preview(c,r,5,{handling:1}).issues.some(x=>x.startsWith('Invalid'))));
+test('EVO and OC bypass',()=>assert.equal(preview({...c,raw:{...c.raw,evo:true}},r,0).stats.rank,null));
+test('candidate preserves verified observation and raw import',()=>{let s={cars:[c],catalog:{x:r}},n=applyQuick(s,'x',5,{top_speed:1});assert.deepEqual(n.cars[0].current,c.current);assert.deepEqual(n.cars[0].raw,c.raw);assert.equal(n.cars[0].quickCandidate.stats.rank,990)});
+test('coverage counts missing references',()=>assert.equal(coverage([c],{})[0].complete,false));
+test('unknown EIP field rejected',()=>assert.ok(preview(c,r,5,{speed:1}).issues.includes('Invalid missing EIP fields')));
+test('fully blocked candidates cannot be saved',()=>assert.throws(()=>applyQuick({cars:[c],catalog:{x:{...r,raw:{...r.raw,calculation_blocked:true}}}},'x',5,{})));
