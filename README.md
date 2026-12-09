@@ -198,3 +198,16 @@ Primary navigation collapses into six workspaces. My Garage hosts Collection, Bu
 ## v0.9.3 data quality and local-first release candidate
 
 Fresh Dec 8 coverage after joining authorized local A9Garage **details** (intermediate star profiles + upgrade costs) with the existing lite/ASEC cohort: requested-profile calculability **71 → 259**, batch-eligible **70 → 225**, validated EIP effects still **0**. Isolated operator acceptance owner `acceptance-v093` does not overwrite `local`. Auth operator guide: [AUTH-SETUP.md](docs/AUTH-SETUP.md). Consolidated matrix: [RELEASE-ACCEPTANCE.md](docs/RELEASE-ACCEPTANCE.md). Local-first RC is not blocked solely by missing optional Supabase credentials; public hosting remains blocked. Raw provider JSON stays private; redistribution is not authorized.
+
+
+## v1.0.0-rc.1 — local-first release candidate
+
+Package version `1.0.0-rc.1`. Supported scope is **local-first** operation (loopback API, local PostgreSQL, optional auth config). Hosted multi-user production remains unvalidated while live Supabase acceptance is blocked.
+
+- Fresh install probe: [CLEAN-INSTALL.md](docs/CLEAN-INSTALL.md) (`garageledger-fresh` on port 5546; never touches 5545/5544)
+- Synthetic demo: `node tools/seed_demo_workspace.mjs` then import `fixtures/demo-workspace.json`
+- Manual-rank vehicles may receive **performance-only** batch candidates; imported rank is preserved and calculated rank is not applied
+- Evidence matrix: [RELEASE-EVIDENCE-v1.0.0-rc.1.md](docs/RELEASE-EVIDENCE-v1.0.0-rc.1.md)
+- Operator checklist: [OPERATOR-WALKTHROUGH.md](docs/OPERATOR-WALKTHROUGH.md)
+
+Do not tag `v1.0.0` final from this RC automatically. Create `v1.0.0-rc.1` only after PR merge and post-merge verification.

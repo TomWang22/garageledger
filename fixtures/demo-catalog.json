@@ -1,0 +1,142 @@
+{
+  "provider": "garageledger-demo",
+  "version": "synthetic-demo-1",
+  "source_url": "https://example.invalid/garageledger-demo",
+  "acquired_at": "2026-12-09T00:00:00.000Z",
+  "game_version": "demo",
+  "game_version_compatible": true,
+  "reuse_authorized": true,
+  "redistribution_authorized": true,
+  "acquisition": {
+    "method": "hand-authored synthetic demonstration data",
+    "note": "Not real Asphalt Legends vehicles or publisher data"
+  },
+  "cars": [
+    {
+      "car_id": "demo-stock-sprint",
+      "name": "Demo Stock Sprint",
+      "class": "D",
+      "max_stars": 3,
+      "stock_stats": {"rank": 500, "top_speed_mph": 120, "acceleration": 40, "handling": 45, "nitro": 35},
+      "max_stats": {"rank": 900, "top_speed_mph": 140, "acceleration": 55, "handling": 58, "nitro": 50},
+      "no_eip_stats": {"rank": 900, "top_speed_mph": 140, "acceleration": 55, "handling": 58, "nitro": 50},
+      "star_profiles": {
+        "1": {
+          "stats": {"rank": 650, "top_speed_mph": 128, "acceleration": 46, "handling": 50, "nitro": 40},
+          "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}
+        },
+        "2": {
+          "stats": {"rank": 780, "top_speed_mph": 134, "acceleration": 50, "handling": 54, "nitro": 45},
+          "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}
+        },
+        "3": {
+          "stats": {"rank": 900, "top_speed_mph": 140, "acceleration": 55, "handling": 58, "nitro": 50},
+          "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}
+        }
+      },
+      "upgrade_costs": [
+        {"metric": "top_speed", "kind": "stage", "slot": 1, "credits": 1000, "required_stars": 1},
+        {"metric": "top_speed", "kind": "common", "slot": 1, "credits": 500, "required_stars": 1},
+        {"metric": "acceleration", "kind": "stage", "slot": 1, "credits": 1000, "required_stars": 1},
+        {"metric": "handling", "kind": "stage", "slot": 1, "credits": 1000, "required_stars": 1},
+        {"metric": "nitro", "kind": "stage", "slot": 1, "credits": 1000, "required_stars": 1}
+      ],
+      "upgrade_costs_complete": true,
+      "evo_supported": false,
+      "source_speed_unit": "mph",
+      "issues": [],
+      "demo": true
+    },
+    {
+      "car_id": "demo-mid-eip",
+      "name": "Demo Mid EIP Coupe",
+      "class": "B",
+      "max_stars": 4,
+      "stock_stats": {"rank": 1500, "top_speed_mph": 180, "acceleration": 60, "handling": 55, "nitro": 50},
+      "max_stats": {"rank": 2800, "top_speed_mph": 210, "acceleration": 78, "handling": 72, "nitro": 68},
+      "no_eip_stats": {"rank": 2400, "top_speed_mph": 200, "acceleration": 72, "handling": 68, "nitro": 62},
+      "star_profiles": {
+        "1": {
+          "stats": {"rank": 1800, "top_speed_mph": 188, "acceleration": 64, "handling": 58, "nitro": 54},
+          "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}
+        },
+        "2": {
+          "stats": {"rank": 2100, "top_speed_mph": 195, "acceleration": 68, "handling": 62, "nitro": 58},
+          "epic": {"top_speed": 1, "acceleration": 0, "handling": 0, "nitro": 1}
+        },
+        "3": {
+          "stats": {"rank": 2450, "top_speed_mph": 203, "acceleration": 73, "handling": 66, "nitro": 63},
+          "epic": {"top_speed": 1, "acceleration": 1, "handling": 1, "nitro": 1}
+        },
+        "4": {
+          "stats": {"rank": 2800, "top_speed_mph": 210, "acceleration": 78, "handling": 72, "nitro": 68},
+          "epic": {"top_speed": 2, "acceleration": 2, "handling": 1, "nitro": 2}
+        }
+      },
+      "upgrade_costs": [
+        {"metric": "top_speed", "kind": "stage", "slot": 1, "credits": 5000, "required_stars": 1},
+        {"metric": "top_speed", "kind": "common", "slot": 1, "credits": 2000, "required_stars": 1},
+        {"metric": "top_speed", "kind": "epic", "slot": 1, "credits": 15000, "required_stars": 2},
+        {"metric": "acceleration", "kind": "stage", "slot": 1, "credits": 5000, "required_stars": 1},
+        {"metric": "handling", "kind": "stage", "slot": 1, "credits": 5000, "required_stars": 1},
+        {"metric": "nitro", "kind": "stage", "slot": 1, "credits": 5000, "required_stars": 1},
+        {"metric": "nitro", "kind": "epic", "slot": 1, "credits": 15000, "required_stars": 2}
+      ],
+      "upgrade_costs_complete": true,
+      "evo_supported": false,
+      "source_speed_unit": "mph",
+      "issues": [],
+      "demo": true
+    },
+    {
+      "car_id": "demo-unknown-perf",
+      "name": "Demo Unknown Performance",
+      "class": "A",
+      "max_stars": 5,
+      "stock_stats": {"rank": 2000, "top_speed_mph": 190, "acceleration": 65, "handling": 60, "nitro": 55},
+      "max_stats": null,
+      "no_eip_stats": null,
+      "star_profiles": {
+        "1": {
+          "stats": {"rank": 2200, "top_speed_mph": null, "acceleration": 67, "handling": 61, "nitro": null},
+          "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}
+        }
+      },
+      "upgrade_costs": [],
+      "upgrade_costs_complete": false,
+      "evo_supported": false,
+      "source_speed_unit": "mph",
+      "issues": ["Incomplete intermediate profiles for demonstration"],
+      "demo": true
+    },
+    {
+      "car_id": "demo-gold-max",
+      "name": "Demo Gold Max GT",
+      "class": "S",
+      "max_stars": 6,
+      "stock_stats": {"rank": 3000, "top_speed_mph": 220, "acceleration": 80, "handling": 70, "nitro": 65},
+      "max_stats": {"rank": 5200, "top_speed_mph": 260, "acceleration": 95, "handling": 88, "nitro": 90},
+      "no_eip_stats": {"rank": 4800, "top_speed_mph": 250, "acceleration": 90, "handling": 84, "nitro": 85},
+      "star_profiles": {
+        "1": {"stats": {"rank": 3400, "top_speed_mph": 228, "acceleration": 83, "handling": 73, "nitro": 70}, "epic": {"top_speed": 0, "acceleration": 0, "handling": 0, "nitro": 0}},
+        "2": {"stats": {"rank": 3800, "top_speed_mph": 236, "acceleration": 86, "handling": 76, "nitro": 74}, "epic": {"top_speed": 1, "acceleration": 1, "handling": 0, "nitro": 0}},
+        "3": {"stats": {"rank": 4200, "top_speed_mph": 244, "acceleration": 89, "handling": 79, "nitro": 78}, "epic": {"top_speed": 1, "acceleration": 1, "handling": 1, "nitro": 1}},
+        "4": {"stats": {"rank": 4600, "top_speed_mph": 250, "acceleration": 91, "handling": 82, "nitro": 82}, "epic": {"top_speed": 2, "acceleration": 1, "handling": 1, "nitro": 1}},
+        "5": {"stats": {"rank": 4900, "top_speed_mph": 255, "acceleration": 93, "handling": 85, "nitro": 86}, "epic": {"top_speed": 2, "acceleration": 2, "handling": 2, "nitro": 2}},
+        "6": {"stats": {"rank": 5200, "top_speed_mph": 260, "acceleration": 95, "handling": 88, "nitro": 90}, "epic": {"top_speed": 3, "acceleration": 2, "handling": 2, "nitro": 2}}
+      },
+      "upgrade_costs": [
+        {"metric": "top_speed", "kind": "stage", "slot": 1, "credits": 20000, "required_stars": 1},
+        {"metric": "top_speed", "kind": "epic", "slot": 1, "credits": 80000, "required_stars": 2},
+        {"metric": "acceleration", "kind": "stage", "slot": 1, "credits": 20000, "required_stars": 1},
+        {"metric": "handling", "kind": "stage", "slot": 1, "credits": 20000, "required_stars": 1},
+        {"metric": "nitro", "kind": "stage", "slot": 1, "credits": 20000, "required_stars": 1}
+      ],
+      "upgrade_costs_complete": true,
+      "evo_supported": false,
+      "source_speed_unit": "mph",
+      "issues": [],
+      "demo": true
+    }
+  ]
+}

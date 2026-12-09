@@ -1,6 +1,6 @@
 # Release acceptance matrix
 
-Current tracked release line: **0.9.3-rc** (local-first). This is not V1 and no public hosted service is deployed. See [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) for the consolidated matrix.
+Current tracked release line: **1.0.0-rc.1** (local-first). This is not V1 and no public hosted service is deployed. See [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) for the consolidated matrix.
 
 | Milestone | Source included | Exit gate still required |
 |---|---|---|
@@ -105,3 +105,13 @@ The React alpha still has a large main component. Split it into route-level page
 - Auth setup guide present; live Supabase still environmentally blocked when keys empty.
 - Local-first RC not blocked solely by optional hosted auth — hosted/public deploy remains blocked.
 - Do not retroactively tag v0.9.0–v0.9.2; tag RC only after merge + operator approval.
+
+
+### v1.0.0-rc.1 local-first gate
+- Package `1.0.0-rc.1`; no retroactive v0.9.x tags.
+- Fresh install verified on isolated Compose project/port.
+- Synthetic demo fixtures committed and documented.
+- Manual-rank performance-only candidates preserve imported rank.
+- Operator walkthrough checklist published; personal sign-off required before tag.
+- Hosted multi-user / live Supabase still environmentally blocked when unset.
+- Tag `v1.0.0-rc.1` only after merge + post-merge verification — not `v1.0.0` final.
