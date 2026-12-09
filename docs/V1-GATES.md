@@ -64,3 +64,11 @@ The React alpha still has a large main component. Split it into route-level page
 - Comparison/investment continue to use verified (or complete cost) data only — no gold-max substitution.
 - Normalized personal schema is documented; JSONB workspaces remain authoritative until v0.9.0 dual-write.
 - Do not merge/tag a release until CI and measured coverage evidence pass.
+
+### v0.9.0 normalized persistence gate
+- Additive `db/002_personal_normalized.sql` applied; `workspaces` JSONB retained.
+- Dual-write / feature flag (`GL_PERSONAL_STORE`) evidenced; revision conflicts roll back atomically.
+- Idempotent backfill with dry-run, parity report and unsupported-field capture.
+- Import/export parity for supported observations; unresolved identities allowed.
+- Rollback path documented without volume deletion.
+- Production RLS / tenant isolation explicitly deferred to v0.9.1 (see AUTH.md).
