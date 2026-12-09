@@ -10,7 +10,7 @@ services:
     environment:
       POSTGRES_DB: garageledger
       POSTGRES_USER: garageledger
-      POSTGRES_PASSWORD: ${GL_FRESH_DB_PASSWORD:?Set GL_FRESH_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${GL_FRESH_DB_PASSWORD:?Set GL_FRESH_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:${GL_FRESH_DB_PORT:-5546}:5432"
     volumes:
