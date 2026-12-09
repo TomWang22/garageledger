@@ -1,3 +1,5 @@
+import {toCanonicalMph} from './speed-units.js';
+
 // Conservative parser for visible A9Garage cards. Candidates are NOT observations.
 export function parseCard(text) {
  const flat=text.replace(/\s+/g,' ').trim();
@@ -29,4 +31,16 @@ export function attachCapture(state,doc){
  }
  return {state:next,accepted,rejected};
 }
-export function candidateFields(c){const cap=c.displayCapture;if(!cap?.parsed||cap.revision!==c.revision)return null;const {speed_unit,metrics:m}=cap.parsed;return {top_speed_mph:speed_unit==='mph'?m.top_speed.displayed:Number((m.top_speed.displayed/1.609344).toFixed(1)),acceleration:m.acceleration.displayed,handling:m.handling.displayed,nitro:m.nitro.displayed};}
+export function candidateFields(c) {
+  const cap = c.displayCapture;
+  if (!cap?.parsed || cap.revision !== c.revision) return null;
+  const {speed_unit, metrics: m} = cap.parsed;
+  const speed = toCanonicalMph(m.top_speed.displayed, speed_unit);
+  // Accel / handling / nitro: never apply mph/km/h conversion.
+  return {
+    top_speed_mph: speed.ambiguous ? null : Number(speed.mph.toFixed(1)),
+    acceleration: m.acceleration.displayed,
+    handling: m.handling.displayed,
+    nitro: m.nitro.displayed,
+  };
+}

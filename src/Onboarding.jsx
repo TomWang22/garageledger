@@ -118,9 +118,9 @@ function ScreenshotPath({catalog, onReview}) {
       </label>
       <label>
         Speed unit{' '}
-        <select value={speedUnit} onChange={(e) => setSpeedUnit(e.target.value)} aria-label="Speed unit">
-          <option value="mph">mph</option>
-          <option value="km/h">km/h</option>
+        <select value={speedUnit} onChange={(e) => setSpeedUnit(e.target.value)} aria-label="Screenshot OCR speed unit (source label)">
+          <option value="mph">mph (preferred display)</option>
+          <option value="km/h">km/h (source label only)</option>
         </select>
       </label>
       <input

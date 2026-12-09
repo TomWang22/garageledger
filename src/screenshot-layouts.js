@@ -9,6 +9,8 @@
  * were not available in the local private set — unsupported layouts fall back to manual.
  */
 
+import {KMH_PER_MPH} from './speed-units.js';
+
 export const SUPPORTED_LAYOUTS = {
   a9garage_vehicle_card: {
     category: 'a9garage_vehicle_card',
@@ -194,6 +196,6 @@ export function parseByLayout(layout, text, options) {
 
 export function toMph(value, unit) {
   if (!finite(value)) return null;
-  if (unit === 'km/h') return Number((value / 1.609344).toFixed(4));
+  if (unit === 'km/h') return Number((value / KMH_PER_MPH).toFixed(4));
   return value;
 }
