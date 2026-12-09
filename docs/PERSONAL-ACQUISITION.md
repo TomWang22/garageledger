@@ -61,9 +61,13 @@ Blocker taxonomy highlights: missing identities **4**; missing intermediate prof
 
 Normalized personal persistence design is documented in [NORMALIZED-PERSISTENCE.md](NORMALIZED-PERSISTENCE.md) for v0.9.0; JSONB workspaces are not replaced in this milestone.
 
+## v0.9.2 Import & Review workspace
+
+Acquisition entry points are unified under **Import & Review** (Acquire, Review queue, File import, Sources, History). Onboarding, OCR, catalog build and file import remain the same code paths; only navigation changed. A9Garage accounts stay optional. Guest→account migration remains preview-only (never auto-overwrite).
+
 ## Still open
 - Broader real in-game screenshot corpus and star glyph recognition
 - Broader identity registry beyond reviewed aliases
-- Normalized personal storage / tenant isolation (design only — see NORMALIZED-PERSISTENCE.md)
-- Production authentication gates
+- Live Supabase two-account acceptance (credentials blocker — see AUTH.md)
 - Independently validated EIP slot effects
+- Interrupted review session resume beyond browser localStorage drafts
