@@ -5,6 +5,7 @@ import {
   COMPARE_MODE_LABELS,
   compareValue,
   compareDelta,
+  modeUsesOppositeBaseline,
 } from './compare-modes.js';
 
 const fmt = (v, p = 2) => (v == null ? '—' : Number(v).toFixed(p));
@@ -43,20 +44,19 @@ export function CompareWorkspace({
 
   function cell(car, metric, precision) {
     const sub = compareValue(car, catalog, mode, metric);
+    const opposite = modeUsesOppositeBaseline(mode);
     const base = baseline
-      ? compareValue(baseline, catalog, mode, metric, {
-        asBaseline: mode === 'current_vs_stock' || mode === 'current_vs_gold_max',
-      })
+      ? compareValue(baseline, catalog, mode, metric, {asBaseline: opposite})
       : {value: null};
-    // For current_vs_current / reference_vs_reference, baseline uses same side resolution.
-    const baseVal = mode === 'current_vs_current' || mode === 'reference_vs_reference'
-      ? compareValue(baseline || {}, catalog, mode, metric).value
-      : base.value;
+    const baseVal = opposite
+      ? base.value
+      : compareValue(baseline || {}, catalog, mode, metric).value;
     const d = compareDelta(sub.value, baseline && car.raw.carId !== baseline.raw.carId ? baseVal : null);
     return (
       <td key={metric} className={tab === 'Heatmap' && d != null ? (d > 0 ? 'heatplus' : d < 0 ? 'heatminus' : '') : ''}>
         <b>{fmt(sub.value, precision)}</b>
         <div className="muted" style={{fontSize: 11}}>{sub.basis}</div>
+        {sub.note && <div className="muted" style={{fontSize: 10}}>{sub.note}</div>}
         {d != null && (
           <div className={d > 0 ? 'positive' : d < 0 ? 'negative' : 'muted'}>
             {d > 0 ? '+' : ''}{fmt(d, precision)}
@@ -71,6 +71,8 @@ export function CompareWorkspace({
       {filters}
       <p className="muted">
         Gold-max and stock references are never used as stand-ins for missing verified current stats.
+        Tracker-displayed and calculated-candidate modes are configuration evidence only — they are not
+        independently verified in-game performance. Manual ranks stay preserved on calculated performance-only rows.
         Attribute cells stay blank when that side has no value.
       </p>
       <details open={!selected.length}>
@@ -116,22 +118,32 @@ export function CompareWorkspace({
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
       ) : tab === 'Cards' && selected.length <= 4 ? (
         <div className="cards compare-scroll">
-          {sorted().map((c) => (
-            <article key={c.raw.carId}>
-              <small className="gold">★ {c.raw.star}/{c.maxStars ?? '?'}</small>
-              <h2>{c.raw.car}</h2>
-              {metrics.map(([k, l, p]) => {
-                const sub = compareValue(c, catalog, mode, k);
-                return (
-                  <div className="stat" key={k}>
-                    <span>{l}</span>
-                    <b>{fmt(sub.value, p)}</b>
-                    <small className="muted">{sub.basis}</small>
-                  </div>
-                );
-              })}
-            </article>
-          ))}
+          {sorted().map((c) => {
+            const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
+            const asBaseline = isBaseline && modeUsesOppositeBaseline(mode);
+            return (
+              <article key={c.raw.carId}>
+                <small className="gold">★ {c.raw.star}/{c.maxStars ?? '?'}</small>
+                <h2>{c.raw.car}{isBaseline ? ' · baseline' : ''}</h2>
+                {asBaseline && (
+                  <p className="muted" style={{fontSize: 11}}>
+                    Showing opposite evidence side for this mode (not the same source as the other cards).
+                  </p>
+                )}
+                {metrics.map(([k, l, p]) => {
+                  const sub = compareValue(c, catalog, mode, k, {asBaseline});
+                  return (
+                    <div className="stat" key={k}>
+                      <span>{l}</span>
+                      <b>{fmt(sub.value, p)}</b>
+                      <small className="muted">{sub.basis}</small>
+                      {sub.note && <small className="muted" style={{display: 'block', fontSize: 10}}>{sub.note}</small>}
+                    </div>
+                  );
+                })}
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="scroll compare-scroll">
