@@ -1,39 +1,89 @@
-# v0.8.1 — acquisition and effect evidence
+# v0.8.4 — live reference acquisition
 
 ## Goal
-Turn authorized browser captures into reviewable evidence without assuming a public API exists. The capture script is deliberately manual and local; it does not crawl, make network requests or read cookies. Confirm source permissions before capturing or redistributing data. No third-party catalog is bundled.
+Acquire reviewed reference evidence for GarageLedger without inventing APIs, bypassing access controls, or redistributing third-party catalogs. Prefer observed public structured endpoints and explicit browser captures. Raw payloads stay under `private/` (gitignored).
 
 ```mermaid
 flowchart LR
- A[Authorized public car page] --> B[Local browser capture]
- B --> C[Raw text and tables with SHA-256]
- C --> D[Human review and canonical mapping]
- D --> E[ASEC or A9Garage adapter]
- E --> F[Provider release]
- F --> G[Merge audit]
- G --> H[Reviewed catalog publication]
- I[Before and after game observations] --> J[Scoped effect evidence report]
- J --> D
+ A[ASEC carSingle / carsList] --> C[Normalize + identity map]
+ B[A9Garage api_cars_lite.json] --> C
+ D[Browser capture text] --> E[normalizeAsecCaptureText]
+ E --> F[parseAsec]
+ C --> G[Merge audit / coverage]
+ F --> G
+ G --> H[Operator-attested local publish]
+ H --> I[(PostgreSQL catalog)]
+ I --> J[Quick Config / Batch]
 ```
 
-## Capture and review
-1. On an authorized public ASEC `/cars/<id>` or A9Garage `/car/<slug>` page, expand all relevant reference sections and confirm the displayed speed unit. Review `tools/capture_reference_page.js`, then run it in the browser console. It downloads a JSON file containing visible page text and tables. Inspect locally for unintended personal content before sharing; do not commit raw captures.
-2. Run `node tools/capture_review.mjs private/capture.json private/review`. It produces text, table JSON and metadata named by the SHA-256 of the original capture. This is a reproducible staging step, not a normalized release.
-3. Inspect real captured layouts. Map the canonical ID and confirm units/attribute order. Adapt text to the explicit parser format in ASEC-INGESTION.md or MULTI-SOURCE.md; preserve the original capture unchanged. Add sanitized minimal regression fixtures for layout variations. Do not claim a raw capture parses until tested.
-4. Run the existing adapters and merge audit. Obtain reuse permission, review game-version compatibility and conflicts before publishing. The catalog publisher is not a complete version-compatibility enforcement mechanism.
+## Observed acquisition methods
 
-## Per-EIP evidence
-Capture the full displayed before/after stats and rank for a single installed EIP on a standard vehicle with all non-epic upgrades through the chosen profile confirmed and modifiers inactive. Record car identity, game version, profile, attribute and missing count before installation. All speed values in the input must be mph. Do not convert already rounded displays and claim unrounded accuracy. Record raw observations separately. Example synthetic input:
+### ASEC (`https://asec.tools/`)
+- Robots: `Allow: /`.
+- Public Netlify functions observed from page network activity (not invented):
+  - `GET /.netlify/functions/carsList`
+  - `GET /.netlify/functions/carSingle?carID=<n>`
+- Rendered car pages remain the human-validation surface (`tools/capture_reference_page.js`).
+- Units on pages/JSON: **km/h**. Convert with `/ 1.609344` for workspace mph.
+- Part patterns: `[stage,u0,u1,r0,r1,e0,e1]` expands to palindrome attribute counts `(u0,u1,u1,u0)`.
+- Credits: `upg_cost.lvl_cost` + `parts_cost` (uncommon/rare/epic). Epic price may be null when no EIP slots exist.
+- Game version / patch label is **not** present on `carSingle`; treat releases as acquisition-dated until a version field is observed.
+- Reuse / redistribution rights are **not established**. Local catalog publish uses operator attestation only (`--attest-local`), not a legal license claim.
 
-```json
-[{"carId":"fixture","gameVersion":"test","evidenceId":"trial-1","profile":5,"attribute":"handling","missingBefore":2,"standardBaselineConfirmed":true,"modifiersInactive":true,"before":{"rank":1000,"top_speed_mph":200,"acceleration":80,"handling":70,"nitro":60},"after":{"rank":1010,"top_speed_mph":200,"acceleration":80,"handling":71,"nitro":60}}]
+### A9Garage (`https://a9garage.pages.dev/`)
+- Robots allow public pages; admin paths disallowed.
+- `app.js` loads structured JSON via `fetchWithFallback`:
+  - primary `https://pub-17b83e02b03a4406bf13accc3041b480.r2.dev`
+  - backup `https://cdn.jsdelivr.net/gh/LostKnight-hz/a9garage-backup-data@main`
+  - paths include `/api_cars_lite.json`, `/api_cars_details.json`, …
+- `cars_lite` v1 packed rows expose stock / no-EIP endpoints (km/h). Rank-per-import-part tables still need page captures for the dedicated rank adapter.
+- Homepage credits ASEC / community partners. Redistribution rights are **not established**. Keep raw JSON private.
+
+## Capture workflow (HTML)
+1. Open an authorized public car page. Confirm km/h vs mph.
+2. Run `tools/capture_reference_page.js` in the console (or equivalent local capture).
+3. Stage with `node tools/capture_review.mjs` / `node tools/asec_from_capture.mjs`.
+4. Normalize live DOM whitespace with `normalizeAsecCaptureText` before `parseAsec`.
+
+## Structured import tools
+```sh
+# ASEC cohort from private carSingle files
+node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json
+# optional local attestation for personal DB publish only
+node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json --attest-local
+node --env-file=.env tools/catalog.mjs private/asec-cohort-normalized.json --publish
+
+node tools/a9_lite_import.mjs private/api_cars_lite.json private/a9-lite-normalized.json
+node tools/coverage_audit.mjs private/garage.json private/asec-cohort-normalized.json private/a9-lite-normalized.json
 ```
 
-Run `node tools/evidence_audit.mjs private/observations.json private/effect-report.json`. The report groups observations by car, game version, profile, attribute and missing-before count; repeated conflicting increments are withheld independently for stat and rank. All outputs remain unvalidated, even when repeated observations agree. The report is not a catalog release and is not wired into the calculator. It cannot establish uniform gains, exact underlying precision or independence from other installed parts. Review other configuration context and compare full endpoint sums before enabling a model. Future slot-specific calculator must use compatible evidence and documented rounding rules; the current quick calculator only supports validated uniform additive gains.
+## v0.8.4 cohort (measured 2026-12-09)
+| Vehicle | ASEC id | A9 slug | Garage |
+|---|---:|---|---|
+| Lotus E-R9 | 170 | lotus-e-r9 | yes |
+| Lamborghini Temerario | 169 | lamborghini-temerario | yes |
+| Devel Sixteen | 306 | devel-sixteen | yes |
+| Mitsubishi Lancer Evolution X | 1 | mitsubishi-lancer-evolution-x | yes (ASEC title “Lancer X Evolution”) |
+| Lamborghini Sesto Elemento | 158 | lamborghini-sesto-elemento | yes |
+| Lamborghini Manifesto | 363 | — | **ASEC-only** (absent from A9Garage sitemap + Dec 8 export) |
+| Aston Martin Victor | 206 | aston-martin-victor | yes |
+| Arash AF10 | 110 | arash-af10 | yes (`noEip=true`) |
+| Chevrolet Camaro LT | 3 | chevrolet-camaro-lt | yes (EVO flagged → manual calc) |
 
-## Acceptance and next steps
-- Capture actual Lotus E-R9 stock, Temerario intermediate profile, no-EIP-slot car, asymmetric EIP car, partial-EIP car and EVO car. Verify real DOM layout and source units; measure actual coverage on the private 276-car export.
-- Add live DOM fixtures and regression tests; do not use synthetic values as production reference data.
-- Implement a source-version compatibility gate, individual stage-rank parser and slot-specific calculator with evidence provenance.
-- Run npm ci/build/browser tests and PostgreSQL Compose integration locally. Do not delete the GarageLedger Compose volume or touch Auction ETL.
-- Continue normalized persistence and tenant isolation only with migrations and tests; no public deployment until V1 gates pass.
+All nine ASEC `carSingle` records produced complete star profiles; cost schedules completed after null-epic handling. Slot-specific EIP **stat/rank effect validation remains 0** — gains stay unknown until independent evidence is reviewed.
+
+## Private garage coverage (Dec 8 export: 300 / 276 unlocked)
+See `tools/coverage_audit.mjs` output (private). Representative measured buckets after merging ASEC cohort + A9 lite:
+- Complete stock references: high (lite endpoints cover most owned cars)
+- Complete star profiles / EIP requirements / cost schedules: limited to acquired ASEC depth
+- Validated EIP stat/rank effects: **0**
+- Automatic batch candidates vs manual-review: eligibility ≠ confirmed in-game performance
+
+Do not claim complete garage coverage.
+
+## Still open
+- Maintainer export / explicit reuse license
+- Game-version compatibility gate on publish
+- Slot-specific effect validation and rank-table wiring into Quick Config
+- Full identity registry beyond reviewed aliases + provisional A9 slugs
+- Browser workflow screenshots with consented data
