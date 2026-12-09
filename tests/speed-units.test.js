@@ -5,6 +5,7 @@ import {
   toCanonicalMph,
   dualInterpretSpeed,
   requestedPageUnitFromUrl,
+  resolveSpeedEndpoints,
   DISPLAY_SPEED_UNIT,
 } from '../src/speed-units.js';
 
@@ -34,4 +35,18 @@ test('dual interpretation retains ambiguity when both match or neither matches',
 test('non-speed metrics are out of scope for speed helpers', () => {
   // Documented contract: callers must not pass acceleration/handling/nitro into toCanonicalMph.
   assert.equal(toCanonicalMph(55.03, 'mph').mph, 55.03);
+});
+
+test('resolveSpeedEndpoints keeps per-endpoint provenance and refuses row-wide silent unit pick', () => {
+  const resolved = resolveSpeedEndpoints({
+    nativeEndpoints: [100, 160.9344],
+    displayedUnit: 'km/h',
+    requestedPageUnit: 'mph',
+    referenceMphValues: {stock: 100},
+  });
+  assert.equal(resolved.row_single_unit_assigned, false);
+  assert.equal(resolved.endpoints[0].dual.status, 'prefer_native_as_mph');
+  assert.equal(resolved.endpoints[1].dual.status, 'prefer_native_as_kmh');
+  assert.equal(resolved.endpoints[0].resolved_unit, 'mph');
+  assert.equal(resolved.endpoints[1].resolved_unit, 'km/h');
 });
