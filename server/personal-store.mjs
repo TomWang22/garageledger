@@ -722,6 +722,7 @@ export async function loadNormalizedDump(client, ownerKey) {
 }
 
 export async function readPersonalState(client, ownerKey, mode = resolveStoreMode()) {
+  await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
   if (mode === 'normalized') {
     const dump = await loadNormalizedDump(client, ownerKey);
     if (!dump) return {revision: '0', state: null, store: mode};
@@ -746,10 +747,18 @@ function garageRevision(dump) {
  * Transactional workspace save with optional dual-write.
  * Returns {revision} or throws conflict / validation errors.
  */
+export async function deletePersonalData(client, ownerKey) {
+  if (!ownerKey) throw new Error('Missing tenant context');
+  await client.query(`DELETE FROM personal_garages WHERE owner_key = $1`, [ownerKey]);
+  await client.query(`DELETE FROM workspaces WHERE id = $1`, [ownerKey]);
+  return {deletedOwner: ownerKey};
+}
+
 export async function savePersonalState(pool, ownerKey, revision, state, mode = resolveStoreMode()) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
     const {rows} = await client.query(
       `INSERT INTO workspaces(id,revision,state)
        SELECT $3,1,$2::jsonb
