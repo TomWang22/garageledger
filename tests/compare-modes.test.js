@@ -35,7 +35,45 @@ test('compare modes are exhaustive list', () => {
     'current_vs_stock',
     'current_vs_gold_max',
     'reference_vs_reference',
+    'tracker_vs_tracker',
+    'calculated_vs_calculated',
+    'tracker_vs_calculated',
+    'current_vs_tracker',
+    'current_vs_calculated',
   ]);
+});
+
+test('tracker and calculated modes do not claim verified current', () => {
+  const car = carWithCurrent();
+  car.displayCapture = {
+    revision: car.revision,
+    parsed: {
+      speed_unit: 'mph',
+      metrics: {
+        top_speed: {stock: 200, displayed: 205, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 70, displayed: 72, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 40, displayed: 42, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 30, displayed: 32, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+  car.quickCandidate = {
+    revision: car.revision,
+    stats: {rank: 3000, top_speed_mph: 215, acceleration: 80, handling: 50, nitro: 40},
+  };
+  const tracker = compareValue(car, catalog, 'tracker_vs_tracker', 'top_speed_mph');
+  assert.equal(tracker.value, 205);
+  assert.match(tracker.basis, /tracker_displayed/);
+  assert.notEqual(tracker.basis, 'verified_current');
+  const calc = compareValue(car, catalog, 'calculated_vs_calculated', 'top_speed_mph');
+  assert.equal(calc.value, 215);
+  assert.match(calc.basis, /calculated_candidate/);
+  const curVsTrack = compareValue(car, catalog, 'current_vs_tracker', 'top_speed_mph');
+  assert.equal(curVsTrack.basis, 'verified_current');
+  assert.equal(curVsTrack.value, 210);
+  const baseTrack = compareValue(car, catalog, 'current_vs_tracker', 'top_speed_mph', {asBaseline: true});
+  assert.match(baseTrack.basis, /tracker_displayed/);
 });
 
 test('current vs gold-max never substitutes gold-max for missing current', () => {
