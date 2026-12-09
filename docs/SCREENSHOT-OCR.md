@@ -19,3 +19,6 @@
 
 ## Privacy
 Private screenshots stay under `private/` (gitignored). CI uses synthetic OCR text fixtures only.
+
+## v0.9.3 corpus note (2026-12-09)
+Private benchmark still contains **2** A9Garage tracker screenshots (Teorema card; Jesko/Bolide compare). Field-level results: ranks recovered; multiple ambiguous fields per card; **no reliable owned-star glyph recognition**. No additional in-game detail screenshots were available for this RC. Owned-star visual OCR remains deferred. Do not claim general OCR reliability.
