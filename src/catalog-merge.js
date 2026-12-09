@@ -21,6 +21,7 @@ export function mergeReferences(rows){
  const calculationBlocked=conflicts.some(c=>/^(class|max_stars|stock_stats|max_stats|star_profiles|epic_effects|no_eip_stats)(\.|$)/.test(c.path));
  // A validation flag may not come from a different provider than the gain itself.
  for(const [a,e] of Object.entries(raw.epic_effects??{})){if(!object(e))continue;for(const k of ['stat','rank']){const gain=provenance[`epic_effects.${a}.${k}_gain`]??[],validated=provenance[`epic_effects.${a}.${k}_validated`]??[];if(!gain.some(s=>validated.includes(s)))e[`${k}_validated`]=false;}}
- return {car_id:id,name:group[0].name??group[0].raw?.name??id,release_id:JSON.stringify(sources.map(s=>[s.provider,s.release_id])),provider:'merged',version:'multi-source',...Object.fromEntries(fields.slice(0,5).map(f=>[f,raw[f]])),raw:{...raw,source_releases:sources,field_provenance:provenance,conflicts,calculation_blocked:calculationBlocked}};
+ const single=sources.length===1;
+ return {car_id:id,name:group[0].name??group[0].raw?.name??id,release_id:single?sources[0].release_id:JSON.stringify(sources.map(s=>[s.provider,s.release_id])),provider:single?sources[0].provider:'merged',version:single?(sources[0].version??group[0].version??null):'multi-source',...Object.fromEntries(fields.slice(0,5).map(f=>[f,raw[f]])),raw:{...raw,source_releases:sources,field_provenance:provenance,conflicts,calculation_blocked:calculationBlocked}};
  });
 }

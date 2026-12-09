@@ -51,3 +51,12 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - Compare modes include tracker/calculated sides labeled `*_unverified` / `missing_*` — never as independently verified current; gold-max not substituted for missing current.
 - Intervention queue (overlapping): modifier **13**, manual_rank **34**, incomplete_ref/merge-blocked **4**, display_parse hard reject **0**, unknown_eip **0**. Four ASEC-complete merge-blocked cars are the only automatic recoveries if ASEC-only policy were chosen later; conflict handling stays strict.
 - Speed ambiguities: **62/585** — all `requested_mph_displayed_kmh_no_dual_reference_match`; units not forced.
+
+## Investment + source-policy acceptance (post-PR #20)
+
+- Root cause of Investment **0/276**: metric measured **exact installed/remaining**, not reference schedules. Merged reference schedules complete **264/276** (12 upgrade-cost conflicts withheld). Installed parts **0/276** → exact remaining **0/276**. Missing costs are not zero.
+- Separate denominators (strict merge): reference schedule **264/276**; stock→max reference sum known for 264; profile→max projection uses `upgStar` only as a labeled theoretical split; exact remaining **0/276**.
+- ASEC-only reference schedules **276/276**; A9-only **272/276** (4 absent from A9 dump).
+- Explicit calculation catalog policy (`merged_strict` default / `asec_only` / `a9_only`) via `state.catalogViews` without relaxing merge. Measured batch eligibility: merged **259**, ASEC **263**, A9 **259**. Focus cars recover under ASEC-only while merged stays blocked.
+- Speed profile probe on 62 ambiguities: **0** safe unique unit resolutions; originals retained.
+- Independent in-game validation remains **0/276**.

@@ -62,8 +62,9 @@ test.describe('GarageLedger primary workspaces', () => {
 
   test('Investment never invents exact remaining cost without coverage', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
-    await expect(page.getByText(/Exact remaining cost is shown only for complete schedules/i)).toBeVisible();
-    await expect(page.getByText(/Complete cost coverage/i)).toBeVisible();
+    await expect(page.getByText(/Reference schedule totals do not require installed parts/i)).toBeVisible();
+    await expect(page.getByText(/Reference schedule coverage/i)).toBeVisible();
+    await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
   });
 
   test('synthetic import then compare selection flow', async ({page}) => {
