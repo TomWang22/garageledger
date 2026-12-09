@@ -91,10 +91,19 @@ Do not claim complete garage coverage.
 ## Personal acquisition (v0.8.6)
 See [PERSONAL-ACQUISITION.md](PERSONAL-ACQUISITION.md). Shared reference acquisition (this document) is separate from private player onboarding. Catalog build + review do not require an A9Garage account. Screenshot OCR remains unclaimed until measured.
 
+## v0.8.8 enrichment coverage
+Re-run against private Dec 8 export + ASEC cohort + A9 lite:
+
+```sh
+node tools/coverage_audit.mjs private/garage-2026-12-08.json private/asec-cohort-normalized.json private/a9-lite-normalized.json
+```
+
+Report now includes `calculationBlockers` and `garageCompletion` category counts. Prior measured baseline (v0.8.5/v0.8.7): unlocked 276; matched 272; stock 259; requested-profile 71; batch eligible 70; manual review 206; validated EIP effects 0. Re-measure before claiming improvement. Usable current-stat completion is the success metric.
+
 ## Still open
 - Maintainer export / explicit reuse license
 - Independently validated slot-specific EIP effects (derived averages remain candidates only)
-- Evidenced local OCR for screenshot categories
+- Broader in-game OCR corpus and owned-star glyph recognition
 - Full identity registry beyond reviewed aliases + provisional A9 slugs
-- Normalized personal storage and production tenant isolation
+- Normalized personal storage and production tenant isolation (design: NORMALIZED-PERSISTENCE.md)
 - Production authentication / two-account isolation evidence

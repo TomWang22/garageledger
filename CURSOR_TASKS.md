@@ -58,3 +58,7 @@ Read docs/PERSONAL-ACQUISITION.md. Continue from tagged `v0.8.5` / `main`. Featu
 ## v0.8.7 automatic screenshot extraction
 
 Read docs/SCREENSHOT-OCR.md. Continue from tagged `v0.8.6` / `main`. Feature branch: `feature/screenshot-extraction`. Integrate local Tesseract OCR into existing onboarding/review — not a disconnected OCR app. Evidence parsers on private screenshots; keep CI on synthetic fixtures; never commit private images. Do not invent EIP gains. Open PR #4; merge only after CI.
+
+## v0.8.8 garage-wide enrichment and reconciliation
+
+Read docs/PERSONAL-ACQUISITION.md and docs/NORMALIZED-PERSISTENCE.md. Continue from tagged `v0.8.7` / `main`. Feature branch: `feature/garage-enrichment-reconciliation`. Unify acquisition candidates, ship My Garage → Completion review mode, improve Quick Config total-EIP ambiguity handling, remeasure coverage against the private Dec 8 export, document normalized persistence for v0.9.0 without destructive migration. Preserve 95+ JS tests and 3 Postgres integration tests; add reconcile/completion coverage. Open PR #5; do not merge or tag until CI and acceptance pass. Keep Auction ETL (5544) and GarageLedger Compose (5545) untouched.
