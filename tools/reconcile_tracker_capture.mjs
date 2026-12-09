@@ -177,9 +177,9 @@ function main() {
       car_id: id,
       display_name: car?.car || null,
       locked: !!car?.locked,
-      likely_cause: 'not_present_in_any_captured_card_text_scroll_or_filter_miss',
+      likely_cause: 'elite_or_expired_status_token_reject_or_not_rendered',
       search_url: searchUrl(car?.car || id),
-      recovery: 'Open search URL with unit=mph, Start Capture or Add visible once for that card only; merge into existing session (do not full re-scroll).',
+      recovery: 'Reload extension ≥0.10.3 (strips ELITE/EXPIRED). Open search URL with unit=mph while logged in to My Garage, Add visible once for that card; merge into existing session (do not reset the 258).',
     };
   });
 
@@ -310,7 +310,7 @@ function main() {
     conflicts_event_count: (original.conflicts || []).length,
     conflicts_deduped_pairs: conflictPairs,
     unmatched_controls_event_count: original.unmatched_controls || original.progress?.live?.scans || null,
-    unmatched_note: 'Session export unmatched_controls is an event counter across scans, not unique cards. Live runner v0.10.1+ emits unmatched_details for signature dedupe on future captures.',
+    unmatched_note: 'Session export unmatched_controls is an event counter across scans, not unique cards. Extension 0.10.3+ exports deduped unmatched_details (locked exclusions vs unresolved unlocked) on the session JSON.',
     scans: original.progress?.live?.scans ?? null,
     speed_unit_labels: unitLabelCounts,
     endpoints_with_ambiguous_unit: endpointAmbiguous,

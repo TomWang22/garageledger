@@ -10,6 +10,21 @@ export function normName(s) {
   return String(s || '').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
 }
 
+/** Site status labels inserted into card titles; not ownership-name editions. */
+export const CARD_STATUS_TOKENS = ['elite', 'expired'];
+
+/**
+ * Remove A9Garage card status words (ELITE / EXPIRED) so ownership names like
+ * "Lotus E-R9" match visible text "Lotus ELITE E-R9".
+ */
+export function stripStatusTokens(s) {
+  let n = normName(s);
+  for (const token of CARD_STATUS_TOKENS) {
+    n = n.replace(new RegExp(`\\b${token}\\b`, 'g'), ' ');
+  }
+  return n.replace(/\s+/g, ' ').trim();
+}
+
 const EDITION_MARKERS = [
   {id: 'lego_technic', tokens: ['lego', 'technic']},
   {id: 'tekken', tokens: ['tekken']},
@@ -91,7 +106,7 @@ function editionCompatible(cardMarkers, carName) {
  */
 export function matchOwnershipCard({rawText, hrefs = [], cars}) {
   const hints = parseCardIdentityHints(rawText);
-  const n = normName(rawText);
+  const n = stripStatusTokens(rawText);
   const linkIds = extractCarLinkIds(hrefs);
   const byId = Object.fromEntries((cars || []).map((c) => [c.carId, c]));
 
@@ -112,40 +127,49 @@ export function matchOwnershipCard({rawText, hrefs = [], cars}) {
     }
   }
 
-  // Name candidates from FULL ownership with edition exclusivity
+  // Name candidates from FULL ownership with edition exclusivity.
+  // Compare after stripping ELITE/EXPIRED status tokens from card text.
   const contained = (cars || []).filter((c) => {
-    const cn = normName(c.car);
+    const cn = stripStatusTokens(c.car);
     if (!cn) return false;
     if (!(` ${n} `).includes(` ${cn} `)) return false;
     return editionCompatible(hints.edition_markers, c.car);
   });
 
-  // Prefer exact line equality with car name
-  const lines = String(rawText || '').split(/\r?\n/).map((l) => normName(l));
-  const exact = contained.filter((c) => lines.includes(normName(c.car)));
+  // Prefer exact line equality with car name (status-stripped)
+  const lines = String(rawText || '').split(/\r?\n/).map((l) => stripStatusTokens(l));
+  const exact = contained.filter((c) => lines.includes(stripStatusTokens(c.car)));
   let pool = exact.length ? exact : contained;
 
   // Longest-name wins among remaining
-  pool = pool.filter((c) => !pool.some((o) => o !== c && normName(o.car).includes(normName(c.car)) && normName(o.car) !== normName(c.car)));
+  pool = pool.filter((c) => !pool.some((o) => o !== c && stripStatusTokens(o.car).includes(stripStatusTokens(c.car)) && stripStatusTokens(o.car) !== stripStatusTokens(c.car)));
 
   if (pool.length === 1) {
     return finalize(pool[0], hints, 'name-heuristic', contained.map((c) => c.carId));
   }
   if (pool.length === 0) {
-    // Diagnose: would substring have matched without edition rules?
-    const naive = (cars || []).filter((c) => {
+    // Diagnose: would substring have matched without edition rules / status strip?
+    const naiveRaw = (cars || []).filter((c) => {
       const cn = normName(c.car);
+      return cn && (` ${normName(rawText)} `).includes(` ${cn} `);
+    });
+    const naiveStripped = (cars || []).filter((c) => {
+      const cn = stripStatusTokens(c.car);
       return cn && (` ${n} `).includes(` ${cn} `);
     });
-    const naiveLongest = naive.filter((c) => !naive.some((o) => o !== c && normName(o.car).includes(normName(c.car)) && normName(o.car) !== normName(c.car)));
+    const naive = naiveStripped.length ? naiveStripped : naiveRaw;
+    const naiveLongest = naive.filter((c) => !naive.some((o) => o !== c && stripStatusTokens(o.car).includes(stripStatusTokens(c.car)) && stripStatusTokens(o.car) !== stripStatusTokens(c.car)));
+    let reason = 'no_name_candidate';
+    if (!naiveRaw.length && naiveStripped.length) reason = 'status_token_required_elite_or_expired';
+    else if (naiveLongest.length === 1 && !editionCompatible(hints.edition_markers, naiveLongest[0].car)) reason = 'edition_mismatch_rejected';
+    else if (naive.length) reason = 'ambiguous_or_filtered_name_candidates';
     return {
       status: 'unmatched',
-      reason: naiveLongest.length === 1 && !editionCompatible(hints.edition_markers, naiveLongest[0].car)
-        ? 'edition_mismatch_rejected'
-        : naive.length
-          ? 'ambiguous_or_filtered_name_candidates'
-          : 'no_name_candidate',
-      hints,
+      reason,
+      hints: {
+        ...hints,
+        status_tokens_present: CARD_STATUS_TOKENS.filter((t) => normName(rawText).split(' ').includes(t)),
+      },
       candidate_ids: naive.map((c) => c.carId),
       match: null,
     };

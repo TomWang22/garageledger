@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "GarageLedger Capture",
-  "version": "0.10.2",
-  "description": "User-initiated Start/Stop capture of visible A9Garage garage cards while scrolling. Edition-aware identity matching against full ownership; locked cards excluded from unlocked targets; storage via service worker only.",
+  "version": "0.10.3",
+  "description": "User-initiated Start/Stop capture of visible A9Garage garage cards while scrolling. Edition-aware identity matching against full ownership; strips ELITE/EXPIRED status labels; locked cards excluded; unmatched signatures exported; storage via service worker only.",
   "permissions": ["activeTab", "scripting", "storage"],
   "background": {
     "service_worker": "background.js"

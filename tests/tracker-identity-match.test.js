@@ -5,6 +5,8 @@ import {
   recoverFromConflictHistory,
   dedupeConflictPairs,
   detectEditionMarkers,
+  stripStatusTokens,
+  normName,
 } from '../src/tracker-identity-match.js';
 import {resolveSpeedEndpoints, dualInterpretSpeed} from '../src/speed-units.js';
 
@@ -173,4 +175,67 @@ test('endpoint-specific dual interpretation does not force one unit on a mixed r
 test('detectEditionMarkers flags LEGO', () => {
   assert.deepEqual(detectEditionMarkers('LEGO Technic McLaren Senna GTR'), ['lego_technic']);
   assert.deepEqual(detectEditionMarkers('McLaren Senna GTR'), []);
+});
+
+test('ELITE status infix matches ownership name without ELITE', () => {
+  const carsElite = [
+    {carId: 'lotus-e-r9', car: 'Lotus E-R9', locked: false},
+    {carId: 'kimera-evo37', car: 'Kimera EVO37', locked: false},
+    {carId: 'lamborghini-temerario', car: 'Lamborghini Temerario', locked: false},
+    {carId: 'devel-sixteen', car: 'Devel Sixteen', locked: false},
+  ];
+  for (const c of carsElite) {
+    const brand = c.car.split(' ')[0];
+    const model = c.car.split(' ').slice(1).join(' ');
+    const raw = `B\n${brand}\nELITE ${model}\nRANK\n3000\nEDIT\n✓ OWNED\nTOP SPEED (MPH)\n200\nACCELERATION\n1\nHANDLING\n1\nNITRO\n1`;
+    const m = matchOwnershipCard({rawText: raw, cars: carsElite});
+    assert.equal(m.status, 'matched', c.carId);
+    assert.equal(m.match.carId, c.carId);
+  }
+});
+
+test('EXPIRED status infix matches unlocked ownership name', () => {
+  const carsExp = [
+    {carId: 'infiniti-project-black-s', car: 'Infiniti Project Black S', locked: false},
+    {carId: 'brabham-bt62', car: 'Brabham BT62', locked: false},
+  ];
+  const raw = `C\nInfiniti\nEXPIRED Project Black S\nRANK\n1000\nEDIT\n✓ OWNED\nTOP SPEED (MPH)\n150\nACCELERATION\n1\nHANDLING\n1\nNITRO\n1`;
+  const m = matchOwnershipCard({rawText: raw, cars: carsExp});
+  assert.equal(m.status, 'matched');
+  assert.equal(m.match.carId, 'infiniti-project-black-s');
+});
+
+test('ELITE does not break LEGO exclusivity', () => {
+  const raw = `S\nLEGO TECHNIC\nELITE Lamborghini Revuelto\nRANK\n1000\nEDIT\n✓ OWNED\nTOP SPEED (MPH)\n100\nACCELERATION\n1\nHANDLING\n1\nNITRO\n1`;
+  const m = matchOwnershipCard({rawText: raw, cars});
+  assert.equal(m.status, 'matched');
+  assert.equal(m.match.carId, 'lego-technic-lamborghini-revuelto');
+});
+
+test('classification token between manufacturer and model lines still matches', () => {
+  const fleet = [{carId: 'devel-sixteen', car: 'Devel Sixteen', locked: false}];
+  const raw = `S\nDevel\nELITE\nSixteen\nRANK\n4000\nEDIT\n✓ OWNED\nTOP SPEED (MPH)\n250\nACCELERATION\n1\nHANDLING\n1\nNITRO\n1`;
+  assert.equal((` ${normName(raw)} `).includes(` ${normName('Devel Sixteen')} `), false);
+  const m = matchOwnershipCard({rawText: raw, cars: fleet});
+  assert.equal(m.status, 'matched');
+  assert.equal(m.match.carId, 'devel-sixteen');
+  assert.match(m.hints.raw_visible_text, /ELITE/);
+  assert.match(raw, /ELITE/);
+});
+
+test('stripStatusTokens does not remove genuine edition or model words', () => {
+  assert.equal(stripStatusTokens('Mitsubishi Lancer Evolution X Tekken Ed.'), 'mitsubishi lancer evolution x tekken ed');
+  assert.equal(stripStatusTokens('Mercedes-Benz Mercedes-AMG GT Black Series'), 'mercedes benz mercedes amg gt black series');
+  assert.equal(stripStatusTokens('LEGO Technic McLaren Senna GTR'), 'lego technic mclaren senna gtr');
+  assert.equal(stripStatusTokens('Lotus ELITE E-R9'), 'lotus e r9');
+  assert.equal(stripStatusTokens('Infiniti EXPIRED Project Black S'), 'infiniti project black s');
+});
+
+test('regular Senna GTR still preferred over locked LEGO after status strip', () => {
+  const m = matchOwnershipCard({rawText: regularSenna, cars});
+  assert.equal(m.status, 'matched');
+  assert.equal(m.match.carId, 'mclaren-senna-gtr');
+  const lego = matchOwnershipCard({rawText: legoSenna, cars});
+  assert.equal(lego.status, 'locked_excluded');
+  assert.equal(lego.match.carId, 'lego-technic-mclaren-senna-gtr');
 });
