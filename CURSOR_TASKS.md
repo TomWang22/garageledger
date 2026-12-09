@@ -71,3 +71,5 @@ Read docs/NORMALIZED-PERSISTENCE.md and docs/AUTH.md. Continue from tagged `v0.8
 
 1. **Persistence hardening** — `feature/persistence-hardening` / PR #7: nonempty Dec 8 acceptance, incremental stable sync, per-metric provenance. Do not tag v0.9.0 until nonempty acceptance passes.
 2. **Auth + tenant isolation** — `feature/auth-tenant-isolation` / PR #8: Supabase hardening, RLS + runtime role, two-account tests, guest migration, local-mode safeguards. Do not claim production isolation until DB + real two-account acceptance pass.
+
+After both merge: operator walkthrough (dual-write save/load/export + optional live Supabase two-account denial). Keep Auction ETL 5544 and GarageLedger 5545 untouched.
