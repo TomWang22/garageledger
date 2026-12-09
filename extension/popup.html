@@ -17,22 +17,22 @@
   .hint { font-size: 11px; color: #8b97ab; }
 </style>
 <h2>GarageLedger Capture</h2>
-<p class="hint">Open <code>/cars?garage=1&amp;unit=mph</code>. Load ownership once. Prefer <b>Start Capture</b>, then scroll normally. Only visible DOM cards are read. No cookies/tokens/API interception.</p>
+<p class="hint">Open <code>/cars?garage=1&amp;unit=mph</code>. Load ownership once, then <b>Start Capture</b> and scroll. Visible DOM only. No cookies/tokens/API interception.</p>
 <label class="hint">Ownership export</label>
 <input type="file" id="file" accept=".json">
 <div class="row">
   <button id="load" class="secondary">Load / resume</button>
-  <button id="start">Start Capture</button>
-  <button id="pause" class="secondary">Pause</button>
-  <button id="resume" class="secondary">Resume</button>
-  <button id="stop" class="danger">Stop Capture</button>
+  <button id="start" disabled>Start Capture</button>
+  <button id="pause" class="secondary" disabled>Pause</button>
+  <button id="resume" class="secondary" disabled>Resume</button>
+  <button id="stop" class="danger" disabled>Stop Capture</button>
 </div>
 <div class="row">
-  <button id="add" class="secondary">Add visible (manual)</button>
-  <button id="export" class="secondary">Export session</button>
+  <button id="add" class="secondary" disabled>Add visible (manual)</button>
+  <button id="export" class="secondary" disabled>Export session</button>
   <button id="reset" class="danger">Reset session</button>
 </div>
 <div id="progress" hidden></div>
-<p id="status" role="status"></p>
+<p id="status" role="status">Checking extension storage…</p>
 <script src="popup.js"></script>
 </html>
