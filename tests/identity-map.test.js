@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveIdentity, suggestIdentities, mapGarageIdentities, REVIEWED_ALIASES, buildIdentityRegistry, detectIdentityConflicts} from '../src/identity-map.js';
-import {decodeAsecPartPattern} from '../src/asec-json.js';
+import {resolveIdentity, suggestIdentities, mapGarageIdentities, REVIEWED_ALIASES, buildIdentityRegistry, detectIdentityConflicts, indexIdentityMap} from '../src/identity-map.js';
+import {decodeAsecPartPattern, parseAsecCarSingle} from '../src/asec-json.js';
 import {normalizeAsecCaptureText} from '../src/asec-normalize.js';
 import {parseAsec} from '../src/reference-ingest.js';
 import {unpackA9Lite} from '../src/a9-lite.js';
@@ -66,6 +66,16 @@ test('reviewed alias table covers v0.8.4 cohort', () => {
   }
 });
 
+test('post-RC1 naming and A9-gap aliases resolve without fabricating A9 presence', () => {
+  assert.equal(resolveIdentity({canonicalId: 'bentley-mulliner-batur'}).match.asecId, 353);
+  assert.equal(resolveIdentity({name: 'Bentley Batur'}).match.canonicalId, 'bentley-mulliner-batur');
+  assert.equal(resolveIdentity({a9Slug: 'ferrari-849-testarossa'}).match.asecId, 354);
+  assert.equal(resolveIdentity({a9Slug: 'ferrari-f80'}).match.asecId, 355);
+  assert.equal(resolveIdentity({asecId: 350}).match.canonicalId, 'mitsubishi-lancer-evolution-x-tekken-ed');
+  assert.equal(resolveIdentity({name: 'Infinity Project Black S'}).match.canonicalId, 'infiniti-project-black-s');
+  assert.equal(buildIdentityRegistry().conflictFree, true);
+});
+
 test('garage identity mapping reports unresolved distinctly', () => {
   const rows = mapGarageIdentities([
     {carId: 'lotus-e-r9', car: 'Lotus E-R9', locked: false},
@@ -86,4 +96,30 @@ test('reviewed registry detects duplicate ASEC ids and keeps variants separate',
     {...tekken, asecId: evo.asecId},
   ]);
   assert.ok(conflicts.some((c) => c.type === 'duplicate_asec_id'));
+});
+
+test('parseAsecCarSingle accepts optional reviewed identity overlay', () => {
+  const overlay = [{
+    canonicalId: 'fixture-overlay-car',
+    displayName: 'Fixture Overlay Car',
+    asecId: 999001,
+    a9Slug: null,
+    aliases: ['Fixture Overlay Car'],
+    status: 'exact',
+  }];
+  const parsed = parseAsecCarSingle({
+    brand: 'Fixture',
+    model: 'Overlay Car',
+    car_class: 'D',
+    max_stars: 1,
+    evo: false,
+    stock: {rank: 100, stats: [160.9344, 50, 40, 30]},
+    no_eip: {rank: 100, stats: [160.9344, 50, 40, 30]},
+    stars: {star_1: {rank: 110, stats: [160.9344, 50, 40, 30]}},
+    upg_patterns: {stars: {star_1: [1, 0, 0, 0, 0, 0, 0]}},
+    upg_cost: {lvl_cost: [10], parts_cost: [1, 2, null]},
+  }, {asecId: 999001, identityEntries: [...REVIEWED_ALIASES, ...overlay]});
+  assert.equal(parsed.car_id, 'fixture-overlay-car');
+  assert.equal(parsed.star_profiles[1].stats.rank, 110);
+  assert.ok(indexIdentityMap([...REVIEWED_ALIASES, ...overlay]).byAsec.has(999001));
 });
