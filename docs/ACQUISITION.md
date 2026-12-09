@@ -54,8 +54,13 @@ node tools/asec_json_import.mjs private/asec private/asec-cohort-normalized.json
 node --env-file=.env tools/catalog.mjs private/asec-cohort-normalized.json --publish
 
 node tools/a9_lite_import.mjs private/api_cars_lite.json private/a9-lite-normalized.json
-node tools/coverage_audit.mjs private/garage.json private/asec-cohort-normalized.json private/a9-lite-normalized.json
+# Intermediate star profiles + upgrade costs (join details to lite; keep raw private)
+node tools/a9_details_import.mjs private/api_cars_lite.json private/api_cars_details.json private/a9-details-normalized.json --attest-local
+node tools/coverage_audit.mjs private/garage.json private/asec-cohort-normalized.json private/a9-details-normalized.json
 ```
+
+### A9Garage details (v0.9.3)
+Observed `api_cars_details.json` rows expose per-star performance (`stars.star_N`), ASEC-compatible part patterns (`upg_patterns.stars`), and `upg_cost` schedules. GarageLedger normalizes these via `src/a9-details.js` / `tools/a9_details_import.mjs`. **EIP slot effects are still not validated** from total deltas. Redistribution remains unauthorized — keep raw JSON under `private/`.
 
 ## v0.8.4 cohort (measured 2026-12-09)
 | Vehicle | ASEC id | A9 slug | Garage |

@@ -9,6 +9,8 @@
 
 ## Supabase dashboard setup (manual)
 
+Step-by-step operator guide: [AUTH-SETUP.md](AUTH-SETUP.md).
+
 1. Create a Supabase project.
 2. Enable Email provider (confirmations as desired) and optionally Google OAuth with authorized redirect `http://localhost:5173` (and production origin when ready).
 3. Copy project URL + **publishable** anon key into `.env` as `GL_SUPABASE_*` and `VITE_GL_SUPABASE_*`.
