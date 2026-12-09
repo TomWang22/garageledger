@@ -1,4 +1,4 @@
-# Release acceptance matrix — GarageLedger 0.9.3-rc
+# Release acceptance matrix — GarageLedger 1.0.0-rc.1
 
 This matrix replaces older “0.5.0-alpha” wording for release planning. **No public hosted service is claimed.** Local-first use is the supported path.
 
@@ -28,6 +28,7 @@ This matrix replaces older “0.5.0-alpha” wording for release planning. **No 
 | Normalized personal PostgreSQL + dual-write | Implemented · Synthetic tested · Private garage tested (`acceptance-v093`) |
 | Incremental sync / soft remove / per-metric provenance | Implemented · Synthetic tested · Private garage tested |
 | DB tenant RLS (`garageledger_app`) | Implemented · Synthetic tested (CI) |
+| Manual-rank performance-only batch candidates | Implemented · Synthetic tested · Private garage tested |
 | Live Supabase two-account HTTP isolation | Environmentally blocked (empty project keys; `GL_AUTH_MODE=local`) |
 | Guest→account migration auto-merge | Deferred by design — preview only |
 | Validated slot-specific EIP effects | Deferred — **0** independently validated |
@@ -43,8 +44,8 @@ Using private `a9-details-normalized.json` (lite+details join) + ASEC cohort:
 | Catalog matched | 272 | 272 |
 | Stock calculable | 259 | 259 |
 | Requested profile calculable | 71 | **259** |
-| Batch eligible | 70 | **225** |
-| Manual review (batch) | 206 | **51** |
+| Batch eligible | 70 → 225 (v0.9.3) | **259** (v1.0.0-rc.1) |
+| Manual review (batch) | 206 → 51 (v0.9.3) | **17** (v1.0.0-rc.1) |
 | Star profiles present | 8 | **272** |
 | Cost schedules complete | 8 | **272** |
 | Validated EIP effects | 0 | **0** |
@@ -81,3 +82,19 @@ Browser HCI screenshots remain under `private/` only.
 ## Tags
 
 Do not retroactively tag historical commits as v0.9.0–v0.9.2. Latest historic tag at branch start: `v0.8.8`. Tag this RC only after merge + explicit operator approval.
+
+
+## Architecture (local-first RC)
+
+```mermaid
+erDiagram
+  personal_garages ||--o{ owned_vehicles : contains
+  owned_vehicles ||--o{ configuration_revisions : has
+  configuration_revisions ||--o{ metric_observations : records
+  configuration_revisions ||--o{ upgrade_slot_states : tracks
+  owned_vehicles ||--o{ acquisition_candidates : reviews
+  catalog_releases ||--o{ car_versions : publishes
+  cars ||--o{ car_versions : versions
+```
+
+Public GitHub repository ≠ publicly hosted service. API remains loopback-only for this RC.
