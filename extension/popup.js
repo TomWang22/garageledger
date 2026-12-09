@@ -1,5 +1,30 @@
 const STORAGE_KEY = 'garageledger_capture_session_v1';
-const LIVE_FLAG = '__garageledger_live_capture_v1';
+
+const CAPTURE_BUTTONS = ['start', 'pause', 'resume', 'stop', 'add', 'export'];
+
+function statusEl() {
+  return document.getElementById('status');
+}
+
+function setStatus(msg) {
+  statusEl().textContent = msg;
+}
+
+function requireExtensionStorage() {
+  // Popup / extension page only. Page-injected scripts must not call this.
+  if (typeof chrome === 'undefined') {
+    throw new Error('chrome API missing — open this UI from the extension action, not a normal tab');
+  }
+  if (!chrome.storage) {
+    throw new Error(
+      "chrome.storage is undefined in the popup (reading 'local' would fail). Reload the unpacked extension at chrome://extensions after updating files.",
+    );
+  }
+  if (!chrome.storage.local) {
+    throw new Error("chrome.storage.local is unavailable — ensure the 'storage' permission is granted and reload the extension");
+  }
+  return chrome.storage.local;
+}
 
 function requestedPageUnit(url) {
   try {
@@ -16,265 +41,6 @@ function displayedSpeedUnit(text) {
   const m = String(text || '').match(/TOP\s*SPEED\s*\((MPH|KM\/H)\)/i);
   if (!m) return null;
   return m[1].toUpperCase() === 'MPH' ? 'mph' : 'km/h';
-}
-
-/** Injected into the A9Garage tab — visible Edit buttons only (viewport / laid-out nodes). */
-function collectVisible(doc) {
-  const norm = (s) => s.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
-  const requestedPageUnit = (url) => {
-    try {
-      const q = new URL(url).searchParams.get('unit');
-      if (!q) return null;
-      const u = String(q).trim().toLowerCase().replace('kmh', 'km/h');
-      return u === 'mph' || u === 'km/h' ? u : null;
-    } catch {
-      return null;
-    }
-  };
-  const displayedSpeedUnit = (text) => {
-    const m = String(text || '').match(/TOP\s*SPEED\s*\((MPH|KM\/H)\)/i);
-    if (!m) return null;
-    return m[1].toUpperCase() === 'MPH' ? 'mph' : 'km/h';
-  };
-  if (location.origin !== 'https://a9garage.pages.dev') throw new Error('Open A9Garage first');
-  const buttons = [...document.querySelectorAll('button,[role=button]')].filter(
-    (b) => norm(b.innerText || '') === 'edit' && b.getClientRects().length,
-  );
-  const records = [];
-  let unmatched = 0;
-  for (const b of buttons) {
-    let matched = false;
-    for (let el = b.parentElement, i = 0; el && i < 12; el = el.parentElement, i++) {
-      const t = el.innerText || '';
-      const n = norm(t);
-      if (!['top speed', 'acceleration', 'handling', 'nitro'].every((k) => n.includes(k))) continue;
-      if (buttons.filter((x) => el.contains(x)).length !== 1) break;
-      const ids = [...el.querySelectorAll('a[href]')]
-        .map((a) => {
-          try {
-            return new URL(a.href).pathname.match(/^\/car\/([a-z0-9-]+)\/?$/)?.[1];
-          } catch {
-            return null;
-          }
-        })
-        .filter(Boolean);
-      const linked = doc.cars.filter((c) => !c.locked && ids.includes(c.carId));
-      const names = doc.cars.filter((c) => !c.locked && (` ${n} `).includes(` ${norm(c.car)} `));
-      const longest = names.filter((c) => !names.some((o) => o !== c && (` ${norm(o.car)} `).includes(` ${norm(c.car)} `)));
-      const candidates = linked.length ? linked : longest;
-      if (candidates.length !== 1) continue;
-      const classMatch = t.trim().split(/\n/)[0];
-      records.push({
-        carId: candidates[0].carId,
-        raw_visible_text: t,
-        match_method: linked.length ? 'public-car-link' : 'name-heuristic',
-        page_class_guess: /^[DCBAS]$/.test(classMatch) ? classMatch : null,
-        captured_at: new Date().toISOString(),
-        source_url: location.href,
-        requested_page_unit: requestedPageUnit(location.href),
-        displayed_speed_unit: displayedSpeedUnit(t),
-        resolved_numerical_unit: null,
-      });
-      matched = true;
-      break;
-    }
-    if (!matched) unmatched++;
-  }
-  return {
-    records,
-    unmatched_controls: unmatched,
-    source_url: location.href,
-    scanned_edit_buttons: buttons.length,
-    mode: 'manual',
-  };
-}
-
-/**
- * Long-running isolated-world installer. Survives popup close.
- * Uses chrome.storage only; reads visible DOM; no network/cookie access.
- */
-function installLiveCapture(ownership) {
-  const STORAGE_KEY = 'garageledger_capture_session_v1';
-  const LIVE_FLAG = '__garageledger_live_capture_v1';
-  const norm = (s) => s.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase();
-  const requestedPageUnit = (url) => {
-    try {
-      const q = new URL(url).searchParams.get('unit');
-      if (!q) return null;
-      const u = String(q).trim().toLowerCase().replace('kmh', 'km/h');
-      return u === 'mph' || u === 'km/h' ? u : null;
-    } catch {
-      return null;
-    }
-  };
-  const displayedSpeedUnit = (text) => {
-    const m = String(text || '').match(/TOP\s*SPEED\s*\((MPH|KM\/H)\)/i);
-    if (!m) return null;
-    return m[1].toUpperCase() === 'MPH' ? 'mph' : 'km/h';
-  };
-
-  function scanOnce() {
-    if (location.origin !== 'https://a9garage.pages.dev') return {records: [], unmatched_controls: 0, scanned_edit_buttons: 0, source_url: location.href};
-    const buttons = [...document.querySelectorAll('button,[role=button]')].filter(
-      (b) => norm(b.innerText || '') === 'edit' && b.getClientRects().length,
-    );
-    const records = [];
-    let unmatched = 0;
-    for (const b of buttons) {
-      let matched = false;
-      for (let el = b.parentElement, i = 0; el && i < 12; el = el.parentElement, i++) {
-        const t = el.innerText || '';
-        const n = norm(t);
-        if (!['top speed', 'acceleration', 'handling', 'nitro'].every((k) => n.includes(k))) continue;
-        if (buttons.filter((x) => el.contains(x)).length !== 1) break;
-        const ids = [...el.querySelectorAll('a[href]')]
-          .map((a) => {
-            try {
-              return new URL(a.href).pathname.match(/^\/car\/([a-z0-9-]+)\/?$/)?.[1];
-            } catch {
-              return null;
-            }
-          })
-          .filter(Boolean);
-        const linked = ownership.cars.filter((c) => !c.locked && ids.includes(c.carId));
-        const names = ownership.cars.filter((c) => !c.locked && (` ${n} `).includes(` ${norm(c.car)} `));
-        const longest = names.filter((c) => !names.some((o) => o !== c && (` ${norm(o.car)} `).includes(` ${norm(c.car)} `)));
-        const candidates = linked.length ? linked : longest;
-        if (candidates.length !== 1) continue;
-        const classMatch = t.trim().split(/\n/)[0];
-        records.push({
-          carId: candidates[0].carId,
-          raw_visible_text: t,
-          match_method: linked.length ? 'public-car-link' : 'name-heuristic',
-          page_class_guess: /^[DCBAS]$/.test(classMatch) ? classMatch : null,
-          captured_at: new Date().toISOString(),
-          source_url: location.href,
-          requested_page_unit: requestedPageUnit(location.href),
-          displayed_speed_unit: displayedSpeedUnit(t),
-          resolved_numerical_unit: null,
-        });
-        matched = true;
-        break;
-      }
-      if (!matched) unmatched++;
-    }
-    return {records, unmatched_controls: unmatched, scanned_edit_buttons: buttons.length, source_url: location.href, mode: 'live'};
-  }
-
-  function mergePass(session, pass) {
-    const next = structuredClone(session);
-    next.updated_at = new Date().toISOString();
-    let added = 0;
-    let refreshed = 0;
-    let conflicted = 0;
-    for (const rec of pass.records || []) {
-      const prev = next.records_by_id[rec.carId];
-      if (!prev) {
-        next.records_by_id[rec.carId] = rec;
-        added++;
-        continue;
-      }
-      if (prev.raw_visible_text === rec.raw_visible_text) {
-        refreshed++;
-        next.records_by_id[rec.carId] = {...prev, ...rec, observation_unchanged: true};
-        continue;
-      }
-      conflicted++;
-      next.conflicts.push({carId: rec.carId, previous: prev, next: rec, flagged_at: new Date().toISOString()});
-      next.records_by_id[rec.carId] = {...rec, prior_conflict: true};
-    }
-    next.passes.push({
-      at: new Date().toISOString(),
-      source_url: pass.source_url,
-      scanned_edit_buttons: pass.scanned_edit_buttons,
-      unmatched_controls: pass.unmatched_controls,
-      batch_records: (pass.records || []).length,
-      mode: pass.mode || 'live',
-      added,
-      refreshed,
-      conflicted,
-    });
-    return {session: next, added, refreshed, conflicted};
-  }
-
-  async function tick() {
-    const data = await chrome.storage.local.get(STORAGE_KEY);
-    const session = data[STORAGE_KEY];
-    if (!session?.live?.active) {
-      teardown();
-      return;
-    }
-    if (session.live.paused) return;
-    const pass = scanOnce();
-    // Skip empty no-op scans that add nothing new
-    if (!pass.records.length) {
-      session.live.last_scan_at = new Date().toISOString();
-      session.live.scans = (session.live.scans || 0) + 1;
-      await chrome.storage.local.set({[STORAGE_KEY]: session});
-      return;
-    }
-    const {session: next} = mergePass(session, pass);
-    next._ownership = session._ownership || ownership;
-    next.live = {
-      ...(session.live || {}),
-      active: true,
-      last_scan_at: new Date().toISOString(),
-      scans: (session.live?.scans || 0) + 1,
-    };
-    await chrome.storage.local.set({[STORAGE_KEY]: next});
-  }
-
-  function teardown() {
-    const live = window[LIVE_FLAG];
-    if (!live) return;
-    if (live.observer) live.observer.disconnect();
-    if (live.onScroll) window.removeEventListener('scroll', live.onScroll, true);
-    if (live.timer) clearInterval(live.timer);
-    delete window[LIVE_FLAG];
-  }
-
-  if (window[LIVE_FLAG]?.active) {
-    window[LIVE_FLAG].active = true;
-    return {already: true};
-  }
-  teardown();
-  let debounce = null;
-  const onScroll = () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => { tick().catch(() => {}); }, 250);
-  };
-  const observer = new MutationObserver(() => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => { tick().catch(() => {}); }, 300);
-  });
-  observer.observe(document.body, {childList: true, subtree: true});
-  window.addEventListener('scroll', onScroll, true);
-  const timer = setInterval(() => { tick().catch(() => {}); }, 1500);
-  window[LIVE_FLAG] = {active: true, observer, onScroll, timer};
-  tick().catch(() => {});
-  return {installed: true};
-}
-
-/** Injected with args: [patch]. Closures are not serialized by executeScript. */
-async function applyLiveFlags(patch) {
-  const STORAGE_KEY = 'garageledger_capture_session_v1';
-  const LIVE_FLAG = '__garageledger_live_capture_v1';
-  const data = await chrome.storage.local.get(STORAGE_KEY);
-  const session = data[STORAGE_KEY];
-  if (!session) return {ok: false, reason: 'no_session'};
-  session.live = {...(session.live || {}), ...patch, updated_at: new Date().toISOString()};
-  if (patch.active === false) {
-    const live = window[LIVE_FLAG];
-    if (live) {
-      if (live.observer) live.observer.disconnect();
-      if (live.onScroll) window.removeEventListener('scroll', live.onScroll, true);
-      if (live.timer) clearInterval(live.timer);
-      delete window[LIVE_FLAG];
-    }
-    session.live.stopped_at = new Date().toISOString();
-  }
-  await chrome.storage.local.set({[STORAGE_KEY]: session});
-  return {ok: true, live: session.live};
 }
 
 function emptySession(doc) {
@@ -299,10 +65,10 @@ function mergePass(session, pass) {
   let added = 0;
   let refreshed = 0;
   let conflicted = 0;
-  for (const rec of pass.records) {
+  for (const rec of pass.records || []) {
     const enriched = {
       ...rec,
-      requested_page_unit: rec.requested_page_unit ?? requestedPageUnit(rec.source_url),
+      requested_page_unit: rec.requested_page_unit ?? requestedPageUnit(rec.source_url || pass.source_url),
       displayed_speed_unit: rec.displayed_speed_unit ?? displayedSpeedUnit(rec.raw_visible_text),
       resolved_numerical_unit: rec.resolved_numerical_unit ?? null,
     };
@@ -331,7 +97,7 @@ function mergePass(session, pass) {
     source_url: pass.source_url,
     scanned_edit_buttons: pass.scanned_edit_buttons,
     unmatched_controls: pass.unmatched_controls,
-    batch_records: pass.records.length,
+    batch_records: (pass.records || []).length,
     mode: pass.mode || 'manual',
     added,
     refreshed,
@@ -394,8 +160,25 @@ function exportPayload(session) {
   };
 }
 
+function sessionReady(session) {
+  return !!(session?.expected_ids?.length && session?._ownership?.cars);
+}
+
+function updateControls(session) {
+  const ready = sessionReady(session);
+  const live = !!session?.live?.active;
+  const paused = !!session?.live?.paused;
+  document.getElementById('start').disabled = !ready || live;
+  document.getElementById('pause').disabled = !ready || !live || paused;
+  document.getElementById('resume').disabled = !ready || !live || !paused;
+  document.getElementById('stop').disabled = !ready || !live;
+  document.getElementById('add').disabled = !ready;
+  document.getElementById('export').disabled = !session?.expected_ids?.length;
+}
+
 function renderProgress(session) {
   const el = document.getElementById('progress');
+  updateControls(session);
   if (!session) {
     el.hidden = true;
     return;
@@ -415,24 +198,26 @@ function renderProgress(session) {
 
 async function loadOwnershipFile() {
   const file = document.getElementById('file').files[0];
-  if (!file) throw new Error('Choose the matching ownership file');
+  if (!file) throw new Error('Choose the matching ownership file, then click Load / resume');
   const doc = JSON.parse(await file.text());
   if (
     doc.a9garage_export !== 1
     || typeof doc.exported_at !== 'string'
     || !Array.isArray(doc.cars)
     || doc.cars.some((c) => typeof c.car !== 'string' || typeof c.carId !== 'string' || typeof c.locked !== 'boolean')
-  ) throw new Error('Invalid export');
+  ) throw new Error('Invalid ownership export');
   return doc;
 }
 
 async function getSession() {
-  const data = await chrome.storage.local.get(STORAGE_KEY);
+  const local = requireExtensionStorage();
+  const data = await local.get(STORAGE_KEY);
   return data[STORAGE_KEY] || null;
 }
 
 async function setSession(session) {
-  await chrome.storage.local.set({[STORAGE_KEY]: session});
+  const local = requireExtensionStorage();
+  await local.set({[STORAGE_KEY]: session});
 }
 
 function downloadJson(obj, name) {
@@ -447,34 +232,67 @@ function downloadJson(obj, name) {
 async function activeA9Tab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
   if (!tab?.id || !tab.url || new URL(tab.url).origin !== 'https://a9garage.pages.dev') {
-    throw new Error('Open A9Garage garage tab first');
+    throw new Error('Open the A9Garage garage tab first (a9garage.pages.dev)');
   }
   return tab;
 }
 
-async function ensureSession() {
-  let session = await getSession();
-  if (!session) {
-    const doc = await loadOwnershipFile();
-    session = emptySession(doc);
-    session._ownership = doc;
-    await setSession(session);
+async function injectCollector(tabId, ownership) {
+  await chrome.scripting.executeScript({
+    target: {tabId},
+    func: (doc) => { globalThis.__garageledgerOwnership = doc; },
+    args: [ownership],
+  });
+  await chrome.scripting.executeScript({
+    target: {tabId},
+    files: ['page-collector.js'],
+  });
+}
+
+async function injectLiveRunner(tabId) {
+  await chrome.scripting.executeScript({
+    target: {tabId},
+    files: ['live-runner.js'],
+  });
+  const [{result}] = await chrome.scripting.executeScript({
+    target: {tabId},
+    func: () => globalThis.__garageledgerLiveInstall?.(),
+  });
+  return result;
+}
+
+async function stopLiveRunner(tabId) {
+  await chrome.scripting.executeScript({
+    target: {tabId},
+    files: ['live-runner.js'],
+  }).catch(() => {});
+  await chrome.scripting.executeScript({
+    target: {tabId},
+    func: () => globalThis.__garageledgerLiveStop?.(),
+  }).catch(() => {});
+}
+
+async function pingBackground() {
+  try {
+    const res = await chrome.runtime.sendMessage({type: 'ping'});
+    return res;
+  } catch (e) {
+    return {ok: false, error: e.message};
   }
-  if (!session._ownership) {
-    const doc = await loadOwnershipFile();
-    session._ownership = doc;
-    await setSession(session);
-  }
-  return session;
 }
 
 document.getElementById('load').onclick = async () => {
-  const status = document.getElementById('status');
   try {
+    requireExtensionStorage();
     const existing = await getSession();
     if (existing?.expected_ids?.length) {
+      if (!existing._ownership) {
+        const doc = await loadOwnershipFile();
+        existing._ownership = doc;
+        await setSession(existing);
+      }
       renderProgress(existing);
-      status.textContent = `Resumed session (${existing.expected_unlocked} expected). Start Capture or Add visible.`;
+      setStatus(`Session ready — ${existing.expected_unlocked} expected, ${Object.keys(existing.records_by_id).length} already captured. Start Capture or Add visible.`);
       return;
     }
     const doc = await loadOwnershipFile();
@@ -482,16 +300,24 @@ document.getElementById('load').onclick = async () => {
     session._ownership = doc;
     await setSession(session);
     renderProgress(session);
-    status.textContent = `Session started for ${session.expected_unlocked} unlocked cars.`;
+    setStatus(`Initialization OK — session started for ${session.expected_unlocked} unlocked cars. Capture controls enabled.`);
   } catch (e) {
-    status.textContent = e.message;
+    updateControls(null);
+    setStatus(`Load failed: ${e.message}`);
   }
 };
 
 document.getElementById('start').onclick = async () => {
-  const status = document.getElementById('status');
   try {
-    const session = await ensureSession();
+    requireExtensionStorage();
+    const session = await getSession();
+    if (!sessionReady(session)) {
+      throw new Error('Session not ready — select ownership JSON and click Load / resume first');
+    }
+    const bg = await pingBackground();
+    if (!bg?.ok || !bg.hasStorage) {
+      throw new Error(`Service worker storage not ready (${bg?.error || 'no ping'}). Reload the unpacked extension.`);
+    }
     const tab = await activeA9Tab();
     session.live = {
       active: true,
@@ -502,153 +328,170 @@ document.getElementById('start').onclick = async () => {
       scans: session.live?.scans || 0,
     };
     await setSession(session);
-    await chrome.scripting.executeScript({
-      target: {tabId: tab.id},
-      func: installLiveCapture,
-      args: [session._ownership],
-    });
+    await injectCollector(tab.id, session._ownership);
+    const installed = await injectLiveRunner(tab.id);
+    if (!installed?.installed && !installed?.already) {
+      session.live.active = false;
+      await setSession(session);
+      throw new Error(`Live runner failed to install: ${JSON.stringify(installed)}`);
+    }
     renderProgress(session);
-    status.textContent = 'Live capture running — scroll the garage; popup may close. Stop when done, then Export.';
+    setStatus('Start Capture OK — live runner active. Scroll the garage; popup may close. Stop when done, then Export.');
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(`Start Capture failed: ${e.message}`);
+    const session = await getSession().catch(() => null);
+    renderProgress(session);
   }
 };
 
 document.getElementById('pause').onclick = async () => {
-  const status = document.getElementById('status');
   try {
-    const tab = await activeA9Tab();
-    const [{result}] = await chrome.scripting.executeScript({
-      target: {tabId: tab.id},
-      func: applyLiveFlags,
-      args: [{active: true, paused: true}],
-    });
+    const res = await chrome.runtime.sendMessage({type: 'set-live', patch: {active: true, paused: true}});
+    if (!res?.ok) throw new Error(res?.error || 'pause failed');
     const session = await getSession();
     renderProgress(session);
-    status.textContent = result?.ok ? 'Paused.' : (result?.reason || 'Pause failed');
+    setStatus('Paused.');
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(`Pause failed: ${e.message}`);
   }
 };
 
 document.getElementById('resume').onclick = async () => {
-  const status = document.getElementById('status');
   try {
-    const session = await ensureSession();
+    const session = await getSession();
+    if (!sessionReady(session)) throw new Error('Session not ready');
     const tab = await activeA9Tab();
-    session.live = {...(session.live || {}), active: true, paused: false};
-    await setSession(session);
-    await chrome.scripting.executeScript({
-      target: {tabId: tab.id},
-      func: installLiveCapture,
-      args: [session._ownership],
-    });
-    await chrome.scripting.executeScript({
-      target: {tabId: tab.id},
-      func: applyLiveFlags,
-      args: [{active: true, paused: false}],
-    });
-    renderProgress(session);
-    status.textContent = 'Resumed.';
+    const res = await chrome.runtime.sendMessage({type: 'set-live', patch: {active: true, paused: false}});
+    if (!res?.ok) throw new Error(res?.error || 'resume failed');
+    await injectCollector(tab.id, session._ownership);
+    await injectLiveRunner(tab.id);
+    renderProgress(await getSession());
+    setStatus('Resumed.');
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(`Resume failed: ${e.message}`);
   }
 };
 
 document.getElementById('stop').onclick = async () => {
-  const status = document.getElementById('status');
   try {
-    const tab = await activeA9Tab();
-    await chrome.scripting.executeScript({
-      target: {tabId: tab.id},
-      func: applyLiveFlags,
-      args: [{active: false, paused: false}],
-    });
-    const session = await getSession();
-    renderProgress(session);
-    status.textContent = 'Stopped. Export session when ready.';
-  } catch (e) {
-    // Still mark stopped in storage if tab missing
-    const session = await getSession();
-    if (session) {
-      session.live = {...(session.live || {}), active: false, paused: false, stopped_at: new Date().toISOString()};
-      await setSession(session);
-      renderProgress(session);
+    const tab = await activeA9Tab().catch(() => null);
+    if (tab) await stopLiveRunner(tab.id);
+    const res = await chrome.runtime.sendMessage({type: 'set-live', patch: {active: false, paused: false}});
+    if (!res?.ok) {
+      const session = await getSession();
+      if (session) {
+        session.live = {...(session.live || {}), active: false, paused: false, stopped_at: new Date().toISOString()};
+        await setSession(session);
+      }
     }
-    status.textContent = e.message;
+    renderProgress(await getSession());
+    setStatus('Stopped. Export session when ready.');
+  } catch (e) {
+    setStatus(`Stop failed: ${e.message}`);
   }
 };
 
 document.getElementById('add').onclick = async () => {
-  const status = document.getElementById('status');
   try {
-    const session = await ensureSession();
+    requireExtensionStorage();
+    const session = await getSession();
+    if (!sessionReady(session)) {
+      throw new Error('Session not ready — Load / resume first');
+    }
     const tab = await activeA9Tab();
+    await injectCollector(tab.id, session._ownership);
     const [{result}] = await chrome.scripting.executeScript({
       target: {tabId: tab.id},
-      func: collectVisible,
-      args: [session._ownership],
+      func: () => globalThis.__garageledgerCollectVisible?.(globalThis.__garageledgerOwnership, 'manual'),
     });
+    if (!result) throw new Error('Collector returned no result');
     const {session: next, added, refreshed, conflicted} = mergePass(session, result);
     next._ownership = session._ownership;
     next.live = session.live;
     await setSession(next);
     renderProgress(next);
-    status.textContent =
-      `Pass: +${added} new, ${refreshed} unchanged, ${conflicted} conflicts · ` +
-      `visible edits scanned ${result.scanned_edit_buttons}, unmatched ${result.unmatched_controls}`;
+    setStatus(
+      `Pass OK: +${added} new, ${refreshed} unchanged, ${conflicted} conflicts · ` +
+      `visible edits ${result.scanned_edit_buttons}, unmatched ${result.unmatched_controls}`,
+    );
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(`Add visible failed: ${e.message}`);
   }
 };
 
 document.getElementById('export').onclick = async () => {
-  const status = document.getElementById('status');
   try {
     const session = await getSession();
     if (!session) throw new Error('No session — Load ownership first');
     const payload = exportPayload(session);
     downloadJson(payload, 'garageledger-display-capture.json');
-    status.textContent = `Exported ${payload.records.length} cars; missing ${payload.missing_car_ids.length} enumerated.`;
+    setStatus(`Exported ${payload.records.length} cars; missing ${payload.missing_car_ids.length} enumerated.`);
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(`Export failed: ${e.message}`);
   }
 };
 
 document.getElementById('reset').onclick = async () => {
-  const status = document.getElementById('status');
   try {
     const tab = await activeA9Tab().catch(() => null);
-    if (tab) {
-      await chrome.scripting.executeScript({
-        target: {tabId: tab.id},
-        func: applyLiveFlags,
-        args: [{active: false, paused: false}],
-      }).catch(() => {});
-    }
-  } catch { /* ignore */ }
-  await chrome.storage.local.remove(STORAGE_KEY);
-  document.getElementById('progress').hidden = true;
-  status.textContent = 'Session cleared.';
+    if (tab) await stopLiveRunner(tab.id);
+    await chrome.runtime.sendMessage({type: 'set-live', patch: {active: false, paused: false}}).catch(() => {});
+    requireExtensionStorage();
+    await chrome.storage.local.remove(STORAGE_KEY);
+    document.getElementById('progress').hidden = true;
+    updateControls(null);
+    setStatus('Session cleared.');
+  } catch (e) {
+    setStatus(`Reset failed: ${e.message}`);
+  }
 };
 
 let poll = null;
 function startPoll() {
   if (poll) return;
   poll = setInterval(async () => {
-    const s = await getSession();
-    if (s) renderProgress(s);
+    try {
+      const s = await getSession();
+      if (s) renderProgress(s);
+    } catch {
+      /* ignore transient */
+    }
   }, 1000);
 }
 
-getSession().then((s) => {
-  if (s) {
-    renderProgress(s);
-    document.getElementById('status').textContent = 'Existing session loaded — Start Capture, scroll, then Export.';
-    startPoll();
+(async function boot() {
+  updateControls(null);
+  try {
+    requireExtensionStorage();
+    const bg = await pingBackground();
+    const session = await getSession();
+    if (session) {
+      renderProgress(session);
+      setStatus(
+        sessionReady(session)
+          ? `Existing session loaded (${Object.keys(session.records_by_id).length} captured). Storage OK; background ${bg?.ok ? 'OK' : 'needs reload'}.`
+          : 'Session found but ownership missing — choose the ownership file and Load / resume.',
+      );
+      startPoll();
+    } else {
+      setStatus(
+        `Storage OK${bg?.ok ? '; background OK' : '; background not ready — reload extension'}. Select ownership JSON and click Load / resume before Start Capture.`,
+      );
+    }
+  } catch (e) {
+    updateControls(null);
+    setStatus(`Initialization failed: ${e.message}`);
   }
-});
+})();
 
-['start', 'resume', 'add', 'load'].forEach((id) => {
+['load', 'start', 'resume', 'add'].forEach((id) => {
   document.getElementById(id).addEventListener('click', startPoll);
 });
+
+// Exported for harness tests (ignored in extension CSP).
+globalThis.__garageledgerPopupTest = {
+  requireExtensionStorage,
+  sessionReady,
+  CAPTURE_BUTTONS,
+  STORAGE_KEY,
+};

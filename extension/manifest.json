@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "GarageLedger Capture",
-  "version": "0.10.0",
-  "description": "User-initiated Start/Stop capture of visible A9Garage garage cards while scrolling. Cumulative session in extension storage; no network transmission; no cookies or tokens collected.",
+  "version": "0.10.1",
+  "description": "User-initiated Start/Stop capture of visible A9Garage garage cards while scrolling. Session persistence via extension service worker storage; page scripts never call chrome.storage. No cookies or tokens collected.",
   "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html"
   }
