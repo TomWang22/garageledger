@@ -1,6 +1,6 @@
 {
   "name": "garageledger",
-  "version": "0.8.6-alpha",
+  "version": "0.8.7-alpha",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,8 @@
     "@supabase/supabase-js": "^2.49.0",
     "pg": "^8.13.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "vite": "^6.0.0"

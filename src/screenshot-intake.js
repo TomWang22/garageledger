@@ -1,7 +1,7 @@
 /**
  * Screenshot acquisition intake contract.
- * OCR is intentionally not claimed as reliable here — local OCR evaluation is a follow-up milestone.
- * This module defines categories, file validation, manual field correction and provenance.
+ * Automatic OCR is available for supported layouts via src/screenshot-extract.js.
+ * Unsupported layouts and low-confidence fields fall back to manual correction.
  */
 
 export const SCREENSHOT_CATEGORIES = [
@@ -86,8 +86,10 @@ export function createScreenshotIntake({
       ocr_engine: null,
       ocr_available: false,
       confidence: null,
-      notes: 'Automatic OCR is not claimed in v0.8.6; use manual cropping and field correction.',
+      notes: 'Awaiting extraction or manual correction. Supported automatic layouts: A9Garage vehicle cards; in-game detail when labeled metrics are visible.',
     },
+    imagePreviewUrl: null,
+    crop: null,
     provenance: {
       kind: 'game_screenshot_observation',
       category,

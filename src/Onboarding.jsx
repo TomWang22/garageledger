@@ -14,6 +14,8 @@ import {
   createScreenshotIntake,
   summarizeIntake,
 } from './screenshot-intake.js';
+import {extractFromScreenshot} from './screenshot-extract.js';
+import {createOcrAdapter} from './ocr-adapter.js';
 import {reviewFromScreenshotIntake} from './acquisition-review.js';
 
 function JsonPath({state, onPreview, onApply, notice}) {
@@ -57,15 +59,56 @@ function JsonPath({state, onPreview, onApply, notice}) {
 
 function ScreenshotPath({catalog, onReview}) {
   const [intake, setIntake] = useState(null);
-  const [category, setCategory] = useState(SCREENSHOT_CATEGORIES[0]);
+  const [file, setFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [category, setCategory] = useState('a9garage_vehicle_card');
   const [speedUnit, setSpeedUnit] = useState('mph');
+  const [progress, setProgress] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [vehicleIndex, setVehicleIndex] = useState(0);
+  const [abortCtrl, setAbortCtrl] = useState(null);
   const summary = intake ? summarizeIntake(intake) : null;
+
+  async function runExtract(selectedFile) {
+    const f = selectedFile || file;
+    if (!f) return;
+    const ctrl = new AbortController();
+    setAbortCtrl(ctrl);
+    setBusy(true);
+    setError('');
+    setProgress({status: 'starting', progress: 0});
+    try {
+      const result = await extractFromScreenshot({
+        image: f,
+        fileMeta: {name: f.name, type: f.type, size: f.size},
+        category,
+        speedUnit,
+        catalog,
+        adapter: createOcrAdapter(),
+        signal: ctrl.signal,
+        onProgress: setProgress,
+      });
+      const next = {...result.intake, imagePreviewUrl: previewUrl};
+      setIntake(next);
+      setVehicleIndex(0);
+      if (!result.ok) setError(result.error || 'Extraction incomplete — correct fields manually');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+      setAbortCtrl(null);
+      setProgress(null);
+    }
+  }
+
   return (
     <article>
-      <h3>B. Screenshot intake (manual correction)</h3>
+      <h3>B. Screenshot extraction</h3>
       <p className="muted">
-        Supported categories are defined. Automatic OCR is not claimed in this release — enter or correct fields manually after upload metadata is recorded.
-        Private screenshots stay local; do not commit them to Git.
+        Local Tesseract OCR runs in this browser — images are not uploaded to external services.
+        Supported automatic layout: A9Garage vehicle cards. Unsupported layouts fall back to manual correction.
+        Tracker-displayed values never auto-verify as in-game observations. Owned stars are not inferred from unreliable OCR alone.
       </p>
       <label>
         Category{' '}
@@ -85,34 +128,79 @@ function ScreenshotPath({catalog, onReview}) {
         accept="image/png,image/jpeg,image/webp"
         aria-label="Screenshot file"
         onChange={(e) => {
+          const f = e.target.files[0];
+          if (!f) return;
           try {
-            const file = e.target.files[0];
-            if (!file) return;
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            const url = URL.createObjectURL(f);
+            setFile(f);
+            setPreviewUrl(url);
             setIntake(createScreenshotIntake({
               category,
-              fileMeta: {name: file.name, type: file.type, size: file.size},
+              fileMeta: {name: f.name, type: f.type, size: f.size},
               speedUnit,
-              capturedAt: null,
             }));
+            setError('');
           } catch (err) {
             setIntake(null);
-            alert(err.message);
+            setError(err.message);
           }
         }}
       />
+      {previewUrl && (
+        <p>
+          <img src={previewUrl} alt="Screenshot preview" style={{maxWidth: '100%', maxHeight: 280, border: '1px solid #444'}} />
+        </p>
+      )}
+      <div className="toolbar">
+        <button className="primary" disabled={!file || busy} onClick={() => runExtract()}>
+          {busy ? 'Extracting…' : 'Run local OCR'}
+        </button>
+        {busy && abortCtrl && <button onClick={() => abortCtrl.abort()}>Cancel</button>}
+        <button
+          disabled={!file}
+          onClick={() => {
+            setIntake(createScreenshotIntake({
+              category,
+              fileMeta: file ? {name: file.name, type: file.type, size: file.size} : {name: 'manual.png', type: 'image/png', size: 1},
+              speedUnit,
+            }));
+            setError('Manual intake — enter fields below');
+          }}
+        >
+          Manual only
+        </button>
+      </div>
+      {progress && <p className="muted">OCR {progress.status}: {Math.round((progress.progress || 0) * 100)}%</p>}
+      {error && <p className="muted">{error}</p>}
       {intake && (
         <>
           <p className="muted">
-            File {intake.file.name} · extraction: {intake.extraction.status} · OCR available: {String(intake.extraction.ocr_available)}
+            File {intake.file.name} · status {intake.extraction.status} · engine {intake.extraction.ocr_engine || 'none'}
+            · layout {intake.extraction.layout || 'n/a'} · uploaded {String(intake.extraction.uploaded === true)}
+            {intake.extraction.elapsed_ms != null && <> · {intake.extraction.elapsed_ms} ms</>}
           </p>
-          <ManualVehicleEditor
-            intake={intake}
-            onChange={setIntake}
-          />
+          {intake.vehicles.length > 1 && (
+            <label>
+              Vehicle{' '}
+              <select value={vehicleIndex} onChange={(e) => setVehicleIndex(Number(e.target.value))} aria-label="Extracted vehicle">
+                {intake.vehicles.map((v, i) => (
+                  <option key={i} value={i}>{v.displayName || ('Vehicle ' + (i + 1))}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <ManualVehicleEditor intake={intake} index={vehicleIndex} onChange={setIntake} />
           {summary && (
             <p>
               Vehicles {summary.vehicleCount} · corrected {summary.corrected} · ambiguous {summary.ambiguous} · unknown fields {summary.unknownFields}
             </p>
+          )}
+          {intake.ocr?.text && (
+            <details>
+              <summary>Raw OCR text</summary>
+              <pre className="muted" style={{whiteSpace: 'pre-wrap'}}>{intake.ocr.text}</pre>
+            </details>
           )}
           <button
             className="primary"
@@ -127,25 +215,30 @@ function ScreenshotPath({catalog, onReview}) {
   );
 }
 
-function ManualVehicleEditor({intake, onChange}) {
-  const v = intake.vehicles[0] || {};
+function ManualVehicleEditor({intake, index = 0, onChange}) {
+  const v = intake.vehicles[index] || {};
+  const uncertain = new Set(v.ambiguities || []);
   function patch(fields) {
-    const idx = 0;
-    const base = intake.vehicles[0] ? intake : applyManualVehicleFields(intake, 0, {});
-    onChange(applyManualVehicleFields(base, idx, fields));
+    const base = intake.vehicles[index] ? intake : applyManualVehicleFields(intake, index, {});
+    onChange(applyManualVehicleFields(base, index, fields));
+  }
+  function mark(label, key) {
+    return uncertain.has(key) || uncertain.has(label) ? ' (uncertain)' : '';
   }
   return (
     <div>
-      <h4>Manual vehicle fields</h4>
-      <label>Canonical ID <input value={v.canonicalId || ''} onChange={(e) => patch({canonicalId: e.target.value || null, displayName: v.displayName || e.target.value})} /></label>
-      <label>Display name <input value={v.displayName || ''} onChange={(e) => patch({displayName: e.target.value || null})} /></label>
-      <label>Owned stars <input type="number" min="1" max="6" value={v.ownedStars ?? ''} onChange={(e) => patch({ownedStars: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <h4>Editable candidate fields</h4>
+      {v.observationKind && <p className="muted">Source kind: {v.observationKind}</p>}
+      {v.catalogWarnings?.length > 0 && <p className="muted">Catalog warnings: {v.catalogWarnings.join('; ')}</p>}
+      <label>Canonical ID{mark('identity', 'identity')} <input value={v.canonicalId || ''} onChange={(e) => patch({canonicalId: e.target.value || null, displayName: v.displayName || e.target.value})} /></label>
+      <label>Display name{mark('displayName', 'displayName')} <input value={v.displayName || ''} onChange={(e) => patch({displayName: e.target.value || null})} /></label>
+      <label>Owned stars{mark('ownedStars', 'ownedStars')} <input type="number" min="1" max="6" value={v.ownedStars ?? ''} onChange={(e) => patch({ownedStars: e.target.value === '' ? null : Number(e.target.value)})} /></label>
       <label>Upgrade profile <input type="number" min="0" max="6" value={v.upgradeStars ?? ''} onChange={(e) => patch({upgradeStars: e.target.value === '' ? null : Number(e.target.value)})} /></label>
-      <label>Rank <input type="number" value={v.rank ?? ''} onChange={(e) => patch({rank: e.target.value === '' ? null : Number(e.target.value)})} /></label>
-      <label>Top speed mph <input type="number" step="0.1" value={v.top_speed_mph ?? ''} onChange={(e) => patch({top_speed_mph: e.target.value === '' ? null : Number(e.target.value)})} /></label>
-      <label>Acceleration <input type="number" step="0.01" value={v.acceleration ?? ''} onChange={(e) => patch({acceleration: e.target.value === '' ? null : Number(e.target.value)})} /></label>
-      <label>Handling <input type="number" step="0.01" value={v.handling ?? ''} onChange={(e) => patch({handling: e.target.value === '' ? null : Number(e.target.value)})} /></label>
-      <label>Nitro <input type="number" step="0.01" value={v.nitro ?? ''} onChange={(e) => patch({nitro: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <label>Rank{mark('rank', 'rank')} <input type="number" value={v.rank ?? ''} onChange={(e) => patch({rank: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <label>Top speed mph{mark('top_speed', 'top_speed')} <input type="number" step="0.1" value={v.top_speed_mph ?? ''} onChange={(e) => patch({top_speed_mph: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <label>Acceleration{mark('acceleration', 'acceleration')} <input type="number" step="0.01" value={v.acceleration ?? ''} onChange={(e) => patch({acceleration: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <label>Handling{mark('handling', 'handling')} <input type="number" step="0.01" value={v.handling ?? ''} onChange={(e) => patch({handling: e.target.value === '' ? null : Number(e.target.value)})} /></label>
+      <label>Nitro{mark('nitro', 'nitro')} <input type="number" step="0.01" value={v.nitro ?? ''} onChange={(e) => patch({nitro: e.target.value === '' ? null : Number(e.target.value)})} /></label>
       <label><input type="checkbox" checked={!!v.noEip} onChange={(e) => patch({noEip: e.target.checked})} /> No EIP flag</label>
       <label><input type="checkbox" checked={!!v.evo} onChange={(e) => patch({evo: e.target.checked})} /> EVO</label>
       <label><input type="checkbox" checked={!!v.overclock} onChange={(e) => patch({overclock: e.target.checked})} /> Overclock</label>
