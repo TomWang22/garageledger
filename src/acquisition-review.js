@@ -81,8 +81,9 @@ export function reviewFromScreenshotIntake(intake, catalog = {}) {
     noEip: v.noEip,
     stats: v,
     epic: v.epic,
-    kind: 'game_screenshot_observation',
+    kind: v.observationKind || (intake?.provenance?.kind) || 'game_screenshot_observation',
     ambiguities: v.ambiguities || [],
+    conflicts: v.catalogWarnings || [],
     reference: catalog[v.canonicalId] || null,
   }));
 }
