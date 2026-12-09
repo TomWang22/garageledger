@@ -14,4 +14,4 @@ node tools/catalog.mjs normalized.json
 node --env-file=.env tools/catalog.mjs normalized.json --publish
 ```
 
-`--publish` requires `reuse_authorized=true` (operator attestation for local personal catalog use — not a license determination). The example fixture is intentionally not publishable. Latest per-car reference release is exposed by `GET /catalog`. UI must not overwrite verified observations with reference candidates.
+`--publish` requires `reuse_authorized=true` (operator attestation for local personal catalog use — not a license determination). `redistribution_authorized` is a separate flag and defaults to false; unknown `game_version` values must not be marked `game_version_compatible`. Envelope validation lives in `src/catalog-release.js`. The example fixture is intentionally not publishable. Latest per-car reference release is exposed by `GET /catalog`. UI must not overwrite verified observations with reference candidates.
