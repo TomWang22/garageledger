@@ -80,3 +80,91 @@ export function dualInterpretSpeed(nativeValue, referenceMphValues = {}) {
   }
   return {status: 'unresolved_no_reference_match', mph_hits: [], kmh_hits: []};
 }
+
+/**
+ * Resolve each speed endpoint independently. Never assign one unit to an entire
+ * multi-endpoint row without per-endpoint evidence.
+ */
+export function resolveSpeedEndpoints({
+  nativeEndpoints = [],
+  displayedUnit = null,
+  requestedPageUnit = null,
+  referenceMphValues = {},
+  forceDual = false,
+} = {}) {
+  const displayed = normalizeUnitLabel(displayedUnit);
+  const requested = normalizeUnitLabel(requestedPageUnit);
+  const unitMismatch = !!(requested && displayed && requested !== displayed);
+  const endpoints = [];
+
+  for (const [index, raw] of nativeEndpoints.entries()) {
+    const native = Number(raw);
+    const dual = dualInterpretSpeed(native, referenceMphValues);
+    const magnitudeSuspicious = (displayed === 'mph' && native > 250)
+      || (displayed === 'km/h' && native > 450);
+    const preferDual = forceDual || unitMismatch || !displayed || magnitudeSuspicious
+      || dual.status === 'prefer_native_as_mph'
+      || dual.status === 'prefer_native_as_kmh'
+      || dual.status === 'ambiguous_both_interpretations_match';
+
+    let resolved_unit = null;
+    let mph = null;
+    let provenance = null;
+    let ambiguous = true;
+
+    if (dual.status === 'prefer_native_as_mph') {
+      resolved_unit = 'mph';
+      mph = native;
+      provenance = 'endpoint_dual_prefer_mph';
+      ambiguous = false;
+    } else if (dual.status === 'prefer_native_as_kmh') {
+      resolved_unit = 'km/h';
+      mph = native / KMH_PER_MPH;
+      provenance = `endpoint_dual_prefer_kmh_div_${KMH_PER_MPH}`;
+      ambiguous = false;
+    } else if (dual.status === 'ambiguous_both_interpretations_match') {
+      resolved_unit = null;
+      mph = null;
+      provenance = null;
+      ambiguous = true;
+    } else if (!preferDual && displayed === 'mph') {
+      resolved_unit = 'mph';
+      mph = native;
+      provenance = 'displayed_label_mph';
+      ambiguous = false;
+    } else if (!preferDual && displayed === 'km/h') {
+      resolved_unit = 'km/h';
+      mph = native / KMH_PER_MPH;
+      provenance = `displayed_label_kmh_div_${KMH_PER_MPH}`;
+      ambiguous = false;
+    } else if (displayed === 'mph' || displayed === 'km/h') {
+      // Label present but dual inconclusive / suspicious: compare-only label path, still flagged.
+      resolved_unit = displayed;
+      mph = displayed === 'mph' ? native : native / KMH_PER_MPH;
+      provenance = displayed === 'mph'
+        ? 'displayed_label_mph_review'
+        : `displayed_label_kmh_review_div_${KMH_PER_MPH}`;
+      ambiguous = true;
+    }
+
+    endpoints.push({
+      index,
+      native,
+      displayed_unit: displayed,
+      requested_page_unit: requested,
+      resolved_unit,
+      mph_for_compare_only: mph,
+      provenance,
+      ambiguous,
+      dual,
+    });
+  }
+
+  return {
+    requested_page_unit: requested,
+    displayed_speed_unit: displayed,
+    endpoints,
+    row_single_unit_assigned: false,
+    note: 'Per-endpoint resolution only; multi-endpoint rows are not forced to one unit.',
+  };
+}

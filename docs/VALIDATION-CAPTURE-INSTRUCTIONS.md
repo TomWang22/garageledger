@@ -52,10 +52,19 @@ Unit triad on each record: `requested_page_unit` (URL), `displayed_speed_unit` (
 ## After each export
 
 ```bash
-node tools/tracker_capture_compare.mjs private/validation-rc1/tracker-captures/
+node tools/reconcile_tracker_capture.mjs private/validation-rc1/tracker-captures/session-full-2026-12-09.json
+node tools/tracker_capture_compare.mjs private/validation-rc1/tracker-captures/session-full-2026-12-09.reconciled.json
 ```
 
-Do **not** treat tracker values as in-game ground truth. Multi-value RANK/SPEED rows are **endpoints**; position alone does not mean “current”.
+Do **not** treat tracker values as in-game ground truth. Multi-value RANK/SPEED rows are **endpoints**; position alone does not mean “current”. Speed units are resolved **per endpoint** against ASEC/A9 references (page may request MPH while cards still show KM/H).
+
+### Identity / LEGO collision
+
+Name-heuristic must use the **full** ownership list and edition markers. A locked LEGO Technic card must never overwrite the unlocked regular car id via substring match (demonstrated: `mclaren-senna-gtr` vs `lego-technic-mclaren-senna-gtr`). Reconciliation recovers the regular observation from conflict history without mutating the original export.
+
+### Targeted recovery of missing unlocked cars
+
+Do **not** re-scroll the full garage. For each missing id, open the A9Garage search URL with `unit=mph`, then Start Capture / Add visible once and merge into the existing session.
 
 ## Parser notes (from real Class D cards)
 
