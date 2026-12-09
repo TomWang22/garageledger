@@ -34,3 +34,5 @@ jobs:
       - run: python3 tools/test_capture.py
       - name: PostgreSQL integration tests
         run: npm run test:integration
+      - name: Playwright browser regression
+        run: npx playwright install --with-deps chromium && npm run test:e2e:ci
