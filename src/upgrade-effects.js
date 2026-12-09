@@ -1,0 +1,285 @@
+export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
+
+const keys = attributes.map((a) => (a === 'top_speed' ? 'top_speed_mph' : a));
+const finite = (x) => typeof x === 'number' && Number.isFinite(x);
+const int = (x) => Number.isInteger(x) && x >= 0;
+const statKey = (a) => (a === 'top_speed' ? 'top_speed_mph' : a);
+
+/**
+ * Slot-specific upgrade effect record.
+ * validated=false means published/derived candidate only — never auto-promoted.
+ */
+export function effectRecord({
+  carId,
+  gameVersion = 'unknown',
+  attribute,
+  profile,
+  upgradeType = 'epic',
+  rarity = 'epic',
+  slot,
+  statContribution = null,
+  rankContribution = null,
+  installationCost = null,
+  eligibility = {},
+  evidence = {},
+  validated = false,
+} = {}) {
+  if (!carId || !attributes.includes(attribute) || !int(profile) || profile < 1 || profile > 6) {
+    throw new Error('Invalid effect identity');
+  }
+  if (!int(slot) || slot < 1) throw new Error('Invalid slot index');
+  if (validated === true && !(finite(statContribution) && statContribution >= 0)) {
+    throw new Error('Validated effects require non-negative stat contribution');
+  }
+  return {
+    carId,
+    gameVersion,
+    attribute,
+    profile,
+    upgradeType,
+    rarity,
+    slot,
+    statContribution: finite(statContribution) ? statContribution : null,
+    rankContribution: Number.isInteger(rankContribution) && rankContribution >= 0 ? rankContribution : null,
+    installationCost: Number.isSafeInteger(installationCost) ? installationCost : null,
+    eligibility,
+    evidence: {
+      provenance: evidence.provenance || 'unspecified',
+      method: evidence.method || 'unknown',
+      notes: evidence.notes || null,
+    },
+    validated: validated === true,
+  };
+}
+
+/** Derive unvalidated uniform-per-slot candidates from full max profile vs no-EIP endpoint. */
+export function deriveEpicPackageCandidates(reference, {gameVersion = 'unknown'} = {}) {
+  const maxStars = reference?.max_stars;
+  const full = reference?.star_profiles?.[maxStars] || reference?.raw?.star_profiles?.[maxStars];
+  const noEip = reference?.no_eip_stats || reference?.raw?.no_eip_stats;
+  if (!int(maxStars) || !full?.stats || !noEip || !full.epic) return {effects: [], status: 'endpoint_unavailable'};
+  const effects = [];
+  for (const a of attributes) {
+    const slots = full.epic[a];
+    if (!int(slots) || slots === 0) continue;
+    const sk = statKey(a);
+    const totalStat = finite(full.stats[sk]) && finite(noEip[sk]) ? Number((full.stats[sk] - noEip[sk]).toFixed(8)) : null;
+    const totalRank = int(full.stats.rank) && int(noEip.rank) ? full.stats.rank - noEip.rank : null;
+    if (totalStat == null || totalStat < 0) continue;
+    const per = Number((totalStat / slots).toFixed(8));
+    const rankPer = totalRank == null ? null : (Number.isInteger(totalRank / slots) ? totalRank / slots : null);
+    for (let slot = 1; slot <= slots; slot++) {
+      effects.push(effectRecord({
+        carId: reference.car_id,
+        gameVersion,
+        attribute: a,
+        profile: maxStars,
+        slot,
+        statContribution: per,
+        rankContribution: rankPer,
+        evidence: {
+          provenance: 'derived-from-max-full-vs-no-eip',
+          method: 'uniform_package_average',
+          notes: 'Candidate only; not independently validated slot evidence',
+        },
+        validated: false,
+      }));
+    }
+  }
+  return {effects, status: effects.length ? 'unvalidated_candidates' : 'no_epic_slots'};
+}
+
+function endpointStats(node) {
+  if (!node) return null;
+  const out = {rank: null};
+  for (const k of keys) out[k] = finite(node[k]) && node[k] > 0 ? node[k] : null;
+  out.rank = int(node.rank) && node.rank > 0 ? node.rank : (Number.isInteger(node.rank) && node.rank > 0 ? node.rank : null);
+  if (finite(node.rank) && Number.isInteger(node.rank) && node.rank > 0) out.rank = node.rank;
+  return out;
+}
+
+function fieldStatus(stats) {
+  return Object.fromEntries(['rank', ...keys].map((k) => [k, stats[k] == null ? 'unknown' : 'resolved']));
+}
+
+/**
+ * Deterministic configuration calculator.
+ * Direct endpoints preferred. Validated effects only for partial EIP subtraction.
+ * Unvalidated candidates never invent confirmed values.
+ */
+export function calculateConfiguration(car, reference, profile, missing = {}, {
+  effects = [],
+  gameVersion = 'unknown',
+  totalEipCount = null,
+} = {}) {
+  const result = {
+    stats: {rank: null, ...Object.fromEntries(keys.map((k) => [k, null]))},
+    fieldStatus: {},
+    blockers: [],
+    provenance: [],
+    availableEpics: null,
+    lockedSlots: {},
+    candidates: [],
+    source: 'reference calculation',
+    release: reference?.release_id ?? null,
+  };
+  const fail = (msg) => {
+    result.blockers.push(msg);
+    result.fieldStatus = fieldStatus(result.stats);
+    return result;
+  };
+
+  if (!car || car.raw?.evo || car.raw?.oc) return fail('EVO/overclock requires separate observation');
+  if (!int(profile) || profile > car.raw.star || (reference?.max_stars != null && profile > reference.max_stars)) {
+    return fail('Profile exceeds owned stars');
+  }
+  if (!reference) return fail('Reference missing');
+  if (reference.raw?.calculation_blocked) return fail('Conflicting catalog fields require review');
+  if (reference.raw?.game_version_compatible === false) return fail('Game version incompatible');
+  if (reference.raw?.game_version_compatible !== true && (reference.raw?.game_version === 'unknown' || reference.game_version === 'unknown')) {
+    result.blockers.push('Game version compatibility not confirmed');
+  }
+
+  if (totalEipCount != null) {
+    if (!int(totalEipCount)) return fail('Invalid total EIP count');
+    result.blockers.push('Total EIP count is ambiguous; provide per-attribute missing counts');
+    result.candidates = enumerateEipDistributions(reference, profile, totalEipCount);
+    result.fieldStatus = fieldStatus(result.stats);
+    return result;
+  }
+
+  if (!missing || typeof missing !== 'object' || Array.isArray(missing) || Object.keys(missing).some((k) => !attributes.includes(k))) {
+    return fail('Invalid missing EIP fields');
+  }
+
+  const maxStars = reference.max_stars;
+  const starProfiles = reference.raw?.star_profiles || reference.star_profiles || {};
+  const p = profile === 0
+    ? {stats: reference.stock_stats || reference.raw?.stock_stats, epic: Object.fromEntries(attributes.map((a) => [a, 0]))}
+    : starProfiles[profile];
+  if (!p) return fail('Star profile unavailable');
+  result.availableEpics = p.epic ?? null;
+
+  // Future locked slots: EIP counts available only after owning higher stars.
+  const ownedEpic = starProfiles[car.raw.star]?.epic;
+  const maxEpic = int(maxStars) ? starProfiles[maxStars]?.epic : null;
+  if (ownedEpic && maxEpic) {
+    for (const a of attributes) {
+      const extra = (maxEpic[a] ?? 0) - (ownedEpic[a] ?? 0);
+      if (int(extra) && extra > 0) result.lockedSlots[a] = extra;
+    }
+  }
+
+  const allMissing = attributes.every((a) => int(p.epic?.[a]) && (missing[a] ?? 0) === p.epic[a]);
+  const noneMissing = attributes.every((a) => (missing[a] ?? 0) === 0);
+
+  if (profile === 0) {
+    const stats = endpointStats(p.stats);
+    if (!stats) return fail('Stock endpoint unavailable');
+    result.stats = stats;
+    result.provenance.push({method: 'direct_endpoint', endpoint: 'stock'});
+    result.fieldStatus = fieldStatus(result.stats);
+    return result;
+  }
+
+  if (noneMissing) {
+    const stats = endpointStats(p.stats);
+    if (!stats) return fail('Star profile endpoint unavailable');
+    result.stats = stats;
+    result.provenance.push({method: 'direct_endpoint', endpoint: `star_profile_${profile}`});
+    result.fieldStatus = fieldStatus(result.stats);
+    return result;
+  }
+
+  if (profile === maxStars && allMissing && (reference.raw?.no_eip_stats || reference.no_eip_stats)) {
+    const stats = endpointStats(reference.raw?.no_eip_stats || reference.no_eip_stats);
+    if (!stats) return fail('No-EIP endpoint unavailable');
+    result.stats = stats;
+    result.provenance.push({method: 'direct_endpoint', endpoint: 'no_eip'});
+    result.fieldStatus = fieldStatus(result.stats);
+    return result;
+  }
+
+  // Partial EIP path — validated effects only.
+  let rank = p.stats?.rank;
+  let rankKnown = finite(rank) && Number.isInteger(rank);
+  const base = endpointStats(p.stats) || {rank: null, ...Object.fromEntries(keys.map((k) => [k, null]))};
+  result.stats = {...base};
+  result.provenance.push({method: 'profile_endpoint_minus_validated_effects', endpoint: `star_profile_${profile}`});
+
+  for (const a of attributes) {
+    const n = missing[a] ?? 0;
+    const limit = p.epic?.[a];
+    const sk = statKey(a);
+    if (!int(n) || (n > 0 && (!int(limit) || n > limit))) {
+      result.blockers.push('Invalid missing count: ' + a);
+      result.stats[sk] = null;
+      rankKnown = false;
+      continue;
+    }
+    if (!n) continue;
+
+    const slotEffects = effects
+      .filter((e) => e.carId === (reference.car_id || car.raw.carId) && e.attribute === a && e.profile === profile && e.upgradeType === 'epic')
+      .filter((e) => e.gameVersion === gameVersion || e.gameVersion === 'unknown' || gameVersion === 'unknown');
+
+    const validated = slotEffects.filter((e) => e.validated === true && finite(e.statContribution));
+    const candidates = slotEffects.filter((e) => e.validated !== true);
+    if (candidates.length) result.candidates.push(...candidates);
+
+    if (validated.length < n) {
+      result.blockers.push('Stat effect unavailable: ' + a);
+      result.stats[sk] = null;
+      rankKnown = false;
+      // Keep candidate averages visible but unused.
+      continue;
+    }
+
+    // Remove the highest slots first (missing the last installed parts).
+    const ordered = [...validated].sort((x, y) => y.slot - x.slot).slice(0, n);
+    const gain = ordered.reduce((s, e) => s + e.statContribution, 0);
+    if (finite(base[sk])) result.stats[sk] = Number((base[sk] - gain).toFixed(8));
+    else result.stats[sk] = null;
+
+    if (ordered.every((e) => int(e.rankContribution)) && rankKnown) {
+      rank -= ordered.reduce((s, e) => s + e.rankContribution, 0);
+    } else {
+      rankKnown = false;
+      result.blockers.push('Rank effect unavailable: ' + a);
+    }
+  }
+
+  result.stats.rank = rankKnown && Number.isInteger(rank) && rank > 0 ? rank : null;
+  for (const k of keys) {
+    if (result.stats[k] != null && result.stats[k] <= 0) {
+      result.stats[k] = null;
+      result.blockers.push('Invalid calculated value: ' + k);
+    }
+  }
+  result.fieldStatus = fieldStatus(result.stats);
+  return result;
+}
+
+export function enumerateEipDistributions(reference, profile, totalEipCount, {limit = 50} = {}) {
+  const starProfiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
+  const epic = (profile === 0 ? null : starProfiles[profile]?.epic) || {};
+  const caps = attributes.map((a) => epic[a] ?? 0);
+  if (caps.some((c) => !int(c))) return [];
+  const maxTotal = caps.reduce((s, c) => s + c, 0);
+  if (totalEipCount > maxTotal) return [];
+  const out = [];
+  function walk(i, remaining, acc) {
+    if (out.length >= limit) return;
+    if (i === attributes.length) {
+      if (remaining === 0) out.push({...acc});
+      return;
+    }
+    const a = attributes[i];
+    for (let n = 0; n <= Math.min(caps[i], remaining); n++) {
+      acc[a] = n;
+      walk(i + 1, remaining - n, acc);
+    }
+  }
+  walk(0, totalEipCount, {});
+  return out;
+}
