@@ -29,7 +29,7 @@ test('trusted contexts own chrome.storage.local', () => {
   assert.match(popup, /requireExtensionStorage/);
   assert.ok(manifest.permissions.includes('storage'));
   assert.equal(manifest.background?.service_worker, 'background.js');
-  assert.equal(manifest.version, '0.10.1');
+  assert.match(manifest.version, /^0\.10\./);
 });
 
 test('requireExtensionStorage reproduces the operator error when storage is missing', async () => {

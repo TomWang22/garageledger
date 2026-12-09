@@ -36,6 +36,7 @@ function mergePass(session, pass) {
     source_url: pass.source_url,
     scanned_edit_buttons: pass.scanned_edit_buttons,
     unmatched_controls: pass.unmatched_controls,
+    unmatched_details: Array.isArray(pass.unmatched_details) ? pass.unmatched_details : undefined,
     batch_records: (pass.records || []).length,
     mode: pass.mode || 'live',
     added,
