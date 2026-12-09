@@ -56,3 +56,11 @@ The React alpha still has a large main component. Split it into route-level page
 - Unsupported layouts fall back to manual intake; owned stars not inferred from unreliable OCR alone.
 - Tracker-displayed OCR values never auto-verify as in-game observations.
 - CI uses synthetic fixtures only; private screenshots remain uncommitted.
+
+### v0.8.8 garage enrichment gate
+- Acquisition sources share a candidate contract; verified observations survive reimports and calculated candidates.
+- Garage completion prioritizes actionable review categories with measured counts from the private Dec 8 export.
+- Quick Config rejects total-only EIP counts as ambiguous; partial calcs require validated effects.
+- Comparison/investment continue to use verified (or complete cost) data only — no gold-max substitution.
+- Normalized personal schema is documented; JSONB workspaces remain authoritative until v0.9.0 dual-write.
+- Do not merge/tag a release until CI and measured coverage evidence pass.

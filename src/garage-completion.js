@@ -1,0 +1,226 @@
+/**
+ * Garage completion / review prioritization.
+ * Success metric: usable current-stat coverage and actionable review effort — not identity matches alone.
+ */
+import {actual, metrics} from './model.js';
+import {preview, attributes} from './quick-config.js';
+import {resolveIdentity} from './identity-map.js';
+import {makeAcquisitionCandidate} from './acquisition-reconcile.js';
+
+export const REVIEW_CATEGORIES = [
+  'stock_profile_confirmation',
+  'standard_upgrade_confirmation',
+  'eip_configuration_review',
+  'missing_performance_fields',
+  'screenshot_or_manual_needed',
+  'evo_configuration_review',
+  'identity_resolution',
+  'reference_conflicts',
+  'already_complete',
+];
+
+const completeStats = (stats) => metrics.every(([k]) => typeof stats?.[k] === 'number' && stats[k] > 0);
+
+function epicSlots(ref, profile) {
+  return ref?.raw?.star_profiles?.[profile]?.epic || ref?.star_profiles?.[profile]?.epic || null;
+}
+
+function hasAnyEip(ref) {
+  const profiles = ref?.raw?.star_profiles || ref?.star_profiles || {};
+  return Object.values(profiles).some((p) => p?.epic && attributes.some((a) => (p.epic[a] || 0) > 0));
+}
+
+/**
+ * Classify a single active vehicle into one primary actionable category.
+ */
+export function classifyVehicle(car, catalog = {}) {
+  const id = car.raw.carId;
+  const ref = catalog[id] || null;
+  const identity = resolveIdentity({canonicalId: id, a9Slug: id, name: car.raw.car});
+  const verified = car.status === 'verified' && completeStats(actual(car));
+  const blockers = [];
+
+  if (verified) {
+    return {
+      id,
+      name: car.raw.car,
+      category: 'already_complete',
+      priority: 9,
+      blockers,
+      revision: car.revision,
+      status: car.status,
+      profile: car.raw.upgStar,
+      ownedStars: car.raw.star,
+    };
+  }
+
+  if (car.raw.evo || car.raw.oc) {
+    blockers.push(car.raw.evo ? 'evo' : 'overclock');
+    return row(car, 'evo_configuration_review', 6, blockers, ref);
+  }
+
+  if (!ref) {
+    blockers.push(identity.match ? 'catalog_record_missing' : 'identity_unresolved');
+    return row(car, identity.match ? 'missing_performance_fields' : 'identity_resolution', identity.match ? 4 : 7, blockers, ref);
+  }
+
+  if (ref.raw?.calculation_blocked || (ref.raw?.conflicts || []).length) {
+    blockers.push('reference_conflict');
+    return row(car, 'reference_conflicts', 8, blockers, ref);
+  }
+
+  if (ref.raw?.game_version_compatible === false) {
+    blockers.push('game_version_incompatible');
+    return row(car, 'reference_conflicts', 8, blockers, ref);
+  }
+
+  const profile = Number.isInteger(car.raw.upgStar) ? car.raw.upgStar : 0;
+  const stock = preview(car, ref, 0, {});
+  const stockOk = completeStats(stock.stats);
+  const slots = epicSlots(ref, profile);
+  const eipRequired = profile > 0 && slots && attributes.some((a) => (slots[a] || 0) > 0);
+  const missing = car.raw.noEip && eipRequired ? {...slots} : {};
+  const configured = preview(car, ref, profile, missing);
+  const profileOk = completeStats(configured.stats);
+  const perfKeys = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
+  const perfPartial = !profileOk && perfKeys.every((k) => typeof configured.stats[k] === 'number');
+
+  if (car.raw.manualRank != null) blockers.push('manual_rank_override');
+  if (configured.issues?.length) blockers.push(...configured.issues.slice(0, 3));
+
+  if (profile === 0 && stockOk) {
+    return row(car, 'stock_profile_confirmation', 1, blockers, ref, {stats: stock.stats, fieldStatus: stock.fieldStatus});
+  }
+
+  if (eipRequired || car.raw.noEip) {
+    if (!slots || attributes.some((a) => !Number.isInteger(slots[a]))) {
+      blockers.push('unknown_eip_limits');
+      return row(car, 'eip_configuration_review', 3, blockers, ref);
+    }
+    if (!profileOk) {
+      blockers.push('eip_or_effects_incomplete');
+      return row(car, 'eip_configuration_review', 3, blockers, ref, {
+        stats: configured.stats,
+        fieldStatus: configured.fieldStatus,
+        missing,
+      });
+    }
+    return row(car, 'eip_configuration_review', 3, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+      missing,
+      ready: true,
+    });
+  }
+
+  if (profile > 0 && profileOk) {
+    return row(car, 'standard_upgrade_confirmation', 2, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+      ready: true,
+    });
+  }
+
+  if (perfPartial) {
+    blockers.push('rank_unavailable');
+    return row(car, 'missing_performance_fields', 4, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
+  if (stockOk && profile === 0) {
+    return row(car, 'stock_profile_confirmation', 1, blockers, ref, {stats: stock.stats});
+  }
+
+  if (!hasAnyEip(ref) && !profileOk && !stockOk) {
+    return row(car, 'screenshot_or_manual_needed', 5, blockers, ref);
+  }
+
+  if (!profileOk) {
+    blockers.push('incomplete_reference');
+    return row(car, 'missing_performance_fields', 4, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
+  return row(car, 'screenshot_or_manual_needed', 5, blockers, ref);
+}
+
+function row(car, category, priority, blockers, ref, extra = {}) {
+  return {
+    id: car.raw.carId,
+    name: car.raw.car,
+    category,
+    priority,
+    blockers,
+    revision: car.revision,
+    status: car.status,
+    profile: car.raw.upgStar,
+    ownedStars: car.raw.star,
+    hasReference: !!ref,
+    class: car.class || ref?.class || null,
+    ...extra,
+  };
+}
+
+export function planGarageCompletion(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active);
+  const rows = active.map((c) => classifyVehicle(c, catalog)).sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name));
+  const counts = Object.fromEntries(REVIEW_CATEGORIES.map((c) => [c, 0]));
+  for (const r of rows) counts[r.category] = (counts[r.category] || 0) + 1;
+
+  const completeCurrent = active.filter((c) => c.status === 'verified' && completeStats(actual(c))).length;
+  const partialCurrent = active.filter((c) => {
+    const cur = c.current;
+    if (!cur) return false;
+    const known = metrics.filter(([k]) => typeof cur[k] === 'number').length;
+    return known > 0 && known < 5;
+  }).length;
+  const autoCalculable = rows.filter((r) => r.ready || r.category === 'stock_profile_confirmation' || r.category === 'standard_upgrade_confirmation').length;
+
+  return {
+    rows,
+    counts,
+    summary: {
+      unlocked: active.length,
+      alreadyComplete: counts.already_complete,
+      completeCurrentPerformance: completeCurrent,
+      partialCurrentPerformance: partialCurrent,
+      automaticallyCalculable: autoCalculable,
+      needingReview: active.length - counts.already_complete,
+    },
+  };
+}
+
+/** Confirm a completion row into a non-destructive acquisition candidate (calculated/reference). */
+export function candidateFromCompletionRow(row, catalog = {}) {
+  if (!row?.id) throw new Error('row required');
+  const ref = catalog[row.id];
+  return makeAcquisitionCandidate({
+    carId: row.id,
+    name: row.name,
+    source: 'batch',
+    kind: 'calculated_candidate',
+    ownedStars: row.ownedStars,
+    upgradeProfile: row.profile,
+    missing: row.missing || {},
+    stats: row.stats || {},
+    revision: row.revision,
+    releaseId: ref?.release_id ?? null,
+    fieldStatus: row.fieldStatus || {},
+    issues: row.blockers || [],
+    notes: 'garage_completion:' + row.category,
+  });
+}
+
+export function summarizeBlockers(rows) {
+  const out = {};
+  for (const r of rows || []) {
+    for (const b of r.blockers || []) {
+      out[b] = (out[b] || 0) + 1;
+    }
+  }
+  return out;
+}

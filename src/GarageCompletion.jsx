@@ -1,0 +1,170 @@
+import React, {useMemo, useState} from 'react';
+import {
+  REVIEW_CATEGORIES,
+  planGarageCompletion,
+  candidateFromCompletionRow,
+} from './garage-completion.js';
+import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
+import {buildPrivateEffectEvidenceProposal} from './acquisition-review.js';
+import {metrics} from './model.js';
+
+const LABELS = {
+  stock_profile_confirmation: '1. Stock-profile confirmation',
+  standard_upgrade_confirmation: '2. Standard upgrade-profile confirmation',
+  eip_configuration_review: '3. EIP configuration review',
+  missing_performance_fields: '4. Missing performance fields',
+  screenshot_or_manual_needed: '5. Screenshot / manual observation needed',
+  evo_configuration_review: '6. EVO / overclock review',
+  identity_resolution: '7. Identity resolution',
+  reference_conflicts: '8. Reference conflicts',
+  already_complete: '9. Already complete',
+};
+
+export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState(0);
+  const [skipped, setSkipped] = useState(() => new Set());
+  const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
+  const visible = plan.rows.filter((r) => {
+    if (skipped.has(r.id)) return false;
+    if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    if (r.category === 'already_complete' && categoryFilter === 'all') return false;
+    return true;
+  });
+  const current = visible[Math.min(cursor, Math.max(0, visible.length - 1))] || null;
+
+  function confirmRow(row) {
+    if (!row?.stats || !Object.values(row.stats).some((v) => v != null)) {
+      alert('No calculable candidate for this row — use manual entry or screenshots');
+      return;
+    }
+    const cand = candidateFromCompletionRow(row, catalog);
+    const result = applyAcquisitionCandidates(state, [cand]);
+    onApply(result.state);
+    setCursor((i) => Math.min(i, Math.max(0, visible.length - 2)));
+  }
+
+  function confirmReadyBatch() {
+    const ready = visible.filter((r) => r.ready || r.category === 'stock_profile_confirmation' || r.category === 'standard_upgrade_confirmation')
+      .filter((r) => r.stats && Object.values(r.stats).some((v) => v != null));
+    if (!ready.length) {
+      alert('No ready calculable rows in the current queue');
+      return;
+    }
+    if (!confirm(`Save ${ready.length} calculated candidates? Verified observations stay untouched.`)) return;
+    const cands = ready.map((r) => candidateFromCompletionRow(r, catalog));
+    const result = applyAcquisitionCandidates(state, cands);
+    onApply(result.state);
+    setCursor(0);
+  }
+
+  function skipCurrent() {
+    if (!current) return;
+    setSkipped((s) => new Set([...s, current.id]));
+  }
+
+  function onKeyNav(e) {
+    if (e.key === 'ArrowRight' || e.key === 'j') {
+      e.preventDefault();
+      setCursor((i) => Math.min(visible.length - 1, i + 1));
+    } else if (e.key === 'ArrowLeft' || e.key === 'k') {
+      e.preventDefault();
+      setCursor((i) => Math.max(0, i - 1));
+    } else if (e.key === 's') {
+      e.preventDefault();
+      skipCurrent();
+    }
+  }
+
+  return (
+    <article tabIndex={0} onKeyDown={onKeyNav}>
+      <h2>Garage completion</h2>
+      <p className="muted">
+        Prioritized review by actionable category. Catalog identity matches are not treated as usable current-stat coverage.
+        Confirmed observations are never overwritten by calculated candidates. No A9Garage account required.
+      </p>
+      <div className="kpis">
+        <article><small>Unlocked</small><h2>{plan.summary.unlocked}</h2></article>
+        <article><small>Complete current</small><h2>{plan.summary.completeCurrentPerformance}</h2></article>
+        <article><small>Partial current</small><h2>{plan.summary.partialCurrentPerformance}</h2></article>
+        <article><small>Needing review</small><h2>{plan.summary.needingReview}</h2></article>
+      </div>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Category</th><th>Count</th></tr></thead>
+          <tbody>
+            {REVIEW_CATEGORIES.map((c) => (
+              <tr key={c}>
+                <td><button onClick={() => { setCategoryFilter(c); setCursor(0); }}>{LABELS[c]}</button></td>
+                <td>{plan.counts[c]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="toolbar">
+        <input aria-label="Search completion" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); setCursor(0); }} />
+        <select aria-label="Completion category" value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setCursor(0); }}>
+          <option value="all">Actionable (hide complete)</option>
+          {REVIEW_CATEGORIES.map((c) => <option key={c} value={c}>{LABELS[c]}</option>)}
+        </select>
+        <button onClick={() => onOnboarding?.()}>Open onboarding / OCR</button>
+        <button onClick={confirmReadyBatch}>Batch save ready candidates</button>
+      </div>
+      <p className="muted">{visible.length} queued · position {visible.length ? cursor + 1 : 0}</p>
+      {current ? (
+        <section>
+          <h3>{current.name}</h3>
+          <p>
+            Category: {LABELS[current.category]} · owned {current.ownedStars}★ · profile {current.profile}
+            · status {current.status} · revision {current.revision}
+          </p>
+          <p className="muted">Blockers: {(current.blockers || []).join('; ') || 'none'}</p>
+          <div className="kpis">
+            {metrics.map(([k, l, d]) => (
+              <article key={k}>
+                <small>{l}</small>
+                <h2>{current.stats?.[k] == null ? '—' : Number(current.stats[k]).toFixed(d)}</h2>
+                <small className="muted">{current.fieldStatus?.[k] || 'unknown'}</small>
+              </article>
+            ))}
+          </div>
+          <div className="toolbar">
+            <button
+              className="primary"
+              disabled={!current.stats || Object.values(current.stats).every((v) => v == null)}
+              onClick={() => confirmRow(current)}
+            >
+              Save candidate &amp; next
+            </button>
+            <button onClick={skipCurrent}>Skip</button>
+            <button onClick={() => { onManual?.(current); }}>Manual stats</button>
+            <button disabled={cursor <= 0} onClick={() => setCursor((i) => Math.max(0, i - 1))}>Previous</button>
+            <button disabled={cursor >= visible.length - 1} onClick={() => setCursor((i) => Math.min(visible.length - 1, i + 1))}>Next</button>
+          </div>
+          {current.category === 'eip_configuration_review' && (
+            <details>
+              <summary>Optional EIP evidence (private)</summary>
+              <p className="muted">
+                Before/after single-slot observations stay private unless separately authorized.
+                Derived averages are never auto-validated.
+              </p>
+              <pre className="muted">{JSON.stringify(buildPrivateEffectEvidenceProposal({
+                shareConsent: false,
+                carId: current.id,
+                gameVersion: 'unknown',
+                attribute: 'nitro',
+                profile: current.profile,
+                missingBefore: 1,
+              }), null, 2)}</pre>
+            </details>
+          )}
+        </section>
+      ) : (
+        <p className="muted">No vehicles in this queue. Clear filters or open already-complete.</p>
+      )}
+    </article>
+  );
+}

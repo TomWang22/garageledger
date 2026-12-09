@@ -4,6 +4,7 @@ import {mergeReferences} from '../src/catalog-merge.js';
 import {planBatch} from '../src/batch-config.js';
 import {preview} from '../src/quick-config.js';
 import {mapGarageIdentities, REVIEWED_ALIASES} from '../src/identity-map.js';
+import {planGarageCompletion, summarizeBlockers, REVIEW_CATEGORIES} from '../src/garage-completion.js';
 
 const [garagePath, ...providerFiles] = process.argv.slice(2);
 if (!garagePath) throw Error('Usage: node tools/coverage_audit.mjs garage.json [provider.json ...]');
@@ -136,5 +137,75 @@ report.calculability.partialPerformanceOnly = matched.filter((c) => {
 report.calculability.blocked = matched.length
   - report.calculability.requestedProfileCalculable
   - report.calculability.partialPerformanceOnly;
+
+// Explicit calculation-blocker taxonomy (Phase 2 / Phase 9).
+const blockerBuckets = {
+  missingIdentities: 0,
+  missingStockReferences: 0,
+  missingIntermediateProfiles: 0,
+  unknownVersionCompatibility: 0,
+  missingEipRequirements: 0,
+  missingValidatedEipEffects: 0,
+  manualRankOverrides: 0,
+  evoOrOverclock: 0,
+  referenceConflicts: 0,
+  otherInvalidOrAmbiguous: 0,
+};
+for (const c of active) {
+  const ref = state.catalog[c.raw.carId];
+  if (!ref) {
+    blockerBuckets.missingIdentities++;
+    continue;
+  }
+  if ((ref.raw?.conflicts || []).length || ref.raw?.calculation_blocked) {
+    blockerBuckets.referenceConflicts++;
+    continue;
+  }
+  if (c.raw.evo || c.raw.oc) {
+    blockerBuckets.evoOrOverclock++;
+    continue;
+  }
+  if (c.raw.manualRank != null) blockerBuckets.manualRankOverrides++;
+  const stock = ref.stock_stats || ref.raw?.stock_stats;
+  const stockOk = stock && ['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'].every((k) => typeof stock[k] === 'number');
+  if (!stockOk) blockerBuckets.missingStockReferences++;
+  const profile = Number.isInteger(c.raw.upgStar) ? c.raw.upgStar : 0;
+  const profiles = ref.raw?.star_profiles || ref.star_profiles || {};
+  if (profile > 0 && !profiles[profile]) blockerBuckets.missingIntermediateProfiles++;
+  if (ref.raw?.game_version_compatible !== true) blockerBuckets.unknownVersionCompatibility++;
+  const slots = profiles[profile]?.epic;
+  const eipNeeded = profile > 0 && slots && Object.values(slots).some((n) => n > 0);
+  if (eipNeeded) {
+    if (!slots || Object.values(slots).some((n) => !Number.isInteger(n))) blockerBuckets.missingEipRequirements++;
+    else if (!hasStatEffects(ref) && !hasRankEffects(ref) && c.raw.noEip) blockerBuckets.missingValidatedEipEffects++;
+  }
+  const owned = preview(c, ref, profile, c.raw.noEip && slots ? {...slots} : {});
+  if (!Object.values(owned.stats).every((x) => typeof x === 'number') && Object.values(blockerBuckets).every((v) => typeof v === 'number')) {
+    if (owned.issues?.length && !blockerBuckets.otherInvalidOrAmbiguous) {
+      /* counted below via issues */
+    }
+    if (
+      !stockOk
+      || (profile > 0 && !profiles[profile])
+      || (eipNeeded && (!slots || Object.values(slots).some((n) => !Number.isInteger(n))))
+      || c.raw.evo
+      || c.raw.oc
+      || (ref.raw?.conflicts || []).length
+    ) {
+      /* already bucketed */
+    } else if (owned.issues?.length) {
+      blockerBuckets.otherInvalidOrAmbiguous++;
+    }
+  }
+}
+report.calculationBlockers = blockerBuckets;
+
+const completion = planGarageCompletion(active, state.catalog);
+report.garageCompletion = {
+  counts: completion.counts,
+  summary: completion.summary,
+  blockerFrequency: summarizeBlockers(completion.rows),
+  categories: REVIEW_CATEGORIES,
+};
 
 console.log(JSON.stringify(report, null, 2));
