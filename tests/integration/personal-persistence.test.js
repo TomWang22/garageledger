@@ -32,6 +32,7 @@ function pool() {
 async function applyMigrations(client) {
   await client.query(readFileSync(join(root, 'db/001.sql'), 'utf8'));
   await client.query(readFileSync(join(root, 'db/002_personal_normalized.sql'), 'utf8'));
+  await client.query(readFileSync(join(root, 'db/003_persistence_hardening.sql'), 'utf8'));
 }
 
 function richState() {
@@ -214,6 +215,87 @@ test('unresolved identities and unknown slot states persist', async () => {
     assert.equal(result.vehicleCount, 1);
     const dump = await loadNormalizedDump(client, owner);
     assert.equal(dump.vehicles[0].identity_status, 'provisional');
+  } finally {
+    client.release();
+    await p.end();
+  }
+});
+
+test('incremental sync preserves stable vehicle UUIDs and soft-removes', async () => {
+  const p = pool();
+  const client = await p.connect();
+  const owner = 'integration-stable-ids';
+  try {
+    await applyMigrations(client);
+    await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
+    const state = richState();
+    const first = await upsertNormalizedGarage(client, owner, state, 1);
+    const lotusId = first.stableIds.vehicles['persist-lotus'];
+    assert.ok(lotusId);
+
+    // Modify only EVO car name; lotus must keep UUID + created_at.
+    state.cars.find((c) => c.raw.carId === 'persist-evo').raw.car = 'Persist EVO Renamed';
+    const second = await upsertNormalizedGarage(client, owner, state, 2);
+    assert.equal(second.stableIds.vehicles['persist-lotus'], lotusId);
+    assert.equal(second.stableIds.createdAtPreserved >= 2, true);
+
+    // Remove evo from plan → soft remove, lotus intact.
+    state.cars = state.cars.filter((c) => c.raw.carId === 'persist-lotus');
+    const third = await upsertNormalizedGarage(client, owner, state, 3);
+    assert.equal(third.softRemoved, 1);
+    assert.equal(third.stableIds.vehicles['persist-lotus'], lotusId);
+    const dump = await loadNormalizedDump(client, owner);
+    assert.equal(dump.vehicles.length, 1);
+    assert.equal(dump.vehicles[0].car_id, 'persist-lotus');
+    const {rows: soft} = await client.query(
+      `SELECT sync_key, removed_at IS NOT NULL AS removed FROM owned_vehicles WHERE garage_id=$1`,
+      [dump.id],
+    );
+    assert.ok(soft.some((r) => r.sync_key === 'persist-evo' && r.removed));
+  } finally {
+    client.release();
+    await p.end();
+  }
+});
+
+test('mixed metric provenance is stored independently', async () => {
+  const p = pool();
+  const client = await p.connect();
+  const owner = 'integration-mixed-provenance';
+  try {
+    await applyMigrations(client);
+    await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
+    let state = ingest(empty(), {
+      a9garage_export: 1,
+      cars: [{carId: 'mix-1', car: 'Mix', locked: false, star: 3, upgStar: 1, evo: false, oc: false}],
+    });
+    state = save(state, 'mix-1', {
+      rank: 2000, top_speed_mph: 210, acceleration: 80, handling: 50, nitro: 40,
+      stars: 3, class: 'B',
+    }, true);
+    state.cars[0].current.metricSources = {
+      rank: {kind: 'manual_observation', detail: 'manual in-game'},
+      top_speed_mph: {kind: 'game_screenshot_observation', detail: 'ocr'},
+      acceleration: {kind: 'tracker_displayed_value', detail: 'a9garage'},
+      handling: {kind: 'calculated_candidate', detail: 'quick-config'},
+      nitro: {kind: 'manual_observation', detail: 'manual in-game'},
+    };
+    state.cars[0].current.metricConfirmations = {
+      rank: 'verified',
+      top_speed_mph: 'draft',
+      acceleration: 'candidate',
+      handling: 'candidate',
+      nitro: 'verified',
+    };
+    await upsertNormalizedGarage(client, owner, state, 1);
+    const dump = await loadNormalizedDump(client, owner);
+    const obs = dump.vehicles[0].revisions.find((r) => r.is_active).observations;
+    const byMetric = Object.fromEntries(obs.map((o) => [o.metric, o]));
+    assert.equal(byMetric.rank.provenance_kind, 'manual_observation');
+    assert.equal(byMetric.top_speed_mph.provenance_kind, 'game_screenshot_observation');
+    assert.equal(byMetric.acceleration.provenance_kind, 'tracker_displayed_value');
+    assert.equal(byMetric.handling.confirmation_status, 'candidate');
+    assert.equal(byMetric.nitro.confirmation_status, 'verified');
   } finally {
     client.release();
     await p.end();

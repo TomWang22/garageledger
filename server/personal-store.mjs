@@ -39,6 +39,50 @@ function identityStatus(car) {
   return 'resolved';
 }
 
+export function vehicleSyncKey(carOrPlan) {
+  const carId = carOrPlan?.car_id ?? carOrPlan?.raw?.carId ?? null;
+  if (carId) return String(carId);
+  const name = carOrPlan?.display_name || carOrPlan?.raw?.car || 'unknown';
+  const prior = carOrPlan?.sync_key || carOrPlan?.legacy_payload?.sync_key;
+  if (prior) return String(prior);
+  return 'unresolved:' + createHash('sha256').update(String(name)).digest('hex').slice(0, 24);
+}
+
+/** Per-metric provenance rows from a current/history observation blob. */
+export function metricRowsFromObservation(observation, fallbackStatus) {
+  const data = observation?.data || null;
+  const status = observation?.status || fallbackStatus || 'missing';
+  const sharedKind = provenanceFromCurrent(data || {}, status);
+  const sharedConf = confirmationFromStatus(status);
+  const sources = data?.metricSources || data?.sources || {};
+  const confirmations = data?.metricConfirmations || data?.confirmations || {};
+  const recordedMap = data?.metricRecorded || {};
+  const rows = [];
+  for (const [metric, , precision] of metrics) {
+    const override = sources[metric];
+    let kind = sharedKind;
+    let sourceDetail = data?.source || null;
+    if (override && typeof override === 'object') {
+      kind = override.kind || override.provenance_kind || kind;
+      sourceDetail = override.detail || override.source_detail || sourceDetail;
+    } else if (typeof override === 'string') {
+      kind = override;
+    }
+    const conf = confirmations[metric] || sharedConf;
+    rows.push({
+      metric,
+      value: data ? (data[metric] ?? null) : null,
+      unit: metric === 'top_speed_mph' ? 'mph' : null,
+      display_precision: precision,
+      provenance_kind: kind,
+      confirmation_status: conf,
+      source_detail: sourceDetail,
+      recorded_at: recordedMap[metric] || data?.recorded || null,
+    });
+  }
+  return rows;
+}
+
 function slotRowsFromParts(parts, kindDefault = 'other') {
   const rows = [];
   if (!parts || typeof parts !== 'object') return rows;
@@ -191,6 +235,7 @@ export function planNormalizedWrite(ownerKey, state) {
 
     vehicles.push({
       car_id: carId,
+      sync_key: vehicleSyncKey(car),
       display_name: car.raw.car || carId || 'Unknown',
       active: !!car.active,
       locked: !!car.raw.locked,
@@ -333,16 +378,21 @@ export function exportGarageledgerState(dump) {
 
 function observationsToCurrent(observations, status) {
   if (!observations || !observations.length) return null;
-  const out = {recorded: null, source: 'normalized', mode: 'Normal'};
+  const out = {recorded: null, source: 'normalized', mode: 'Normal', metricSources: {}, metricConfirmations: {}};
   let any = false;
+  const kinds = new Set();
   for (const o of observations) {
     out[o.metric] = o.value == null ? null : Number(o.value);
     if (o.value != null) any = true;
     if (o.recorded_at) out.recorded = o.recorded_at;
     if (o.source_detail) out.source = o.source_detail;
+    out.metricSources[o.metric] = {kind: o.provenance_kind, detail: o.source_detail || null};
+    out.metricConfirmations[o.metric] = o.confirmation_status;
+    if (o.provenance_kind) kinds.add(o.provenance_kind);
   }
   if (!any && status === 'missing') return null;
   for (const m of METRICS) if (!(m in out)) out[m] = null;
+  if (kinds.size === 1) out.source = [...kinds][0];
   return out;
 }
 
@@ -350,6 +400,7 @@ export function exportParityReport(original, restored) {
   const a = ingest(empty(), original);
   const b = ingest(empty(), restored);
   const issues = [];
+  const intentional = [];
   if (a.cars.length !== b.cars.length) issues.push(`car count ${a.cars.length}→${b.cars.length}`);
   const byId = new Map(b.cars.map((c) => [c.raw.carId, c]));
   for (const c of a.cars) {
@@ -360,23 +411,43 @@ export function exportParityReport(original, restored) {
     }
     if (c.revision !== d.revision) issues.push(`${c.raw.carId} revision ${c.revision}→${d.revision}`);
     if (c.status !== d.status) issues.push(`${c.raw.carId} status ${c.status}→${d.status}`);
+    if (!!c.active !== !!d.active) issues.push(`${c.raw.carId} active ${c.active}→${d.active}`);
+    if (!!c.raw.evo !== !!d.raw.evo) issues.push(`${c.raw.carId} evo mismatch`);
+    if (!!c.raw.oc !== !!d.raw.oc) issues.push(`${c.raw.carId} oc mismatch`);
+    if ((c.raw.manualRank ?? null) !== (d.raw.manualRank ?? null)) issues.push(`${c.raw.carId} manualRank mismatch`);
+    if ((c.raw.upgStar ?? null) !== (d.raw.upgStar ?? null)) issues.push(`${c.raw.carId} upgStar mismatch`);
+    if ((c.history || []).length !== (d.history || []).length) {
+      intentional.push(`${c.raw.carId} history length ${ (c.history||[]).length }→${ (d.history||[]).length } (revision collisions may collapse)`);
+    }
     for (const [k] of metrics) {
       const x = c.current?.[k] ?? null;
       const y = d.current?.[k] ?? null;
       if (x !== y) issues.push(`${c.raw.carId}.${k} ${x}→${y}`);
     }
+    const srcA = c.current?.metricSources || c.current?.sources;
+    const srcB = d.current?.metricSources || d.current?.sources;
+    if (srcA && srcB) {
+      for (const [k] of metrics) {
+        const sa = typeof srcA[k] === 'object' ? srcA[k]?.kind : srcA[k];
+        const sb = typeof srcB[k] === 'object' ? srcB[k]?.kind : srcB[k];
+        if ((sa || null) !== (sb || null)) issues.push(`${c.raw.carId}.${k} provenance ${sa}→${sb}`);
+      }
+    }
   }
   return {
     ok: issues.length === 0,
     issues,
+    intentional,
     originalCars: a.cars.length,
     restoredCars: b.cars.length,
+    unlockedOriginal: a.cars.filter((c) => c.active).length,
+    unlockedRestored: b.cars.filter((c) => c.active).length,
     originalChecksum: createHash('sha256').update(JSON.stringify(a)).digest('hex'),
     restoredChecksum: createHash('sha256').update(JSON.stringify(b)).digest('hex'),
   };
 }
 
-/** Apply a planned write inside an existing transaction client. */
+/** Apply a planned write inside an existing transaction client (incremental, stable IDs). */
 export async function upsertNormalizedGarage(client, ownerKey, state, workspaceRevision) {
   const plan = planNormalizedWrite(ownerKey, state);
   const {rows: [garage]} = await client.query(
@@ -398,8 +469,13 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
     ],
   );
 
-  // Replace vehicles for idempotent full-garage sync (transactional).
-  await client.query(`DELETE FROM owned_vehicles WHERE garage_id = $1`, [garage.id]);
+  const {rows: existingVehicles} = await client.query(
+    `SELECT id, sync_key, created_at FROM owned_vehicles WHERE garage_id = $1`,
+    [garage.id],
+  );
+  const bySync = new Map(existingVehicles.map((r) => [r.sync_key, r]));
+  const seenSync = new Set();
+  const stableIds = {vehicles: {}, revisions: {}, createdAtPreserved: 0};
 
   let vehicleCount = 0;
   let observationCount = 0;
@@ -407,27 +483,68 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
   let revisionCount = 0;
 
   for (const v of plan.vehicles) {
-    const {rows: [vehicle]} = await client.query(
-      `INSERT INTO owned_vehicles(
-         garage_id, car_id, display_name, active, locked, owned_stars, upgrade_profile,
-         max_stars, class, build, evo, overclock, no_eip, manual_rank, identity_status,
-         status, active_revision, legacy_payload, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,now())
-       RETURNING id`,
-      [
-        garage.id, v.car_id, v.display_name, v.active, v.locked, v.owned_stars, v.upgrade_profile,
-        v.max_stars, v.class, v.build, v.evo, v.overclock, v.no_eip, v.manual_rank, v.identity_status,
-        v.status, v.active_revision, JSON.stringify(v.legacy_payload),
-      ],
-    );
+    const syncKey = v.sync_key || vehicleSyncKey(v);
+    seenSync.add(syncKey);
+    let vehicle;
+    const prior = bySync.get(syncKey);
+    if (prior) {
+      const {rows} = await client.query(
+        `UPDATE owned_vehicles SET
+           car_id=$2, display_name=$3, active=$4, locked=$5, owned_stars=$6, upgrade_profile=$7,
+           max_stars=$8, class=$9, build=$10, evo=$11, overclock=$12, no_eip=$13, manual_rank=$14,
+           identity_status=$15, status=$16, active_revision=$17, legacy_payload=$18::jsonb,
+           sync_key=$19, removed_at=NULL, updated_at=now()
+         WHERE id=$1
+         RETURNING id, created_at`,
+        [
+          prior.id, v.car_id, v.display_name, v.active, v.locked, v.owned_stars, v.upgrade_profile,
+          v.max_stars, v.class, v.build, v.evo, v.overclock, v.no_eip, v.manual_rank, v.identity_status,
+          v.status, v.active_revision, JSON.stringify(v.legacy_payload), syncKey,
+        ],
+      );
+      vehicle = rows[0];
+      stableIds.createdAtPreserved++;
+    } else {
+      const {rows} = await client.query(
+        `INSERT INTO owned_vehicles(
+           garage_id, car_id, display_name, active, locked, owned_stars, upgrade_profile,
+           max_stars, class, build, evo, overclock, no_eip, manual_rank, identity_status,
+           status, active_revision, legacy_payload, sync_key, updated_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,now())
+         RETURNING id, created_at`,
+        [
+          garage.id, v.car_id, v.display_name, v.active, v.locked, v.owned_stars, v.upgrade_profile,
+          v.max_stars, v.class, v.build, v.evo, v.overclock, v.no_eip, v.manual_rank, v.identity_status,
+          v.status, v.active_revision, JSON.stringify(v.legacy_payload), syncKey,
+        ],
+      );
+      vehicle = rows[0];
+    }
+    stableIds.vehicles[syncKey] = vehicle.id;
     vehicleCount++;
 
+    // Deactivate all revisions, then upsert planned ones without deleting history.
+    await client.query(`UPDATE configuration_revisions SET is_active=false WHERE vehicle_id=$1`, [vehicle.id]);
+
+    let activeRevId = null;
     for (const r of v.revisions) {
       const {rows: [rev]} = await client.query(
         `INSERT INTO configuration_revisions(
            vehicle_id, revision_number, owned_stars, upgrade_profile, evo, overclock, no_eip,
            build, parts, evo_parts, is_active, recorded_at, legacy_payload
          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,COALESCE($12::timestamptz,now()),$13::jsonb)
+         ON CONFLICT (vehicle_id, revision_number) DO UPDATE SET
+           owned_stars=EXCLUDED.owned_stars,
+           upgrade_profile=EXCLUDED.upgrade_profile,
+           evo=EXCLUDED.evo,
+           overclock=EXCLUDED.overclock,
+           no_eip=EXCLUDED.no_eip,
+           build=EXCLUDED.build,
+           parts=EXCLUDED.parts,
+           evo_parts=EXCLUDED.evo_parts,
+           is_active=EXCLUDED.is_active,
+           recorded_at=COALESCE(EXCLUDED.recorded_at, configuration_revisions.recorded_at),
+           legacy_payload=EXCLUDED.legacy_payload
          RETURNING id`,
         [
           vehicle.id, r.revision_number, r.owned_stars, r.upgrade_profile, r.evo, r.overclock, r.no_eip,
@@ -436,6 +553,8 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
         ],
       );
       revisionCount++;
+      stableIds.revisions[`${syncKey}:${r.revision_number}`] = rev.id;
+      if (r.is_active) activeRevId = rev.id;
 
       if (r.release_key) {
         await client.query(
@@ -445,43 +564,27 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
         );
       }
 
-      const obs = r.observation;
-      if (obs?.data) {
-        const kind = provenanceFromCurrent(obs.data, obs.status);
-        const conf = confirmationFromStatus(obs.status);
-        for (const [metric, , precision] of metrics) {
-          const value = obs.data[metric];
-          await client.query(
-            `INSERT INTO metric_observations(
-               revision_id, metric, value, unit, display_precision, provenance_kind,
-               confirmation_status, source_detail, recorded_at
-             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamptz,now()))
-             ON CONFLICT (revision_id, metric) DO UPDATE SET
-               value = EXCLUDED.value,
-               provenance_kind = EXCLUDED.provenance_kind,
-               confirmation_status = EXCLUDED.confirmation_status,
-               source_detail = EXCLUDED.source_detail,
-               recorded_at = EXCLUDED.recorded_at`,
-            [
-              rev.id, metric, value == null ? null : value,
-              metric === 'top_speed_mph' ? 'mph' : null,
-              precision, kind, conf, obs.data.source || null, obs.data.recorded || null,
-            ],
-          );
-          observationCount++;
-        }
-      } else if (obs) {
-        for (const [metric, , precision] of metrics) {
-          await client.query(
-            `INSERT INTO metric_observations(
-               revision_id, metric, value, unit, display_precision, provenance_kind,
-               confirmation_status, source_detail, recorded_at
-             ) VALUES ($1,$2,NULL,NULL,$3,'unknown',$4,NULL,now())
-             ON CONFLICT (revision_id, metric) DO NOTHING`,
-            [rev.id, metric, precision, confirmationFromStatus(obs.status)],
-          );
-          observationCount++;
-        }
+      const metricRows = metricRowsFromObservation(r.observation, r.observation?.status || v.status);
+      for (const row of metricRows) {
+        await client.query(
+          `INSERT INTO metric_observations(
+             revision_id, metric, value, unit, display_precision, provenance_kind,
+             confirmation_status, source_detail, recorded_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9::timestamptz,now()))
+           ON CONFLICT (revision_id, metric) DO UPDATE SET
+             value = EXCLUDED.value,
+             unit = EXCLUDED.unit,
+             display_precision = EXCLUDED.display_precision,
+             provenance_kind = EXCLUDED.provenance_kind,
+             confirmation_status = EXCLUDED.confirmation_status,
+             source_detail = EXCLUDED.source_detail,
+             recorded_at = EXCLUDED.recorded_at`,
+          [
+            rev.id, row.metric, row.value, row.unit, row.display_precision,
+            row.provenance_kind, row.confirmation_status, row.source_detail, row.recorded_at,
+          ],
+        );
+        observationCount++;
       }
 
       if (r.is_active) {
@@ -496,8 +599,10 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
       }
     }
 
+    const seenCand = new Set();
     for (const c of v.candidates) {
-      const key = candidateIdempotency(v.car_id, c);
+      const key = candidateIdempotency(syncKey, c);
+      seenCand.add(key);
       await client.query(
         `INSERT INTO acquisition_candidates(
            vehicle_id, target_revision, source, kind, status, stats, field_status, missing,
@@ -520,14 +625,39 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
       );
       candidateCount++;
     }
+    // Candidates no longer present become stale — identities preserved.
+    if (seenCand.size) {
+      await client.query(
+        `UPDATE acquisition_candidates SET status='stale'
+         WHERE vehicle_id=$1 AND NOT (idempotency_key = ANY($2::text[])) AND status='pending'`,
+        [vehicle.id, [...seenCand]],
+      );
+    } else {
+      await client.query(
+        `UPDATE acquisition_candidates SET status='stale' WHERE vehicle_id=$1 AND status='pending'`,
+        [vehicle.id],
+      );
+    }
   }
+
+  // Soft-remove vehicles absent from the plan (preserve history / evidence via FK retention).
+  const removed = await client.query(
+    `UPDATE owned_vehicles
+     SET active=false, removed_at=COALESCE(removed_at, now()), updated_at=now()
+     WHERE garage_id=$1 AND NOT (sync_key = ANY($2::text[])) AND removed_at IS NULL
+     RETURNING id, sync_key`,
+    [garage.id, [...seenSync]],
+  );
 
   return {
     garageId: garage.id,
+    garageStableId: garage.id,
     vehicleCount,
     revisionCount,
     observationCount,
     candidateCount,
+    softRemoved: removed.rows.length,
+    stableIds,
     unsupported: plan.unsupported,
     checksum: plan.checksum,
   };
@@ -541,7 +671,7 @@ export async function loadNormalizedDump(client, ownerKey) {
   if (!garage) return null;
 
   const {rows: vehicles} = await client.query(
-    `SELECT * FROM owned_vehicles WHERE garage_id = $1 ORDER BY display_name`,
+    `SELECT * FROM owned_vehicles WHERE garage_id = $1 AND removed_at IS NULL ORDER BY display_name`,
     [garage.id],
   );
 

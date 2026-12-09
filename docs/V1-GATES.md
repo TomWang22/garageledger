@@ -72,3 +72,10 @@ The React alpha still has a large main component. Split it into route-level page
 - Import/export parity for supported observations; unresolved identities allowed.
 - Rollback path documented without volume deletion.
 - Production RLS / tenant isolation explicitly deferred to v0.9.1 (see AUTH.md).
+- **Do not tag v0.9.0** until nonempty Dec 8 acceptance parity passes (see NORMALIZED-PERSISTENCE.md).
+
+### v0.9.1 persistence hardening gate
+- Incremental sync: stable vehicle/revision/candidate UUIDs; soft-remove instead of delete-all.
+- Per-metric provenance/confirmation preserved independently.
+- Nonempty Dec 8 acceptance: 300/276 round-trip semantic parity + repeated backfill stable IDs.
+- Auth/RLS/two-account isolation tracked separately (auth PR) — not claimed here.
