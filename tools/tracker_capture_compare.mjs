@@ -13,7 +13,7 @@ import {mergeReferences} from '../src/catalog-merge.js';
 import {planBatch} from '../src/batch-config.js';
 import {preview} from '../src/quick-config.js';
 import {parseTrackerCardText, endpointSummary} from '../src/tracker-display-parse.js';
-import {KMH_PER_MPH, dualInterpretSpeed, requestedPageUnitFromUrl} from '../src/speed-units.js';
+import {resolveSpeedEndpoints, requestedPageUnitFromUrl} from '../src/speed-units.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_DIR = path.join(ROOT, 'private/validation-rc1/tracker-captures');
@@ -62,52 +62,29 @@ function resolveSpeedForCompare(summary, rec, perfRefsMph) {
   const requested = rec.requested_page_unit ?? requestedPageUnitFromUrl(rec.source_url);
   const displayed = summary.top_speed_unit || rec.displayed_speed_unit || null;
   const native = summary.top_speed_endpoints || [];
-  const suspicious = (summary.issues || []).some((i) =>
+  const forceDual = (summary.issues || []).some((i) =>
     String(i).includes('suspicious') || String(i).includes('wide_speed'));
-  const unitMismatch = requested && displayed && requested !== displayed;
-
-  let speedEndpointsMph = null;
-  let resolution = null;
-
-  if (displayed === 'mph') {
-    speedEndpointsMph = native;
-    resolution = {resolved_numerical_unit: 'mph', provenance: 'displayed_label_mph'};
-  } else if (displayed === 'km/h') {
-    speedEndpointsMph = native.map((v) => v / KMH_PER_MPH);
-    resolution = {resolved_numerical_unit: 'km/h', provenance: `displayed_label_kmh_div_${KMH_PER_MPH}`};
-  }
-
-  const dual = {};
-  if (suspicious || unitMismatch || !displayed) {
-    for (const [i, v] of native.entries()) {
-      dual[`endpoint_${i}`] = dualInterpretSpeed(v, perfRefsMph);
-    }
-    const statuses = Object.values(dual).map((d) => d.status);
-    if (!displayed) {
-      speedEndpointsMph = null;
-      resolution = {
-        resolved_numerical_unit: null,
-        provenance: null,
-        ambiguous: true,
-        reason: 'unit_unspecified_or_suspicious_retained',
-      };
-    } else if (statuses.some((s) => s.startsWith('unresolved') || s.startsWith('ambiguous'))) {
-      // Keep label-based conversion for reporting, but flag ambiguous dual results.
-      resolution = {
-        ...resolution,
-        dual_interpretation_review: true,
-        ambiguous: statuses.some((s) => s.includes('ambiguous') || s.includes('unresolved')),
-      };
-    }
-  }
-
+  const resolved = resolveSpeedEndpoints({
+    nativeEndpoints: native,
+    displayedUnit: displayed,
+    requestedPageUnit: requested,
+    referenceMphValues: perfRefsMph,
+    forceDual,
+  });
+  const speedEndpointsMph = resolved.endpoints
+    .map((e) => e.mph_for_compare_only)
+    .filter((v) => v != null);
   return {
-    requested_page_unit: requested,
-    displayed_speed_unit: displayed,
+    requested_page_unit: resolved.requested_page_unit,
+    displayed_speed_unit: resolved.displayed_speed_unit,
     speed_endpoints_native: native,
-    speed_endpoints_mph_for_compare_only: speedEndpointsMph,
-    resolution,
-    dual_interpretation: dual,
+    speed_endpoints_mph_for_compare_only: speedEndpointsMph.length ? speedEndpointsMph : null,
+    speed_endpoint_resolution: resolved,
+    resolution: {
+      row_single_unit_assigned: false,
+      ambiguous: resolved.endpoints.some((e) => e.ambiguous),
+      endpoints: resolved.endpoints,
+    },
   };
 }
 
