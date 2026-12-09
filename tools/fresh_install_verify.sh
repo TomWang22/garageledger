@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 
 PORT="${GL_FRESH_DB_PORT:-5546}"
 API_PORT="${GL_FRESH_API_PORT:-8797}"
-# Application role password used only in this process environment (not committed).
-APP_PASS="${GL_FRESH_APP_PASSWORD:-fresh-app-$(date +%s)}"
+# Ephemeral probe credential for this process only (generated at runtime; never committed).
+APP_PASS=$(openssl rand -hex 24)
 export GL_FRESH_DB_PORT="$PORT"
 COMPOSE="docker compose -p garageledger-fresh -f compose.fresh-install.yaml"
 REPORT=private/fresh-install-v100rc1.json
