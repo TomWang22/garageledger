@@ -35,3 +35,10 @@ The React alpha still has a large main component. Split it into route-level page
 - Kubernetes / K3s is not required for development or V1; `k8s/` examples stay optional and untested unless explicitly validated.
 - Private GitHub repository, lockfile-based CI (`npm ci`), unit/build/Python checks and isolated Postgres integration tests have measured evidence.
 - Snapshot persistence is proven; normalized personal storage and production tenant isolation remain separate gates.
+
+### v0.8.4 acquisition gate
+- Live ASEC/A9Garage acquisition methods documented from observation; raw dumps not committed.
+- Representative cohort acquired and parsed with identity mapping evidence (including ASEC-only Manifesto).
+- Coverage audit run against private 276-car export with measured counts (not aspirational).
+- Catalog publish preserves complementary providers; Quick Config leaves verified observations untouched.
+- Validated slot-specific EIP effects still required before treating calculated gains as confirmed.
