@@ -3,9 +3,9 @@
 <meta charset="utf-8">
 <title>GarageLedger Capture</title>
 <style>
-  body { font: 13px system-ui, sans-serif; width: 340px; padding: 12px; background: #151e2d; color: #eee; margin: 0; }
+  body { font: 13px system-ui, sans-serif; width: 360px; padding: 12px; background: #151e2d; color: #eee; margin: 0; }
   h2 { font-size: 16px; margin: 0 0 8px; }
-  p, li { line-height: 1.35; color: #c9d2e3; }
+  p { line-height: 1.35; color: #c9d2e3; margin: 0 0 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   button { padding: 8px 10px; background: #e8bb58; color: #141414; border: 0; border-radius: 4px; cursor: pointer; font-weight: 600; }
   button.secondary { background: #2a364c; color: #eee; }
@@ -17,14 +17,18 @@
   .hint { font-size: 11px; color: #8b97ab; }
 </style>
 <h2>GarageLedger Capture</h2>
-<p class="hint">Open <code>/cars?garage=1</code>, load ownership JSON once, then <b>Add visible</b> while scrolling. Only on-screen cards are read. No cookies/tokens.</p>
+<p class="hint">Open <code>/cars?garage=1&amp;unit=mph</code>. Load ownership once. Prefer <b>Start Capture</b>, then scroll normally. Only visible DOM cards are read. No cookies/tokens/API interception.</p>
 <label class="hint">Ownership export</label>
 <input type="file" id="file" accept=".json">
 <div class="row">
   <button id="load" class="secondary">Load / resume</button>
-  <button id="add">Add visible cards</button>
+  <button id="start">Start Capture</button>
+  <button id="pause" class="secondary">Pause</button>
+  <button id="resume" class="secondary">Resume</button>
+  <button id="stop" class="danger">Stop Capture</button>
 </div>
 <div class="row">
+  <button id="add" class="secondary">Add visible (manual)</button>
   <button id="export" class="secondary">Export session</button>
   <button id="reset" class="danger">Reset session</button>
 </div>

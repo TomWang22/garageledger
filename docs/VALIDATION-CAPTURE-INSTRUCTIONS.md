@@ -27,20 +27,22 @@ Measured first shot: **19 / 276** captured, **257** missing, **0** duplicate IDs
 2. `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` (reload after updates; manifest now includes `storage` for cumulative sessions only).
 3. Ownership file: `private/garage-2026-12-08.json`.
 
-## Cumulative scroll session (preferred)
+## Live Start / Stop capture (preferred)
 
-1. Open `https://a9garage.pages.dev/cars?garage=1&unit=mph`.
-2. Extension → choose ownership JSON → **Load / resume**.
-3. **Add visible cards**.
-4. Scroll down so new cards appear → **Add visible cards** again.
-5. Optionally switch class filters and repeat.
-6. Watch progress: captured / expected, per-class guesses, conflicts.
-7. **Export session** once when done (one consolidated JSON).
-8. Save as `private/validation-rc1/tracker-captures/session-full.json` (or keep `subset-01.json` for the first pass).
+1. Open `https://a9garage.pages.dev/cars?garage=1&unit=mph` (MPH-first).
+2. Reload unpacked `extension/` (v0.10+).
+3. Extension → choose ownership JSON → **Load / resume**.
+4. **Start Capture** — then scroll the garage normally (popup may close; session continues in the tab + `chrome.storage.local`).
+5. Optionally **Pause** / **Resume**, or change class filters while live.
+6. **Stop Capture** when done scrolling.
+7. **Export session** → one consolidated JSON with missing IDs enumerated + conflicts retained.
+8. Save as `private/validation-rc1/tracker-captures/session-full.json`.
+
+Manual **Add visible** remains available as a fallback pass.
 
 **Reset session** clears extension storage (does not touch GarageLedger DB).
 
-Pause/resume: close the popup anytime; **Load / resume** restores counts from `chrome.storage.local`.
+Unit triad on each record: `requested_page_unit` (URL), `displayed_speed_unit` (card label), `resolved_numerical_unit` (filled at compare only when unambiguous).
 
 ## After each export
 
