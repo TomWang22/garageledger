@@ -15,10 +15,18 @@ import {
   isGoldMaxPartsMatch,
   GOLD_MAX_PROVENANCE_KINDS,
 } from './gold-max-config.js';
+import {
+  noEipConfigurationEligibility,
+  isNoEipPartsMatch,
+  NO_EIP_PROVENANCE_KINDS,
+} from './no-eip-config.js';
+import {isAcceptanceToolingProvenance} from './confirmation-provenance.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
   'gold_max_configuration_confirmation',
+  'no_eip_configuration_confirmation',
+  'operator_reconfirmation',
   'standard_upgrade_confirmation',
   'eip_configuration_review',
   'missing_performance_fields',
@@ -107,6 +115,23 @@ export function classifyVehicle(car, catalog = {}) {
     && isGoldMaxPartsMatch(car.parts, ref);
   if (goldElig.ok && !alreadyGold) {
     return row(car, 'gold_max_configuration_confirmation', 2, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
+  const noEipElig = noEipConfigurationEligibility(car, catalog);
+  const alreadyNoEip = NO_EIP_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+    && isNoEipPartsMatch(car.parts, ref);
+  if (noEipElig.ok && !alreadyNoEip) {
+    return row(car, 'no_eip_configuration_confirmation', 3, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
+  if (isAcceptanceToolingProvenance(car.configurationConfirmation?.kind)) {
+    return row(car, 'operator_reconfirmation', 3, blockers, ref, {
       stats: configured.stats,
       fieldStatus: configured.fieldStatus,
     });
@@ -303,5 +328,66 @@ export function planGoldMaxConfigurationConfirmations(cars, catalog = {}) {
     eligible: rows.filter((r) => r.eligible),
     alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
     ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
+}
+
+/** No-EIP installed-parts confirmation queue. */
+export function planNoEipConfigurationConfirmations(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const eligibility = noEipConfigurationEligibility(car, catalog);
+    const ref = catalog?.[car.raw.carId];
+    const already = NO_EIP_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+      && isNoEipPartsMatch(car.parts, ref);
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || ref?.class || null,
+      ownedStars: car.raw.star,
+      profile: car.raw.upgStar,
+      maxStars: car.maxStars ?? ref?.max_stars ?? null,
+      revision: car.revision,
+      eligible: eligibility.ok && !already,
+      alreadyConfirmed: already,
+      reasons: eligibility.reasons,
+      category: 'no_eip_configuration_confirmation',
+      provenanceKind: car.configurationConfirmation?.kind || null,
+    });
+  }
+  return {
+    rows,
+    eligible: rows.filter((r) => r.eligible),
+    alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
+    ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
+}
+
+/** Acceptance-tooling → operator reconfirmation queue (parts unchanged). */
+export function planOperatorReconfirmations(cars) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const kind = car.configurationConfirmation?.kind;
+    if (!isAcceptanceToolingProvenance(kind)) continue;
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || null,
+      ownedStars: car.raw.star,
+      profile: car.raw.upgStar,
+      revision: car.revision,
+      eligible: true,
+      alreadyConfirmed: false,
+      reasons: [],
+      category: 'operator_reconfirmation',
+      provenanceKind: kind,
+    });
+  }
+  return {
+    rows,
+    eligible: rows,
+    alreadyConfirmed: 0,
+    ineligible: 0,
   };
 }

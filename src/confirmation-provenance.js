@@ -1,0 +1,71 @@
+/**
+ * Distinguish acceptance-tooling confirmations from genuine operator confirmations.
+ * Never silently relabel acceptance tooling as user-confirmed.
+ */
+
+export const ACCEPTANCE_TO_OPERATOR = {
+  acceptance_tooling_stock_configuration: 'user_confirmed_stock_configuration',
+  acceptance_tooling_gold_max_configuration: 'user_confirmed_gold_max_configuration',
+  acceptance_tooling_no_eip_configuration: 'user_confirmed_no_eip_configuration',
+};
+
+export function isAcceptanceToolingProvenance(kind) {
+  return typeof kind === 'string' && kind.startsWith('acceptance_tooling_');
+}
+
+export function isOperatorProvenance(kind) {
+  return typeof kind === 'string' && kind.startsWith('user_confirmed_');
+}
+
+export function provenanceLabel(kind) {
+  if (!kind) return 'Unconfirmed configuration';
+  if (isAcceptanceToolingProvenance(kind)) return 'Acceptance tooling (not personal operator approval)';
+  if (isOperatorProvenance(kind)) return 'Operator-confirmed configuration';
+  return kind;
+}
+
+function clone(x) {
+  return JSON.parse(JSON.stringify(x));
+}
+
+/**
+ * Explicit operator reconfirmation: same installed parts, new provenance kind only.
+ */
+export function promoteAcceptanceToOperatorConfirmation(state, ids) {
+  const selected = [...new Set(ids || [])];
+  const promoted = [];
+  const rejected = [];
+  const idempotent = [];
+  const next = clone(state);
+  const now = new Date().toISOString();
+
+  for (const id of selected) {
+    const car = next.cars.find((c) => c.active && c.raw.carId === id);
+    if (!car) {
+      rejected.push({id, reasons: ['car_unavailable']});
+      continue;
+    }
+    const from = car.configurationConfirmation?.kind;
+    const to = ACCEPTANCE_TO_OPERATOR[from];
+    if (!to) {
+      if (isOperatorProvenance(from)) {
+        idempotent.push(id);
+        continue;
+      }
+      rejected.push({id, reasons: ['not_acceptance_tooling_confirmation']});
+      continue;
+    }
+    car.configurationConfirmation = {
+      ...clone(car.configurationConfirmation),
+      kind: to,
+      confirmed_at: now,
+      promoted_from: from,
+      promoted_at: now,
+      note: (car.configurationConfirmation?.note || '')
+        + ' Promoted from acceptance-tooling provenance by explicit operator reconfirmation; installed parts unchanged.',
+    };
+    promoted.push(id);
+  }
+
+  return {state: next, promoted, rejected, idempotent};
+}

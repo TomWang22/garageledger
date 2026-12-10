@@ -90,9 +90,24 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
   });
 
+  test('Garage Completion exposes No-EIP confirmation and operator reconfirmation controls', async ({page}) => {
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await page.getByRole('button', {name: 'Completion', exact: true}).click();
+    await page.getByLabel('Completion category').selectOption('no_eip_configuration_confirmation');
+    await expect(page.getByRole('heading', {name: /No-EIP installed-configuration confirmation/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Confirm No-EIP parts/i})).toBeVisible();
+    await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
+    await page.getByLabel('Completion category').selectOption('operator_reconfirmation');
+    await expect(page.getByRole('heading', {name: /Operator reconfirmation/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Promote to operator confirmation/i})).toBeVisible();
+    await expect(page.getByText(/not personal operator approval/i)).toBeVisible();
+  });
+
   test('Investment shows gold-max configuration confirmed coverage', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
     await expect(page.getByText(/Gold-max config confirmed/i)).toBeVisible();
+    await expect(page.getByText(/No-EIP config confirmed/i)).toBeVisible();
+    await expect(page.getByText(/Acceptance tooling \(not personal\)/i)).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
   });
 
