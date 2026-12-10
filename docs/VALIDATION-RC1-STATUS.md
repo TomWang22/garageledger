@@ -89,3 +89,21 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - Unknown EIP does not authorize complete remaining-cost coverage. Owned stars alone never authorize.
 - CLK GTR and C7.R remain deferred from bulk (`docs/superpowers/specs/2026-12-10-deferred-clk-c7r-review.md`).
 - Validation-slot acceptance (ASEC-only): eligible **11**, confirmed **11** (9 intermediate EIP none; Devel/Venom EIP all_installed at profile 5). Exact remaining **227/276**. Operator-reconfirm smoke OK without persisting personal approval. Verified-current **0**. `local` revision **1** untouched.
+
+## Post-PR #25 baseline + manual-rank feasibility audit (2026-12-10)
+
+- Main SHA **`5b99f0b`** (PR #25 merge); post-merge CI green. Validation workspace **`validation-rc1-276` revision 8**. Operator `local` revision **1** / empty cars preserved. RC1 immutable; no V1 tag; Auction ETL 5544 untouched; PG 5545.
+- Exact remaining-cost coverage: ASEC **227/276**, merged_strict **220/276**, A9-only **223/276**. Confirmed kinds: stock **70** (`user_confirmed_stock_configuration`), gold-max **138** (`acceptance_tooling_*`), no-EIP **8** (`acceptance_tooling_*`), selected-profile **11** (`acceptance_tooling_*`), none **49**. Verified-current **0/276**. Awaiting operator reconfirm queue: **157** acceptance-tooling rows.
+- Remaining **49** partition (exclusive): manual-rank no-modifier **34** + EVO/OC **13** + CLK GTR **1** + C7.R **1**.
+- Manual-rank feasibility (34): **0** standard-profile / no-EIP endpoint matches; **21** rank residual needing unknown installed EIP counts; **13** zero-epic-slot custom regular-stage configs. Residuals vs upg-profile: none zero (min 29 / median 287 / max 511). Validated individual EIP/rank effects in acquired catalogs: **0**. Residual ≠ EIP quantity.
+- Min player input for remaining-cost (separable from performance): confirm regular stages/common/rare through profile; for 21 cars also enter four per-attribute EIP counts. Performance estimation / independent verification remain separate.
+- Deferred CLK GTR / C7.R: schedules complete; discrepancies are reference-performance; installed-part confirmation possible without relaxing merge conflicts.
+- Modifiers (13): standard upgrade costs/parts separable from unknown EVO/OC effects; full modifier reconstruction out of scope.
+- Operator workspace: do **not** silently promote validation → personal daily driver; use explicit copy or per-car reconfirm. Design: [2026-12-10-manual-rank-feasibility-design.md](superpowers/specs/2026-12-10-manual-rank-feasibility-design.md). Private audits under `private/validation-rc1/manual-rank-feasibility-audit-34.json` and `remaining-49-feasibility-audit.json`.
+
+## PR #26 — Manual configuration assistance + personal workspace
+
+- Stock provenance audit: the 70 stock rows were acceptance tooling that incorrectly wrote `user_confirmed_stock_configuration`. Auditable correction relabeled kind → `acceptance_tooling_stock_configuration` (`corrected_from` / `correction_reason`); parts unchanged. Validation revision **9**; exact remaining still ASEC **227** / merged **220** / A9 **223**. Operator KPI **0**; acceptance-tooling **227**. `local` rev **1** untouched.
+- Garage Completion manual assist for manual-rank + deferred CLK GTR / C7.R (EIP counts, zero-EIP batch, custom stages via Parts). Residuals diagnostic only; no inverse solver.
+- Named workspace copy: preview + authorize to `personal-garage`. Acceptance kinds preserved on copy.
+- Isolated acceptance (`validation-rc1-276-pr26-accept`): measured exact **233** ASEC after representative confirms (227+6; unknown-EIP excluded). Modifier prep: [2026-12-10-modifier-standard-costs-prep.md](superpowers/specs/2026-12-10-modifier-standard-costs-prep.md).
