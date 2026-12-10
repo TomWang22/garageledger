@@ -9,7 +9,14 @@ __pycache__/
 *.har
 *garage-20*.json
 
-private/
+# Ignore private payloads. The image-registry README is the only tracked file there.
+private/*
+!private/image-registry/
+private/image-registry/*
+!private/image-registry/README.md
+
+# Accidental public image dumps. Artwork stays in the private registry.
+public/car-images/
 *.pem
 *.key
 *.p12
