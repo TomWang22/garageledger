@@ -3,9 +3,11 @@ import {
   REVIEW_CATEGORIES,
   planGarageCompletion,
   candidateFromCompletionRow,
+  planStockConfigurationConfirmations,
 } from './garage-completion.js';
 import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
 import {buildPrivateEffectEvidenceProposal} from './acquisition-review.js';
+import {confirmStockConfigurations} from './stock-config.js';
 import {metrics} from './model.js';
 
 const LABELS = {
@@ -25,7 +27,10 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const [skipped, setSkipped] = useState(() => new Set());
+  const [stockClass, setStockClass] = useState('All');
+  const [stockSelection, setStockSelection] = useState(() => new Set());
   const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
+  const stockPlan = useMemo(() => planStockConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const visible = plan.rows.filter((r) => {
     if (skipped.has(r.id)) return false;
     if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
@@ -34,6 +39,13 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     return true;
   });
   const current = visible[Math.min(cursor, Math.max(0, visible.length - 1))] || null;
+
+  const stockVisible = stockPlan.rows.filter((r) => {
+    if (stockClass !== 'All' && (r.class || 'Unknown') !== stockClass) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return r.eligible || r.alreadyConfirmed;
+  });
+  const stockEligibleVisible = stockVisible.filter((r) => r.eligible);
 
   function confirmRow(row) {
     if (!row?.stats || !Object.values(row.stats).some((v) => v != null)) {
@@ -53,11 +65,49 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
       alert('No ready calculable rows in the current queue');
       return;
     }
-    if (!confirm(`Save ${ready.length} calculated candidates? Verified observations stay untouched.`)) return;
+    if (!confirm(`Save ${ready.length} calculated candidates? Verified observations stay untouched. Installed parts are not written.`)) return;
     const cands = ready.map((r) => candidateFromCompletionRow(r, catalog));
     const result = applyAcquisitionCandidates(state, cands);
     onApply(result.state);
     setCursor(0);
+  }
+
+  function toggleStock(id) {
+    setStockSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectEligibleStock() {
+    setStockSelection(new Set(stockEligibleVisible.map((r) => r.id)));
+  }
+
+  function confirmStockBatch() {
+    const ids = [...stockSelection].filter((id) => stockEligibleVisible.some((r) => r.id === id));
+    if (!ids.length) {
+      alert('Select one or more eligible stock vehicles first');
+      return;
+    }
+    const preview = ids.slice(0, 12).map((id) => stockPlan.rows.find((r) => r.id === id)?.name || id).join(', ');
+    const more = ids.length > 12 ? ` … (+${ids.length - 12} more)` : '';
+    if (!confirm(
+      `Confirm stock installed configuration for ${ids.length} vehicle(s)?\n\n`
+      + 'This writes confirmed-zero installed stages/parts (16 fields), bumps configuration revision, '
+      + 'and marks incompatible current observations stale. It does NOT verify in-game performance.\n\n'
+      + preview + more,
+    )) return;
+    const result = confirmStockConfigurations(state, ids, catalog);
+    onApply(result.state);
+    setStockSelection(new Set());
+    const msg = [
+      `Confirmed ${result.confirmed.length}`,
+      result.idempotent.length ? `idempotent ${result.idempotent.length}` : null,
+      result.rejected.length ? `rejected ${result.rejected.length}` : null,
+    ].filter(Boolean).join(' · ');
+    alert(msg + '. Remaining costs become configuration-confirmed reference projections where schedules are complete.');
   }
 
   function skipCurrent() {
@@ -83,13 +133,15 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
       <h2>Garage completion</h2>
       <p className="muted">
         Prioritized review by actionable category. Catalog identity matches are not treated as usable current-stat coverage.
-        Confirmed observations are never overwritten by calculated candidates. No A9Garage account required.
+        Confirmed observations are never overwritten by calculated candidates. Stock installed-part confirmation is a separate explicit action.
       </p>
       <div className="kpis">
         <article><small>Unlocked</small><h2>{plan.summary.unlocked}</h2></article>
         <article><small>Complete current</small><h2>{plan.summary.completeCurrentPerformance}</h2></article>
         <article><small>Partial current</small><h2>{plan.summary.partialCurrentPerformance}</h2></article>
         <article><small>Needing review</small><h2>{plan.summary.needingReview}</h2></article>
+        <article><small>Stock parts eligible</small><h2>{stockPlan.eligible.length}</h2></article>
+        <article><small>Stock parts confirmed</small><h2>{stockPlan.alreadyConfirmed}</h2></article>
       </div>
       <div className="scroll">
         <table>
@@ -97,7 +149,7 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
           <tbody>
             {REVIEW_CATEGORIES.map((c) => (
               <tr key={c}>
-                <td><button onClick={() => { setCategoryFilter(c); setCursor(0); }}>{LABELS[c]}</button></td>
+                <td><button type="button" onClick={() => { setCategoryFilter(c); setCursor(0); }}>{LABELS[c]}</button></td>
                 <td>{plan.counts[c]}</td>
               </tr>
             ))}
@@ -110,9 +162,70 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
           <option value="all">Actionable (hide complete)</option>
           {REVIEW_CATEGORIES.map((c) => <option key={c} value={c}>{LABELS[c]}</option>)}
         </select>
-        <button onClick={() => onOnboarding?.()}>Open onboarding / OCR</button>
-        <button onClick={confirmReadyBatch}>Batch save ready candidates</button>
+        <button type="button" onClick={() => onOnboarding?.()}>Open onboarding / OCR</button>
+        <button type="button" onClick={confirmReadyBatch}>Batch save ready candidates</button>
       </div>
+
+      {categoryFilter === 'stock_profile_confirmation' && (
+        <section>
+          <h3>Stock installed-configuration confirmation</h3>
+          <p className="muted">
+            Explicitly confirm stock (all standard stages/parts = 0). Tracker [Stock Upg] labels may appear in the queue hint
+            but do not authorize confirmation. Does not promote performance to verified current.
+            Correction: edit Parts manually or re-confirm after clearing conflicting counts.
+          </p>
+          <div className="toolbar">
+            <div className="tabs">
+              {['All', 'D', 'C', 'B', 'A', 'S', 'Unknown'].map((c) => (
+                <button key={c} type="button" className={stockClass === c ? 'active' : ''} onClick={() => setStockClass(c)}>{c}</button>
+              ))}
+            </div>
+            <button type="button" onClick={selectEligibleStock}>Select eligible shown ({stockEligibleVisible.length})</button>
+            <button type="button" onClick={() => setStockSelection(new Set())}>Clear selection</button>
+            <button type="button" className="primary" disabled={!stockSelection.size} onClick={confirmStockBatch}>
+              Confirm stock parts ({[...stockSelection].filter((id) => stockEligibleVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <p className="muted">
+            Preview selection: {[...stockSelection].filter((id) => stockEligibleVisible.some((r) => r.id === id)).slice(0, 8)
+              .map((id) => stockPlan.rows.find((r) => r.id === id)?.name || id).join(', ') || 'none'}
+            {[...stockSelection].length > 8 ? ' …' : ''}
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Vehicle</th>
+                  <th>Class</th>
+                  <th>Owned</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stockVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select stock ${r.name}`}
+                        disabled={!r.eligible}
+                        checked={stockSelection.has(r.id)}
+                        onChange={() => toggleStock(r.id)}
+                      />
+                    </td>
+                    <td>{r.name}</td>
+                    <td>{r.class || '—'}</td>
+                    <td>{r.ownedStars}★</td>
+                    <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <p className="muted">{visible.length} queued · position {visible.length ? cursor + 1 : 0}</p>
       {current ? (
         <section>
@@ -133,16 +246,17 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
           </div>
           <div className="toolbar">
             <button
+              type="button"
               className="primary"
               disabled={!current.stats || Object.values(current.stats).every((v) => v == null)}
               onClick={() => confirmRow(current)}
             >
               Save candidate &amp; next
             </button>
-            <button onClick={skipCurrent}>Skip</button>
-            <button onClick={() => { onManual?.(current); }}>Manual stats</button>
-            <button disabled={cursor <= 0} onClick={() => setCursor((i) => Math.max(0, i - 1))}>Previous</button>
-            <button disabled={cursor >= visible.length - 1} onClick={() => setCursor((i) => Math.min(visible.length - 1, i + 1))}>Next</button>
+            <button type="button" onClick={skipCurrent}>Skip</button>
+            <button type="button" onClick={() => { onManual?.(current); }}>Manual stats</button>
+            <button type="button" disabled={cursor <= 0} onClick={() => setCursor((i) => Math.max(0, i - 1))}>Previous</button>
+            <button type="button" disabled={cursor >= visible.length - 1} onClick={() => setCursor((i) => Math.min(visible.length - 1, i + 1))}>Next</button>
           </div>
           {current.category === 'eip_configuration_review' && (
             <details>
