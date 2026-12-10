@@ -200,9 +200,10 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/3 cars/i)).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Alpha Test'})).toBeVisible();
 
-    await page.getByRole('button', {name: 'Compare', exact: true}).click();
+    await page.getByRole('complementary').getByRole('button', {name: 'Compare', exact: true}).click();
+    await page.locator('summary', {hasText: 'Bulk select'}).click();
     await page.getByRole('button', {name: 'Select filtered'}).click();
-    await expect(page.getByText(/Select cars \(3\)/i)).toBeVisible();
+    await expect(page.getByText(/Bulk select \(3\)/)).toBeVisible();
     await page.getByLabel('Compare mode').selectOption('current_vs_current');
     await page.getByRole('button', {name: 'Table', exact: true}).click();
     await expect(page.getByRole('table')).toBeVisible();
