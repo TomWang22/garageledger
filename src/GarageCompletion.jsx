@@ -5,24 +5,30 @@ import {
   candidateFromCompletionRow,
   planStockConfigurationConfirmations,
   planGoldMaxConfigurationConfirmations,
+  planNoEipConfigurationConfirmations,
+  planOperatorReconfirmations,
 } from './garage-completion.js';
 import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
 import {buildPrivateEffectEvidenceProposal} from './acquisition-review.js';
 import {confirmStockConfigurations} from './stock-config.js';
 import {confirmGoldMaxConfigurations} from './gold-max-config.js';
+import {confirmNoEipConfigurations} from './no-eip-config.js';
+import {promoteAcceptanceToOperatorConfirmation, provenanceLabel} from './confirmation-provenance.js';
 import {metrics} from './model.js';
 
 const LABELS = {
   stock_profile_confirmation: '1. Stock-profile confirmation',
   gold_max_configuration_confirmation: '2. Gold-max installed-configuration confirmation',
-  standard_upgrade_confirmation: '3. Standard upgrade-profile confirmation',
-  eip_configuration_review: '4. EIP configuration review',
-  missing_performance_fields: '5. Missing performance fields',
-  screenshot_or_manual_needed: '6. Screenshot / manual observation needed',
-  evo_configuration_review: '7. EVO / overclock review',
-  identity_resolution: '8. Identity resolution',
-  reference_conflicts: '9. Reference conflicts',
-  already_complete: '10. Already complete',
+  no_eip_configuration_confirmation: '3. No-EIP installed-configuration confirmation',
+  operator_reconfirmation: '4. Operator reconfirmation (acceptance tooling)',
+  standard_upgrade_confirmation: '5. Standard upgrade-profile confirmation',
+  eip_configuration_review: '6. EIP configuration review',
+  missing_performance_fields: '7. Missing performance fields',
+  screenshot_or_manual_needed: '8. Screenshot / manual observation needed',
+  evo_configuration_review: '9. EVO / overclock review',
+  identity_resolution: '10. Identity resolution',
+  reference_conflicts: '11. Reference conflicts',
+  already_complete: '12. Already complete',
 };
 
 export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
@@ -34,9 +40,14 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
   const [stockSelection, setStockSelection] = useState(() => new Set());
   const [goldClass, setGoldClass] = useState('All');
   const [goldSelection, setGoldSelection] = useState(() => new Set());
+  const [noEipClass, setNoEipClass] = useState('All');
+  const [noEipSelection, setNoEipSelection] = useState(() => new Set());
+  const [reconfirmSelection, setReconfirmSelection] = useState(() => new Set());
   const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
   const stockPlan = useMemo(() => planStockConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const goldPlan = useMemo(() => planGoldMaxConfigurationConfirmations(cars, catalog), [cars, catalog]);
+  const noEipPlan = useMemo(() => planNoEipConfigurationConfirmations(cars, catalog), [cars, catalog]);
+  const reconfirmPlan = useMemo(() => planOperatorReconfirmations(cars), [cars]);
   const visible = plan.rows.filter((r) => {
     if (skipped.has(r.id)) return false;
     if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
@@ -59,6 +70,17 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     return r.eligible || r.alreadyConfirmed;
   });
   const goldEligibleVisible = goldVisible.filter((r) => r.eligible);
+
+  const noEipVisible = noEipPlan.rows.filter((r) => {
+    if (noEipClass !== 'All' && (r.class || 'Unknown') !== noEipClass) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return r.eligible || r.alreadyConfirmed;
+  });
+  const noEipEligibleVisible = noEipVisible.filter((r) => r.eligible);
+  const reconfirmVisible = reconfirmPlan.rows.filter((r) => {
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return true;
+  });
 
   function confirmRow(row) {
     if (!row?.stats || !Object.values(row.stats).some((v) => v != null)) {
@@ -162,6 +184,73 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     alert(msg + '. Remaining standard costs become configuration-confirmed where schedules are complete.');
   }
 
+  function toggleNoEip(id) {
+    setNoEipSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectEligibleNoEip() {
+    setNoEipSelection(new Set(noEipEligibleVisible.map((r) => r.id)));
+  }
+
+  function confirmNoEipBatch() {
+    const ids = [...noEipSelection].filter((id) => noEipEligibleVisible.some((r) => r.id === id));
+    if (!ids.length) {
+      alert('Select one or more eligible No-EIP vehicles first');
+      return;
+    }
+    const preview = ids.slice(0, 12).map((id) => noEipPlan.rows.find((r) => r.id === id)?.name || id).join(', ');
+    const more = ids.length > 12 ? ` … (+${ids.length - 12} more)` : '';
+    if (!confirm(
+      `Confirm No-EIP installed configuration for ${ids.length} vehicle(s)?\n\n`
+      + 'You confirm: all applicable regular stages are installed; all required common and rare parts are installed; '
+      + 'no applicable epic import parts are installed. The No-EIP flag alone does not authorize this.\n\n'
+      + preview + more,
+    )) return;
+    const result = confirmNoEipConfigurations(state, ids, catalog);
+    onApply(result.state);
+    setNoEipSelection(new Set());
+    const msg = [
+      `Confirmed ${result.confirmed.length}`,
+      result.idempotent.length ? `idempotent ${result.idempotent.length}` : null,
+      result.rejected.length ? `rejected ${result.rejected.length}` : null,
+    ].filter(Boolean).join(' · ');
+    alert(msg + '. Remaining EIP costs stay nonzero when applicable epic slots exist.');
+  }
+
+  function toggleReconfirm(id) {
+    setReconfirmSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAllReconfirm() {
+    setReconfirmSelection(new Set(reconfirmVisible.map((r) => r.id)));
+  }
+
+  function promoteReconfirmBatch() {
+    const ids = [...reconfirmSelection].filter((id) => reconfirmVisible.some((r) => r.id === id));
+    if (!ids.length) {
+      alert('Select acceptance-tooling configurations to reconfirm');
+      return;
+    }
+    if (!confirm(
+      `Promote ${ids.length} acceptance-tooling confirmation(s) to operator confirmation?\n\n`
+      + 'Installed parts stay unchanged. This does not re-verify in-game performance and is not a silent relabel.',
+    )) return;
+    const result = promoteAcceptanceToOperatorConfirmation(state, ids);
+    onApply(result.state);
+    setReconfirmSelection(new Set());
+    alert(`Promoted ${result.promoted.length}` + (result.rejected.length ? ` · rejected ${result.rejected.length}` : ''));
+  }
+
   function skipCurrent() {
     if (!current) return;
     setSkipped((s) => new Set([...s, current.id]));
@@ -196,6 +285,8 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
         <article><small>Stock parts confirmed</small><h2>{stockPlan.alreadyConfirmed}</h2></article>
         <article><small>Gold-max eligible</small><h2>{goldPlan.eligible.length}</h2></article>
         <article><small>Gold-max confirmed</small><h2>{goldPlan.alreadyConfirmed}</h2></article>
+        <article><small>No-EIP eligible</small><h2>{noEipPlan.eligible.length}</h2></article>
+        <article><small>Awaiting operator reconfirm</small><h2>{reconfirmPlan.eligible.length}</h2></article>
       </div>
       <div className="scroll">
         <table>
@@ -287,6 +378,7 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
             Explicitly confirm that all applicable standard stages and import parts are installed at gold-max / standard-max.
             Reference compatibility, MAXED labels, and equal owned/upgrade/maximum stars do not authorize confirmation.
             CLK GTR remains deferred from bulk until evidence review. Does not promote performance to verified current.
+            Provenance labels distinguish acceptance tooling from operator confirmation — do not authorize confirmation from tooling alone.
           </p>
           <div className="toolbar">
             <div className="tabs">
@@ -332,6 +424,113 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
                     <td>{r.class || '—'}</td>
                     <td>{r.ownedStars}★ / {r.maxStars ?? '?'}</td>
                     <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {categoryFilter === 'no_eip_configuration_confirmation' && (
+        <section>
+          <h3>No-EIP installed-configuration confirmation</h3>
+          <p className="muted">
+            Explicitly confirm max applicable stages plus common/rare parts, with epic installed at zero.
+            Applicable EIP slots may still exist — zero installed is not the same as zero applicable.
+            The No-EIP flag and tracker endpoints do not authorize confirmation. C7.R is deferred from bulk.
+          </p>
+          <div className="toolbar">
+            <div className="tabs">
+              {['All', 'D', 'C', 'B', 'A', 'S', 'Unknown'].map((c) => (
+                <button key={c} type="button" className={noEipClass === c ? 'active' : ''} onClick={() => setNoEipClass(c)}>{c}</button>
+              ))}
+            </div>
+            <button type="button" onClick={selectEligibleNoEip}>Select eligible shown ({noEipEligibleVisible.length})</button>
+            <button type="button" onClick={() => setNoEipSelection(new Set())}>Clear selection</button>
+            <button type="button" className="primary" disabled={!noEipSelection.size} onClick={confirmNoEipBatch}>
+              Confirm No-EIP parts ({[...noEipSelection].filter((id) => noEipEligibleVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <p className="muted">
+            Preview selection: {[...noEipSelection].filter((id) => noEipEligibleVisible.some((r) => r.id === id)).slice(0, 8)
+              .map((id) => noEipPlan.rows.find((r) => r.id === id)?.name || id).join(', ') || 'none'}
+            {[...noEipSelection].length > 8 ? ' …' : ''}
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Vehicle</th>
+                  <th>Class</th>
+                  <th>Owned / max</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {noEipVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select No-EIP ${r.name}`}
+                        disabled={!r.eligible}
+                        checked={noEipSelection.has(r.id)}
+                        onChange={() => toggleNoEip(r.id)}
+                      />
+                    </td>
+                    <td>{r.name}</td>
+                    <td>{r.class || '—'}</td>
+                    <td>{r.ownedStars}★ / {r.maxStars ?? '?'}</td>
+                    <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {categoryFilter === 'operator_reconfirmation' && (
+        <section>
+          <h3>Operator reconfirmation</h3>
+          <p className="muted">
+            Acceptance-tooling confirmations are not personal operator approval.
+            Explicitly promote selected rows to operator provenance without re-entering installed parts.
+            Do not silently relabel.
+          </p>
+          <div className="toolbar">
+            <button type="button" onClick={selectAllReconfirm}>Select shown ({reconfirmVisible.length})</button>
+            <button type="button" onClick={() => setReconfirmSelection(new Set())}>Clear selection</button>
+            <button type="button" className="primary" disabled={!reconfirmSelection.size} onClick={promoteReconfirmBatch}>
+              Promote to operator confirmation ({[...reconfirmSelection].filter((id) => reconfirmVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Vehicle</th>
+                  <th>Class</th>
+                  <th>Current provenance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reconfirmVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select reconfirm ${r.name}`}
+                        checked={reconfirmSelection.has(r.id)}
+                        onChange={() => toggleReconfirm(r.id)}
+                      />
+                    </td>
+                    <td>{r.name}</td>
+                    <td>{r.class || '—'}</td>
+                    <td>{provenanceLabel(r.provenanceKind)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -102,6 +102,9 @@ export function investmentCoverage(cars, catalog) {
   let stockToProfileKnown = 0;
   let stockConfigConfirmed = 0;
   let goldMaxConfigConfirmed = 0;
+  let noEipConfigConfirmed = 0;
+  let acceptanceToolingConfirmed = 0;
+  let operatorConfirmed = 0;
   let configConfirmedRemainingSum = 0;
   let configConfirmedRemainingKnown = 0;
 
@@ -129,11 +132,20 @@ export function investmentCoverage(cars, catalog) {
       }
     }
     const confKind = car.configurationConfirmation?.kind;
-    if (confKind === 'user_confirmed_stock_configuration') stockConfigConfirmed++;
+    if (confKind === 'user_confirmed_stock_configuration'
+      || confKind === 'acceptance_tooling_stock_configuration') {
+      stockConfigConfirmed++;
+    }
     if (confKind === 'user_confirmed_gold_max_configuration'
       || confKind === 'acceptance_tooling_gold_max_configuration') {
       goldMaxConfigConfirmed++;
     }
+    if (confKind === 'user_confirmed_no_eip_configuration'
+      || confKind === 'acceptance_tooling_no_eip_configuration') {
+      noEipConfigConfirmed++;
+    }
+    if (typeof confKind === 'string' && confKind.startsWith('acceptance_tooling_')) acceptanceToolingConfirmed++;
+    if (typeof confKind === 'string' && confKind.startsWith('user_confirmed_')) operatorConfirmed++;
     const inv = investment(car, ref);
     if (inv.installed != null) {
       exactComplete++;
@@ -150,6 +162,9 @@ export function investmentCoverage(cars, catalog) {
     exact_installed_remaining_complete: exactComplete,
     stock_configuration_confirmed: stockConfigConfirmed,
     gold_max_configuration_confirmed: goldMaxConfigConfirmed,
+    no_eip_configuration_confirmed: noEipConfigConfirmed,
+    acceptance_tooling_configuration_confirmed: acceptanceToolingConfirmed,
+    operator_configuration_confirmed: operatorConfirmed,
     configuration_confirmed_remaining_credits: {
       sum: configConfirmedRemainingKnown ? configConfirmedRemainingSum : null,
       known: configConfirmedRemainingKnown,
@@ -170,10 +185,8 @@ export function investmentBreakdown(car, ref) {
   const rows = costRows(ref);
   const sched = referenceSchedule(ref);
   const confKind = car?.configurationConfirmation?.kind;
-  const confirmedConfig = confKind === 'user_confirmed_stock_configuration'
-    || confKind === 'user_confirmed_gold_max_configuration'
-    || confKind === 'acceptance_tooling_gold_max_configuration'
-    || confKind === 'acceptance_tooling_stock_configuration';
+  const confirmedConfig = typeof confKind === 'string'
+    && (confKind.startsWith('user_confirmed_') || confKind.startsWith('acceptance_tooling_'));
   const basis = inv.remaining != null
     ? (confirmedConfig
       ? 'configuration_confirmed_reference_remaining'
