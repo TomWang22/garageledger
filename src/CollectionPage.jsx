@@ -1,4 +1,5 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
+import {applyArtworkManifest} from './artwork-import.js';
 import {collectionImageRegistry, sortCollectionCars} from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
@@ -25,12 +26,46 @@ export function CollectionPage({
   onEdit,
   onCommit,
   storage,
+  artworkApi,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortKey, setSortKey] = useState('garage');
   const [density, setDensity] = useState('comfortable');
-  const [registry] = useState(() => collectionImageRegistry());
+  const [baseRegistry] = useState(() => collectionImageRegistry());
+  const [manifest, setManifest] = useState(null);
+  const registry = useMemo(
+    () => (artworkApi && manifest ? applyArtworkManifest(baseRegistry, manifest, artworkApi) : baseRegistry),
+    [artworkApi, baseRegistry, manifest],
+  );
+
+  useEffect(() => {
+    if (!artworkApi) return undefined;
+    let cancelled = false;
+    const base = String(artworkApi).replace(/\/$/, '');
+    fetch(`${base}/dev/artwork-manifest`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (!cancelled && body) setManifest(body);
+      })
+      .catch(() => {
+        /* Local artwork API is optional in the browser. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [artworkApi]);
+
+  async function refreshArtwork() {
+    if (!artworkApi) return;
+    try {
+      const response = await fetch(`${String(artworkApi).replace(/\/$/, '')}/dev/artwork-manifest`);
+      if (!response.ok) return;
+      setManifest(await response.json());
+    } catch {
+      /* Keep the previous manifest when the local API is down. */
+    }
+  }
   const rows = useMemo(
     () => sortCollectionCars(cars, mode, catalog, sortKey),
     [cars, mode, catalog, sortKey],
@@ -94,6 +129,8 @@ export function CollectionPage({
               car={car}
               resolution={resolution}
               registry={registry}
+              artworkApi={artworkApi}
+              onArtworkChange={refreshArtwork}
               selected={selection.includes(car.raw.carId)}
               onToggleCompare={onToggleCompare}
               onEdit={onEdit}

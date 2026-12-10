@@ -71,6 +71,27 @@ Unresolved — no lite row:
 
 A later local file for one of those four can be recorded as `localOverride` on that id only.
 
+## Operator local import
+
+Ordinary local artwork does not require editing these files by hand. In a local-development workspace (no signed-in account), each collection card has **Artwork…**. The operator checks “I have the rights to use this image in my local GarageLedger.”, then imports, changes, or removes that car’s image. The checkbox is the rights declaration. The local API rejects the upload when the declaration header is missing.
+
+`importOperatorArtwork` stores the original bytes at `private/image-registry/assets/local/{carId}.webp`, `.png`, or `.jpg`. The car id must be a canonical slug (`bmw-i8-roadster`). Paths, extensions, `..`, and symlink escapes are rejected. The file is sniffed (WebP, PNG, or JPEG), the declared type must match the bytes, and the file must be non-empty and at most 5 MiB. There is no image transcoder in this repo, so the original file is kept and the card CSS crops it to 16/9.
+
+The registry row is schema v2 with `authorized: true`, `source: operator_local`, `localOverride: /dev/artwork/{carId}`, and `rights.declaration: operator_affirms_rights`. An existing authorized remote URL is kept as `fallbackSource` and restored on remove. Import and remove rewrite only `registry.json`. They do not write workspace snapshots.
+
+Local rows resolve while ASEC and A9 source flags are still false. A suppressed remote is not returned after the local file is removed; the card uses the silhouette instead.
+
+## Dev serving
+
+`private/` is not a static directory. The local API (`server/local.mjs`, loopback, `GL_AUTH_MODE=local`) exposes only:
+
+- `GET /dev/artwork/:carId` — one managed file, canonical id, sniffed type, `nosniff`, no directory listing
+- `PUT /dev/artwork/:carId` — raw image body plus `X-Artwork-Rights: affirmed`
+- `DELETE /dev/artwork/:carId` — remove that car’s managed files and clear the override
+- `GET /dev/artwork-manifest` — `{ "carIds": ["…"] }` only, no paths and no remote URLs
+
+Account mode and any other path under `/dev/artwork` are rejected. The browser asks the manifest for ids, then loads `http://127.0.0.1:8787/dev/artwork/{carId}`. It does not read `private/`.
+
 ## VehicleArtwork
 
 Props: `carId`, `size` (`thumb`, `card`, or `compare`), `alt`, optional `className`, optional `registry`.

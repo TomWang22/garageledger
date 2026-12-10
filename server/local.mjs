@@ -1,3 +1,4 @@
+import {dispatchArtworkDevRequest} from '../src/artwork-import.js';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {resolveIdentity} from './identity.mjs';
 import {
@@ -90,6 +91,13 @@ http.createServer(async (req, res) => {
 
     // Owner key is server-derived only — never trust client-supplied tenant IDs.
     const identity = await resolveIdentity(req.headers.authorization, authConfig);
+
+    const artwork = await dispatchArtworkDevRequest(req, {mode: authConfig.mode, identity});
+    if (artwork) {
+      res.writeHead(artwork.status, artwork.headers);
+      res.end(artwork.body);
+      return;
+    }
 
     if (req.url === '/workspace/migration-preview' && req.method === 'POST') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});

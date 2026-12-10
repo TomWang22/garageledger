@@ -217,6 +217,11 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .vehicle-delta-warning{margin:4px 0 0;font-size:var(--gl-font-xs);color:var(--gl-muted)}
 .vehicle-card-actions{display:flex;gap:8px;margin-top:auto;padding-top:var(--gl-space-2)}
 .vehicle-card-actions button{flex:1}
+.artwork-controls{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.artwork-controls form{display:flex;flex-direction:column;gap:6px}
+.artwork-controls label{font-size:var(--gl-font-xs);color:var(--gl-muted);display:flex;gap:6px;align-items:flex-start}
+.artwork-controls input[type="file"]{max-width:100%;font-size:var(--gl-font-xs)}
+.artwork-controls p{margin:0;color:var(--gl-gold-soft);font-size:var(--gl-font-xs)}
 
 @media(max-width:760px){
   .shell{display:block}
