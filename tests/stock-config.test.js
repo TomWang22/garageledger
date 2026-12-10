@@ -9,6 +9,9 @@ import {
   hasContradictoryInstalledParts,
   stockConfigurationEligibility,
   confirmStockConfigurations,
+  correctMislabeledStockAcceptanceProvenance,
+  STOCK_ACCEPTANCE_PROVENANCE,
+  STOCK_OPERATOR_PROVENANCE,
 } from '../src/stock-config.js';
 import {investment, investmentBreakdown} from '../src/analytics.js';
 
@@ -145,4 +148,41 @@ test('investment after stock confirm treats remaining credits as configuration-c
   assert.equal(br.eip.remaining, 1);
   assert.equal(br.basis, 'configuration_confirmed_reference_remaining');
   assert.equal(br.trade_coin.status, 'not_applicable');
+});
+
+test('acceptance tooling can write stock acceptance provenance', () => {
+  const {state} = stockCar();
+  const {state: next, confirmed} = confirmStockConfigurations(state, ['car-stock'], catalog, {
+    provenanceKind: STOCK_ACCEPTANCE_PROVENANCE,
+  });
+  assert.deepEqual(confirmed, ['car-stock']);
+  assert.equal(next.cars[0].configurationConfirmation.kind, STOCK_ACCEPTANCE_PROVENANCE);
+});
+
+test('correctMislabeledStockAcceptanceProvenance relabels kind only', () => {
+  const {state} = stockCar();
+  const first = confirmStockConfigurations(state, ['car-stock'], catalog, {
+    provenanceKind: STOCK_OPERATOR_PROVENANCE,
+  });
+  const partsBefore = structuredClone(first.state.cars[0].parts);
+  const revBefore = first.state.cars[0].revision;
+  const result = correctMislabeledStockAcceptanceProvenance(first.state, ['car-stock']);
+  assert.deepEqual(result.corrected, ['car-stock']);
+  const car = result.state.cars[0];
+  assert.equal(car.configurationConfirmation.kind, STOCK_ACCEPTANCE_PROVENANCE);
+  assert.equal(car.configurationConfirmation.corrected_from, STOCK_OPERATOR_PROVENANCE);
+  assert.ok(car.configurationConfirmation.corrected_at);
+  assert.deepEqual(car.parts, partsBefore);
+  assert.equal(car.revision, revBefore);
+  const again = correctMislabeledStockAcceptanceProvenance(result.state, ['car-stock']);
+  assert.deepEqual(again.corrected, []);
+  assert.equal(again.idempotent.length, 1);
+});
+
+test('stock provenance correction rejects non-stock confirmations', () => {
+  const {state} = stockCar();
+  state.cars[0].configurationConfirmation = {kind: 'acceptance_tooling_gold_max_configuration'};
+  const result = correctMislabeledStockAcceptanceProvenance(state, ['car-stock']);
+  assert.equal(result.corrected.length, 0);
+  assert.match(result.rejected[0].reasons.join(','), /not_operator_stock/);
 });

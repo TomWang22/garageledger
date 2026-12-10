@@ -121,18 +121,19 @@ http.createServer(async (req, res) => {
       return reply(res, 200, {deleted: true, ownerDerivedServerSide: true});
     }
 
-    // Local-dev only: named validation workspaces (never the account tenant path).
-    // Allowed ids: validation-rc1 or validation-rc1-<slug>. Does not read/write `local`.
-    const DEV_WS = /^\/dev\/workspace(?:\/(validation-rc1(?:-[a-z0-9-]+)?))?\/?$/;
+    // Local-dev only: named validation / personal workspaces (never the account tenant path).
+    // Allowed: validation-rc1[-slug], personal-garage[-slug]. Does not read/write `local`.
+    const DEV_WS = /^\/dev\/workspace(?:\/((?:validation-rc1|personal-garage)(?:-[a-z0-9-]+)?))?\/?$/;
     const devMatch = DEV_WS.exec(req.url?.split('?')[0] || '');
     if (devMatch) {
       if (authConfig.mode !== 'local') {
-        return reply(res, 403, {error: 'Named validation workspaces are local-development only'});
+        return reply(res, 403, {error: 'Named workspaces are local-development only'});
       }
       if (req.method === 'GET' && !devMatch[1]) {
         const {rows} = await pool.query(
           `SELECT id, revision FROM workspaces
            WHERE id = 'validation-rc1' OR id LIKE 'validation-rc1-%'
+              OR id = 'personal-garage' OR id LIKE 'personal-garage-%'
            ORDER BY id`,
         );
         return reply(res, 200, {workspaces: rows, local_untouched: true});
@@ -144,13 +145,13 @@ http.createServer(async (req, res) => {
           `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
           [wsId],
         );
-        if (!rows.length) return reply(res, 404, {error: 'Validation workspace not found', id: wsId});
+        if (!rows.length) return reply(res, 404, {error: 'Named workspace not found', id: wsId});
         return reply(res, 200, {
           id: wsId,
           revision: rows[0].revision,
           state: rows[0].state,
           store: 'jsonb',
-          note: 'Named validation workspace — does not overwrite local',
+          note: 'Named workspace — does not overwrite local',
         });
       }
       if (req.method === 'PUT') {

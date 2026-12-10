@@ -9,6 +9,7 @@ import {makeAcquisitionCandidate} from './acquisition-reconcile.js';
 import {
   stockConfigurationEligibility,
   isStockPartsConfirmedZero,
+  STOCK_PROVENANCE_KINDS,
 } from './stock-config.js';
 import {
   goldMaxConfigurationEligibility,
@@ -26,6 +27,12 @@ import {
   PROFILE_PROVENANCE_KINDS,
   applicableEipSlotsThroughProfile,
 } from './selected-profile-config.js';
+import {
+  manualConfigurationEligibility,
+  MANUAL_PROVENANCE_KINDS,
+  MANUAL_DEFERRED_STANDARD_IDS,
+  diagnosticRankResiduals,
+} from './manual-config.js';
 import {isAcceptanceToolingProvenance} from './confirmation-provenance.js';
 
 export const REVIEW_CATEGORIES = [
@@ -33,6 +40,7 @@ export const REVIEW_CATEGORIES = [
   'gold_max_configuration_confirmation',
   'no_eip_configuration_confirmation',
   'selected_profile_configuration_confirmation',
+  'manual_configuration_assistance',
   'operator_reconfirmation',
   'standard_upgrade_confirmation',
   'eip_configuration_review',
@@ -154,6 +162,16 @@ export function classifyVehicle(car, catalog = {}) {
 
   if (isAcceptanceToolingProvenance(car.configurationConfirmation?.kind)) {
     return row(car, 'operator_reconfirmation', 4, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
+  const manualElig = manualConfigurationEligibility(car, catalog);
+  const alreadyManual = MANUAL_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+    && car.configurationConfirmation?.remaining_cost_authorized === true;
+  if (manualElig.ok && !alreadyManual) {
+    return row(car, 'manual_configuration_assistance', 4, blockers, ref, {
       stats: configured.stats,
       fieldStatus: configured.fieldStatus,
     });
@@ -298,7 +316,7 @@ export function planStockConfigurationConfirmations(cars, catalog = {}) {
   const rows = [];
   for (const car of active) {
     const eligibility = stockConfigurationEligibility(car, catalog);
-    const already = car.configurationConfirmation?.kind === 'user_confirmed_stock_configuration'
+    const already = STOCK_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
       && isStockPartsConfirmedZero(car.parts);
     rows.push({
       id: car.raw.carId,
@@ -418,6 +436,49 @@ export function planSelectedProfileConfirmations(cars, catalog = {}) {
       category: 'selected_profile_configuration_confirmation',
       applicableEipSlots: applicableSum,
       suggestedEipState: applicableSum === 0 ? 'none_installed' : 'unknown',
+      provenanceKind: car.configurationConfirmation?.kind || null,
+    });
+  }
+  return {
+    rows,
+    eligible: rows.filter((r) => r.eligible),
+    alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
+    ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
+}
+
+/** Manual-rank / deferred installed-configuration assistance queue. */
+export function planManualConfigurationAssistances(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const eligibility = manualConfigurationEligibility(car, catalog);
+    const ref = catalog?.[car.raw.carId];
+    const profile = car.raw.upgStar;
+    const applicable = Number.isInteger(profile) ? applicableEipSlotsThroughProfile(ref, profile) : null;
+    const applicableSum = applicable
+      ? Object.values(applicable).reduce((s, n) => s + (n || 0), 0)
+      : null;
+    const already = MANUAL_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+      && car.configurationConfirmation?.remaining_cost_authorized === true;
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || ref?.class || null,
+      ownedStars: car.raw.star,
+      profile,
+      maxStars: car.maxStars ?? ref?.max_stars ?? null,
+      manualRank: car.raw.manualRank ?? null,
+      revision: car.revision,
+      eligible: eligibility.ok && !already,
+      alreadyConfirmed: already,
+      reasons: eligibility.reasons,
+      category: 'manual_configuration_assistance',
+      deferredStandard: MANUAL_DEFERRED_STANDARD_IDS.has(car.raw.carId),
+      applicableEipSlots: applicableSum,
+      applicableEipByMetric: applicable,
+      eipRequired: applicableSum > 0,
+      residuals: diagnosticRankResiduals(car, ref),
       provenanceKind: car.configurationConfirmation?.kind || null,
     });
   }
