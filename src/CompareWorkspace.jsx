@@ -9,6 +9,7 @@ import {
   modeUsesOppositeBaseline,
 } from './compare-modes.js';
 import {metrics} from './model.js';
+import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
@@ -31,6 +32,7 @@ function deltaClass(tone) {
 function CompareResults({
   cars,
   catalog,
+  catalogPolicy = 'merged_strict',
   filtered,
   selection,
   setSelection,
@@ -64,11 +66,13 @@ function CompareResults({
 
   return (
     <>
-      <p className="muted">
+      <p className="muted" data-catalog-policy={catalogPolicy}>
         Gold-max and stock references are never used as stand-ins for missing verified current stats.
         Tracker-displayed and calculated-candidate modes are configuration evidence only — they are not
         independently verified in-game performance. Manual ranks stay preserved on calculated performance-only rows.
         Attribute cells stay blank when that side has no value.
+        Active reference catalog: <strong>{CATALOG_POLICY_LABELS[catalogPolicy] || catalogPolicy}</strong>
+        {' '}(same workspace preference as Collection).
       </p>
       <details>
         <summary>Bulk select ({selected.length})</summary>
@@ -200,6 +204,7 @@ export function CompareWorkspace(props) {
         <CompareResults
           cars={props.cars}
           catalog={props.catalog}
+          catalogPolicy={props.catalogPolicy}
           filtered={props.filtered}
           selection={props.selection}
           setSelection={props.setSelection}
