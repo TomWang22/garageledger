@@ -82,4 +82,10 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - All nine No-EIP cars have nonzero applicable epic slots; eight match no-EIP tracker endpoints; `chevrolet-corvette-c7-r` deferred (handling/nitro mismatch).
 - Operator reconfirmation queue promotes `acceptance_tooling_*` → `user_confirmed_*` without rewriting parts; Investment KPIs separate acceptance tooling vs operator-confirmed.
 - Validation-slot acceptance (ASEC-only): No-EIP eligible **8**, confirmed **8**, exact remaining **216/276**. Conditional nine-car path not taken (C7.R deferred). Verified-current **0**. `local` revision **1** untouched. Acceptance-tooling provenance only.
-- Intermediate / below-max presets: design only (`docs/superpowers/specs/2026-12-10-intermediate-below-max-design.md`).
+
+## Selected upgrade-profile confirmation (post-PR #24)
+
+- Garage Completion supports generalized selected-profile confirmation (stages/common/rare through imported `upgStar`; EIP all/none/unknown).
+- Unknown EIP does not authorize complete remaining-cost coverage. Owned stars alone never authorize.
+- CLK GTR and C7.R remain deferred from bulk (`docs/superpowers/specs/2026-12-10-deferred-clk-c7r-review.md`).
+- Validation-slot acceptance (ASEC-only): eligible **11**, confirmed **11** (9 intermediate EIP none; Devel/Venom EIP all_installed at profile 5). Exact remaining **227/276**. Operator-reconfirm smoke OK without persisting personal approval. Verified-current **0**. `local` revision **1** untouched.
