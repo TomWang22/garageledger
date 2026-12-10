@@ -113,11 +113,29 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/Owned stars alone do not authorize/i)).toBeVisible();
   });
 
+  test('Garage Completion exposes manual configuration assistance controls', async ({page}) => {
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await page.getByRole('button', {name: 'Completion', exact: true}).click();
+    await page.getByLabel('Completion category').selectOption('manual_configuration_assistance');
+    await expect(page.getByRole('heading', {name: /Manual configuration assistance/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Confirm zero-EIP manual configs/i})).toBeVisible();
+    await expect(page.getByText(/Rank residuals are diagnostic only/i)).toBeVisible();
+  });
+
+  test('Settings exposes personal workspace copy controls', async ({page}) => {
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await expect(page.getByRole('heading', {name: /Personal workspace copy/i})).toBeVisible();
+    await expect(page.getByLabel('Destination workspace id')).toBeVisible();
+    await expect(page.getByRole('button', {name: /Preview copy/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Authorize and create copy/i})).toBeVisible();
+  });
+
   test('Investment shows gold-max configuration confirmed coverage', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
     await expect(page.getByText(/Gold-max config confirmed/i)).toBeVisible();
     await expect(page.getByText(/No-EIP config confirmed/i)).toBeVisible();
     await expect(page.getByText(/Selected-profile confirmed/i)).toBeVisible();
+    await expect(page.getByText(/Manual config confirmed/i)).toBeVisible();
     await expect(page.getByText(/Acceptance tooling \(not personal\)/i)).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
   });

@@ -1,11 +1,17 @@
 /**
- * Explicit user-confirmed stock configuration (installed parts → zero).
+ * Explicit stock configuration (installed parts → zero).
  * Tracker/reference labels may hint eligibility but never authorize confirmation alone.
+ * Acceptance tooling must use STOCK_ACCEPTANCE_PROVENANCE — not operator provenance.
  */
 import {updateParts} from './model.js';
 
 export const STOCK_PART_METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 export const STOCK_PART_KINDS = ['stage', 'common', 'rare', 'epic'];
+export const STOCK_OPERATOR_PROVENANCE = 'user_confirmed_stock_configuration';
+export const STOCK_ACCEPTANCE_PROVENANCE = 'acceptance_tooling_stock_configuration';
+export const STOCK_PROVENANCE_KINDS = [STOCK_OPERATOR_PROVENANCE, STOCK_ACCEPTANCE_PROVENANCE];
+export const STOCK_ACCEPTANCE_MISLABEL_CORRECTION_REASON =
+  'acceptance_tooling_incorrectly_wrote_operator_stock_provenance';
 
 export function emptyStockParts() {
   return Object.fromEntries(
@@ -86,7 +92,7 @@ export function stockConfigurationEligibility(car, catalog = {}) {
 }
 
 function sameStockConfirmation(car) {
-  return car.configurationConfirmation?.kind === 'user_confirmed_stock_configuration'
+  return STOCK_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
     && isStockPartsConfirmedZero(car.parts);
 }
 
@@ -94,7 +100,11 @@ function sameStockConfirmation(car) {
  * Atomically confirm stock installed configuration for selected ids.
  * Writes confirmed zeros for all 16 standard part fields. Never promotes tracker/current.
  */
-export function confirmStockConfigurations(state, ids, catalog = {}) {
+export function confirmStockConfigurations(state, ids, catalog = {}, options = {}) {
+  const provenanceKind = options.provenanceKind || STOCK_OPERATOR_PROVENANCE;
+  if (!STOCK_PROVENANCE_KINDS.includes(provenanceKind)) {
+    throw new Error(`Unsupported stock provenance kind: ${provenanceKind}`);
+  }
   const selected = [...new Set(ids || [])];
   const confirmed = [];
   const rejected = [];
@@ -107,7 +117,7 @@ export function confirmStockConfigurations(state, ids, catalog = {}) {
       rejected.push({id, reasons: ['car_unavailable']});
       continue;
     }
-    if (sameStockConfirmation(car)) {
+    if (sameStockConfirmation(car) && car.configurationConfirmation?.kind === provenanceKind) {
       idempotent.push(id);
       continue;
     }
@@ -125,14 +135,65 @@ export function confirmStockConfigurations(state, ids, catalog = {}) {
     next = updateParts(next, id, emptyStockParts(), car.evoParts || {});
     const updated = next.cars.find((c) => c.raw.carId === id);
     updated.configurationConfirmation = {
-      kind: 'user_confirmed_stock_configuration',
+      kind: provenanceKind,
       confirmed_at: new Date().toISOString(),
       revision: updated.revision,
       prior_revision: beforeRev,
-      note: 'User-confirmed stock installed parts (all zeros). Not independently verified in-game spending or performance.',
+      note: provenanceKind === STOCK_ACCEPTANCE_PROVENANCE
+        ? 'Acceptance-tooling stock installed parts (all zeros). Not personal operator approval or independently verified spending.'
+        : 'User-confirmed stock installed parts (all zeros). Not independently verified in-game spending or performance.',
     };
     confirmed.push(id);
   }
 
   return {state: next, confirmed, rejected, idempotent};
+}
+
+/**
+ * Auditable correction: acceptance tooling historically wrote operator stock provenance.
+ * Relabels kind only; never rewrites parts, observations, or history payloads.
+ */
+export function correctMislabeledStockAcceptanceProvenance(state, ids = null) {
+  const next = clone(state);
+  const selected = ids == null
+    ? next.cars.filter((c) => c.active && !c.raw?.locked).map((c) => c.raw.carId)
+    : [...new Set(ids)];
+  const corrected = [];
+  const rejected = [];
+  const idempotent = [];
+  const now = new Date().toISOString();
+
+  for (const id of selected) {
+    const car = next.cars.find((c) => c.active && c.raw.carId === id);
+    if (!car) {
+      rejected.push({id, reasons: ['car_unavailable']});
+      continue;
+    }
+    const kind = car.configurationConfirmation?.kind;
+    if (kind === STOCK_ACCEPTANCE_PROVENANCE && isStockPartsConfirmedZero(car.parts)) {
+      idempotent.push(id);
+      continue;
+    }
+    if (kind !== STOCK_OPERATOR_PROVENANCE) {
+      rejected.push({id, reasons: ['not_operator_stock_provenance']});
+      continue;
+    }
+    if (!isStockPartsConfirmedZero(car.parts)) {
+      rejected.push({id, reasons: ['stock_parts_not_confirmed_zero']});
+      continue;
+    }
+    const prior = clone(car.configurationConfirmation);
+    car.configurationConfirmation = {
+      ...prior,
+      kind: STOCK_ACCEPTANCE_PROVENANCE,
+      corrected_from: STOCK_OPERATOR_PROVENANCE,
+      corrected_at: now,
+      correction_reason: STOCK_ACCEPTANCE_MISLABEL_CORRECTION_REASON,
+      note: (prior.note || '')
+        + ' Auditable correction: acceptance tooling had written operator stock provenance; kind relabeled only; parts unchanged.',
+    };
+    corrected.push(id);
+  }
+
+  return {state: next, corrected, rejected, idempotent};
 }

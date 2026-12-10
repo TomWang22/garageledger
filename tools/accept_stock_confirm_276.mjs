@@ -14,7 +14,11 @@ import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {planStockConfigurationConfirmations} from '../src/garage-completion.js';
-import {confirmStockConfigurations, isStockPartsConfirmedZero} from '../src/stock-config.js';
+import {
+  confirmStockConfigurations,
+  isStockPartsConfirmedZero,
+  STOCK_ACCEPTANCE_PROVENANCE,
+} from '../src/stock-config.js';
 import {investmentCoverage, investmentBreakdown} from '../src/analytics.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,7 +59,7 @@ try {
   const eligibleIds = before.plan.eligible.map((r) => r.id).sort();
   const subset = eligibleIds.slice(0, SUBSET_N);
 
-  const subsetResult = confirmStockConfigurations(state, subset, asec);
+  const subsetResult = confirmStockConfigurations(state, subset, asec, {provenanceKind: STOCK_ACCEPTANCE_PROVENANCE});
   state = subsetResult.state;
   cars = state.cars.filter((c) => c.active && c.raw?.locked === false);
   const afterSubset = measure(cars, asec);
@@ -63,16 +67,19 @@ try {
   let fullResult = {confirmed: [], rejected: [], idempotent: []};
   if (!SUBSET_ONLY) {
     const remaining = planStockConfigurationConfirmations(cars, asec).eligible.map((r) => r.id);
-    fullResult = confirmStockConfigurations(state, remaining, asec);
+    fullResult = confirmStockConfigurations(state, remaining, asec, {provenanceKind: STOCK_ACCEPTANCE_PROVENANCE});
     state = fullResult.state;
     cars = state.cars.filter((c) => c.active && c.raw?.locked === false);
   }
 
   // Idempotent re-run on all confirmed
   const confirmedIds = cars
-    .filter((c) => c.configurationConfirmation?.kind === 'user_confirmed_stock_configuration')
+    .filter((c) => c.configurationConfirmation?.kind === STOCK_ACCEPTANCE_PROVENANCE
+    || c.configurationConfirmation?.kind === 'user_confirmed_stock_configuration')
     .map((c) => c.raw.carId);
-  const idem = confirmStockConfigurations(state, confirmedIds, asec);
+  const idem = confirmStockConfigurations(state, confirmedIds, asec, {
+    provenanceKind: STOCK_ACCEPTANCE_PROVENANCE,
+  });
   state = idem.state;
 
   // Policy switch recalculation (parts must remain)
@@ -80,7 +87,8 @@ try {
   const afterMerged = measure(state.cars.filter((c) => c.active && !c.raw.locked), merged);
   const afterA9 = measure(state.cars.filter((c) => c.active && !c.raw.locked), a9);
   const partsStillConfirmed = state.cars.filter((c) => c.active && !c.raw.locked
-    && c.configurationConfirmation?.kind === 'user_confirmed_stock_configuration'
+    && (c.configurationConfirmation?.kind === STOCK_ACCEPTANCE_PROVENANCE
+      || c.configurationConfirmation?.kind === 'user_confirmed_stock_configuration')
     && isStockPartsConfirmedZero(c.parts)).length;
 
   // Sample breakdown
@@ -92,7 +100,7 @@ try {
     ...(state.meta || {}),
     stock_confirm_acceptance_at: new Date().toISOString(),
     stock_confirm_subset: subset,
-    stock_confirm_note: 'Validation-slot acceptance confirmations with user_confirmed_stock_configuration provenance. Not independent in-game verification.',
+    stock_confirm_note: 'Validation-slot acceptance confirmations with acceptance_tooling_stock_configuration provenance. Not personal operator approval or independent in-game verification.',
   };
 
   await client.query(

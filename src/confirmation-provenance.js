@@ -8,8 +8,8 @@ export const ACCEPTANCE_TO_OPERATOR = {
   acceptance_tooling_gold_max_configuration: 'user_confirmed_gold_max_configuration',
   acceptance_tooling_no_eip_configuration: 'user_confirmed_no_eip_configuration',
   acceptance_tooling_selected_profile_configuration: 'user_confirmed_selected_profile_configuration',
+  acceptance_tooling_manual_configuration: 'user_confirmed_manual_configuration',
 };
-
 export function isAcceptanceToolingProvenance(kind) {
   return typeof kind === 'string' && kind.startsWith('acceptance_tooling_');
 }

@@ -7,6 +7,7 @@ import {
   planGoldMaxConfigurationConfirmations,
   planNoEipConfigurationConfirmations,
   planSelectedProfileConfirmations,
+  planManualConfigurationAssistances,
   planOperatorReconfirmations,
 } from './garage-completion.js';
 import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
@@ -15,23 +16,27 @@ import {confirmStockConfigurations} from './stock-config.js';
 import {confirmGoldMaxConfigurations} from './gold-max-config.js';
 import {confirmNoEipConfigurations} from './no-eip-config.js';
 import {confirmSelectedProfiles} from './selected-profile-config.js';
+import {confirmManualConfigurations} from './manual-config.js';
 import {promoteAcceptanceToOperatorConfirmation, provenanceLabel} from './confirmation-provenance.js';
 import {metrics} from './model.js';
+
+const EIP_METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
 const LABELS = {
   stock_profile_confirmation: '1. Stock-profile confirmation',
   gold_max_configuration_confirmation: '2. Gold-max installed-configuration confirmation',
   no_eip_configuration_confirmation: '3. No-EIP installed-configuration confirmation',
   selected_profile_configuration_confirmation: '4. Selected upgrade-profile confirmation',
-  operator_reconfirmation: '5. Operator reconfirmation (acceptance tooling)',
-  standard_upgrade_confirmation: '6. Standard upgrade-profile confirmation',
-  eip_configuration_review: '7. EIP configuration review',
-  missing_performance_fields: '8. Missing performance fields',
-  screenshot_or_manual_needed: '9. Screenshot / manual observation needed',
-  evo_configuration_review: '10. EVO / overclock review',
-  identity_resolution: '11. Identity resolution',
-  reference_conflicts: '12. Reference conflicts',
-  already_complete: '13. Already complete',
+  manual_configuration_assistance: '5. Manual configuration assistance',
+  operator_reconfirmation: '6. Operator reconfirmation (acceptance tooling)',
+  standard_upgrade_confirmation: '7. Standard upgrade-profile confirmation',
+  eip_configuration_review: '8. EIP configuration review',
+  missing_performance_fields: '9. Missing performance fields',
+  screenshot_or_manual_needed: '10. Screenshot / manual observation needed',
+  evo_configuration_review: '11. EVO / overclock review',
+  identity_resolution: '12. Identity resolution',
+  reference_conflicts: '13. Reference conflicts',
+  already_complete: '14. Already complete',
 };
 
 export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
@@ -48,12 +53,17 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
   const [profileClass, setProfileClass] = useState('All');
   const [profileSelection, setProfileSelection] = useState(() => new Set());
   const [profileEipDefault, setProfileEipDefault] = useState('suggested');
+  const [manualClass, setManualClass] = useState('All');
+  const [manualFocusId, setManualFocusId] = useState('');
+  const [manualEipDraft, setManualEipDraft] = useState(() => Object.fromEntries(EIP_METRICS.map((m) => [m, ''])));
+  const [zeroEipSelection, setZeroEipSelection] = useState(() => new Set());
   const [reconfirmSelection, setReconfirmSelection] = useState(() => new Set());
   const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
   const stockPlan = useMemo(() => planStockConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const goldPlan = useMemo(() => planGoldMaxConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const noEipPlan = useMemo(() => planNoEipConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const profilePlan = useMemo(() => planSelectedProfileConfirmations(cars, catalog), [cars, catalog]);
+  const manualPlan = useMemo(() => planManualConfigurationAssistances(cars, catalog), [cars, catalog]);
   const reconfirmPlan = useMemo(() => planOperatorReconfirmations(cars), [cars]);
   const visible = plan.rows.filter((r) => {
     if (skipped.has(r.id)) return false;
@@ -90,6 +100,13 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     return r.eligible || r.alreadyConfirmed;
   });
   const profileEligibleVisible = profileVisible.filter((r) => r.eligible);
+  const manualVisible = manualPlan.rows.filter((r) => {
+    if (manualClass !== 'All' && (r.class || 'Unknown') !== manualClass) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return r.eligible || r.alreadyConfirmed || r.deferredStandard;
+  });
+  const zeroEipEligibleVisible = manualVisible.filter((r) => r.eligible && !r.eipRequired);
+  const manualFocus = manualPlan.rows.find((r) => r.id === manualFocusId) || null;
   const reconfirmVisible = reconfirmPlan.rows.filter((r) => {
     if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
     return true;
@@ -278,6 +295,82 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     ].filter(Boolean).join(' · '));
   }
 
+  function selectManualFocus(id) {
+    setManualFocusId(id);
+    const row = manualPlan.rows.find((r) => r.id === id);
+    const next = {};
+    for (const m of EIP_METRICS) {
+      const applicable = row?.applicableEipByMetric?.[m] || 0;
+      next[m] = applicable === 0 ? '0' : '';
+    }
+    setManualEipDraft(next);
+  }
+
+  function confirmManualFocus() {
+    if (!manualFocus?.eligible) {
+      alert('Select an eligible manual-configuration vehicle first');
+      return;
+    }
+    const eipCounts = {};
+    if (manualFocus.eipRequired) {
+      for (const m of EIP_METRICS) {
+        const applicable = manualFocus.applicableEipByMetric?.[m] || 0;
+        if (applicable === 0) {
+          eipCounts[m] = 0;
+          continue;
+        }
+        const raw = manualEipDraft[m];
+        if (raw === '' || raw == null) eipCounts[m] = null;
+        else {
+          const n = Number(raw);
+          if (!Number.isInteger(n) || n < 0 || n > applicable) {
+            alert(`${m}: enter an integer 0..${applicable}, or leave blank for unknown`);
+            return;
+          }
+          eipCounts[m] = n;
+        }
+      }
+    }
+    if (!confirm(
+      `Confirm manual installed configuration for ${manualFocus.name}?\n\n`
+      + `Imported manual rank ${manualFocus.manualRank ?? '—'} is preserved unchanged. `
+      + 'Rank residuals are diagnostic only and do not invent EIP effects. '
+      + 'Regular stages/common/rare use the selected profile unless you edit Parts for custom stages.\n\n'
+      + (manualFocus.deferredStandard
+        ? 'Deferred standard: installed parts may be confirmed without resolving performance-reference conflicts.\n\n'
+        : ''),
+    )) return;
+    const selection = {id: manualFocus.id, profile: manualFocus.profile};
+    if (manualFocus.eipRequired) selection.eipCounts = eipCounts;
+    const result = confirmManualConfigurations(state, [selection], catalog);
+    onApply(result.state);
+    alert([
+      `Confirmed ${result.confirmed.length}`,
+      result.idempotent.length ? `idempotent ${result.idempotent.length}` : null,
+      result.rejected.length ? `rejected ${result.rejected.length}: ${(result.rejected[0]?.reasons || []).join(',')}` : null,
+    ].filter(Boolean).join(' · '));
+  }
+
+  function confirmZeroEipManualBatch() {
+    const ids = [...zeroEipSelection].filter((id) => zeroEipEligibleVisible.some((r) => r.id === id));
+    if (!ids.length) {
+      alert('Select one or more zero-EIP manual-rank vehicles first');
+      return;
+    }
+    if (!confirm(
+      `Confirm profile stages/common/rare for ${ids.length} zero-EIP-slot manual-rank vehicle(s)?\n\n`
+      + 'Epic slots are not applicable. Rank residuals stay diagnostic only.',
+    )) return;
+    const result = confirmManualConfigurations(
+      state,
+      ids.map((id) => ({id, profile: manualPlan.rows.find((r) => r.id === id)?.profile})),
+      catalog,
+    );
+    onApply(result.state);
+    setZeroEipSelection(new Set());
+    alert(`Confirmed ${result.confirmed.length}` + (result.rejected.length ? ` · rejected ${result.rejected.length}` : ''));
+  }
+
   function toggleReconfirm(id) {
     setReconfirmSelection((prev) => {
       const next = new Set(prev);
@@ -343,6 +436,7 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
         <article><small>Gold-max confirmed</small><h2>{goldPlan.alreadyConfirmed}</h2></article>
         <article><small>No-EIP eligible</small><h2>{noEipPlan.eligible.length}</h2></article>
         <article><small>Selected-profile eligible</small><h2>{profilePlan.eligible.length}</h2></article>
+        <article><small>Manual config eligible</small><h2>{manualPlan.eligible.length}</h2></article>
         <article><small>Awaiting operator reconfirm</small><h2>{reconfirmPlan.eligible.length}</h2></article>
       </div>
       <div className="scroll">
@@ -613,6 +707,119 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {categoryFilter === 'manual_configuration_assistance' && (
+        <section>
+          <h3>Manual configuration assistance</h3>
+          <p className="muted">
+            For manual-rank vehicles and deferred CLK GTR / C7.R: confirm regular stages and common/rare through the selected
+            profile, then enter per-attribute EIP counts when applicable. Rank residuals are diagnostic only — do not derive
+            EIP counts from them. Unknown EIP blocks complete remaining-cost. Custom stage layouts use the Parts editor
+            (`custom_parts`). Performance conflicts are not marked resolved by completing installed parts.
+          </p>
+          <div className="toolbar">
+            <div className="tabs">
+              {['All', 'D', 'C', 'B', 'A', 'S', 'Unknown'].map((c) => (
+                <button key={c} type="button" className={manualClass === c ? 'active' : ''} onClick={() => setManualClass(c)}>{c}</button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setZeroEipSelection(new Set(zeroEipEligibleVisible.map((r) => r.id)))}>
+              Select zero-EIP eligible ({zeroEipEligibleVisible.length})
+            </button>
+            <button type="button" onClick={() => setZeroEipSelection(new Set())}>Clear zero-EIP selection</button>
+            <button type="button" className="primary" disabled={!zeroEipSelection.size} onClick={confirmZeroEipManualBatch}>
+              Confirm zero-EIP manual configs ({[...zeroEipSelection].filter((id) => zeroEipEligibleVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Focus</th>
+                  <th>Zero-EIP</th>
+                  <th>Vehicle</th>
+                  <th>Manual rank</th>
+                  <th>Owned / profile / max</th>
+                  <th>EIP slots</th>
+                  <th>Residual (profile)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {manualVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <button type="button" aria-label={`Focus manual ${r.name}`} onClick={() => selectManualFocus(r.id)}>
+                        {manualFocusId === r.id ? 'Focused' : 'Focus'}
+                      </button>
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select zero-EIP ${r.name}`}
+                        disabled={!r.eligible || r.eipRequired}
+                        checked={zeroEipSelection.has(r.id)}
+                        onChange={() => setZeroEipSelection((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(r.id)) next.delete(r.id);
+                          else next.add(r.id);
+                          return next;
+                        })}
+                      />
+                    </td>
+                    <td>{r.name}{r.deferredStandard ? ' (deferred)' : ''}</td>
+                    <td>{r.manualRank ?? '—'}</td>
+                    <td>{r.ownedStars}★ / {r.profile} / {r.maxStars ?? '?'}</td>
+                    <td>{r.applicableEipSlots ?? '—'}</td>
+                    <td>{r.residuals?.profile_upg ?? '—'}</td>
+                    <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {manualFocus && (
+            <article>
+              <h4>{manualFocus.name}</h4>
+              <p className="muted">
+                Source profile {manualFocus.profile}. Applicable EIP by attribute:{' '}
+                {EIP_METRICS.map((m) => `${m}=${manualFocus.applicableEipByMetric?.[m] ?? 0}`).join(', ')}.
+                Residuals (diagnostic): stock {manualFocus.residuals?.stock ?? '—'}, profile {manualFocus.residuals?.profile_upg ?? '—'},
+                owned {manualFocus.residuals?.owned_star_endpoint ?? '—'}, no-EIP {manualFocus.residuals?.no_eip ?? '—'},
+                gold-max {manualFocus.residuals?.gold_max ?? '—'}.
+              </p>
+              {manualFocus.eipRequired ? (
+                <div className="toolbar">
+                  {EIP_METRICS.map((m) => {
+                    const max = manualFocus.applicableEipByMetric?.[m] || 0;
+                    return (
+                      <label key={m}>
+                        {m} EIP (0..{max}; blank=unknown)
+                        <input
+                          aria-label={`${m} installed EIP count`}
+                          type="number"
+                          min="0"
+                          max={max}
+                          step="1"
+                          disabled={max === 0}
+                          value={manualEipDraft[m]}
+                          onChange={(e) => setManualEipDraft((prev) => ({...prev, [m]: e.target.value}))}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="muted">No applicable EIP slots at this profile — epic entry is not required.</p>
+              )}
+              <button type="button" className="primary" disabled={!manualFocus.eligible} onClick={confirmManualFocus}>
+                Confirm manual configuration
+              </button>
+              <button type="button" onClick={() => onManual?.(manualFocus)}>Open Parts editor for custom stages</button>
+            </article>
+          )}
         </section>
       )}
 
