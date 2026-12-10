@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" fill="none">
+  <title>GarageLedger generic car</title>
+  <desc>Original GarageLedger front three-quarter generic car silhouette. Neutral outline for missing artwork.</desc>
+  <g stroke="#b7c0cc" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="176" cy="148" rx="108" ry="7" fill="#0c121c" stroke="none"/>
+    <path fill="#1b2433" d="M92 124 118 92 168 84 196 56 248 50 286 78 292 108 270 128 124 136 96 128Z"/>
+    <path d="M118 92 108 118"/>
+    <path d="M168 84 196 56"/>
+    <path d="M248 50 270 78 286 78"/>
+    <path d="M124 136 152 122 170 88"/>
+    <path fill="#121822" d="M132 86 162 62 210 58 232 84 168 90Z"/>
+    <path d="M162 62 196 78"/>
+    <circle cx="126" cy="126" r="18" fill="#121822"/>
+    <circle cx="126" cy="126" r="7"/>
+    <circle cx="236" cy="118" r="16" fill="#121822"/>
+    <circle cx="236" cy="118" r="6"/>
+    <path d="M98 110h18"/>
+    <path d="M104 118h14"/>
+  </g>
+</svg>
