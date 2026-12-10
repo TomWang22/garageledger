@@ -13,3 +13,9 @@ test('each class has accent token name and letter badge', () => {
     assert.equal(classBadgeProps(c).letter, c === 'Unknown' ? '?' : c);
   }
 });
+
+test('unrecognized class uses unknown badge', () => {
+  const badge = classBadgeProps('Z');
+  assert.equal(badge.letter, '?');
+  assert.match(badge.className, /class-unknown/);
+});
