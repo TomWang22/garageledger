@@ -101,6 +101,7 @@ export function investmentCoverage(cars, catalog) {
   let stockToProfileSum = 0;
   let stockToProfileKnown = 0;
   let stockConfigConfirmed = 0;
+  let goldMaxConfigConfirmed = 0;
   let configConfirmedRemainingSum = 0;
   let configConfirmedRemainingKnown = 0;
 
@@ -127,7 +128,12 @@ export function investmentCoverage(cars, catalog) {
         stockToProfileKnown++;
       }
     }
-    if (car.configurationConfirmation?.kind === 'user_confirmed_stock_configuration') stockConfigConfirmed++;
+    const confKind = car.configurationConfirmation?.kind;
+    if (confKind === 'user_confirmed_stock_configuration') stockConfigConfirmed++;
+    if (confKind === 'user_confirmed_gold_max_configuration'
+      || confKind === 'acceptance_tooling_gold_max_configuration') {
+      goldMaxConfigConfirmed++;
+    }
     const inv = investment(car, ref);
     if (inv.installed != null) {
       exactComplete++;
@@ -143,6 +149,7 @@ export function investmentCoverage(cars, catalog) {
     reference_schedule_complete: referenceComplete,
     exact_installed_remaining_complete: exactComplete,
     stock_configuration_confirmed: stockConfigConfirmed,
+    gold_max_configuration_confirmed: goldMaxConfigConfirmed,
     configuration_confirmed_remaining_credits: {
       sum: configConfirmedRemainingKnown ? configConfirmedRemainingSum : null,
       known: configConfirmedRemainingKnown,
@@ -162,11 +169,15 @@ export function investmentBreakdown(car, ref) {
   const inv = investment(car, ref);
   const rows = costRows(ref);
   const sched = referenceSchedule(ref);
-  const confirmedStock = car?.configurationConfirmation?.kind === 'user_confirmed_stock_configuration';
+  const confKind = car?.configurationConfirmation?.kind;
+  const confirmedConfig = confKind === 'user_confirmed_stock_configuration'
+    || confKind === 'user_confirmed_gold_max_configuration'
+    || confKind === 'acceptance_tooling_gold_max_configuration'
+    || confKind === 'acceptance_tooling_stock_configuration';
   const basis = inv.remaining != null
-    ? (confirmedStock
+    ? (confirmedConfig
       ? 'configuration_confirmed_reference_remaining'
-      : 'configuration_confirmed_reference_remaining')
+      : 'installed_parts_known_reference_remaining')
     : (sched.complete ? 'installed_parts_incomplete' : 'reference_schedule_incomplete');
 
   const importRemaining = {common: 0, rare: 0, epic: 0};

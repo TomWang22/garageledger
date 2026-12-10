@@ -10,9 +10,15 @@ import {
   stockConfigurationEligibility,
   isStockPartsConfirmedZero,
 } from './stock-config.js';
+import {
+  goldMaxConfigurationEligibility,
+  isGoldMaxPartsMatch,
+  GOLD_MAX_PROVENANCE_KINDS,
+} from './gold-max-config.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
+  'gold_max_configuration_confirmation',
   'standard_upgrade_confirmation',
   'eip_configuration_review',
   'missing_performance_fields',
@@ -94,6 +100,16 @@ export function classifyVehicle(car, catalog = {}) {
 
   if (profile === 0 && stockOk) {
     return row(car, 'stock_profile_confirmation', 1, blockers, ref, {stats: stock.stats, fieldStatus: stock.fieldStatus});
+  }
+
+  const goldElig = goldMaxConfigurationEligibility(car, catalog);
+  const alreadyGold = GOLD_MAX_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+    && isGoldMaxPartsMatch(car.parts, ref);
+  if (goldElig.ok && !alreadyGold) {
+    return row(car, 'gold_max_configuration_confirmation', 2, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
   }
 
   if (eipRequired || car.raw.noEip) {
@@ -254,6 +270,37 @@ export function planStockConfigurationConfirmations(cars, catalog = {}) {
   return {
     rows,
     eligible,
+    alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
+    ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
+}
+
+/** Gold-max / standard-max installed-parts confirmation queue. */
+export function planGoldMaxConfigurationConfirmations(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const eligibility = goldMaxConfigurationEligibility(car, catalog);
+    const ref = catalog?.[car.raw.carId];
+    const already = GOLD_MAX_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+      && isGoldMaxPartsMatch(car.parts, ref);
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || ref?.class || null,
+      ownedStars: car.raw.star,
+      profile: car.raw.upgStar,
+      maxStars: car.maxStars ?? ref?.max_stars ?? null,
+      revision: car.revision,
+      eligible: eligibility.ok && !already,
+      alreadyConfirmed: already,
+      reasons: eligibility.reasons,
+      category: 'gold_max_configuration_confirmation',
+    });
+  }
+  return {
+    rows,
+    eligible: rows.filter((r) => r.eligible),
     alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
     ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
   };
