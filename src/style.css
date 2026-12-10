@@ -205,19 +205,24 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 }
 .vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
 .vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}
-.stat-display{display:flex;flex-direction:column}
+.stat-display{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:8px;
+  align-content:start
+}
+.stat-display:has(.vehicle-delta:not(:empty)){
+  grid-template-columns:minmax(0,1fr) max-content max-content
+}
 .vehicle-card .stat-display{min-height:14.4rem}
 .vehicle-stat{
-  display:grid;grid-template-columns:minmax(0,1fr) max-content;
-  align-items:center;gap:8px;min-height:2.4rem;padding:6px 0;
+  display:grid;grid-template-columns:subgrid;grid-column:1 / -1;
+  align-items:center;min-height:2.4rem;padding:6px 0;
   font-variant-numeric:tabular-nums;white-space:nowrap
 }
-.vehicle-stat:has(.vehicle-delta:not(:empty)){grid-template-columns:minmax(0,1fr) max-content max-content}
 .vehicle-stat>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vehicle-stat b,.vehicle-delta{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .vehicle-delta:empty{display:none}
 .vehicle-delta{min-height:1em}
-.vehicle-delta-warning{margin:4px 0 0;font-size:var(--gl-font-xs);color:var(--gl-muted)}
+.vehicle-delta-warning{grid-column:1 / -1;margin:4px 0 0;font-size:var(--gl-font-xs);color:var(--gl-muted)}
 .vehicle-card-actions{display:flex;gap:8px;margin-top:auto;padding-top:var(--gl-space-2)}
 .vehicle-card-actions button{flex:1}
 .artwork-controls{display:flex;flex-direction:column;gap:6px;margin-top:8px}
