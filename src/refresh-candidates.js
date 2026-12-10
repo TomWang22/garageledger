@@ -4,8 +4,21 @@
  * Does not bump revision or rewrite parts, captures, confirmations, or manual rank.
  * Unknown installed epics fail closed — they are not treated as zero missing.
  */
-import {isDeepStrictEqual} from 'node:util';
 import {attributes, preview} from './quick-config.js';
+
+/** Browser-safe deep compare for plain candidate stats and missing maps. */
+function isDeepStrictEqual(left, right) {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    return left.every((item, index) => isDeepStrictEqual(item, right[index]));
+  }
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && isDeepStrictEqual(left[key], right[key]));
+}
 
 const PERF = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
 
@@ -185,4 +198,28 @@ export function applyCandidateRefresh(state, {catalog, ids} = {}) {
   }
 
   return next;
+}
+
+/** Counts for the preview. Blocked cars stay grouped by reason, not listed one by one. */
+export function summarizeRefreshPlan(plan) {
+  const counts = new Map();
+  for (const row of plan?.blocked || []) {
+    const reason = row?.reason || 'Blocked';
+    counts.set(reason, (counts.get(reason) || 0) + 1);
+  }
+  return {
+    eligible: plan?.eligible?.length || 0,
+    blocked: plan?.blocked?.length || 0,
+    unchanged: plan?.unchanged?.length || 0,
+    reasons: [...counts.entries()]
+      .map(([reason, count]) => ({reason, count}))
+      .sort((a, b) => a.reason.localeCompare(b.reason) || b.count - a.count),
+  };
+}
+
+/** Ids the explicit apply may write. Blocked and unchanged rows are omitted. */
+export function eligibleRefreshIds(plan) {
+  return (plan?.eligible || [])
+    .map((row) => row?.id)
+    .filter((id) => id != null && id !== '');
 }

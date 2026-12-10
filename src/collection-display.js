@@ -14,6 +14,28 @@ import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
 
 export const COLLECTION_DISPLAY_MODES = ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max'];
+export const COLLECTION_MODE_PREF_KEY = 'garageledger.ui.collectionMode.v1';
+
+/** UI preference only. Never written into a workspace snapshot. */
+export function readCollectionMode(storage) {
+  try {
+    const value = storage?.getItem?.(COLLECTION_MODE_PREF_KEY);
+    if (COLLECTION_DISPLAY_MODES.includes(value)) return value;
+  } catch {
+    /* preference is optional */
+  }
+  return 'Auto';
+}
+
+export function writeCollectionMode(mode, storage) {
+  const next = COLLECTION_DISPLAY_MODES.includes(mode) ? mode : 'Auto';
+  try {
+    storage?.setItem?.(COLLECTION_MODE_PREF_KEY, next);
+  } catch {
+    /* preference is optional */
+  }
+  return next;
+}
 
 const STAT_KEYS = metrics.map(([key]) => key);
 

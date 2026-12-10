@@ -252,3 +252,35 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .vehicle-option-stars{color:var(--gl-gold);font-variant-numeric:tabular-nums;white-space:nowrap}
 .vehicle-option-empty{padding:8px;color:var(--gl-muted)}
 .compare-card-note{margin:0;font-size:var(--gl-font-xs)}
+
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.save-chip{
+  display:inline-flex;align-items:center;border:1px solid var(--gl-border);border-radius:999px;
+  padding:4px 10px;font-size:var(--gl-font-xs);letter-spacing:.04em;text-transform:uppercase;
+  color:var(--gl-muted);background:#1a2434;white-space:nowrap
+}
+.save-chip[data-state="saved"]{border-color:var(--gl-positive);color:var(--gl-positive)}
+.save-chip[data-state="unsaved"]{border-color:var(--gl-gold);color:var(--gl-gold-soft)}
+.save-chip[data-state="saving"]{border-color:var(--gl-info);color:var(--gl-info)}
+.save-chip[data-state="failed"]{border-color:var(--gl-negative);color:var(--gl-negative)}
+.workspace-note{margin:0 0 14px;font-size:var(--gl-font-sm)}
+.collection-page{display:flex;flex-direction:column;gap:8px}
+.collection-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.collection-toolbar .tabs,.collection-controls .tabs{margin-bottom:0}
+.collection-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.refresh-panel{margin:4px 0 8px}
+.refresh-toolbar{margin-bottom:8px}
+.refresh-note{margin:0 0 8px}
+.refresh-summary{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-variant-numeric:tabular-nums}
+.refresh-summary details{flex-basis:100%}
+.cards.collection-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));align-items:stretch}
+.cards.collection-grid[data-density="compact"]{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.cards.collection-grid>.vehicle-card{content-visibility:auto;contain-intrinsic-size:auto 420px}
+.cards.collection-grid[data-density="compact"]>.vehicle-card{contain-intrinsic-size:auto 280px;padding:8px}
+.cards.collection-grid[data-density="compact"] .vehicle-card .stat-display{min-height:0}
+.cards.collection-grid[data-density="compact"] .vehicle-stat{min-height:1.6rem;padding:2px 0}
+@media(max-width:760px){
+  aside small.workspace-identity{display:block;margin:0 8px}
+  .cards.collection-grid,
+  .cards.collection-grid[data-density="compact"]{grid-template-columns:1fr}
+}

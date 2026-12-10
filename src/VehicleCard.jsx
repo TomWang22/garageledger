@@ -46,13 +46,13 @@ function sourceStatus(resolution) {
   };
 }
 
-export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit}) {
+export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit, registry}) {
   const source = sourceStatus(resolution);
   const config = configurationStatus(car);
   const name = car?.raw?.car || 'Vehicle';
   return (
     <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={car?.raw?.carId || undefined}>
-      <VehicleArtwork carId={car?.raw?.carId} size="card" alt={name} />
+      <VehicleArtwork carId={car?.raw?.carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} />
       <div className="vehicle-card-meta">
         <span className="vehicle-source" title={source.title}>{source.label}</span>
