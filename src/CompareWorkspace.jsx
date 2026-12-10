@@ -1,35 +1,72 @@
 import React, {useState} from 'react';
-import {metrics, delta} from './model.js';
+import {ComparePage} from './ComparePage.jsx';
+import {compareCardResolution} from './compare-resolution.js';
 import {
   COMPARE_MODES,
   COMPARE_MODE_LABELS,
-  compareValue,
   compareDelta,
+  compareValue,
   modeUsesOppositeBaseline,
 } from './compare-modes.js';
+import {metrics} from './model.js';
+import {StatDisplay} from './StatDisplay.jsx';
+import {formatDelta} from './stat-display.js';
+import {VehicleArtwork} from './VehicleArtwork.jsx';
+import {VehicleIdentity} from './VehicleIdentity.jsx';
 
 const fmt = (v, p = 2) => (v == null ? '—' : Number(v).toFixed(p));
 
-export function CompareWorkspace({
+function deltaClass(tone) {
+  switch (tone) {
+    case 'positive':
+      return 'positive';
+    case 'negative':
+      return 'negative';
+    case 'neutral':
+      return 'muted';
+    default: {
+      const unexpected = tone;
+      throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
+    }
+  }
+}
+
+function heatClass(tone) {
+  switch (tone) {
+    case 'positive':
+      return 'heatplus';
+    case 'negative':
+      return 'heatminus';
+    case 'neutral':
+      return '';
+    default: {
+      const unexpected = tone;
+      throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
+    }
+  }
+}
+
+function CompareResults({
   cars,
   catalog,
   filtered,
   selection,
   setSelection,
   toggle,
-  cls,
-  setCls,
-  search,
-  setSearch,
-  filters,
+  baselineId,
+  setBaselineId,
+  onRemove,
 }) {
   const [mode, setMode] = useState('current_vs_current');
-  const [baselineId, setBaselineId] = useState('');
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
   const [tab, setTab] = useState(selection.length > 4 ? 'Table' : 'Cards');
   const selected = cars.filter((c) => selection.includes(c.raw.carId));
   const baseline = selected.find((c) => c.raw.carId === baselineId) || selected[0] || null;
+  const opposite = modeUsesOppositeBaseline(mode);
+  const baselineResolution = baseline
+    ? compareCardResolution(baseline, catalog, mode, {asBaseline: opposite})
+    : null;
 
   function sorted() {
     return [...selected].sort((a, b) => {
@@ -44,7 +81,6 @@ export function CompareWorkspace({
 
   function cell(car, metric, precision) {
     const sub = compareValue(car, catalog, mode, metric);
-    const opposite = modeUsesOppositeBaseline(mode);
     const base = baseline
       ? compareValue(baseline, catalog, mode, metric, {asBaseline: opposite})
       : {value: null};
@@ -52,31 +88,28 @@ export function CompareWorkspace({
       ? base.value
       : compareValue(baseline || {}, catalog, mode, metric).value;
     const d = compareDelta(sub.value, baseline && car.raw.carId !== baseline.raw.carId ? baseVal : null);
+    const formatted = formatDelta(d);
+    const heat = tab === 'Heatmap' && formatted ? heatClass(formatted.tone) : '';
     return (
-      <td key={metric} className={tab === 'Heatmap' && d != null ? (d > 0 ? 'heatplus' : d < 0 ? 'heatminus' : '') : ''}>
+      <td key={metric} className={heat}>
         <b>{fmt(sub.value, precision)}</b>
         <div className="muted" style={{fontSize: 11}}>{sub.basis}</div>
         {sub.note && <div className="muted" style={{fontSize: 10}}>{sub.note}</div>}
-        {d != null && (
-          <div className={d > 0 ? 'positive' : d < 0 ? 'negative' : 'muted'}>
-            {d > 0 ? '+' : ''}{fmt(d, precision)}
-          </div>
-        )}
+        {formatted && <div className={deltaClass(formatted.tone)}>{formatted.text}</div>}
       </td>
     );
   }
 
   return (
     <>
-      {filters}
       <p className="muted">
         Gold-max and stock references are never used as stand-ins for missing verified current stats.
         Tracker-displayed and calculated-candidate modes are configuration evidence only — they are not
         independently verified in-game performance. Manual ranks stay preserved on calculated performance-only rows.
         Attribute cells stay blank when that side has no value.
       </p>
-      <details open={!selected.length}>
-        <summary>Select cars ({selected.length})</summary>
+      <details>
+        <summary>Bulk select ({selected.length})</summary>
         <button type="button" onClick={() => setSelection([...new Set([...selection, ...filtered.map((c) => c.raw.carId)])])}>Select filtered</button>
         <button type="button" onClick={() => setSelection([])}>Clear</button>
         <div className="pick">
@@ -103,7 +136,7 @@ export function CompareWorkspace({
         </label>
         <label>
           Sort{' '}
-          <select value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
+          <select value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label="Sort metric">
             {metrics.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </label>
@@ -120,27 +153,28 @@ export function CompareWorkspace({
         <div className="cards compare-scroll">
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
-            const asBaseline = isBaseline && modeUsesOppositeBaseline(mode);
+            const asBaseline = isBaseline && opposite;
+            const resolution = compareCardResolution(c, catalog, mode, {asBaseline});
             return (
-              <article key={c.raw.carId}>
-                <small className="gold">★ {c.raw.star}/{c.maxStars ?? '?'}</small>
-                <h2>{c.raw.car}{isBaseline ? ' · baseline' : ''}</h2>
-                {asBaseline && (
-                  <p className="muted" style={{fontSize: 11}}>
+              <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
+                <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} />
+                <VehicleIdentity car={c} />
+                {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
+                {asBaseline ? (
+                  <p className="muted compare-card-note">
                     Showing opposite evidence side for this mode (not the same source as the other cards).
                   </p>
-                )}
-                {metrics.map(([k, l, p]) => {
-                  const sub = compareValue(c, catalog, mode, k, {asBaseline});
-                  return (
-                    <div className="stat" key={k}>
-                      <span>{l}</span>
-                      <b>{fmt(sub.value, p)}</b>
-                      <small className="muted">{sub.basis}</small>
-                      {sub.note && <small className="muted" style={{display: 'block', fontSize: 10}}>{sub.note}</small>}
-                    </div>
-                  );
-                })}
+                ) : null}
+                <p className="muted compare-card-note">
+                  {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
+                </p>
+                <StatDisplay
+                  resolution={resolution}
+                  deltaBase={isBaseline ? undefined : baselineResolution || undefined}
+                />
+                <div className="vehicle-card-actions">
+                  <button type="button" onClick={() => onRemove?.(c.raw.carId)}>Remove</button>
+                </div>
               </article>
             );
           })}
@@ -168,5 +202,30 @@ export function CompareWorkspace({
         </div>
       )}
     </>
+  );
+}
+
+export function CompareWorkspace(props) {
+  return (
+    <ComparePage
+      cars={props.cars}
+      selection={props.selection}
+      setSelection={props.setSelection}
+      filters={props.filters}
+    >
+      {(slot) => (
+        <CompareResults
+          cars={props.cars}
+          catalog={props.catalog}
+          filtered={props.filtered}
+          selection={props.selection}
+          setSelection={props.setSelection}
+          toggle={props.toggle}
+          baselineId={slot.baselineId}
+          setBaselineId={slot.setBaselineId}
+          onRemove={slot.onRemove}
+        />
+      )}
+    </ComparePage>
   );
 }
