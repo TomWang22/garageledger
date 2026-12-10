@@ -120,3 +120,37 @@ export function stableBaseline(baselineId, ids, cars) {
   if (baselineId && order.includes(baselineId)) return baselineId;
   return order[0] || '';
 }
+
+/**
+ * Highlight index after a query edit.
+ * The selected name lists every car, so the highlight stays on that car instead of index 0.
+ */
+export function activeIndexForQuery(options, query, selectedName, selectedId) {
+  if (query === selectedName && selectedId) {
+    const index = (options || []).findIndex((option) => option.id === selectedId);
+    if (index >= 0) return index;
+  }
+  return 0;
+}
+
+/**
+ * Enter commits the highlighted option.
+ * Retyping the current name leaves the unfiltered list with index 0 on the first car.
+ * That keypress keeps the current car unless the highlight was moved with the arrows.
+ */
+export function optionOnEnter({
+  query,
+  selectedName,
+  selectedId,
+  options,
+  activeIndex,
+  arrowNavigated = false,
+}) {
+  if (!Array.isArray(options) || options.length === 0 || activeIndex < 0) return null;
+  const highlighted = options[Math.min(activeIndex, options.length - 1)];
+  if (query === selectedName && !arrowNavigated) {
+    const current = options.find((option) => option.id === selectedId);
+    if (current) return current;
+  }
+  return highlighted;
+}

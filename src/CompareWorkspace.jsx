@@ -1,20 +1,16 @@
 import React, {useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
-import {compareCardResolution} from './compare-resolution.js';
+import {compareCardResolution, compareLayoutRow} from './compare-resolution.js';
 import {
   COMPARE_MODES,
   COMPARE_MODE_LABELS,
-  compareDelta,
   compareValue,
   modeUsesOppositeBaseline,
 } from './compare-modes.js';
 import {metrics} from './model.js';
 import {StatDisplay} from './StatDisplay.jsx';
-import {formatDelta} from './stat-display.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
-
-const fmt = (v, p = 2) => (v == null ? '—' : Number(v).toFixed(p));
 
 function deltaClass(tone) {
   switch (tone) {
@@ -24,21 +20,6 @@ function deltaClass(tone) {
       return 'negative';
     case 'neutral':
       return 'muted';
-    default: {
-      const unexpected = tone;
-      throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
-    }
-  }
-}
-
-function heatClass(tone) {
-  switch (tone) {
-    case 'positive':
-      return 'heatplus';
-    case 'negative':
-      return 'heatminus';
-    case 'neutral':
-      return '';
     default: {
       const unexpected = tone;
       throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
@@ -77,27 +58,6 @@ function CompareResults({
       if (bv == null) return -1;
       return (sortDesc ? bv - av : av - bv) || a.raw.car.localeCompare(b.raw.car);
     });
-  }
-
-  function cell(car, metric, precision) {
-    const sub = compareValue(car, catalog, mode, metric);
-    const base = baseline
-      ? compareValue(baseline, catalog, mode, metric, {asBaseline: opposite})
-      : {value: null};
-    const baseVal = opposite
-      ? base.value
-      : compareValue(baseline || {}, catalog, mode, metric).value;
-    const d = compareDelta(sub.value, baseline && car.raw.carId !== baseline.raw.carId ? baseVal : null);
-    const formatted = formatDelta(d);
-    const heat = tab === 'Heatmap' && formatted ? heatClass(formatted.tone) : '';
-    return (
-      <td key={metric} className={heat}>
-        <b>{fmt(sub.value, precision)}</b>
-        <div className="muted" style={{fontSize: 11}}>{sub.basis}</div>
-        {sub.note && <div className="muted" style={{fontSize: 10}}>{sub.note}</div>}
-        {formatted && <div className={deltaClass(formatted.tone)}>{formatted.text}</div>}
-      </td>
-    );
   }
 
   return (
@@ -190,13 +150,30 @@ function CompareResults({
               </tr>
             </thead>
             <tbody>
-              {sorted().map((c) => (
-                <tr key={c.raw.carId}>
-                  <td>{c.raw.car}</td>
-                  <td>{c.raw.star}/{c.maxStars ?? '?'}</td>
-                  {metrics.map(([k, , p]) => cell(c, k, p))}
-                </tr>
-              ))}
+              {sorted().map((c) => {
+                const layout = compareLayoutRow(c, baseline, catalog, mode);
+                return (
+                  <tr key={c.raw.carId}>
+                    <td>
+                      {c.raw.car}
+                      {layout.warning ? <div className="vehicle-delta-warning">{layout.warning}</div> : null}
+                    </td>
+                    <td>{c.raw.star}/{c.maxStars ?? '?'}</td>
+                    {metrics.map(([k]) => {
+                      const cell = layout.cells[k];
+                      const heat = tab === 'Heatmap' ? cell.heat : '';
+                      return (
+                        <td key={k} className={heat}>
+                          <b>{cell.display}</b>
+                          <div className="muted" style={{fontSize: 11}}>{layout.basis}</div>
+                          {layout.note ? <div className="muted" style={{fontSize: 10}}>{layout.note}</div> : null}
+                          {cell.formatted ? <div className={deltaClass(cell.formatted.tone)}>{cell.formatted.text}</div> : null}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
