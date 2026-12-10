@@ -1,0 +1,188 @@
+/**
+ * Explicit calculated-candidate refresh.
+ * Reuses preview for stats. Derives EIP missing maps from installed parts.
+ * Does not bump revision or rewrite parts, captures, confirmations, or manual rank.
+ * Unknown installed epics fail closed — they are not treated as zero missing.
+ */
+import {isDeepStrictEqual} from 'node:util';
+import {attributes, preview} from './quick-config.js';
+
+const PERF = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
+
+function fail(reason) {
+  return {ok: false, missing: null, reason};
+}
+
+function epicLimits(reference, profile) {
+  const starProfiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
+  const slots = starProfiles[profile]?.epic;
+  if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return null;
+  const limits = {};
+  for (const attribute of attributes) {
+    const count = slots[attribute];
+    if (!Number.isInteger(count) || count < 0) return null;
+    limits[attribute] = count;
+  }
+  return limits;
+}
+
+function installedEpic(parts, attribute) {
+  const row = parts?.[attribute];
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return undefined;
+  if (!Object.prototype.hasOwnProperty.call(row, 'epic')) return undefined;
+  return row.epic;
+}
+
+/** Stock is an empty map. No-EIP copies every slot. Otherwise missing = limit − installed. */
+export function deriveMissingEpics(car, reference, profile) {
+  if (!Number.isInteger(profile) || profile < 0) return fail('Invalid profile');
+  if (profile === 0) return {ok: true, missing: {}, reason: null};
+  if (!reference) return fail('Reference missing');
+  const limits = epicLimits(reference, profile);
+  if (!limits) return fail('Unknown EIP limits');
+  if (car?.raw?.noEip) return {ok: true, missing: {...limits}, reason: null};
+
+  const missing = {};
+  for (const attribute of attributes) {
+    const installed = installedEpic(car?.parts, attribute);
+    if (installed == null) return fail('Unknown installed epics');
+    if (!Number.isInteger(installed) || installed < 0 || installed > limits[attribute]) {
+      return fail('Invalid installed epics');
+    }
+    const gap = limits[attribute] - installed;
+    if (gap > 0) missing[attribute] = gap;
+  }
+  return {ok: true, missing, reason: null};
+}
+
+function performanceOnlyCandidate(result, manualRank) {
+  const stats = {...result.stats, rank: null};
+  const fieldStatus = {...(result.fieldStatus || {})};
+  if (fieldStatus.rank) fieldStatus.rank = 'manual_rank_preserved';
+  return {
+    ...result,
+    stats,
+    fieldStatus,
+    rankReview: {
+      manualRank,
+      calculatedRank: result.stats.rank ?? null,
+      note: 'Imported manual rank preserved. Calculated reference rank is not applied — discrepancy may reflect upgrades, EIPs, modifiers or observation error. Review before verifying.',
+    },
+  };
+}
+
+function incomplete(reference, result) {
+  return !reference
+    || Object.values(result.stats).some((value) => value == null)
+    || result.issues.length > 0;
+}
+
+function blankResult() {
+  return {stats: {}, issues: [], fieldStatus: {}};
+}
+
+function isUnchanged(car, row) {
+  const candidate = car.quickCandidate;
+  if (!candidate || candidate.revision !== car.revision) return false;
+  if (candidate.profile !== row.profile) return false;
+  if (candidate.release !== row.result.release) return false;
+  if (!isDeepStrictEqual(candidate.missing, row.missing)) return false;
+  if (!isDeepStrictEqual(candidate.stats, row.result.stats)) return false;
+  return true;
+}
+
+export function planCandidateRefresh(cars, catalog = {}) {
+  const eligible = [];
+  const blocked = [];
+  const unchanged = [];
+
+  for (const car of cars) {
+    if (!car?.active) continue;
+    const profile = car.raw?.upgStar;
+    const reference = catalog?.[car.raw?.carId];
+    const base = {
+      id: car.raw.carId,
+      name: car.raw.car,
+      profile,
+      missing: {},
+      result: blankResult(),
+      reason: null,
+      revision: car.revision,
+      performanceOnly: false,
+    };
+
+    if (car.raw?.evo || car.raw?.oc) {
+      blocked.push({
+        ...base,
+        reason: 'modifier configuration',
+        result: preview(car, reference, Number.isInteger(profile) ? profile : 0, {}),
+      });
+      continue;
+    }
+
+    const derived = deriveMissingEpics(car, reference, profile);
+    if (!derived.ok) {
+      blocked.push({...base, missing: null, reason: derived.reason});
+      continue;
+    }
+
+    let result = preview(car, reference, profile, derived.missing);
+    let performanceOnly = false;
+    const noEipPath = !!(car.raw?.noEip && profile > 0);
+
+    if (noEipPath) {
+      if (incomplete(reference, result)) {
+        blocked.push({...base, missing: derived.missing, result, reason: 'Incomplete reference'});
+        continue;
+      }
+    } else if (car.raw?.manualRank != null) {
+      const perfOk = PERF.every((key) => typeof result.stats[key] === 'number')
+        && result.issues.length === 0
+        && !!reference;
+      if (!perfOk) {
+        blocked.push({...base, missing: derived.missing, result, reason: 'Manual rank override'});
+        continue;
+      }
+      result = performanceOnlyCandidate(result, car.raw.manualRank);
+      performanceOnly = true;
+    } else if (incomplete(reference, result)) {
+      blocked.push({...base, missing: derived.missing, result, reason: 'Incomplete reference'});
+      continue;
+    }
+
+    const row = {...base, missing: derived.missing, result, performanceOnly, reason: null};
+    if (isUnchanged(car, row)) unchanged.push(row);
+    else eligible.push(row);
+  }
+
+  return {eligible, blocked, unchanged};
+}
+
+/** Writes quickCandidate for selected eligible ids. Skips blocked and unchanged rows. */
+export function applyCandidateRefresh(state, {catalog, ids} = {}) {
+  const next = structuredClone(state);
+  const calcCatalog = catalog || next.catalog || {};
+  const selected = new Set(ids || []);
+  const plan = planCandidateRefresh(next.cars, calcCatalog);
+  const eligible = new Map(plan.eligible.map((row) => [row.id, row]));
+
+  for (const id of selected) {
+    const row = eligible.get(id);
+    if (!row) continue;
+    const car = next.cars.find((item) => item.raw.carId === id);
+    if (!car) continue;
+    const reference = calcCatalog[id];
+    car.quickCandidate = {
+      profile: row.profile,
+      missing: row.missing,
+      ...row.result,
+      revision: car.revision,
+      recorded: new Date().toISOString(),
+      performanceOnly: !!row.performanceOnly,
+      calculation_policy_release: reference?.release_id ?? null,
+      calculation_policy_provider: reference?.provider ?? null,
+    };
+  }
+
+  return next;
+}
