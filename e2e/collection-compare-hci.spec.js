@@ -1,0 +1,387 @@
+import {expect, test} from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import {selectCatalog} from '../src/catalog-policy.js';
+import {empty, ingest} from '../src/model.js';
+import {
+  applyCandidateRefresh,
+  planCandidateRefresh,
+  summarizeRefreshPlan,
+} from '../src/refresh-candidates.js';
+
+const API = 'http://127.0.0.1:8787';
+const ACCEPT = 'personal-garage-hci-accept';
+const SHOT_DIR = path.join(process.cwd(), 'private/hci-audit-2026-12-10');
+
+function stockReference(id) {
+  return {
+    car_id: id,
+    release_id: 'asec:hci-fixture',
+    provider: 'asec',
+    max_stars: 4,
+    stock_stats: {rank: 1200, top_speed_mph: 180, acceleration: 70, handling: 55, nitro: 40},
+    raw: {
+      game_version_compatible: true,
+      game_version: 'fixture',
+      star_profiles: {
+        4: {
+          stats: {rank: 2000, top_speed_mph: 220, acceleration: 80, handling: 60, nitro: 50},
+          epic: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+        },
+      },
+    },
+  };
+}
+
+function isolatedAcceptState() {
+  const state = ingest(empty(), {
+    a9garage_export: 1,
+    cars: [
+      {carId: 'acura-nsx', car: 'Acura NSX', locked: false, star: 4, upgStar: 0},
+      {carId: 'porsche-911', car: 'Porsche 911', locked: false, star: 4, upgStar: 0},
+      {carId: 'devel-sixteen', car: 'Devel Sixteen', locked: false, star: 4, upgStar: 1, evo: true},
+    ],
+  });
+  state.cars[0].class = 'B';
+  state.cars[1].class = 'A';
+  state.cars[2].class = 'S';
+  state.catalogViews = {
+    asec: {
+      'acura-nsx': stockReference('acura-nsx'),
+      'porsche-911': stockReference('porsche-911'),
+    },
+    a9: {},
+    merged: {},
+  };
+  const catalog = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
+  return JSON.parse(JSON.stringify(applyCandidateRefresh(state, {catalog, ids: ['acura-nsx']})));
+}
+
+function displayGarage() {
+  const release = 'asec:hci';
+  const stats = (rank, speed, acceleration, handling, nitro) => ({
+    rank, top_speed_mph: speed, acceleration, handling, nitro,
+  });
+  const car = ({id, name, cls, status, current, quickCandidate, displayCapture}) => ({
+    raw: {carId: id, car: name, star: 3, locked: false, upgStar: 1},
+    active: true,
+    status,
+    class: cls,
+    maxStars: 5,
+    revision: 1,
+    current,
+    history: [],
+    parts: {},
+    evoParts: {},
+    ...(quickCandidate ? {quickCandidate} : {}),
+    ...(displayCapture ? {displayCapture} : {}),
+  });
+  return {
+    schema: 'garageledger-1',
+    imports: [],
+    catalog: {
+      'alpha-test': {car_id: 'alpha-test', release_id: release, provider: 'asec'},
+    },
+    cars: [
+      car({
+        id: 'alpha-test',
+        name: 'Alpha Test',
+        cls: 'B',
+        status: 'verified',
+        current: stats(1800, 210, 70, 60, 55),
+        quickCandidate: {
+          revision: 1,
+          release,
+          profile: 1,
+          missing: {},
+          stats: stats(1900, 220, 72, 62, 58),
+        },
+      }),
+      car({
+        id: 'beta-test',
+        name: 'Beta Test',
+        cls: 'A',
+        status: 'verified',
+        current: stats(1600, 200, 65, 58, 50),
+      }),
+      car({
+        id: 'gamma-test',
+        name: 'Gamma Test',
+        cls: 'C',
+        status: 'draft',
+        current: null,
+        displayCapture: {
+          revision: 1,
+          parsed: {
+            speed_unit: 'mph',
+            metrics: {
+              top_speed: {displayed: 150},
+              acceleration: {displayed: 40},
+              handling: {displayed: 30},
+              nitro: {displayed: 20},
+            },
+          },
+        },
+      }),
+      car({id: 'delta-test', name: 'Delta Test', cls: 'D', status: 'draft', current: null}),
+      car({
+        id: 'epsilon-test',
+        name: 'Epsilon Test',
+        cls: 'S',
+        status: 'verified',
+        current: stats(2100, 230, 80, 70, 65),
+      }),
+    ],
+  };
+}
+
+function navButton(page, name) {
+  return page.getByRole('complementary').getByRole('button', {name, exact: true});
+}
+
+function rejectDialogs(page) {
+  page.on('dialog', async (dialog) => {
+    const message = dialog.message();
+    await dialog.dismiss();
+    throw new Error(`Unexpected dialog: ${message}`);
+  });
+}
+
+async function blockApi(page) {
+  await page.route(/127\.0\.0\.1:8787|localhost:8787/, (route) => route.abort());
+}
+
+async function blockApiWrites(page) {
+  await page.route(/127\.0\.0\.1:8787|localhost:8787/, (route) => {
+    const method = route.request().method();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return route.continue();
+    return route.abort();
+  });
+}
+
+async function revisionOf(request, id) {
+  const url = id === 'local' ? `${API}/workspace` : `${API}/dev/workspace/${id}`;
+  const response = await request.get(url);
+  expect(response.ok()).toBeTruthy();
+  const body = await response.json();
+  return String(body.revision);
+}
+
+test.beforeEach(async ({page}) => {
+  rejectDialogs(page);
+  await page.addInitScript(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('garageledger')) localStorage.removeItem(key);
+    }
+  });
+});
+
+test('personal and validation workspaces keep distinct labels', async ({page}) => {
+  await blockApi(page);
+  await page.goto('/?workspace=personal-garage');
+  await expect(page.locator('.workspace-identity')).toHaveText('PERSONAL · personal-garage');
+  await expect(page.locator('.workspace-note')).toContainText('Personal garage');
+  await expect(page.getByText('Validation workspace')).toHaveCount(0);
+  await navButton(page, 'Settings').click();
+  await expect(page.getByRole('heading', {name: 'Personal workspace', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Validation workspace', exact: true})).toHaveCount(0);
+
+  await page.goto('/?workspace=validation-rc1-276');
+  await expect(page.locator('.workspace-identity')).toHaveText('VALIDATION · validation-rc1-276');
+  await expect(page.getByText(/Validation workspace/)).toBeVisible();
+  await expect(page.locator('.workspace-note')).toHaveCount(0);
+  await navButton(page, 'Settings').click();
+  await expect(page.getByRole('heading', {name: 'Validation workspace', exact: true})).toBeVisible();
+});
+
+test('collection auto labels, placeholders, and keyboard compare deltas', async ({page}) => {
+  await blockApi(page);
+  await page.goto('/');
+  await page.getByRole('button', {name: /Open local workspace/i}).click();
+  await navButton(page, 'Import & Review').click();
+  await page.getByRole('tab', {name: 'File import'}).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'hci-garage.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(displayGarage())),
+  });
+  await expect(page.getByText(/Preview: 5 active cars/i)).toBeVisible();
+  await page.getByRole('button', {name: 'Apply import'}).click();
+  await expect(page.getByText(/Saved locally/i)).toBeVisible();
+
+  await navButton(page, 'My Garage').click();
+  await expect(page.getByRole('button', {name: 'Auto', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
+  await expect(page.locator('.vehicle-artwork-placeholder').first()).toBeVisible();
+  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source', {hasText: 'Tracker'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source', {hasText: 'Unavailable'})).toHaveCount(3);
+  const epsilon = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Epsilon Test'})});
+  await expect(epsilon.locator('.vehicle-source')).toHaveText('Unavailable');
+  await expect(page.locator('.class-badge.class-b').first()).toHaveText('B');
+  await expect(page.locator('.class-badge.class-a').first()).toHaveText('A');
+  await expect(page.locator('.class-badge.class-c').first()).toHaveText('C');
+  await expect(page.locator('.class-badge.class-d').first()).toHaveText('D');
+  await expect(page.locator('.class-badge.class-s').first()).toHaveText('S');
+
+  await navButton(page, 'Compare').click();
+  const first = page.getByRole('combobox', {name: 'Vehicle 1'});
+  const second = page.getByRole('combobox', {name: 'Vehicle 2'});
+  await first.click();
+  await first.fill('Alpha');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveValue('Alpha Test');
+  await second.click();
+  await second.fill('Beta');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(second).toHaveValue('Beta Test');
+
+  const alpha = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Alpha Test'})});
+  const beta = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Beta Test'})});
+  await expect(alpha).toBeVisible();
+  await expect(beta).toBeVisible();
+  await expect(alpha.locator('.vehicle-artwork-placeholder')).toBeVisible();
+  await expect(beta.locator('[data-stat=rank] .vehicle-delta')).toHaveText('-200');
+  await expect(beta.locator('[data-stat=top_speed_mph] .vehicle-delta')).toHaveText('-10');
+  await expect(beta.locator('[data-stat=acceleration] .vehicle-delta')).toHaveText('-5');
+  await expect(beta.locator('[data-stat=handling] .vehicle-delta')).toHaveText('-2');
+  await expect(beta.locator('[data-stat=nitro] .vehicle-delta')).toHaveText('-5');
+  for (const card of [alpha, beta]) {
+    const row = await card.locator('[data-stat=rank]').boundingBox();
+    const delta = await card.locator('[data-stat=rank] .vehicle-delta').boundingBox();
+    expect(row && delta && delta.y >= row.y && delta.y + delta.height <= row.y + row.height + 1).toBeTruthy();
+  }
+});
+
+test('refresh preview numbers stay on the isolated accept workspace', async ({page}) => {
+  const state = isolatedAcceptState();
+  const catalog = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
+  const summary = summarizeRefreshPlan(planCandidateRefresh(state.cars, catalog));
+  expect(summary).toEqual({
+    eligible: 1,
+    blocked: 1,
+    unchanged: 1,
+    reasons: [{reason: 'modifier configuration', count: 1}],
+  });
+
+  await blockApi(page);
+  await page.addInitScript((payload) => {
+    localStorage.setItem(payload.key, payload.json);
+  }, {key: `garageledger-v01:ws:${ACCEPT}`, json: JSON.stringify(state)});
+  await page.goto(`/?workspace=${ACCEPT}`);
+  await expect(page.locator('.workspace-identity')).toHaveText(`PERSONAL · ${ACCEPT}`);
+  await expect(page.locator('.workspace-note')).toContainText(ACCEPT);
+  await navButton(page, 'My Garage').click();
+  await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
+  await page.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
+  await expect(page.locator('.refresh-note')).toContainText('ASEC-only profiles');
+  await expect(page.locator('.refresh-note')).toContainText('never refreshed automatically');
+  await page.getByRole('button', {name: 'Preview refresh'}).click();
+  const preview = page.locator('.refresh-summary');
+  await expect(preview).toContainText('Eligible 1');
+  await expect(preview).toContainText('Blocked 1');
+  await expect(preview).toContainText('Unchanged 1');
+  await page.getByText('Blocked reasons').click();
+  await expect(page.getByText('modifier configuration: 1')).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Apply eligible'})).toBeEnabled();
+  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+});
+
+test('hci audit screenshots of the isolated garage', async ({page}) => {
+  test.skip(!process.env.HCI_AUDIT_SCREENSHOTS, 'set HCI_AUDIT_SCREENSHOTS=1 to capture the isolated garage');
+  test.setTimeout(180_000);
+  fs.mkdirSync(SHOT_DIR, {recursive: true});
+  await blockApiWrites(page);
+  const before = {
+    personal: await revisionOf(page.request, 'personal-garage'),
+    validation: await revisionOf(page.request, 'validation-rc1-276'),
+    local: await revisionOf(page.request, 'local'),
+    accept: await revisionOf(page.request, ACCEPT),
+  };
+
+  async function openWorkspace(id) {
+    await page.goto(`/?workspace=${id}`);
+    await expect(page.locator('.notice')).toContainText(`Loaded workspace ${id}`, {timeout: 90_000});
+    await expect(page.locator('.workspace-identity')).toHaveText(
+      id.startsWith('validation-') ? `VALIDATION · ${id}` : `PERSONAL · ${id}`,
+    );
+  }
+
+  async function openCollection() {
+    await navButton(page, 'My Garage').click();
+    await expect(page.locator('.collection-page')).toBeVisible();
+    await expect(page.locator('.vehicle-card').first()).toBeVisible({timeout: 60_000});
+  }
+
+  async function calculatedName(classLetter) {
+    await page.getByRole('button', {name: classLetter, exact: true}).click();
+    const card = page.locator('article.vehicle-card', {
+      has: page.locator('.vehicle-source', {hasText: 'Calculated'}),
+    }).first();
+    await expect(card).toBeVisible({timeout: 20_000});
+    return (await card.locator('h2').textContent()).trim();
+  }
+
+  async function chooseVehicle(index, name) {
+    const box = page.getByRole('combobox', {name: `Vehicle ${index}`});
+    await box.click();
+    await box.fill(name);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveValue(name);
+  }
+
+  await page.setViewportSize({width: 1440, height: 900});
+  await openWorkspace('personal-garage');
+  await openCollection();
+  await page.screenshot({path: path.join(SHOT_DIR, '01-collection-personal-before.png')});
+
+  await openWorkspace(ACCEPT);
+  await openCollection();
+  await page.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
+  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'}).first()).toBeVisible();
+  await page.getByRole('button', {name: 'All', exact: true}).click();
+  await page.screenshot({path: path.join(SHOT_DIR, '02-collection-accept-multiclass.png')});
+
+  const picked = [];
+  for (const classLetter of ['D', 'C', 'B', 'A']) {
+    picked.push(await calculatedName(classLetter));
+  }
+
+  await navButton(page, 'Compare').click();
+  await chooseVehicle(1, picked[0]);
+  await chooseVehicle(2, picked[1]);
+  await page.getByLabel('Compare mode').selectOption('calculated_vs_calculated');
+  await expect(page.locator('article.vehicle-card')).toHaveCount(2);
+  await page.screenshot({path: path.join(SHOT_DIR, '03-compare-2-vehicle.png')});
+
+  await page.getByRole('button', {name: 'Add vehicle'}).click();
+  await page.getByRole('button', {name: 'Add vehicle'}).click();
+  await chooseVehicle(3, picked[2]);
+  await chooseVehicle(4, picked[3]);
+  await expect(page.locator('article.vehicle-card')).toHaveCount(4);
+  await page.screenshot({path: path.join(SHOT_DIR, '04-compare-4-vehicle.png')});
+
+  await page.getByRole('button', {name: 'All', exact: true}).click();
+  await page.locator('summary', {hasText: 'Bulk select'}).click();
+  await page.getByRole('button', {name: 'Select filtered'}).click();
+  await expect(page.locator('table')).toBeVisible({timeout: 60_000});
+  await page.locator('table').scrollIntoViewIfNeeded();
+  await page.screenshot({path: path.join(SHOT_DIR, '05-compare-large-table.png')});
+
+  await page.setViewportSize({width: 390, height: 844});
+  await navButton(page, 'My Garage').click();
+  await expect(page.locator('.collection-grid')).toBeVisible();
+  await page.locator('.vehicle-card').first().scrollIntoViewIfNeeded();
+  await page.screenshot({path: path.join(SHOT_DIR, '06-collection-narrow.png')});
+
+  const after = {
+    personal: await revisionOf(page.request, 'personal-garage'),
+    validation: await revisionOf(page.request, 'validation-rc1-276'),
+    local: await revisionOf(page.request, 'local'),
+    accept: await revisionOf(page.request, ACCEPT),
+  };
+  expect(after).toEqual(before);
+});
