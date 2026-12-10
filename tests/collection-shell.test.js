@@ -176,6 +176,25 @@ test('image registry stays unauthorized when private/ cannot be read and is not 
   assert.deepEqual(state, before);
 });
 
+test('collection registry keeps per-asset local artwork when the provider gate is closed', () => {
+  const registry = collectionImageRegistry(() => ({
+    authorized: false,
+    byCarId: {
+      'demo-car': {
+        source: 'operator_local',
+        localOverride: 'file://local/demo.webp',
+        authorized: true,
+      },
+      leaked: {remoteUrl: 'https://example.invalid/x.webp'},
+    },
+  }));
+  assert.equal(registry.authorized, false);
+  assert.equal(registry.byCarId['demo-car'].localOverride, 'file://local/demo.webp');
+  assert.equal(registry.byCarId['demo-car'].authorized, true);
+  assert.equal(registry.byCarId.leaked, undefined);
+  assert.equal(JSON.stringify(registry).includes('example.invalid'), false);
+});
+
 test('candidate apply requires confirm and fails closed for personal-garage', () => {
   assert.equal(confirmCandidateApply({
     workspaceId: 'personal-garage',

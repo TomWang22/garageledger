@@ -25,30 +25,39 @@ function registryFrom(files, env = {}) {
   });
 }
 
-test('unauthorized registry resolves to a placeholder and does not read the map', () => {
+test('closed provider gate reads maps but does not return unauthorized remote urls', () => {
   let mapReads = 0;
   const registry = loadImageRegistry({
     env: {},
     readText(name) {
-      if (name === 'a9-lite-map.json') mapReads += 1;
+      if (name === 'a9-lite-map.json' || name === 'registry.json') mapReads += 1;
       if (name === 'reuse_authorized.json') return JSON.stringify({reuse_authorized: false});
+      if (name === 'a9-lite-map.json') {
+        return JSON.stringify({
+          schema: 'garageledger-image-registry/1',
+          byCarId: {'lotus-e-r9': {remoteUrl: 'https://example.invalid/lotus.jpg'}},
+        });
+      }
       return null;
     },
   });
   const resolved = resolveVehicleImage('lotus-e-r9', registry);
   assert.equal(registry.authorized, false);
-  assert.deepEqual(registry.byCarId, {});
-  assert.equal(mapReads, 0);
-  assert.equal(resolved.status, 'unauthorized');
-  assert.equal(resolved.url, undefined);
+  assert.equal(JSON.stringify(registry).includes('example.invalid'), false);
+  assert.ok(mapReads >= 1);
+  assert.equal(resolved.status, 'silhouette');
+  assert.equal(resolved.source, 'gl_silhouette');
+  assert.equal(String(resolved.url).includes('example.invalid'), false);
+  assert.equal(resolved.url, '/silhouettes/generic-car.svg');
   assert.equal(resolved.sizeHint, ASPECT);
-  assert.equal(artworkUsesPlaceholder(resolved), true);
+  assert.equal(artworkUsesPlaceholder(resolved), false);
 });
 
 test('missing auth file and a non-1 env stay unauthorized', () => {
   const missing = registryFrom({}, {GL_IMAGE_REUSE_AUTHORIZED: 'true'});
   assert.equal(missing.authorized, false);
-  assert.equal(resolveVehicleImage('any-car', missing).status, 'unauthorized');
+  assert.equal(resolveVehicleImage('any-car', missing).status, 'silhouette');
+  assert.equal(resolveVehicleImage('any-car', missing).url, '/silhouettes/generic-car.svg');
   const word = registryFrom(
     {reuse_authorized: JSON.stringify({reuse_authorized: 'true'})},
     {},
@@ -56,7 +65,7 @@ test('missing auth file and a non-1 env stay unauthorized', () => {
   assert.equal(word.authorized, false);
 });
 
-test('reuse_authorized.json true loads only the map and resolves a url', () => {
+test('reuse_authorized.json true still authorizes a legacy a9-lite map entry', () => {
   const seen = [];
   const registry = loadImageRegistry({
     env: {},
@@ -72,7 +81,7 @@ test('reuse_authorized.json true loads only the map and resolves a url', () => {
       return null;
     },
   });
-  assert.deepEqual(seen, ['reuse_authorized.json', 'a9-lite-map.json']);
+  assert.deepEqual(seen, ['reuse_authorized.json', 'registry.json', 'a9-lite-map.json']);
   const resolved = resolveVehicleImage('lotus-e-r9', registry);
   assert.equal(registry.authorized, true);
   assert.equal(resolved.status, 'ready');
@@ -92,22 +101,23 @@ test('GL_IMAGE_REUSE_AUTHORIZED=1 authorizes even when the flag file is false', 
   assert.equal(resolveVehicleImage('a', registry).status, 'ready');
 });
 
-test('authorized missing id resolves to a placeholder', () => {
+test('authorized missing id resolves to the generic silhouette', () => {
   const registry = {authorized: true, byCarId: {}};
   const resolved = resolveVehicleImage('missing-car', registry);
-  assert.equal(resolved.status, 'placeholder');
-  assert.equal(resolved.url, undefined);
-  assert.equal(artworkUsesPlaceholder(resolved), true);
+  assert.equal(resolved.status, 'silhouette');
+  assert.equal(resolved.source, 'gl_silhouette');
+  assert.equal(resolved.url, '/silhouettes/generic-car.svg');
+  assert.equal(artworkUsesPlaceholder(resolved), false);
 });
 
-test('authorized entry with an explicit false stays a placeholder', () => {
+test('authorized entry with an explicit false does not return the remote url', () => {
   const registry = {
     authorized: true,
     byCarId: {a: {remoteUrl: 'https://example.invalid/a.jpg', authorized: false}},
   };
   const resolved = resolveVehicleImage('a', registry);
-  assert.equal(resolved.status, 'placeholder');
-  assert.equal(resolved.url, undefined);
+  assert.equal(resolved.status, 'silhouette');
+  assert.equal(String(resolved.url).includes('example.invalid'), false);
 });
 
 test('local override wins over the remote url without mutating the entry', () => {
@@ -176,7 +186,7 @@ test('a missing or broken map does not throw when the gate is open', () => {
   const missing = registryFrom({'reuse_authorized.json': JSON.stringify({reuse_authorized: true})});
   assert.equal(missing.authorized, true);
   assert.deepEqual(missing.byCarId, {});
-  assert.equal(resolveVehicleImage('a', missing).status, 'placeholder');
+  assert.equal(resolveVehicleImage('a', missing).status, 'silhouette');
   const broken = registryFrom({
     'reuse_authorized.json': JSON.stringify({reuse_authorized: true}),
     'a9-lite-map.json': '{',
@@ -240,6 +250,9 @@ test('artwork display status is ready only while the image is showing', () => {
   assert.equal(artworkDisplayStatus({showing: false, waiting: true, status: 'ready'}), 'waiting');
   assert.equal(artworkDisplayStatus({showing: false, waiting: false, status: 'placeholder'}), 'placeholder');
   assert.equal(artworkDisplayStatus({showing: false, waiting: false, status: 'unauthorized'}), 'unauthorized');
+  assert.equal(artworkDisplayStatus({showing: true, waiting: false, status: 'silhouette'}), 'silhouette');
+  assert.equal(artworkDisplayStatus({showing: false, waiting: true, status: 'silhouette'}), 'waiting');
+  assert.equal(artworkDisplayStatus({showing: false, waiting: false, status: 'silhouette'}), 'silhouette');
 });
 
 test('artwork queue grants at most 6 concurrent slots', async () => {
@@ -304,4 +317,87 @@ test('VehicleArtwork uses lazy loading, a fixed aspect, the error callback, and 
   assert.match(src, /thumb/);
   assert.match(src, /card/);
   assert.match(src, /compare/);
+  assert.match(src, /silhouette/);
+  assert.doesNotMatch(src, /artworkInitials/);
+});
+
+test('local authorized asset wins without provider-wide A9 gate', () => {
+  const registry = loadImageRegistry({
+    env: {},
+    readText: (name) => {
+      if (name === 'registry.json' || name === 'a9-lite-map.json') {
+        return JSON.stringify({
+          schema: 'garageledger-image-registry/2',
+          byCarId: {
+            'demo-car': {
+              source: 'operator_local',
+              localOverride: 'file://local/demo.webp',
+              authorized: true,
+            },
+          },
+        });
+      }
+      return null;
+    },
+  });
+  const r = resolveVehicleImage('demo-car', registry);
+  assert.equal(r.status, 'ready');
+  assert.equal(r.url, 'file://local/demo.webp');
+  assert.equal(r.source, 'operator_local');
+});
+
+test('unauthorized remote does not block silhouette fallback', () => {
+  const registry = {authorizedSources: {}, byCarId: {}};
+  const r = resolveVehicleImage('missing-car', registry);
+  assert.equal(r.status, 'silhouette');
+  assert.ok(r.url); // generic silhouette asset
+});
+
+test('A9 remote requires that asset authorized; global gate alone is insufficient if asset false', () => {
+  const registry = {
+    byCarId: {
+      'demo-car': {source: 'a9garage', remoteUrl: 'https://example.invalid/x.webp', authorized: false},
+    },
+  };
+  const r = resolveVehicleImage('demo-car', registry);
+  assert.equal(r.status, 'silhouette');
+  assert.equal(String(r.url).includes('example.invalid'), false);
+});
+
+test('source flag authorized false suppresses that remote family only', () => {
+  const registry = {
+    sources: {a9garage: {authorized: false}, asec: {authorized: false}},
+    byCarId: {
+      remote: {
+        source: 'a9garage',
+        remoteUrl: 'https://example.invalid/a.webp',
+        authorized: true,
+      },
+      local: {
+        source: 'operator_local',
+        localOverride: 'file://local/a.webp',
+        remoteUrl: 'https://example.invalid/nope.webp',
+        authorized: true,
+      },
+    },
+  };
+  const remote = resolveVehicleImage('remote', registry);
+  assert.equal(remote.status, 'silhouette');
+  assert.equal(String(remote.url).includes('example.invalid'), false);
+  const local = resolveVehicleImage('local', registry);
+  assert.equal(local.status, 'ready');
+  assert.equal(local.url, 'file://local/a.webp');
+  assert.equal(local.source, 'operator_local');
+});
+
+test('generic silhouette is an original local svg with no remote refs', () => {
+  const svg = fs.readFileSync(new URL('../public/silhouettes/generic-car.svg', import.meta.url), 'utf8');
+  assert.match(svg, /<svg\b/);
+  assert.match(svg, /GarageLedger/);
+  assert.match(svg, /front three-quarter/i);
+  const withoutNamespace = svg.replaceAll('http://www.w3.org/2000/svg', '');
+  assert.doesNotMatch(withoutNamespace, /https?:/i);
+  assert.doesNotMatch(svg, /\shref=/i);
+  assert.doesNotMatch(svg, /<image\b/i);
+  assert.doesNotMatch(svg, /<text\b/i);
 });

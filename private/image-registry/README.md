@@ -6,12 +6,14 @@ GarageLedger vehicle artwork stays out of git and out of workspace snapshots. Th
 
 ## Gate
 
-`loadImageRegistry` reads `reuse_authorized.json` and opens `a9-lite-map.json` only when either of these is true:
+Authorization is per asset. `loadImageRegistry` always reads `registry.json` and `a9-lite-map.json` (plus `reuse_authorized.json` for the legacy provider flag). It does not return a remote URL unless that asset is authorized.
+
+An asset is authorized when its entry has `"authorized": true`. Legacy `a9-lite-map.json` rows (schema v1, or no schema) that omit `authorized` stay authorized only when either of these is true:
 
 - `reuse_authorized.json` contains boolean `true` (`{"reuse_authorized": true}`)
 - the environment variable `GL_IMAGE_REUSE_AUTHORIZED` is exactly `1`
 
-The string `"true"`, a missing file, and a broken file all stay unauthorized. While unauthorized, the map is not read. A missing or unreadable map, after the gate is open, returns an empty table and does not throw. Per-car `"authorized": false` forces a placeholder even when the gate is open.
+The string `"true"`, a missing file, and a broken file do not open that legacy gate. Schema v2 rows require `"authorized": true` even when the legacy gate is open. `"authorized": false` never returns a URL. Optional `sources.<name>.authorized: false` suppresses that remote family (`asec`, `a9garage`, `licensed_external`, `original_illustration`) and does not block `operator_local` or `authorized_local`. Missing art resolves to `/silhouettes/generic-car.svg`.
 
 `reuse_authorized.json` is gitignored. The generator creates it with `false` only when the file is absent, and never overwrites an existing flag.
 
@@ -34,7 +36,9 @@ The string `"true"`, a missing file, and a broken file all stay unauthorized. Wh
 }
 ```
 
-`localOverride`, `editionNote`, and `authorized` are optional. A local override wins over `remoteUrl`. Keys are GarageLedger `car_id` values. When a reviewed alias maps a lite slug onto a different canonical id, both ids point at that existing lite image.
+`localOverride`, `editionNote`, and `authorized` are optional on schema v1. A local override wins over `remoteUrl`. Keys are GarageLedger `car_id` values. When a reviewed alias maps a lite slug onto a different canonical id, both ids point at that existing lite image.
+
+`registry.json` uses schema `garageledger-image-registry/2`. Each row names a `source` (`operator_local`, `authorized_local`, `asec`, `a9garage`, `licensed_external`, `original_illustration`) and sets `authorized`. `registry.json` overrides the same `carId` in `a9-lite-map.json`. Both files stay gitignored.
 
 ## Generate
 
