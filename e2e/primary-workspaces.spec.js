@@ -65,6 +65,18 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/Reference schedule totals do not require installed parts/i)).toBeVisible();
     await expect(page.getByText(/Reference schedule coverage/i)).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
+    await expect(page.getByText(/Stock config confirmed/i)).toBeVisible();
+  });
+
+  test('Garage Completion exposes stock installed-configuration confirmation controls', async ({page}) => {
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await page.getByRole('button', {name: 'Completion', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Garage completion'})).toBeVisible();
+    await page.getByLabel('Completion category').selectOption('stock_profile_confirmation');
+    await expect(page.getByRole('heading', {name: /Stock installed-configuration confirmation/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Select eligible shown/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Confirm stock parts/i})).toBeVisible();
+    await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
   });
 
   test('synthetic import then compare selection flow', async ({page}) => {
