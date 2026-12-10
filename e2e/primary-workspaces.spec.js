@@ -76,7 +76,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('heading', {name: /Stock installed-configuration confirmation/i})).toBeVisible();
     await expect(page.getByRole('button', {name: /Select eligible shown/i})).toBeVisible();
     await expect(page.getByRole('button', {name: /Confirm stock parts/i})).toBeVisible();
-    await expect(page.getByText(/does not authorize confirmation/i)).toBeVisible();
+    await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
   });
 
   test('synthetic import then compare selection flow', async ({page}) => {
