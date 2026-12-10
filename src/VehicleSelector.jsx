@@ -132,7 +132,11 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
                 id={`${listId}-option-${index}`}
                 role="option"
                 aria-selected={option.id === value}
-                className={index === active ? 'vehicle-option is-active' : 'vehicle-option'}
+                className={[
+                  'vehicle-option',
+                  index === active ? 'is-active' : '',
+                  option.id === value ? 'is-selected' : '',
+                ].filter(Boolean).join(' ')}
                 ref={index === active ? activeRef : null}
                 onMouseEnter={() => {
                   arrowNavigated.current = true;
