@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {formatDelta, statRows, deltaPlan} from '../src/stat-display.js';
+import {provenanceIncludes} from '../src/confirmation-provenance.js';
 
 const fullStats = {
   rank: 3000,
@@ -17,6 +18,15 @@ test('formatDelta signs finite deltas and keeps zero neutral', () => {
   assert.deepEqual(formatDelta(-2), {text: '-2', tone: 'negative'});
   assert.deepEqual(formatDelta(-0.5), {text: '-0.5', tone: 'negative'});
   assert.deepEqual(formatDelta(0), {text: '0', tone: 'neutral'});
+  assert.deepEqual(formatDelta(0.001), {text: '0', tone: 'neutral'});
+  assert.deepEqual(formatDelta(-0.004), {text: '0', tone: 'neutral'});
+});
+
+test('provenanceIncludes ignores non-strings such as metricSources', () => {
+  const metricSources = {top_speed_mph: {kind: 'manual_observation', detail: null}};
+  assert.equal(provenanceIncludes(metricSources, 'unverified'), false);
+  assert.equal(provenanceIncludes('tracker_displayed_unverified', 'unverified'), true);
+  assert.equal(provenanceIncludes(null, 'unverified'), false);
 });
 
 test('formatDelta withholds non-finite values', () => {

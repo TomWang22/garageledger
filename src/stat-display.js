@@ -20,9 +20,10 @@ function formatMagnitude(abs) {
 /** Signed compare delta. Null when the difference is not a finite number. */
 export function formatDelta(n) {
   if (!knownNumber(n)) return null;
-  const tone = n > 0 ? 'positive' : n < 0 ? 'negative' : 'neutral';
   const magnitude = formatMagnitude(Math.abs(n));
-  const text = n > 0 ? `+${magnitude}` : n < 0 ? `-${magnitude}` : magnitude;
+  if (magnitude === '0') return {text: '0', tone: 'neutral'};
+  const tone = n > 0 ? 'positive' : 'negative';
+  const text = n > 0 ? `+${magnitude}` : `-${magnitude}`;
   return {text, tone};
 }
 
