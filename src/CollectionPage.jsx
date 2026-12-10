@@ -1,6 +1,12 @@
 import React, {useMemo, useState} from 'react';
 import {sortCollectionCars} from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
+import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
+import {
+  catalogPolicyPrefUnset,
+  garageHasAsecAlignedCandidates,
+  shouldOfferAsecRecovery,
+} from './catalog-policy-pref.js';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
@@ -27,6 +33,8 @@ export function CollectionPage({
   onCommit,
   storage,
   artworkApi,
+  policyRecoveryDismissed,
+  onPolicyRecoveryDismissed,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
@@ -42,10 +50,19 @@ export function CollectionPage({
     setMode(writeCollectionMode(next, prefStorage));
   }
 
+  const offerRecovery = !policyRecoveryDismissed && shouldOfferAsecRecovery({
+    workspaceId,
+    policyUnset: catalogPolicyPrefUnset(workspaceId, prefStorage),
+    hasAsecAlignedCandidates: garageHasAsecAlignedCandidates(garage ?? cars),
+  });
+
+  const policyLabel = CATALOG_POLICY_LABELS[catalogPolicy] || catalogPolicy || 'selected catalog';
+
   return (
     <section
       className="collection-page"
       data-collection-mode={mode}
+      data-catalog-policy={catalogPolicy || 'merged_strict'}
       data-image-registry={registry.authorized ? 'authorized' : 'placeholder'}
     >
       <div className="collection-toolbar">
@@ -62,6 +79,20 @@ export function CollectionPage({
             </button>
           ))}
         </div>
+        <label>
+          Reference catalog{' '}
+          <select
+            aria-label="Collection reference catalog policy"
+            value={catalogPolicy}
+            onChange={(event) => onCatalogPolicy?.(event.target.value)}
+          >
+            {(catalogPolicyOptions || []).map((option) => (
+              <option key={option.value} value={option.value} disabled={option.disabled}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           Sort{' '}
           <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
@@ -85,7 +116,37 @@ export function CollectionPage({
           onCommit={onCommit}
         />
       </div>
-      <p className="muted">{rows.length} cars · {mode}</p>
+      {offerRecovery ? (
+        <div className="notice policy-recovery" role="status" data-policy-recovery="asec">
+          <p>
+            This garage has ASEC-stamped calculated candidates, but no saved Collection reference policy was found.
+            Reloading previously reset the UI to Strict merged, which hides those candidates. Choose a policy once —
+            it will persist for this workspace.
+          </p>
+          <div className="toolbar">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                onCatalogPolicy?.('asec_only');
+                onPolicyRecoveryDismissed?.();
+              }}
+            >
+              Use ASEC-only profiles
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCatalogPolicy?.('merged_strict');
+                onPolicyRecoveryDismissed?.();
+              }}
+            >
+              Keep Strict merged
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <p className="muted">{rows.length} cars · {mode} · {policyLabel}</p>
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
           {rows.map(({car, resolution}) => (

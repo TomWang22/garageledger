@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty, ingest, save} from '../src/model.js';
-import {resolveCollectionStats, COLLECTION_DISPLAY_MODES} from '../src/collection-display.js';
+import {
+  resolveCollectionStats,
+  COLLECTION_DISPLAY_MODES,
+  compatibleQuickCandidate,
+  releaseCompatible,
+} from '../src/collection-display.js';
 
 const RELEASE = 'asec:test';
 const stock = {rank: 1000, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30};
@@ -273,4 +278,44 @@ test('tracker mode does not copy calculated fields or manual rank into stats', (
 
 test('unknown collection display mode is rejected', () => {
   assert.throws(() => resolve(baseCar(), 'current_vs_stock'), /Unknown collection display mode/);
+});
+
+test('conflicted merged ref rejects ASEC candidate under equivalence path', () => {
+  const car = withCalculated(baseCar(), {release: 'asec:live'});
+  const ref = {
+    release_id: '[["a9","a9:1"],["asec","asec:live"]]',
+    raw: {
+      calculation_blocked: true,
+      conflicts: [{field: 'rank'}],
+      source_releases: [
+        {provider: 'a9', release_id: 'a9:1'},
+        {provider: 'asec', release_id: 'asec:live'},
+      ],
+    },
+  };
+  assert.equal(releaseCompatible(car.quickCandidate, ref), false);
+  assert.equal(compatibleQuickCandidate(car, {'car-1': ref}), null);
+});
+
+test('conflict-free multi-source accepts matching ASEC release without rewriting qc', () => {
+  const car = withCalculated(baseCar(), {release: 'asec:live'});
+  const ref = {
+    release_id: '[["a9","a9:1"],["asec","asec:live"]]',
+    raw: {
+      calculation_blocked: false,
+      conflicts: [],
+      source_releases: [
+        {provider: 'a9', release_id: 'a9:1'},
+        {provider: 'asec', release_id: 'asec:live'},
+      ],
+    },
+  };
+  assert.equal(releaseCompatible(car.quickCandidate, ref), true);
+  const qc = compatibleQuickCandidate(car, {'car-1': ref});
+  assert.equal(qc.release, 'asec:live');
+});
+
+test('exact release match still preferred and works', () => {
+  const car = withCalculated(baseCar(), {release: RELEASE});
+  assert.ok(compatibleQuickCandidate(car, catalog));
 });
