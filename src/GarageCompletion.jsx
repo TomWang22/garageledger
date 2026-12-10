@@ -553,8 +553,9 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
         <section>
           <h3>Selected upgrade-profile confirmation</h3>
           <p className="muted">
-            Confirm installed stages and common/rare parts through the imported upgrade profile (not owned stars alone).
-            Choose EIP state: all installed, none installed, or unknown. Unknown EIP does not authorize complete remaining-cost coverage.
+            Confirm installed stages and common/rare parts through the imported upgrade profile.
+            Owned stars alone do not authorize confirmation. Choose EIP state: all installed, none installed, or unknown.
+            Unknown EIP does not authorize complete remaining-cost coverage.
             Distinguishes owned stars, selected profile, max stars, and within-profile vs future-to-max costs.
           </p>
           <div className="toolbar">
