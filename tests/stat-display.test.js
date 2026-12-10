@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {formatDelta, statRows, deltaPlan} from '../src/stat-display.js';
+
+const fullStats = {
+  rank: 3000,
+  top_speed_mph: 215.5,
+  acceleration: 80.5,
+  handling: 50,
+  nitro: 40.25,
+};
+
+test('formatDelta signs finite deltas and keeps zero neutral', () => {
+  assert.deepEqual(formatDelta(12), {text: '+12', tone: 'positive'});
+  assert.deepEqual(formatDelta(1.5), {text: '+1.5', tone: 'positive'});
+  assert.deepEqual(formatDelta(1.25), {text: '+1.25', tone: 'positive'});
+  assert.deepEqual(formatDelta(-2), {text: '-2', tone: 'negative'});
+  assert.deepEqual(formatDelta(-0.5), {text: '-0.5', tone: 'negative'});
+  assert.deepEqual(formatDelta(0), {text: '0', tone: 'neutral'});
+});
+
+test('formatDelta withholds non-finite values', () => {
+  assert.equal(formatDelta(null), null);
+  assert.equal(formatDelta(undefined), null);
+  assert.equal(formatDelta(Number.NaN), null);
+  assert.equal(formatDelta(Number.POSITIVE_INFINITY), null);
+  assert.equal(formatDelta('12'), null);
+});
+
+test('statRows are MPH-first with tabular precision and an em dash for unknown', () => {
+  const rows = statRows({
+    source: 'calculated',
+    label: 'Calculated',
+    stats: fullStats,
+    manualRank: 1111,
+  });
+  assert.deepEqual(rows.map((row) => row.key), [
+    'top_speed_mph',
+    'acceleration',
+    'handling',
+    'nitro',
+    'rank',
+  ]);
+  assert.deepEqual(rows.map((row) => row.label), [
+    'Top speed (mph)',
+    'Acceleration',
+    'Handling',
+    'Nitro',
+    'Rank',
+  ]);
+  assert.equal(rows[0].display, '215.5');
+  assert.equal(rows[1].display, '80.50');
+  assert.equal(rows[2].display, '50.00');
+  assert.equal(rows[3].display, '40.25');
+  assert.equal(rows[4].display, '3000');
+  assert.equal(rows.some((row) => row.label === 'Imported rank'), false);
+
+  const unknown = statRows({source: 'unavailable', stats: null, manualRank: null});
+  assert.ok(unknown.every((row) => row.display === '—' && row.value == null));
+});
+
+test('statRows labels imported rank only when manual rank is set and calculated rank is absent', () => {
+  const rows = statRows({
+    source: 'tracker',
+    stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
+    manualRank: 900,
+  });
+  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205.0');
+  assert.equal(rows.find((row) => row.key === 'rank').display, '—');
+  const imported = rows.at(-1);
+  assert.equal(imported.key, 'manualRank');
+  assert.equal(imported.label, 'Imported rank');
+  assert.equal(imported.display, '900');
+  assert.equal(imported.imported, true);
+
+  const absent = statRows({
+    source: 'tracker',
+    stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
+    manualRank: null,
+  });
+  assert.equal(absent.some((row) => row.label === 'Imported rank'), false);
+});
+
+test('deltaPlan compares finite metric pairs and withholds unresolved evidence with a warning', () => {
+  const subject = {source: 'calculated', stats: fullStats, manualRank: null};
+  const baseline = {
+    source: 'calculated',
+    stats: {rank: 2800, top_speed_mph: 210, acceleration: 80.5, handling: 55, nitro: 40},
+    manualRank: null,
+  };
+  const planned = deltaPlan(subject, baseline);
+  assert.equal(planned.warning, null);
+  assert.equal(planned.deltas.top_speed_mph, 5.5);
+  assert.equal(planned.deltas.acceleration, 0);
+  assert.equal(planned.deltas.handling, -5);
+  assert.equal(planned.deltas.rank, 200);
+  assert.deepEqual(formatDelta(planned.deltas.top_speed_mph), {text: '+5.5', tone: 'positive'});
+  assert.deepEqual(formatDelta(planned.deltas.handling), {text: '-5', tone: 'negative'});
+  assert.deepEqual(formatDelta(planned.deltas.acceleration), {text: '0', tone: 'neutral'});
+
+  assert.deepEqual(deltaPlan(subject, null), {warning: null, deltas: {}});
+
+  const unresolved = deltaPlan(
+    {source: 'unavailable', stats: null, manualRank: 1111},
+    baseline,
+  );
+  assert.equal(unresolved.warning, 'Deltas withheld: unresolved evidence.');
+  assert.ok(Object.values(unresolved.deltas).every((value) => value == null));
+
+  const partial = deltaPlan(
+    {
+      source: 'tracker',
+      stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
+      manualRank: 900,
+    },
+    baseline,
+  );
+  assert.equal(partial.deltas.top_speed_mph, -5);
+  assert.equal(partial.deltas.rank, null);
+  assert.equal(partial.deltas.manualRank, null);
+  assert.match(partial.warning, /unresolved/);
+});
