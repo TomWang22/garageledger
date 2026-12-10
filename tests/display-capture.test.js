@@ -50,3 +50,102 @@ test('configuration revision invalidates candidate', () => {
   s = ingest(s, {...doc, cars: [{...doc.cars[0], star: 4}]});
   assert.equal(candidateFields(s.cars[0]), null);
 });
+
+test('false KM/H label with catalog mph corroboration uses identity_mph', () => {
+  const car = ingest(empty(), doc).cars[0];
+  car.displayCapture = {
+    revision: car.revision,
+    parsed: {
+      speed_unit: 'km/h',
+      metrics: {
+        top_speed: {stock: 190.1, displayed: 201, additional: 334.5, ambiguous: false, extras: []},
+        acceleration: {stock: 1, displayed: 84.32, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 1, displayed: 63.02, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 1, displayed: 54.66, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+  const catalog = {
+    camaro: {
+      stock_stats: {top_speed_mph: 190.14},
+      max_stats: {top_speed_mph: 201.01},
+    },
+  };
+  const fields = candidateFields(car, {catalog});
+  assert.equal(fields.top_speed_mph, 201);
+  assert.equal(fields.speed_resolution.provenance, 'identity_mph');
+  assert.equal(fields.speed_resolution.native_additional, 334.5);
+  assert.equal(fields.speed_resolution.additional_excluded_from_ordinary_top_speed, true);
+});
+
+test('genuine KM/H converts exactly once when catalog corroborates', () => {
+  const car = ingest(empty(), doc).cars[0];
+  car.displayCapture = {
+    revision: car.revision,
+    parsed: {
+      speed_unit: 'km/h',
+      metrics: {
+        top_speed: {stock: 160.9344, displayed: 160.9344, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+  const catalog = {
+    camaro: {
+      stock_stats: {top_speed_mph: 100},
+      max_stats: {top_speed_mph: 100},
+    },
+  };
+  const fields = candidateFields(car, {catalog});
+  assert.equal(fields.top_speed_mph, 100);
+  assert.match(fields.speed_resolution.provenance, /convert_once/);
+});
+
+test('ambiguous speed without corroboration stays unresolved', () => {
+  const car = ingest(empty(), doc).cars[0];
+  car.displayCapture = {
+    revision: car.revision,
+    parsed: {
+      speed_unit: 'km/h',
+      metrics: {
+        top_speed: {stock: 999, displayed: 888, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+  const catalog = {
+    camaro: {
+      stock_stats: {top_speed_mph: 100},
+      max_stats: {top_speed_mph: 120},
+    },
+  };
+  const fields = candidateFields(car, {catalog});
+  assert.equal(fields.top_speed_mph, null);
+  assert.equal(fields.speed_resolution.ambiguous, true);
+});
+
+test('km/h label without catalog does not silently divide', () => {
+  const car = ingest(empty(), doc).cars[0];
+  car.displayCapture = {
+    revision: car.revision,
+    parsed: {
+      speed_unit: 'km/h',
+      metrics: {
+        top_speed: {stock: 190.1, displayed: 201, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 1, displayed: 50, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+  const fields = candidateFields(car);
+  assert.equal(fields.top_speed_mph, null);
+});

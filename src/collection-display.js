@@ -45,12 +45,34 @@ export function revisionAlignedQuickCandidate(car) {
   return qc;
 }
 
-/** Audit rule: quickCandidate.release === (catalog[carId].release_id ?? null), plus current revision. */
+/**
+ * Exact release match, or narrow conflict-free equivalence:
+ * qc.release equals exactly one source_releases[].release_id, calculation is not
+ * blocked, and the merged ref carries no conflicts. Never rewrites qc.release /
+ * never presents ASEC stamps as merged-strict results.
+ */
+export function releaseCompatible(qc, ref) {
+  if (!qc) return false;
+  const releaseId = ref?.release_id ?? null;
+  // Exact equality includes both-null (legacy) and identical strings.
+  if (qc.release === releaseId) return true;
+  if (typeof qc.release !== 'string') return false;
+  if (!ref) return false;
+  if (ref.raw?.calculation_blocked) return false;
+  const conflicts = ref.raw?.conflicts;
+  if (Array.isArray(conflicts) && conflicts.length > 0) return false;
+  const sources = ref.raw?.source_releases;
+  if (!Array.isArray(sources) || sources.length === 0) return false;
+  const hits = sources.filter((s) => s && s.release_id === qc.release);
+  return hits.length === 1;
+}
+
+/** Audit rule: revision-aligned qc with compatible release against the active catalog ref. */
 export function compatibleQuickCandidate(car, catalog) {
   const qc = revisionAlignedQuickCandidate(car);
   if (!qc) return null;
-  const releaseId = catalog?.[car.raw?.carId]?.release_id ?? null;
-  if (qc.release !== releaseId) return null;
+  const ref = catalog?.[car.raw?.carId];
+  if (!releaseCompatible(qc, ref)) return null;
   return qc;
 }
 
@@ -144,8 +166,8 @@ function fromCalculated(car, catalog) {
   });
 }
 
-function fromTracker(car) {
-  const fields = candidateFields(car);
+function fromTracker(car, catalog) {
+  const fields = candidateFields(car, {catalog});
   if (!fields) return null;
   const stats = pickStats({
     rank: null,
@@ -160,6 +182,7 @@ function fromTracker(car) {
     label: 'Tracker',
     provenance: 'tracker_displayed_unverified',
     incomplete: isIncomplete(stats),
+    speed_resolution: fields.speed_resolution ?? null,
   });
 }
 
@@ -192,11 +215,11 @@ function fromReference(car, catalog, kind) {
 export function resolveCollectionStats(car, {mode, catalog} = {}) {
   switch (mode) {
     case 'Auto':
-      return fromCalculated(car, catalog) || fromTracker(car) || unavailable(car);
+      return fromCalculated(car, catalog) || fromTracker(car, catalog) || unavailable(car);
     case 'Calculated':
       return fromCalculated(car, catalog) || unavailable(car);
     case 'Tracker':
-      return fromTracker(car) || unavailable(car);
+      return fromTracker(car, catalog) || unavailable(car);
     case 'Verified':
       return fromVerified(car) || unavailable(car);
     case 'Stock':

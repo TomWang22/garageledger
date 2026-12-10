@@ -58,8 +58,8 @@ function profileStats(car, catalog) {
   return {stats: p.stats, basis: `reference_profile_${profile}`, complete, fieldStatus: p.fieldStatus};
 }
 
-function trackerStats(car) {
-  const fields = candidateFields(car);
+function trackerStats(car, catalog) {
+  const fields = candidateFields(car, {catalog});
   if (!fields) {
     return {
       stats: null,
@@ -85,6 +85,7 @@ function trackerStats(car) {
     complete,
     provenance: 'website_display_unverified',
     field_ambiguity: fields.field_ambiguity,
+    speed_resolution: fields.speed_resolution ?? null,
     note: 'Not independently verified in-game performance',
   };
 }
@@ -122,13 +123,13 @@ export function resolveCompareSide(car, catalog, role, mode) {
     case 'reference_vs_reference':
       return profileStats(car, catalog);
     case 'tracker_vs_tracker':
-      return trackerStats(car);
+      return trackerStats(car, catalog);
     case 'calculated_vs_calculated':
       return calculatedStats(car);
     case 'tracker_vs_calculated':
-      return role === 'baseline' ? calculatedStats(car) : trackerStats(car);
+      return role === 'baseline' ? calculatedStats(car) : trackerStats(car, catalog);
     case 'current_vs_tracker':
-      return role === 'baseline' ? trackerStats(car) : currentStats(car);
+      return role === 'baseline' ? trackerStats(car, catalog) : currentStats(car);
     case 'current_vs_calculated':
       return role === 'baseline' ? calculatedStats(car) : currentStats(car);
     default: {
