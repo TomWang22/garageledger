@@ -176,21 +176,32 @@ test('explicit zero installed epics are missing slots, not treated as unknown', 
   });
 });
 
-test('absent or empty parts use an empty missing map', () => {
+test('absent, null, or empty parts mean unknown installed configuration and fail closed', () => {
+  const unknown = {ok: false, missing: null, reason: 'Unknown installed configuration'};
+
   const emptyParts = garage([{id: 'empty', parts: {}}]);
-  assert.deepEqual(deriveMissingEpics(emptyParts.cars[0], goldRef(), 4), {
-    ok: true,
-    missing: {},
-    reason: null,
-  });
+  assert.deepEqual(deriveMissingEpics(emptyParts.cars[0], goldRef(), 4), unknown);
+
+  const nullParts = garage([{id: 'null-parts', parts: null}]);
+  assert.deepEqual(deriveMissingEpics(nullParts.cars[0], goldRef(), 4), unknown);
 
   const absent = garage([{id: 'absent'}]);
   delete absent.cars[0].parts;
-  assert.deepEqual(deriveMissingEpics(absent.cars[0], goldRef(), 4), {
-    ok: true,
-    missing: {},
-    reason: null,
+  assert.deepEqual(deriveMissingEpics(absent.cars[0], goldRef(), 4), unknown);
+});
+
+test('empty parts are not stock authorization at a nonzero profile', () => {
+  const state = garage([{id: 'empty-selected', upgStar: 3, parts: {}}]);
+  const ref = reference('empty-selected', {
+    maxStars: 5,
+    profile: 3,
+    epic: selectedLimits,
+    profileStats: PROFILE_STATS,
   });
+  const derived = deriveMissingEpics(state.cars[0], ref, 3);
+  assert.equal(derived.ok, false);
+  assert.equal(derived.missing, null);
+  assert.equal(derived.reason, 'Unknown installed configuration');
 });
 
 test('present parts with a null installed epic fail closed', () => {
@@ -309,7 +320,7 @@ test('evo and overclock cars are blocked as modifier configuration', () => {
   assert.equal(byId(plan.blocked, 'oc').reason, 'modifier configuration');
 });
 
-test('empty parts with a manual rank are eligible and performance-only', () => {
+test('empty parts with a manual rank are blocked as unknown installed configuration', () => {
   const catalog = {gold: goldRef()};
   const state = garage([
     {id: 'gold', name: 'Known', parts: goldParts, manualRank: 4321},
@@ -326,13 +337,10 @@ test('empty parts with a manual rank are eligible and performance-only', () => {
   catalog['partial-unknown'] = goldRef();
   catalog['partial-unknown'].car_id = 'partial-unknown';
   const plan = planCandidateRefresh(state.cars, catalog);
-  const unknown = byId(plan.eligible, 'unknown');
-  assert.equal(byId(plan.blocked, 'unknown'), undefined);
-  assert.equal(unknown.performanceOnly, true);
-  assert.deepEqual(unknown.missing, {});
-  assert.equal(unknown.result.stats.rank, null);
-  assert.equal(unknown.result.stats.top_speed_mph, GOLD_STATS.top_speed_mph);
-  assert.equal(unknown.result.rankReview.manualRank, 1111);
+  assert.equal(byId(plan.eligible, 'unknown'), undefined);
+  const unknown = byId(plan.blocked, 'unknown');
+  assert.equal(unknown.reason, 'Unknown installed configuration');
+  assert.equal(unknown.missing, null);
   assert.equal(byId(plan.blocked, 'partial-unknown').reason, 'Unknown installed epics');
   assert.equal(byId(plan.eligible, 'gold').performanceOnly, true);
   assert.equal(byId(plan.eligible, 'gold').result.stats.rank, null);
@@ -535,9 +543,7 @@ test('apply writes only selected eligible cars and skips unchanged and blocked i
   assert.equal(stock.quickCandidate.revision, 0);
   assert.equal(stock.revision, 0);
   assert.equal(evo.quickCandidate, undefined);
-  assert.deepEqual(unknown.quickCandidate.missing, {});
-  assert.equal(unknown.quickCandidate.performanceOnly, false);
-  assert.deepEqual(unknown.quickCandidate.stats, GOLD_STATS);
+  assert.equal(unknown.quickCandidate, undefined);
   assert.equal(partial.quickCandidate, undefined);
 
   const stockOnly = applyCandidateRefresh(state, {catalog, ids: ['stock']});
@@ -620,10 +626,11 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   };
   const state = garage(rows, catalog);
   const plan = planCandidateRefresh(state.cars, catalog);
-  assert.deepEqual(plan.eligible.map((row) => row.id), ['stock', 'gold', 'noeip', 'selected', 'zero', 'manual', 'unknown']);
+  assert.deepEqual(plan.eligible.map((row) => row.id), ['stock', 'gold', 'noeip', 'selected', 'zero', 'manual']);
   assert.deepEqual(plan.blocked.map((row) => [row.id, row.reason]), [
     ['evo', 'modifier configuration'],
     ['oc', 'modifier configuration'],
+    ['unknown', 'Unknown installed configuration'],
     ['invalid', 'Invalid installed epics'],
     ['partial-unknown', 'Unknown installed epics'],
     ['no-limits', 'Unknown EIP limits'],
@@ -634,9 +641,7 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   assert.equal(plan.blocked.some((row) => row.id === 'locked'), false);
   assert.deepEqual(byId(plan.eligible, 'zero').result.stats, NO_EIP_STATS);
   assert.deepEqual(byId(plan.eligible, 'zero').missing, {top_speed: 1});
-  assert.deepEqual(byId(plan.eligible, 'unknown').missing, {});
-  assert.equal(byId(plan.eligible, 'unknown').performanceOnly, false);
-  assert.deepEqual(byId(plan.eligible, 'unknown').result.stats, GOLD_STATS);
+  assert.equal(byId(plan.eligible, 'unknown'), undefined);
 
   const applied = applyCandidateRefresh(state, {
     catalog,
@@ -651,13 +656,11 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   }
   assert.equal(applied.cars.find((car) => car.raw.carId === 'gold').configurationConfirmation.kind, GOLD_MAX_ACCEPTANCE_PROVENANCE);
   assert.equal(applied.cars.find((car) => car.raw.carId === 'noeip').configurationConfirmation.kind, NO_EIP_ACCEPTANCE_PROVENANCE);
-  const appliedUnknown = applied.cars.find((car) => car.raw.carId === 'unknown');
-  assert.deepEqual(appliedUnknown.quickCandidate.missing, {});
-  assert.deepEqual(appliedUnknown.quickCandidate.stats, GOLD_STATS);
+  assert.equal(applied.cars.find((car) => car.raw.carId === 'unknown').quickCandidate, undefined);
   assert.equal(applied.cars.find((car) => car.raw.carId === 'partial-unknown').quickCandidate, undefined);
 
   const again = planCandidateRefresh(applied.cars, catalog);
-  assert.deepEqual(again.unchanged.map((row) => row.id), ['stock', 'gold', 'noeip', 'selected', 'zero', 'manual', 'unknown']);
+  assert.deepEqual(again.unchanged.map((row) => row.id), ['stock', 'gold', 'noeip', 'selected', 'zero', 'manual']);
   assert.equal(again.eligible.length, 0);
   const kept = applyCandidateRefresh(applied, {catalog, ids: ['gold']});
   assert.equal(
@@ -666,7 +669,7 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   );
 });
 
-test('cloned private garage fixture reports ASEC eligibility near 263 when an export is present', () => {
+test('cloned private garage fixture blocks empty-parts cars as unknown installed configuration when an export is present', () => {
   const privateDir = new URL('../private/', import.meta.url);
   let names = [];
   if (existsSync(privateDir)) names = readdirSync(privateDir);
@@ -686,6 +689,18 @@ test('cloned private garage fixture reports ASEC eligibility near 263 when an ex
     for (const row of rows) catalog[row.car_id] = row;
   }
   const plan = planCandidateRefresh(state.cars, catalog);
-  assert.ok(Math.abs(plan.eligible.length - 263) <= 5, `expected eligible near 263, got ${plan.eligible.length}`);
+  const carById = new Map(state.cars.map((car) => [car.raw.carId, car]));
+  const unknownRows = plan.blocked.filter((row) => row.reason === 'Unknown installed configuration');
+  for (const row of unknownRows) {
+    const parts = carById.get(row.id)?.parts;
+    assert.ok(parts == null || Object.keys(parts).length === 0, `${row.id} blocked as unknown with non-empty parts`);
+    assert.equal(row.missing, null);
+  }
+  for (const row of [...plan.eligible, ...plan.unchanged]) {
+    const car = carById.get(row.id);
+    const stockOrNoEip = row.profile === 0 || car.raw.noEip || car.raw.evo || car.raw.oc;
+    const parts = car.parts;
+    assert.ok(stockOrNoEip || (parts && Object.keys(parts).length > 0), `${row.id} refreshed with unknown parts`);
+  }
   assert.deepEqual(state, before);
 });
