@@ -12,6 +12,7 @@ export function ComparePage({
   selection = [],
   setSelection,
   filters,
+  registry,
   children,
 }) {
   const selectionKey = selection.join('\0');
@@ -59,6 +60,7 @@ export function ComparePage({
               label={`Vehicle ${index + 1}`}
               excludeIds={slots.filter((slotId, slotIndex) => slotIndex !== index && slotId)}
               onChange={(nextId) => replaceAt(index, nextId)}
+              registry={registry}
             />
             <button
               type="button"

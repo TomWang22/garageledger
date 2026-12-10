@@ -1,8 +1,8 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {applyArtworkManifest} from './artwork-import.js';
-import {collectionImageRegistry, sortCollectionCars} from './collection-page.js';
+import React, {useMemo, useState} from 'react';
+import {sortCollectionCars} from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
+import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
 
 const SORTS = [
@@ -32,40 +32,7 @@ export function CollectionPage({
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortKey, setSortKey] = useState('garage');
   const [density, setDensity] = useState('comfortable');
-  const [baseRegistry] = useState(() => collectionImageRegistry());
-  const [manifest, setManifest] = useState(null);
-  const registry = useMemo(
-    () => (artworkApi && manifest ? applyArtworkManifest(baseRegistry, manifest, artworkApi) : baseRegistry),
-    [artworkApi, baseRegistry, manifest],
-  );
-
-  useEffect(() => {
-    if (!artworkApi) return undefined;
-    let cancelled = false;
-    const base = String(artworkApi).replace(/\/$/, '');
-    fetch(`${base}/dev/artwork-manifest`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body) => {
-        if (!cancelled && body) setManifest(body);
-      })
-      .catch(() => {
-        /* Local artwork API is optional in the browser. */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [artworkApi]);
-
-  async function refreshArtwork() {
-    if (!artworkApi) return;
-    try {
-      const response = await fetch(`${String(artworkApi).replace(/\/$/, '')}/dev/artwork-manifest`);
-      if (!response.ok) return;
-      setManifest(await response.json());
-    } catch {
-      /* Keep the previous manifest when the local API is down. */
-    }
-  }
+  const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
   const rows = useMemo(
     () => sortCollectionCars(cars, mode, catalog, sortKey),
     [cars, mode, catalog, sortKey],
