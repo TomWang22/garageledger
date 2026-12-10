@@ -29,10 +29,11 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run build
       - run: python3 tools/test_capture.py
       - name: PostgreSQL integration tests
         run: npm run test:integration
       - name: Playwright browser regression
-        run: npx playwright install --with-deps chromium && npm run test:e2e:ci
+        run: npm run test:e2e:ci
