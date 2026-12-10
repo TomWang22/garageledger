@@ -174,6 +174,47 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   background:linear-gradient(160deg, color-mix(in srgb, var(--gl-gold) 18%, transparent), transparent 55%), #101826
 }
 
+.vehicle-card{
+  display:flex;flex-direction:column;height:100%;margin:0;
+  padding:var(--gl-space-3);gap:var(--gl-space-2)
+}
+.vehicle-card.is-selected{border-color:var(--gl-gold)}
+.vehicle-card .vehicle-artwork{width:100%;max-width:none}
+.vehicle-identity-title{display:flex;align-items:flex-start;gap:var(--gl-space-2);min-height:2.75em}
+.vehicle-identity-title .class-badge{flex:none;margin-top:3px}
+.vehicle-title{
+  margin:0;font-size:var(--gl-font-lg);line-height:1.25;font-weight:700;
+  height:2.5em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;line-clamp:2
+}
+.vehicle-stars{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:var(--gl-space-2);margin:0;font-size:var(--gl-font-sm);font-weight:700;
+  font-variant-numeric:tabular-nums
+}
+.vehicle-stars small{display:block;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.vehicle-card-meta{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:6px;min-height:3.2em}
+.vehicle-source,.vehicle-source-note,.vehicle-config{
+  display:inline-flex;align-items:center;
+  border:1px solid var(--gl-border);border-radius:999px;
+  padding:1px 8px;font-size:var(--gl-font-xs);letter-spacing:.03em;
+  color:var(--gl-muted);background:#1a2434
+}
+.vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
+.vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}
+.stat-display{display:flex;flex-direction:column}
+.vehicle-card .stat-display{min-height:14.4rem}
+.vehicle-stat{
+  display:grid;grid-template-columns:minmax(0,1fr) 5.5em 4.25em;
+  align-items:baseline;gap:8px;min-height:2.4rem;padding:8px 0;
+  font-variant-numeric:tabular-nums
+}
+.vehicle-stat b,.vehicle-delta{text-align:right;font-variant-numeric:tabular-nums}
+.vehicle-delta{min-height:1em}
+.vehicle-delta-warning{margin:4px 0 0;font-size:var(--gl-font-xs);color:var(--gl-muted)}
+.vehicle-card-actions{display:flex;gap:8px;margin-top:auto;padding-top:var(--gl-space-2)}
+.vehicle-card-actions button{flex:1}
+
 @media(max-width:760px){
   .shell{display:block}
   aside{position:static;height:auto;flex-direction:row;overflow:auto;align-items:center}
