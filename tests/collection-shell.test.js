@@ -176,6 +176,25 @@ test('image registry stays unauthorized when private/ cannot be read and is not 
   assert.deepEqual(state, before);
 });
 
+test('collection registry keeps per-asset local artwork when the provider gate is closed', () => {
+  const registry = collectionImageRegistry(() => ({
+    authorized: false,
+    byCarId: {
+      'demo-car': {
+        source: 'operator_local',
+        localOverride: 'file://local/demo.webp',
+        authorized: true,
+      },
+      leaked: {remoteUrl: 'https://example.invalid/x.webp'},
+    },
+  }));
+  assert.equal(registry.authorized, false);
+  assert.equal(registry.byCarId['demo-car'].localOverride, 'file://local/demo.webp');
+  assert.equal(registry.byCarId['demo-car'].authorized, true);
+  assert.equal(registry.byCarId.leaked, undefined);
+  assert.equal(JSON.stringify(registry).includes('example.invalid'), false);
+});
+
 test('candidate apply requires confirm and fails closed for personal-garage', () => {
   assert.equal(confirmCandidateApply({
     workspaceId: 'personal-garage',
@@ -222,23 +241,44 @@ test('candidate apply requires confirm and fails closed for personal-garage', ()
 });
 
 test('collection host previews before apply and does not grow main.jsx', () => {
+  const dialog = fs.readFileSync(new URL('../src/RefreshCandidatesDialog.jsx', import.meta.url), 'utf8');
   const panel = fs.readFileSync(new URL('../src/RefreshCandidatesPanel.jsx', import.meta.url), 'utf8');
   const page = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   const lines = main.endsWith('\n') ? main.split('\n').length - 1 : main.split('\n').length;
+  assert.equal(dialog.includes('useEffect'), false);
   assert.equal(panel.includes('useEffect'), false);
+  assert.equal(panel.includes('planCandidateRefresh'), false);
+  assert.equal(panel.includes('applyCandidateRefresh'), false);
+  assert.match(panel, /Refresh…/);
+  assert.match(panel, /RefreshCandidatesDialog/);
   assert.equal(page.includes('applyCandidateRefresh'), false);
+  assert.equal(page.includes('Nothing is written until you apply'), false);
   assert.match(page, /registry=\{registry\}/);
   assert.match(page, /readCollectionMode/);
-  const previewAt = panel.indexOf('function preview');
-  const applyAt = panel.indexOf('function apply');
+  assert.match(page, /className="collection-toolbar"/);
+  const toolbar = page.slice(page.indexOf('className="collection-toolbar"'), page.indexOf('rows.length'));
+  assert.match(toolbar, /Collection display mode/);
+  assert.match(toolbar, /Sort collection/);
+  assert.match(toolbar, /Collection density/);
+  assert.match(toolbar, /<RefreshCandidatesPanel/);
+  assert.match(dialog, /planCandidateRefresh/);
+  assert.match(dialog, /summarizeRefreshPlan/);
+  assert.match(dialog, /<details/);
+  assert.match(dialog, /Nothing is written until you apply/);
+  const previewAt = dialog.indexOf('function preview');
+  const applyAt = dialog.indexOf('function apply');
   assert.ok(previewAt !== -1 && applyAt > previewAt);
-  const applyBody = panel.slice(applyAt);
+  const applyBody = dialog.slice(applyAt);
   assert.match(applyBody, /confirmCandidateApply/);
   assert.match(applyBody, /eligibleRefreshIds\(plan\)/);
   assert.match(applyBody, /applyCandidateRefresh\(state,/);
-  assert.equal(panel.slice(previewAt, applyAt).includes('applyCandidateRefresh('), false);
-  assert.equal(panel.includes('state.catalog'), false);
+  assert.equal(dialog.slice(previewAt, applyAt).includes('applyCandidateRefresh('), false);
+  assert.equal(dialog.includes('state.catalog'), false);
+  assert.match(card, />Unverified</);
+  assert.match(card, /Stale tracker/);
+  assert.match(card, /Pending confirmation/);
   assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);

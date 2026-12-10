@@ -1,3 +1,5 @@
+import {dispatchArtworkDevRequest} from '../src/artwork-import.js';
+import {devAllowedOrigins, handleDevCors} from './dev-cors.mjs';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {resolveIdentity} from './identity.mjs';
 import {
@@ -25,12 +27,7 @@ const authConfig = {
 if (!['local', 'account'].includes(authConfig.mode) || (authConfig.mode === 'account' && (!authConfig.url || !authConfig.key))) {
   throw Error('Invalid auth configuration');
 }
-const allowed = new Set(
-  (process.env.GL_ALLOWED_ORIGINS || 'http://127.0.0.1:5173,http://localhost:5173')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
-);
+const allowed = devAllowedOrigins();
 
 function reply(res, status, data) {
   res.writeHead(status, {'Content-Type': 'application/json'});
@@ -53,16 +50,7 @@ async function readBody(req, limit = 64_000_000) {
 
 http.createServer(async (req, res) => {
   try {
-    const origin = req.headers.origin;
-    if (origin && !allowed.has(origin)) return reply(res, 403, {error: 'Origin not allowed'});
-    if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      return res.end();
-    }
+    if (handleDevCors(req, res, allowed)) return;
 
     if (req.url === '/health' && req.method === 'GET') {
       await pool.query('SELECT 1');
@@ -90,6 +78,13 @@ http.createServer(async (req, res) => {
 
     // Owner key is server-derived only — never trust client-supplied tenant IDs.
     const identity = await resolveIdentity(req.headers.authorization, authConfig);
+
+    const artwork = await dispatchArtworkDevRequest(req, {mode: authConfig.mode, identity});
+    if (artwork) {
+      res.writeHead(artwork.status, artwork.headers);
+      res.end(artwork.body);
+      return;
+    }
 
     if (req.url === '/workspace/migration-preview' && req.method === 'POST') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});

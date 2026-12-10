@@ -6,6 +6,18 @@ const METRIC = Object.fromEntries(
   metrics.map(([key, label, precision]) => [key, {label, precision}]),
 );
 
+/** Card label. Speed unit is rendered on the value so the label stays one line. */
+export function collectionMetricLabel(key, canonicalLabel) {
+  if (key === 'top_speed_mph') return 'Top speed';
+  return canonicalLabel;
+}
+
+/** Append the speed unit only to a known top-speed reading. */
+export function formatMetricDisplay(key, numericText) {
+  if (key === 'top_speed_mph' && numericText !== '—') return `${numericText} mph`;
+  return numericText;
+}
+
 function knownNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -37,11 +49,12 @@ export function statRows(resolution) {
     const {label, precision} = METRIC[key];
     const value = stats?.[key];
     const known = knownNumber(value);
+    const numeric = known ? value.toFixed(precision) : '—';
     return {
       key,
-      label,
+      label: collectionMetricLabel(key, label),
       value: known ? value : null,
-      display: known ? value.toFixed(precision) : '—',
+      display: formatMetricDisplay(key, numeric),
       unknown: !known,
     };
   });
