@@ -79,6 +79,23 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
   });
 
+  test('Garage Completion exposes gold-max installed-configuration confirmation controls', async ({page}) => {
+    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await page.getByRole('button', {name: 'Completion', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'Garage completion'})).toBeVisible();
+    await page.getByLabel('Completion category').selectOption('gold_max_configuration_confirmation');
+    await expect(page.getByRole('heading', {name: /Gold-max installed-configuration confirmation/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Select eligible shown/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Confirm gold-max parts/i})).toBeVisible();
+    await expect(page.getByText(/do not authorize confirmation/i)).toBeVisible();
+  });
+
+  test('Investment shows gold-max configuration confirmed coverage', async ({page}) => {
+    await page.getByRole('button', {name: 'Investment', exact: true}).click();
+    await expect(page.getByText(/Gold-max config confirmed/i)).toBeVisible();
+    await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
+  });
+
   test('synthetic import then compare selection flow', async ({page}) => {
     const garage = {
       schema: 'garageledger-1',
