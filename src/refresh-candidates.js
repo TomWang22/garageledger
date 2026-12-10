@@ -2,7 +2,8 @@
  * Explicit calculated-candidate refresh.
  * Reuses preview for stats. Derives EIP missing maps from installed parts.
  * Does not bump revision or rewrite parts, captures, confirmations, or manual rank.
- * Unknown installed epics fail closed — they are not treated as zero missing.
+ * Absent or empty parts use an empty missing map, the same default as planBatch.
+ * When parts are present, a null or invalid installed epic fails closed.
  */
 import {attributes, preview} from './quick-config.js';
 
@@ -46,7 +47,11 @@ function installedEpic(parts, attribute) {
   return row.epic;
 }
 
-/** Stock is an empty map. No-EIP copies every slot. Otherwise missing = limit − installed. */
+function partsAbsent(parts) {
+  return parts == null || (typeof parts === 'object' && Object.keys(parts).length === 0);
+}
+
+/** Stock is an empty map. No-EIP copies every slot. Empty parts match planBatch. Otherwise missing = limit − installed. */
 export function deriveMissingEpics(car, reference, profile) {
   if (!Number.isInteger(profile) || profile < 0) return fail('Invalid profile');
   if (profile === 0) return {ok: true, missing: {}, reason: null};
@@ -54,10 +59,11 @@ export function deriveMissingEpics(car, reference, profile) {
   const limits = epicLimits(reference, profile);
   if (!limits) return fail('Unknown EIP limits');
   if (car?.raw?.noEip) return {ok: true, missing: {...limits}, reason: null};
+  if (partsAbsent(car?.parts)) return {ok: true, missing: {}, reason: null};
 
   const missing = {};
   for (const attribute of attributes) {
-    const installed = installedEpic(car?.parts, attribute);
+    const installed = installedEpic(car.parts, attribute);
     if (installed == null) return fail('Unknown installed epics');
     if (!Number.isInteger(installed) || installed < 0 || installed > limits[attribute]) {
       return fail('Invalid installed epics');

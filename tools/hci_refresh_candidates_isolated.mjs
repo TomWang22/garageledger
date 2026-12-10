@@ -316,7 +316,7 @@ const report = {
   audit_targets_met: mismatches.length === 0,
   audit_mismatches: mismatches,
   plan_batch_ceiling: {
-    note: 'Read-only planBatch on the untouched personal garage. Not written. Manual-rank cars with unknown parts use an empty missing map there; the Collection refresh planner fail-closes those cars.',
+    note: 'Read-only planBatch on the untouched personal garage. Not written. Empty parts use the same empty missing map in both planners, so manual-rank cars stay performance-only.',
     reasons: batchCeiling.reasons,
     coverage: publicCounts(batchCeiling.coverage),
     matches_expected: coverageMismatches(batchCeiling.coverage).length === 0,
