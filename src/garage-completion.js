@@ -20,12 +20,19 @@ import {
   isNoEipPartsMatch,
   NO_EIP_PROVENANCE_KINDS,
 } from './no-eip-config.js';
+import {
+  selectedProfileEligibility,
+  isSelectedProfilePartsMatch,
+  PROFILE_PROVENANCE_KINDS,
+  applicableEipSlotsThroughProfile,
+} from './selected-profile-config.js';
 import {isAcceptanceToolingProvenance} from './confirmation-provenance.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
   'gold_max_configuration_confirmation',
   'no_eip_configuration_confirmation',
+  'selected_profile_configuration_confirmation',
   'operator_reconfirmation',
   'standard_upgrade_confirmation',
   'eip_configuration_review',
@@ -130,8 +137,23 @@ export function classifyVehicle(car, catalog = {}) {
     });
   }
 
+  const profileElig = selectedProfileEligibility(car, catalog);
+  const alreadyProfile = PROFILE_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+    && isSelectedProfilePartsMatch(
+      car.parts,
+      ref,
+      car.configurationConfirmation?.selected_profile ?? car.raw.upgStar,
+      car.configurationConfirmation?.eip_state || 'unknown',
+    );
+  if (profileElig.ok && !alreadyProfile) {
+    return row(car, 'selected_profile_configuration_confirmation', 4, blockers, ref, {
+      stats: configured.stats,
+      fieldStatus: configured.fieldStatus,
+    });
+  }
+
   if (isAcceptanceToolingProvenance(car.configurationConfirmation?.kind)) {
-    return row(car, 'operator_reconfirmation', 3, blockers, ref, {
+    return row(car, 'operator_reconfirmation', 4, blockers, ref, {
       stats: configured.stats,
       fieldStatus: configured.fieldStatus,
     });
@@ -352,6 +374,50 @@ export function planNoEipConfigurationConfirmations(cars, catalog = {}) {
       alreadyConfirmed: already,
       reasons: eligibility.reasons,
       category: 'no_eip_configuration_confirmation',
+      provenanceKind: car.configurationConfirmation?.kind || null,
+    });
+  }
+  return {
+    rows,
+    eligible: rows.filter((r) => r.eligible),
+    alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
+    ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
+}
+
+/** Selected upgrade-profile confirmation queue. */
+export function planSelectedProfileConfirmations(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const eligibility = selectedProfileEligibility(car, catalog);
+    const ref = catalog?.[car.raw.carId];
+    const profile = car.raw.upgStar;
+    const applicable = Number.isInteger(profile) ? applicableEipSlotsThroughProfile(ref, profile) : null;
+    const applicableSum = applicable
+      ? Object.values(applicable).reduce((s, n) => s + (n || 0), 0)
+      : null;
+    const already = PROFILE_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind)
+      && isSelectedProfilePartsMatch(
+        car.parts,
+        ref,
+        car.configurationConfirmation?.selected_profile ?? profile,
+        car.configurationConfirmation?.eip_state || 'unknown',
+      );
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || ref?.class || null,
+      ownedStars: car.raw.star,
+      profile,
+      maxStars: car.maxStars ?? ref?.max_stars ?? null,
+      revision: car.revision,
+      eligible: eligibility.ok && !already,
+      alreadyConfirmed: already,
+      reasons: eligibility.reasons,
+      category: 'selected_profile_configuration_confirmation',
+      applicableEipSlots: applicableSum,
+      suggestedEipState: applicableSum === 0 ? 'none_installed' : 'unknown',
       provenanceKind: car.configurationConfirmation?.kind || null,
     });
   }

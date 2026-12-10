@@ -6,6 +6,7 @@ import {
   planStockConfigurationConfirmations,
   planGoldMaxConfigurationConfirmations,
   planNoEipConfigurationConfirmations,
+  planSelectedProfileConfirmations,
   planOperatorReconfirmations,
 } from './garage-completion.js';
 import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
@@ -13,6 +14,7 @@ import {buildPrivateEffectEvidenceProposal} from './acquisition-review.js';
 import {confirmStockConfigurations} from './stock-config.js';
 import {confirmGoldMaxConfigurations} from './gold-max-config.js';
 import {confirmNoEipConfigurations} from './no-eip-config.js';
+import {confirmSelectedProfiles} from './selected-profile-config.js';
 import {promoteAcceptanceToOperatorConfirmation, provenanceLabel} from './confirmation-provenance.js';
 import {metrics} from './model.js';
 
@@ -20,15 +22,16 @@ const LABELS = {
   stock_profile_confirmation: '1. Stock-profile confirmation',
   gold_max_configuration_confirmation: '2. Gold-max installed-configuration confirmation',
   no_eip_configuration_confirmation: '3. No-EIP installed-configuration confirmation',
-  operator_reconfirmation: '4. Operator reconfirmation (acceptance tooling)',
-  standard_upgrade_confirmation: '5. Standard upgrade-profile confirmation',
-  eip_configuration_review: '6. EIP configuration review',
-  missing_performance_fields: '7. Missing performance fields',
-  screenshot_or_manual_needed: '8. Screenshot / manual observation needed',
-  evo_configuration_review: '9. EVO / overclock review',
-  identity_resolution: '10. Identity resolution',
-  reference_conflicts: '11. Reference conflicts',
-  already_complete: '12. Already complete',
+  selected_profile_configuration_confirmation: '4. Selected upgrade-profile confirmation',
+  operator_reconfirmation: '5. Operator reconfirmation (acceptance tooling)',
+  standard_upgrade_confirmation: '6. Standard upgrade-profile confirmation',
+  eip_configuration_review: '7. EIP configuration review',
+  missing_performance_fields: '8. Missing performance fields',
+  screenshot_or_manual_needed: '9. Screenshot / manual observation needed',
+  evo_configuration_review: '10. EVO / overclock review',
+  identity_resolution: '11. Identity resolution',
+  reference_conflicts: '12. Reference conflicts',
+  already_complete: '13. Already complete',
 };
 
 export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
@@ -42,11 +45,15 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
   const [goldSelection, setGoldSelection] = useState(() => new Set());
   const [noEipClass, setNoEipClass] = useState('All');
   const [noEipSelection, setNoEipSelection] = useState(() => new Set());
+  const [profileClass, setProfileClass] = useState('All');
+  const [profileSelection, setProfileSelection] = useState(() => new Set());
+  const [profileEipDefault, setProfileEipDefault] = useState('suggested');
   const [reconfirmSelection, setReconfirmSelection] = useState(() => new Set());
   const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
   const stockPlan = useMemo(() => planStockConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const goldPlan = useMemo(() => planGoldMaxConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const noEipPlan = useMemo(() => planNoEipConfigurationConfirmations(cars, catalog), [cars, catalog]);
+  const profilePlan = useMemo(() => planSelectedProfileConfirmations(cars, catalog), [cars, catalog]);
   const reconfirmPlan = useMemo(() => planOperatorReconfirmations(cars), [cars]);
   const visible = plan.rows.filter((r) => {
     if (skipped.has(r.id)) return false;
@@ -77,6 +84,12 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     return r.eligible || r.alreadyConfirmed;
   });
   const noEipEligibleVisible = noEipVisible.filter((r) => r.eligible);
+  const profileVisible = profilePlan.rows.filter((r) => {
+    if (profileClass !== 'All' && (r.class || 'Unknown') !== profileClass) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return r.eligible || r.alreadyConfirmed;
+  });
+  const profileEligibleVisible = profileVisible.filter((r) => r.eligible);
   const reconfirmVisible = reconfirmPlan.rows.filter((r) => {
     if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
     return true;
@@ -222,6 +235,49 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     alert(msg + '. Remaining EIP costs stay nonzero when applicable epic slots exist.');
   }
 
+  function toggleProfile(id) {
+    setProfileSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectEligibleProfile() {
+    setProfileSelection(new Set(profileEligibleVisible.map((r) => r.id)));
+  }
+
+  function resolveEipState(row) {
+    if (profileEipDefault === 'suggested') return row.suggestedEipState || 'unknown';
+    return profileEipDefault;
+  }
+
+  function confirmProfileBatch() {
+    const rows = profileEligibleVisible.filter((r) => profileSelection.has(r.id));
+    if (!rows.length) {
+      alert('Select one or more eligible selected-profile vehicles first');
+      return;
+    }
+    const preview = rows.slice(0, 10).map((r) => `${r.name} (profile ${r.profile}, EIP ${resolveEipState(r)})`).join(', ');
+    const more = rows.length > 10 ? ` … (+${rows.length - 10} more)` : '';
+    if (!confirm(
+      `Confirm selected upgrade-profile configuration for ${rows.length} vehicle(s)?\n\n`
+      + 'You confirm installed stages/common/rare through the selected profile and the chosen EIP state. '
+      + 'Owned stars alone do not authorize this. Unknown EIP does not grant complete remaining-cost coverage.\n\n'
+      + preview + more,
+    )) return;
+    const selections = rows.map((r) => ({id: r.id, eipState: resolveEipState(r), profile: r.profile}));
+    const result = confirmSelectedProfiles(state, selections, catalog);
+    onApply(result.state);
+    setProfileSelection(new Set());
+    alert([
+      `Confirmed ${result.confirmed.length}`,
+      result.idempotent.length ? `idempotent ${result.idempotent.length}` : null,
+      result.rejected.length ? `rejected ${result.rejected.length}` : null,
+    ].filter(Boolean).join(' · '));
+  }
+
   function toggleReconfirm(id) {
     setReconfirmSelection((prev) => {
       const next = new Set(prev);
@@ -286,6 +342,7 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
         <article><small>Gold-max eligible</small><h2>{goldPlan.eligible.length}</h2></article>
         <article><small>Gold-max confirmed</small><h2>{goldPlan.alreadyConfirmed}</h2></article>
         <article><small>No-EIP eligible</small><h2>{noEipPlan.eligible.length}</h2></article>
+        <article><small>Selected-profile eligible</small><h2>{profilePlan.eligible.length}</h2></article>
         <article><small>Awaiting operator reconfirm</small><h2>{reconfirmPlan.eligible.length}</h2></article>
       </div>
       <div className="scroll">
@@ -484,6 +541,73 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
                     <td>{r.class || '—'}</td>
                     <td>{r.ownedStars}★ / {r.maxStars ?? '?'}</td>
                     <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {categoryFilter === 'selected_profile_configuration_confirmation' && (
+        <section>
+          <h3>Selected upgrade-profile confirmation</h3>
+          <p className="muted">
+            Confirm installed stages and common/rare parts through the imported upgrade profile.
+            Owned stars alone do not authorize confirmation. Choose EIP state: all installed, none installed, or unknown.
+            Unknown EIP does not authorize complete remaining-cost coverage.
+            Distinguishes owned stars, selected profile, max stars, and within-profile vs future-to-max costs.
+          </p>
+          <div className="toolbar">
+            <div className="tabs">
+              {['All', 'D', 'C', 'B', 'A', 'S', 'Unknown'].map((c) => (
+                <button key={c} type="button" className={profileClass === c ? 'active' : ''} onClick={() => setProfileClass(c)}>{c}</button>
+              ))}
+            </div>
+            <label>
+              EIP default
+              <select aria-label="Selected profile EIP default" value={profileEipDefault} onChange={(e) => setProfileEipDefault(e.target.value)}>
+                <option value="suggested">Suggested (none if zero applicable)</option>
+                <option value="none_installed">None installed</option>
+                <option value="all_installed">All installed</option>
+                <option value="unknown">Unknown</option>
+              </select>
+            </label>
+            <button type="button" onClick={selectEligibleProfile}>Select eligible shown ({profileEligibleVisible.length})</button>
+            <button type="button" onClick={() => setProfileSelection(new Set())}>Clear selection</button>
+            <button type="button" className="primary" disabled={!profileSelection.size} onClick={confirmProfileBatch}>
+              Confirm selected profiles ({[...profileSelection].filter((id) => profileEligibleVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Vehicle</th>
+                  <th>Class</th>
+                  <th>Owned / profile / max</th>
+                  <th>Applicable EIP</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profileVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select profile ${r.name}`}
+                        disabled={!r.eligible}
+                        checked={profileSelection.has(r.id)}
+                        onChange={() => toggleProfile(r.id)}
+                      />
+                    </td>
+                    <td>{r.name}</td>
+                    <td>{r.class || '—'}</td>
+                    <td>{r.ownedStars}★ / {r.profile} / {r.maxStars ?? '?'}</td>
+                    <td>{r.applicableEipSlots ?? '—'}</td>
+                    <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? `eligible · EIP ${resolveEipState(r)}` : (r.reasons || []).join(', ')}</td>
                   </tr>
                 ))}
               </tbody>
