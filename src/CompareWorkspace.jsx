@@ -110,7 +110,7 @@ function CompareResults({
       {!selected.length ? (
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
       ) : tab === 'Cards' && selected.length <= 4 ? (
-        <div className="cards compare-scroll">
+        <div className="cards compare-cards compare-scroll" data-vehicles={selected.length}>
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
             const asBaseline = isBaseline && opposite;
@@ -119,15 +119,17 @@ function CompareResults({
               <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
                 <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} />
                 <VehicleIdentity car={c} />
-                {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
-                {asBaseline ? (
+                <div className="compare-card-notes">
+                  {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
+                  {asBaseline ? (
+                    <p className="muted compare-card-note">
+                      Showing opposite evidence side for this mode (not the same source as the other cards).
+                    </p>
+                  ) : null}
                   <p className="muted compare-card-note">
-                    Showing opposite evidence side for this mode (not the same source as the other cards).
+                    {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
                   </p>
-                ) : null}
-                <p className="muted compare-card-note">
-                  {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
-                </p>
+                </div>
                 <StatDisplay
                   resolution={resolution}
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}

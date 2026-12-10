@@ -48,9 +48,9 @@ export function ComparePage({
   }
 
   return (
-    <>
+    <div className="compare-layout">
       {filters}
-      <div className="compare-selectors">
+      <div className="compare-selectors" data-vehicles={slots.length}>
         {slots.map((id, index) => (
           <div className="compare-selector" key={`${index}:${id ?? 'empty'}`}>
             <VehicleSelector
@@ -77,6 +77,6 @@ export function ComparePage({
       {typeof children === 'function'
         ? children({baselineId: baseline, setBaselineId, onRemove: (id) => removeAt(slots.indexOf(id))})
         : children}
-    </>
+    </div>
   );
 }
