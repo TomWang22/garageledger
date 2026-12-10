@@ -159,6 +159,20 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   background:var(--gl-surface);border:1px solid var(--gl-border);
   border-radius:var(--gl-radius-lg);color:var(--gl-text);padding:20px;max-width:560px
 }
+.vehicle-artwork{
+  position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;
+  border:1px solid var(--gl-border);border-radius:var(--gl-radius);
+  background:#101826;display:grid;place-items:center
+}
+.vehicle-artwork-thumb{max-width:160px}
+.vehicle-artwork-card{max-width:320px}
+.vehicle-artwork-compare{max-width:480px}
+.vehicle-artwork img{width:100%;height:100%;object-fit:cover;display:block}
+.vehicle-artwork-placeholder{
+  width:100%;height:100%;display:grid;place-items:center;
+  color:var(--gl-muted);font-weight:700;letter-spacing:.08em;
+  background:linear-gradient(160deg, color-mix(in srgb, var(--gl-gold) 18%, transparent), transparent 55%), #101826
+}
 
 @media(max-width:760px){
   .shell{display:block}
