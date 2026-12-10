@@ -66,3 +66,12 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - Garage Completion supports explicit stock installed-parts confirmation (16 standard fields → confirmed zero) with provenance `user_confirmed_stock_configuration`.
 - Tracker [Stock Upg] does not authorize confirmation. Candidates batch save remains separate (no parts writes).
 - Validation-slot acceptance (ASEC-only): eligible **70**, confirmed **70**, exact remaining coverage **70/276**, configuration-confirmed remaining credits summed for those 70. Policy switch preserves confirmed parts; merged/A9 recalculate/withhold schedules as before. `local` untouched. Not independent in-game verification.
+
+## Gold-max configuration confirmation (post-PR #22)
+
+- Garage Completion supports explicit gold-max / standard-max installed-parts confirmation (max applicable stage/import counts from the selected complete schedule).
+- Operator provenance: `user_confirmed_gold_max_configuration`. Acceptance tooling: `acceptance_tooling_gold_max_configuration`.
+- MAXED labels and owned=upg=max never authorize confirmation alone. `mercedes-benz-clk-gtr` deferred from bulk.
+- Eight previously “indistinguishable” gold≡no-EIP cars: all **catalog-confirmed zero EIP slots** (epic profile sums 0 and no epic cost rows) — included via standard-max path; identical stats alone do not prove zero EIPs.
+- `updateParts` now archives configuration history even when no current-performance observation exists.
+- Validation-slot acceptance (ASEC-only): gold-max eligible **138**, confirmed **138** (5 subset + 133 remainder), exact remaining **208/276** (70 stock + 138 gold-max). Merged exact **201/276**, A9 **204/276**. Idempotent **138**. History archived **138**. Verified-current **0**. `local` revision **1** untouched. Not personal operator approval.

@@ -4,22 +4,25 @@ import {
   planGarageCompletion,
   candidateFromCompletionRow,
   planStockConfigurationConfirmations,
+  planGoldMaxConfigurationConfirmations,
 } from './garage-completion.js';
 import {applyAcquisitionCandidates} from './acquisition-reconcile.js';
 import {buildPrivateEffectEvidenceProposal} from './acquisition-review.js';
 import {confirmStockConfigurations} from './stock-config.js';
+import {confirmGoldMaxConfigurations} from './gold-max-config.js';
 import {metrics} from './model.js';
 
 const LABELS = {
   stock_profile_confirmation: '1. Stock-profile confirmation',
-  standard_upgrade_confirmation: '2. Standard upgrade-profile confirmation',
-  eip_configuration_review: '3. EIP configuration review',
-  missing_performance_fields: '4. Missing performance fields',
-  screenshot_or_manual_needed: '5. Screenshot / manual observation needed',
-  evo_configuration_review: '6. EVO / overclock review',
-  identity_resolution: '7. Identity resolution',
-  reference_conflicts: '8. Reference conflicts',
-  already_complete: '9. Already complete',
+  gold_max_configuration_confirmation: '2. Gold-max installed-configuration confirmation',
+  standard_upgrade_confirmation: '3. Standard upgrade-profile confirmation',
+  eip_configuration_review: '4. EIP configuration review',
+  missing_performance_fields: '5. Missing performance fields',
+  screenshot_or_manual_needed: '6. Screenshot / manual observation needed',
+  evo_configuration_review: '7. EVO / overclock review',
+  identity_resolution: '8. Identity resolution',
+  reference_conflicts: '9. Reference conflicts',
+  already_complete: '10. Already complete',
 };
 
 export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
@@ -29,8 +32,11 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
   const [skipped, setSkipped] = useState(() => new Set());
   const [stockClass, setStockClass] = useState('All');
   const [stockSelection, setStockSelection] = useState(() => new Set());
+  const [goldClass, setGoldClass] = useState('All');
+  const [goldSelection, setGoldSelection] = useState(() => new Set());
   const plan = useMemo(() => planGarageCompletion(cars, catalog), [cars, catalog]);
   const stockPlan = useMemo(() => planStockConfigurationConfirmations(cars, catalog), [cars, catalog]);
+  const goldPlan = useMemo(() => planGoldMaxConfigurationConfirmations(cars, catalog), [cars, catalog]);
   const visible = plan.rows.filter((r) => {
     if (skipped.has(r.id)) return false;
     if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
@@ -46,6 +52,13 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     return r.eligible || r.alreadyConfirmed;
   });
   const stockEligibleVisible = stockVisible.filter((r) => r.eligible);
+
+  const goldVisible = goldPlan.rows.filter((r) => {
+    if (goldClass !== 'All' && (r.class || 'Unknown') !== goldClass) return false;
+    if (query && !(`${r.name} ${r.id}`.toLowerCase().includes(query.toLowerCase()))) return false;
+    return r.eligible || r.alreadyConfirmed;
+  });
+  const goldEligibleVisible = goldVisible.filter((r) => r.eligible);
 
   function confirmRow(row) {
     if (!row?.stats || !Object.values(row.stats).some((v) => v != null)) {
@@ -110,6 +123,45 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
     alert(msg + '. Remaining costs become configuration-confirmed reference projections where schedules are complete.');
   }
 
+  function toggleGold(id) {
+    setGoldSelection((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function selectEligibleGold() {
+    setGoldSelection(new Set(goldEligibleVisible.map((r) => r.id)));
+  }
+
+  function confirmGoldBatch() {
+    const ids = [...goldSelection].filter((id) => goldEligibleVisible.some((r) => r.id === id));
+    if (!ids.length) {
+      alert('Select one or more eligible gold-max vehicles first');
+      return;
+    }
+    const preview = ids.slice(0, 12).map((id) => goldPlan.rows.find((r) => r.id === id)?.name || id).join(', ');
+    const more = ids.length > 12 ? ` … (+${ids.length - 12} more)` : '';
+    if (!confirm(
+      `Confirm gold-max / standard-max installed configuration for ${ids.length} vehicle(s)?\n\n`
+      + 'You are confirming that ALL applicable standard upgrade stages and import parts are installed. '
+      + 'MAXED labels and owned=upg=max stars do not authorize this by themselves. '
+      + 'Does NOT invent EIP effects or verify current performance.\n\n'
+      + preview + more,
+    )) return;
+    const result = confirmGoldMaxConfigurations(state, ids, catalog);
+    onApply(result.state);
+    setGoldSelection(new Set());
+    const msg = [
+      `Confirmed ${result.confirmed.length}`,
+      result.idempotent.length ? `idempotent ${result.idempotent.length}` : null,
+      result.rejected.length ? `rejected ${result.rejected.length}` : null,
+    ].filter(Boolean).join(' · ');
+    alert(msg + '. Remaining standard costs become configuration-confirmed where schedules are complete.');
+  }
+
   function skipCurrent() {
     if (!current) return;
     setSkipped((s) => new Set([...s, current.id]));
@@ -142,6 +194,8 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
         <article><small>Needing review</small><h2>{plan.summary.needingReview}</h2></article>
         <article><small>Stock parts eligible</small><h2>{stockPlan.eligible.length}</h2></article>
         <article><small>Stock parts confirmed</small><h2>{stockPlan.alreadyConfirmed}</h2></article>
+        <article><small>Gold-max eligible</small><h2>{goldPlan.eligible.length}</h2></article>
+        <article><small>Gold-max confirmed</small><h2>{goldPlan.alreadyConfirmed}</h2></article>
       </div>
       <div className="scroll">
         <table>
@@ -217,6 +271,66 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
                     <td>{r.name}</td>
                     <td>{r.class || '—'}</td>
                     <td>{r.ownedStars}★</td>
+                    <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {categoryFilter === 'gold_max_configuration_confirmation' && (
+        <section>
+          <h3>Gold-max installed-configuration confirmation</h3>
+          <p className="muted">
+            Explicitly confirm that all applicable standard stages and import parts are installed at gold-max / standard-max.
+            Reference compatibility, MAXED labels, and equal owned/upgrade/maximum stars do not authorize confirmation.
+            CLK GTR remains deferred from bulk until evidence review. Does not promote performance to verified current.
+          </p>
+          <div className="toolbar">
+            <div className="tabs">
+              {['All', 'D', 'C', 'B', 'A', 'S', 'Unknown'].map((c) => (
+                <button key={c} type="button" className={goldClass === c ? 'active' : ''} onClick={() => setGoldClass(c)}>{c}</button>
+              ))}
+            </div>
+            <button type="button" onClick={selectEligibleGold}>Select eligible shown ({goldEligibleVisible.length})</button>
+            <button type="button" onClick={() => setGoldSelection(new Set())}>Clear selection</button>
+            <button type="button" className="primary" disabled={!goldSelection.size} onClick={confirmGoldBatch}>
+              Confirm gold-max parts ({[...goldSelection].filter((id) => goldEligibleVisible.some((r) => r.id === id)).length})
+            </button>
+          </div>
+          <p className="muted">
+            Preview selection: {[...goldSelection].filter((id) => goldEligibleVisible.some((r) => r.id === id)).slice(0, 8)
+              .map((id) => goldPlan.rows.find((r) => r.id === id)?.name || id).join(', ') || 'none'}
+            {[...goldSelection].length > 8 ? ' …' : ''}
+          </p>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Select</th>
+                  <th>Vehicle</th>
+                  <th>Class</th>
+                  <th>Owned / max</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {goldVisible.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select gold-max ${r.name}`}
+                        disabled={!r.eligible}
+                        checked={goldSelection.has(r.id)}
+                        onChange={() => toggleGold(r.id)}
+                      />
+                    </td>
+                    <td>{r.name}</td>
+                    <td>{r.class || '—'}</td>
+                    <td>{r.ownedStars}★ / {r.maxStars ?? '?'}</td>
                     <td>{r.alreadyConfirmed ? 'already confirmed' : r.eligible ? 'eligible' : (r.reasons || []).join(', ')}</td>
                   </tr>
                 ))}
