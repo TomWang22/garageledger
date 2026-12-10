@@ -103,6 +103,7 @@ export function investmentCoverage(cars, catalog) {
   let stockConfigConfirmed = 0;
   let goldMaxConfigConfirmed = 0;
   let noEipConfigConfirmed = 0;
+  let selectedProfileConfigConfirmed = 0;
   let acceptanceToolingConfirmed = 0;
   let operatorConfirmed = 0;
   let configConfirmedRemainingSum = 0;
@@ -144,6 +145,10 @@ export function investmentCoverage(cars, catalog) {
       || confKind === 'acceptance_tooling_no_eip_configuration') {
       noEipConfigConfirmed++;
     }
+    if (confKind === 'user_confirmed_selected_profile_configuration'
+      || confKind === 'acceptance_tooling_selected_profile_configuration') {
+      selectedProfileConfigConfirmed++;
+    }
     if (typeof confKind === 'string' && confKind.startsWith('acceptance_tooling_')) acceptanceToolingConfirmed++;
     if (typeof confKind === 'string' && confKind.startsWith('user_confirmed_')) operatorConfirmed++;
     const inv = investment(car, ref);
@@ -163,6 +168,7 @@ export function investmentCoverage(cars, catalog) {
     stock_configuration_confirmed: stockConfigConfirmed,
     gold_max_configuration_confirmed: goldMaxConfigConfirmed,
     no_eip_configuration_confirmed: noEipConfigConfirmed,
+    selected_profile_configuration_confirmed: selectedProfileConfigConfirmed,
     acceptance_tooling_configuration_confirmed: acceptanceToolingConfirmed,
     operator_configuration_confirmed: operatorConfirmed,
     configuration_confirmed_remaining_credits: {
