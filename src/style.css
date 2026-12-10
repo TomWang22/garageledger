@@ -17,6 +17,12 @@
   --gl-positive:#65d899;
   --gl-negative:#ff8585;
   --gl-info:#9bc8ef;
+  --gl-class-d:#7eb6ff;
+  --gl-class-c:#6fd3a3;
+  --gl-class-b:#e8bb58;
+  --gl-class-a:#ff9b6a;
+  --gl-class-s:#e07aff;
+  --gl-class-unknown:#a6b1c4;
   --gl-heat-plus:#17382a;
   --gl-heat-minus:#47262b;
   --gl-notice:#23324a;
@@ -126,6 +132,19 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   border:1px solid var(--gl-border-strong);border-radius:4px;padding:1px 6px;
   font-weight:700;font-variant-numeric:tabular-nums
 }
+.class-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:1.6em;padding:1px 6px;border-radius:4px;
+  font-weight:700;font-size:var(--gl-font-xs);line-height:1.4;letter-spacing:.04em;
+  border:1px solid var(--gl-class-unknown);color:var(--gl-class-unknown);
+  background:color-mix(in srgb, var(--gl-class-unknown) 18%, var(--gl-surface))
+}
+.class-badge.class-d{border-color:var(--gl-class-d);color:var(--gl-class-d);background:color-mix(in srgb, var(--gl-class-d) 18%, var(--gl-surface))}
+.class-badge.class-c{border-color:var(--gl-class-c);color:var(--gl-class-c);background:color-mix(in srgb, var(--gl-class-c) 18%, var(--gl-surface))}
+.class-badge.class-b{border-color:var(--gl-class-b);color:var(--gl-class-b);background:color-mix(in srgb, var(--gl-class-b) 18%, var(--gl-surface))}
+.class-badge.class-a{border-color:var(--gl-class-a);color:var(--gl-class-a);background:color-mix(in srgb, var(--gl-class-a) 18%, var(--gl-surface))}
+.class-badge.class-s{border-color:var(--gl-class-s);color:var(--gl-class-s);background:color-mix(in srgb, var(--gl-class-s) 18%, var(--gl-surface))}
+.class-badge.class-unknown{border-color:var(--gl-class-unknown);color:var(--gl-class-unknown);background:color-mix(in srgb, var(--gl-class-unknown) 18%, var(--gl-surface))}
 .star-indicator{color:var(--gl-gold);font-variant-numeric:tabular-nums}
 .empty-state{
   border:1px dashed var(--gl-border-strong);border-radius:var(--gl-radius);
