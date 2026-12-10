@@ -2,6 +2,7 @@ import React from 'react';
 import {
   isAcceptanceToolingProvenance,
   isOperatorProvenance,
+  provenanceIncludes,
   provenanceLabel,
 } from './confirmation-provenance.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -33,10 +34,10 @@ function configurationStatus(car) {
 
 function sourceStatus(resolution) {
   const source = resolution?.source;
-  const provenance = resolution?.provenance || '';
+  const provenance = typeof resolution?.provenance === 'string' ? resolution.provenance : '';
   const unverified = source === 'calculated'
     || source === 'tracker'
-    || provenance.includes('unverified');
+    || provenanceIncludes(resolution?.provenance, 'unverified');
   return {
     label: resolution?.label || 'Unavailable',
     unverified,
