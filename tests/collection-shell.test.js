@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  COLLECTION_MODE_PREF_KEY,
+  readCollectionMode,
+  writeCollectionMode,
+} from '../src/collection-display.js';
+import {collectionImageRegistry, refreshPlanStamp, sortCollectionCars} from '../src/collection-page.js';
+import {eligibleRefreshIds, summarizeRefreshPlan} from '../src/refresh-candidates.js';
+import {
+  confirmCandidateApply,
+  saveStatusLabel,
+  saveStatusState,
+  saveStatusTitle,
+  stableStringify,
+  workspaceBannerKind,
+  workspaceIdentityLabel,
+  workspaceSettingsTitle,
+} from '../src/shell-chrome.js';
+
+function memoryStorage(seed = {}) {
+  const mem = new Map(Object.entries(seed));
+  return {
+    mem,
+    getItem(key) {
+      return mem.has(key) ? mem.get(key) : null;
+    },
+    setItem(key, value) {
+      mem.set(key, value);
+    },
+  };
+}
+
+function car(id, name, cls, rank) {
+  return {
+    raw: {carId: id, car: name, upgStar: 1, manualRank: null},
+    class: cls,
+    revision: 1,
+    quickCandidate: rank == null ? null : {
+      revision: 1,
+      release: null,
+      stats: {rank, top_speed_mph: 1, acceleration: 1, handling: 1, nitro: 1},
+    },
+  };
+}
+
+test('workspace identity distinguishes personal, validation, named, local, and account', () => {
+  assert.equal(workspaceIdentityLabel({session: {user: {id: 'u'}}, workspaceId: 'personal-garage'}), 'ACCOUNT DEVELOPMENT');
+  assert.equal(workspaceIdentityLabel({workspaceId: 'personal-garage'}), 'PERSONAL · personal-garage');
+  assert.equal(workspaceIdentityLabel({workspaceId: 'personal-garage-hci-accept'}), 'PERSONAL · personal-garage-hci-accept');
+  assert.equal(workspaceIdentityLabel({workspaceId: 'validation-rc1-276'}), 'VALIDATION · validation-rc1-276');
+  assert.equal(workspaceIdentityLabel({workspaceId: 'other-slot'}), 'NAMED · other-slot');
+  assert.equal(workspaceIdentityLabel({}), 'LOCAL DEVELOPMENT');
+});
+
+test('personal workspace banner is soft and settings title is not validation', () => {
+  assert.equal(workspaceBannerKind('personal-garage'), 'personal');
+  assert.equal(workspaceBannerKind('validation-rc1-276'), 'validation');
+  assert.equal(workspaceBannerKind('other-slot'), 'named');
+  assert.equal(workspaceBannerKind(null), 'none');
+  assert.equal(workspaceBannerKind(''), 'none');
+  assert.equal(workspaceSettingsTitle('personal-garage'), 'Personal workspace');
+  assert.equal(workspaceSettingsTitle('validation-rc1'), 'Validation workspace');
+  assert.equal(workspaceSettingsTitle(null), 'Local workspace');
+});
+
+test('save chip is Saving, Save failed, Unsaved, then Saved', () => {
+  assert.equal(saveStatusLabel({saving: true, dirty: true, saveError: 'x', dbRevision: '1'}), 'Saving');
+  assert.equal(saveStatusLabel({saveError: 'nope', dirty: true, dbRevision: '1'}), 'Save failed');
+  assert.equal(saveStatusLabel({dirty: true, dbRevision: '3'}), 'Unsaved');
+  assert.equal(saveStatusLabel({dirty: false, dbRevision: null}), 'Unsaved');
+  assert.equal(saveStatusLabel({}), 'Unsaved');
+  assert.equal(saveStatusLabel({dirty: false, dbRevision: '4'}), 'Saved');
+  assert.equal(saveStatusState('Saved'), 'saved');
+  assert.equal(saveStatusState('Save failed'), 'failed');
+  assert.match(saveStatusTitle({label: 'Saved', dbRevision: '4'}), /PostgreSQL · revision 4/);
+  assert.match(saveStatusTitle({label: 'Unsaved', dbRevision: null}), /not saved to PostgreSQL/);
+  assert.equal(saveStatusTitle({label: 'Save failed', saveError: 'quota'}), 'quota');
+});
+
+test('stable stringify ignores key order and undefined fields', () => {
+  assert.equal(
+    stableStringify({b: 1, a: {d: 2, c: 3}}),
+    stableStringify({a: {c: 3, d: 2}, b: 1}),
+  );
+  assert.equal(stableStringify({a: undefined, b: 1}), stableStringify({b: 1}));
+  assert.equal(stableStringify([1, {b: 1, a: 2}]), '[1,{"a":2,"b":1}]');
+});
+
+test('collection mode defaults to Auto and stays out of an invalid value', () => {
+  const storage = memoryStorage();
+  assert.equal(COLLECTION_MODE_PREF_KEY, 'garageledger.ui.collectionMode.v1');
+  assert.equal(readCollectionMode(storage), 'Auto');
+  assert.equal(writeCollectionMode('Gold-max', storage), 'Gold-max');
+  assert.equal(storage.mem.get(COLLECTION_MODE_PREF_KEY), 'Gold-max');
+  assert.equal(readCollectionMode(storage), 'Gold-max');
+  storage.mem.set(COLLECTION_MODE_PREF_KEY, 'nope');
+  assert.equal(readCollectionMode(storage), 'Auto');
+  assert.equal(writeCollectionMode('nope', storage), 'Auto');
+  assert.equal(storage.mem.get(COLLECTION_MODE_PREF_KEY), 'Auto');
+});
+
+test('collection mode ignores storage failures', () => {
+  const storage = {
+    getItem() {
+      throw new Error('denied');
+    },
+    setItem() {
+      throw new Error('denied');
+    },
+  };
+  assert.equal(readCollectionMode(storage), 'Auto');
+  assert.equal(writeCollectionMode('Tracker', storage), 'Tracker');
+});
+
+test('collection sort keeps garage order and orders class and rank', () => {
+  const cars = [
+    car('b', 'Bravo', 'S', 50),
+    car('a', 'Alpine', 'D', null),
+    car('c', 'Alpha', 'D', 10),
+  ];
+  const catalog = {};
+  const garage = sortCollectionCars(cars, 'Auto', catalog, 'garage').map((row) => row.car.raw.carId);
+  assert.deepEqual(garage, ['b', 'a', 'c']);
+  const byClass = sortCollectionCars(cars, 'Auto', catalog, 'class').map((row) => row.car.raw.carId);
+  assert.deepEqual(byClass, ['c', 'a', 'b']);
+  const byRank = sortCollectionCars(cars, 'Auto', catalog, 'rank').map((row) => row.car.raw.carId);
+  assert.deepEqual(byRank, ['c', 'b', 'a']);
+  assert.deepEqual(cars.map((item) => item.raw.carId), ['b', 'a', 'c']);
+  assert.equal(sortCollectionCars(cars, 'Auto', catalog, 'rank')[0].resolution.source, 'calculated');
+  assert.throws(() => sortCollectionCars(cars, 'Auto', catalog, 'price'), /Unknown collection sort/);
+});
+
+test('refresh preview summary and eligible ids skip blocked and unchanged', () => {
+  const plan = {
+    eligible: [{id: 'a'}, {id: 'b'}],
+    blocked: [{id: 'c', reason: 'modifier configuration'}, {id: 'e', reason: 'Unknown installed epics'}, {id: 'f', reason: 'modifier configuration'}],
+    unchanged: [{id: 'd'}],
+  };
+  const summary = summarizeRefreshPlan(plan);
+  assert.equal(summary.eligible, 2);
+  assert.equal(summary.blocked, 3);
+  assert.equal(summary.unchanged, 1);
+  assert.deepEqual(
+    Object.fromEntries(summary.reasons.map((item) => [item.reason, item.count])),
+    {'Unknown installed epics': 1, 'modifier configuration': 2},
+  );
+  assert.deepEqual(eligibleRefreshIds(plan), ['a', 'b']);
+});
+
+test('refresh stamp changes with catalog policy, revision, and installed epics', () => {
+  const cars = [{raw: {carId: 'a', upgStar: 1}, revision: 1, parts: {top_speed: {epic: 1}}}];
+  const catalog = {a: {release_id: 'asec:1'}};
+  const base = refreshPlanStamp(cars, catalog, 'merged_strict');
+  assert.notEqual(base, refreshPlanStamp(cars, catalog, 'asec_only'));
+  assert.notEqual(base, refreshPlanStamp([{...cars[0], revision: 2}], catalog, 'merged_strict'));
+  assert.notEqual(base, refreshPlanStamp([{...cars[0], parts: {top_speed: {epic: 0}}}], catalog, 'merged_strict'));
+});
+
+test('image registry stays unauthorized when private/ cannot be read and is not attached to state', () => {
+  const state = {cars: [{raw: {carId: 'a'}}]};
+  const before = structuredClone(state);
+  assert.deepEqual(collectionImageRegistry(() => {
+    throw new Error('no fs');
+  }), {authorized: false, byCarId: {}});
+  assert.deepEqual(collectionImageRegistry(() => ({authorized: false, byCarId: {a: {remoteUrl: 'https://example.invalid/x'}}})), {
+    authorized: false,
+    byCarId: {},
+  });
+  const table = {a: {remoteUrl: 'https://example.invalid/a.jpg'}};
+  const registry = collectionImageRegistry(() => ({authorized: true, byCarId: table}));
+  assert.equal(registry.authorized, true);
+  assert.equal(registry.byCarId, table);
+  assert.equal(JSON.stringify(state).includes('example.invalid'), false);
+  assert.deepEqual(state, before);
+});
+
+test('candidate apply requires confirm and fails closed for personal-garage', () => {
+  assert.equal(confirmCandidateApply({
+    workspaceId: 'personal-garage',
+    count: 3,
+    policyLabel: 'ASEC-only profiles',
+    confirmFn: null,
+  }), false);
+  assert.equal(confirmCandidateApply({
+    workspaceId: 'validation-rc1-276',
+    count: 3,
+    policyLabel: 'Strict merged (default)',
+    confirmFn: undefined,
+  }), false);
+  let personal = '';
+  assert.equal(confirmCandidateApply({
+    workspaceId: 'personal-garage',
+    count: 2,
+    policyLabel: 'ASEC-only profiles',
+    confirmFn(message) {
+      personal = message;
+      return false;
+    },
+  }), false);
+  assert.match(personal, /personal-garage/);
+  assert.match(personal, /never refreshed automatically/i);
+  let validation = '';
+  assert.equal(confirmCandidateApply({
+    workspaceId: 'validation-rc1-276',
+    count: 4,
+    policyLabel: 'ASEC-only profiles',
+    confirmFn(message) {
+      validation = message;
+      return true;
+    },
+  }), true);
+  assert.match(validation, /ASEC-only profiles/);
+  assert.equal(/never refreshed automatically/i.test(validation), false);
+  assert.equal(confirmCandidateApply({
+    workspaceId: 'personal-garage-hci-accept',
+    count: 1,
+    policyLabel: 'ASEC-only profiles',
+    confirmFn: () => true,
+  }), true);
+});
+
+test('collection host previews before apply and does not grow main.jsx', () => {
+  const panel = fs.readFileSync(new URL('../src/RefreshCandidatesPanel.jsx', import.meta.url), 'utf8');
+  const page = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const lines = main.endsWith('\n') ? main.split('\n').length - 1 : main.split('\n').length;
+  assert.equal(panel.includes('useEffect'), false);
+  assert.equal(page.includes('applyCandidateRefresh'), false);
+  assert.match(page, /registry=\{registry\}/);
+  assert.match(page, /readCollectionMode/);
+  const previewAt = panel.indexOf('function preview');
+  const applyAt = panel.indexOf('function apply');
+  assert.ok(previewAt !== -1 && applyAt > previewAt);
+  const applyBody = panel.slice(applyAt);
+  assert.match(applyBody, /confirmCandidateApply/);
+  assert.match(applyBody, /eligibleRefreshIds\(plan\)/);
+  assert.match(applyBody, /applyCandidateRefresh\(state,/);
+  assert.equal(panel.slice(previewAt, applyAt).includes('applyCandidateRefresh('), false);
+  assert.equal(panel.includes('state.catalog'), false);
+  assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
+  assert.match(main, /<CollectionPage /);
+  assert.match(main, /workspaceIdentityLabel/);
+  assert.match(main, /save-chip/);
+  assert.match(main, /workspaceBannerKind/);
+  assert.equal(main.includes('className="cards">{filtered.map'), false);
+  assert.equal(main.includes('VALIDATION · ${workspaceId}'), false);
+});

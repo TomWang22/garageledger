@@ -2,9 +2,15 @@
  * Comparison value resolution. Never substitutes gold-max for missing current observations.
  * Tracker / calculated sides are labeled unverified configuration evidence — not in-game current.
  */
-import {actual, metrics} from './model.js';
+import {metrics} from './model.js';
 import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
+import {
+  calculatedStatFields,
+  referenceSide,
+  revisionAlignedQuickCandidate,
+  verifiedObservationSide,
+} from './collection-display.js';
 
 export const COMPARE_MODES = [
   'current_vs_current',
@@ -31,34 +37,15 @@ export const COMPARE_MODE_LABELS = {
 };
 
 function stockStats(car, catalog) {
-  const ref = catalog?.[car.raw.carId];
-  if (!ref) return {stats: null, basis: 'missing_reference', complete: false};
-  const p = preview(car, ref, 0, {});
-  const complete = metrics.every(([k]) => typeof p.stats?.[k] === 'number');
-  return {stats: p.stats, basis: 'stock_reference', complete, fieldStatus: p.fieldStatus};
+  return referenceSide(car, catalog, 'stock');
 }
 
 function goldMaxStats(car, catalog) {
-  const ref = catalog?.[car.raw.carId];
-  const max = ref?.max_stars ?? car.maxStars;
-  if (!ref || !Number.isInteger(max)) {
-    return {stats: null, basis: 'missing_gold_max_reference', complete: false};
-  }
-  const p = preview(car, ref, max, {});
-  const complete = metrics.every(([k]) => typeof p.stats?.[k] === 'number');
-  return {stats: p.stats, basis: 'gold_max_reference', complete, fieldStatus: p.fieldStatus};
+  return referenceSide(car, catalog, 'gold_max');
 }
 
 function currentStats(car) {
-  const cur = actual(car);
-  if (!cur) return {stats: null, basis: 'missing_verified_current', complete: false};
-  const complete = metrics.every(([k]) => typeof cur[k] === 'number');
-  return {
-    stats: Object.fromEntries(metrics.map(([k]) => [k, cur[k] ?? null])),
-    basis: 'verified_current',
-    complete,
-    provenance: cur.metricSources || cur.source || 'manual_observation',
-  };
+  return verifiedObservationSide(car);
 }
 
 function profileStats(car, catalog) {
@@ -103,17 +90,11 @@ function trackerStats(car) {
 }
 
 function calculatedStats(car) {
-  const qc = car.quickCandidate;
-  if (!qc || qc.revision !== car.revision) {
+  const qc = revisionAlignedQuickCandidate(car);
+  if (!qc) {
     return {stats: null, basis: 'missing_calculated_candidate', complete: false};
   }
-  const stats = {
-    rank: qc.performanceOnly ? null : (qc.stats?.rank ?? null),
-    top_speed_mph: qc.stats?.top_speed_mph ?? null,
-    acceleration: qc.stats?.acceleration ?? null,
-    handling: qc.stats?.handling ?? null,
-    nitro: qc.stats?.nitro ?? null,
-  };
+  const stats = calculatedStatFields(qc);
   const complete = ['top_speed_mph', 'acceleration', 'handling', 'nitro']
     .every((k) => typeof stats[k] === 'number');
   return {

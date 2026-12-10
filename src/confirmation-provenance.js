@@ -18,6 +18,11 @@ export function isOperatorProvenance(kind) {
   return typeof kind === 'string' && kind.startsWith('user_confirmed_');
 }
 
+/** Card source notes search provenance strings. Verified mode may pass a metricSources object. */
+export function provenanceIncludes(provenance, needle) {
+  return typeof provenance === 'string' && provenance.includes(needle);
+}
+
 export function provenanceLabel(kind) {
   if (!kind) return 'Unconfirmed configuration';
   if (isAcceptanceToolingProvenance(kind)) return 'Acceptance tooling (not personal operator approval)';
