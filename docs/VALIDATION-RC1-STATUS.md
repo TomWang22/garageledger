@@ -75,3 +75,11 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - Eight previously “indistinguishable” gold≡no-EIP cars: all **catalog-confirmed zero EIP slots** (epic profile sums 0 and no epic cost rows) — included via standard-max path; identical stats alone do not prove zero EIPs.
 - `updateParts` now archives configuration history even when no current-performance observation exists.
 - Validation-slot acceptance (ASEC-only): gold-max eligible **138**, confirmed **138** (5 subset + 133 remainder), exact remaining **208/276** (70 stock + 138 gold-max). Merged exact **201/276**, A9 **204/276**. Idempotent **138**. History archived **138**. Verified-current **0**. `local` revision **1** untouched. Not personal operator approval.
+
+## No-EIP configuration confirmation (post-PR #23)
+
+- Garage Completion supports explicit No-EIP confirmation: max stage/common/rare installed; epic installed **0** while recording `applicable_eip_slots`.
+- All nine No-EIP cars have nonzero applicable epic slots; eight match no-EIP tracker endpoints; `chevrolet-corvette-c7-r` deferred (handling/nitro mismatch).
+- Operator reconfirmation queue promotes `acceptance_tooling_*` → `user_confirmed_*` without rewriting parts; Investment KPIs separate acceptance tooling vs operator-confirmed.
+- Validation-slot acceptance (ASEC-only): No-EIP eligible **8**, confirmed **8**, exact remaining **216/276**. Conditional nine-car path not taken (C7.R deferred). Verified-current **0**. `local` revision **1** untouched. Acceptance-tooling provenance only.
+- Intermediate / below-max presets: design only (`docs/superpowers/specs/2026-12-10-intermediate-below-max-design.md`).
