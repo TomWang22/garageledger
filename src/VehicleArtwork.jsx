@@ -1,5 +1,6 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
+  artworkDisplayStatus,
   artworkQueue,
   handleArtworkError,
   loadImageRegistry,
@@ -39,8 +40,10 @@ function frameFor(status) {
 }
 
 /**
- * Fixed 16/9 frame. Requests at most 6 images at a time.
- * Unauthorized, missing, and broken urls render the placeholder and do not retry.
+ * Fixed 16/9 frame. At most 6 images are in flight.
+ * The slot is released on load and on error; the img stays mounted after a successful load
+ * so later cards can acquire. Unauthorized, missing, and broken urls render the placeholder
+ * and do not retry.
  */
 export function VehicleArtwork({carId, size = 'card', alt = '', className = '', registry}) {
   const safeSize = normalizeArtworkSize(size);
@@ -48,11 +51,18 @@ export function VehicleArtwork({carId, size = 'card', alt = '', className = '', 
   const source = registry ?? loaded;
   const resolved = resolveVehicleImage(carId, source);
   const [failure, setFailure] = useState(null);
-  const [slotGranted, setSlotGranted] = useState(false);
+  const [imageMounted, setImageMounted] = useState(false);
+  const holdingRef = useRef(false);
   const resolution = failure ?? resolved;
   const mayRequest = frameFor(resolution.status) === 'image' && Boolean(resolution.url);
-  const showImage = mayRequest && slotGranted;
+  const showImage = mayRequest && imageMounted;
   const label = alt || carId || 'Vehicle';
+
+  function releaseSlot() {
+    if (!holdingRef.current) return;
+    holdingRef.current = false;
+    artworkQueue.release();
+  }
 
   useEffect(() => {
     setFailure(null);
@@ -60,23 +70,22 @@ export function VehicleArtwork({carId, size = 'card', alt = '', className = '', 
 
   useEffect(() => {
     if (!mayRequest) {
-      setSlotGranted(false);
+      setImageMounted(false);
       return undefined;
     }
     let cancelled = false;
-    let holding = false;
-    setSlotGranted(false);
+    setImageMounted(false);
     artworkQueue.acquire().then(() => {
       if (cancelled) {
         artworkQueue.release();
         return;
       }
-      holding = true;
-      setSlotGranted(true);
+      holdingRef.current = true;
+      setImageMounted(true);
     });
     return () => {
       cancelled = true;
-      if (holding) artworkQueue.release();
+      releaseSlot();
     };
   }, [carId, mayRequest, resolution.url]);
 
@@ -84,7 +93,11 @@ export function VehicleArtwork({carId, size = 'card', alt = '', className = '', 
     <div
       className={['vehicle-artwork', SIZE_CLASS[safeSize], className].filter(Boolean).join(' ')}
       style={{aspectRatio: '16 / 9'}}
-      data-artwork-status={showImage ? 'ready' : resolution.status}
+      data-artwork-status={artworkDisplayStatus({
+        showing: showImage,
+        waiting: mayRequest && !showImage,
+        status: resolution.status,
+      })}
       data-artwork-size={safeSize}
     >
       {showImage ? (
@@ -93,7 +106,11 @@ export function VehicleArtwork({carId, size = 'card', alt = '', className = '', 
           alt={label}
           loading="lazy"
           decoding="async"
-          onError={() => setFailure(handleArtworkError(resolution))}
+          onLoad={releaseSlot}
+          onError={() => {
+            releaseSlot();
+            setFailure(handleArtworkError(resolution));
+          }}
         />
       ) : (
         <div className="vehicle-artwork-placeholder" role="img" aria-label={label}>
