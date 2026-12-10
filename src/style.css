@@ -325,6 +325,7 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .collection-toolbar .tabs{margin:0}
 .collection-toolbar button,.collection-toolbar select{padding:4px 8px}
 .collection-toolbar label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.policy-recovery .toolbar{margin-top:8px;gap:8px}
 dialog.refresh-dialog{width:min(36rem,calc(100vw - 2rem));max-width:none}
 dialog.refresh-dialog::backdrop{background:rgba(8,12,20,.72)}
 .refresh-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}

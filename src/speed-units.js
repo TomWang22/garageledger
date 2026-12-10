@@ -55,14 +55,15 @@ export function requestedPageUnitFromUrl(url) {
  * When a displayed speed is suspicious, compare against reference mph profiles under
  * both "value is mph" and "value is km/h" interpretations. Do not silently pick one.
  */
-export function dualInterpretSpeed(nativeValue, referenceMphValues = {}) {
+export function dualInterpretSpeed(nativeValue, referenceMphValues = {}, options = {}) {
   if (nativeValue == null || !Number.isFinite(Number(nativeValue))) {
     return {status: 'unresolved', reason: 'non_finite'};
   }
   const n = Number(nativeValue);
   const asMph = n;
   const asKmhToMph = n / KMH_PER_MPH;
-  const near = (a, b) => a != null && b != null && Math.abs(a - b) <= 0.08;
+  const tolerance = Number.isFinite(options.tolerance) ? options.tolerance : 0.08;
+  const near = (a, b) => a != null && b != null && Math.abs(a - b) <= tolerance;
   const mphHits = Object.entries(referenceMphValues)
     .filter(([, v]) => near(asMph, v))
     .map(([k]) => k);
