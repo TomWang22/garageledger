@@ -104,6 +104,10 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
               <h2>{cov.stock_configuration_confirmed}/{cov.cars}</h2>
             </article>
             <article>
+              <small>Gold-max config confirmed</small>
+              <h2>{cov.gold_max_configuration_confirmed}/{cov.cars}</h2>
+            </article>
+            <article>
               <small>Installed · exact records</small>
               <h2>{known.length ? number(spent) : '—'}</h2>
             </article>
