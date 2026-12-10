@@ -209,11 +209,12 @@ function writeManagedFile(opened, localDir, carId, ext, bytes) {
 
 function remoteFallback(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  if (entry.authorized !== true) return null;
   const source = typeof entry.fallbackSource === 'string' ? entry.fallbackSource : entry.source;
   const remoteUrl = typeof entry.remoteUrl === 'string' ? entry.remoteUrl : '';
   const family = remoteFamilyOf(source);
   if (!family || !remoteUrl) return null;
-  return {source, remoteUrl};
+  return {source, remoteUrl, authorized: true};
 }
 
 export async function importOperatorArtwork({
@@ -294,7 +295,7 @@ export async function removeOperatorArtwork({directory, carId} = {}) {
       const kept = {
         source: fallback.source,
         remoteUrl: fallback.remoteUrl,
-        authorized: previous.authorized !== false,
+        authorized: fallback.authorized === true,
       };
       if (typeof previous.editionNote === 'string' && previous.editionNote) kept.editionNote = previous.editionNote;
       doc.byCarId[id] = kept;

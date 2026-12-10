@@ -336,6 +336,34 @@ test('import and remove never modify a workspace snapshot', async () => {
   assert.equal(registry.includes('personal-garage'), false);
 });
 
+test('remove does not restore an unauthorized licensed_external remote', async () => {
+  const directory = tempRegistry();
+  const remoteUrl = 'https://example.invalid/unlicensed.webp';
+  fs.writeFileSync(path.join(directory, 'registry.json'), `${JSON.stringify({
+    schema: 'garageledger-image-registry/2',
+    byCarId: {
+      'ferrari-f80': {
+        source: 'licensed_external',
+        remoteUrl,
+        authorized: false,
+      },
+    },
+  }, null, 2)}\n`);
+  await importOperatorArtwork({
+    directory,
+    carId: 'ferrari-f80',
+    bytes: TINY_WEBP,
+    rightsAffirmed: true,
+  });
+  const during = fs.readFileSync(path.join(directory, 'registry.json'), 'utf8');
+  assert.equal(during.includes(remoteUrl), false);
+  await removeOperatorArtwork({directory, carId: 'ferrari-f80'});
+  const resolved = resolveVehicleImage('ferrari-f80', loadImageRegistry({directory, env: {}}));
+  assert.equal(resolved.status, 'silhouette');
+  assert.equal(resolved.url, '/silhouettes/generic-car.svg');
+  assert.equal(JSON.stringify(resolved).includes(remoteUrl), false);
+});
+
 test('remove clears the local override and falls back to an authorized remote', async () => {
   const directory = tempRegistry();
   fs.writeFileSync(path.join(directory, 'registry.json'), `${JSON.stringify({
