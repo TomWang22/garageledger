@@ -1,5 +1,6 @@
 import {metrics} from './model.js';
-import {compareValue, resolveCompareSide} from './compare-modes.js';
+import {compareValue, modeUsesOppositeBaseline, resolveCompareSide} from './compare-modes.js';
+import {deltaPlan, formatDelta, statRows} from './stat-display.js';
 
 function subjectMustBeVerified(mode) {
   switch (mode) {
@@ -58,15 +59,31 @@ function labelFor(source) {
   }
 }
 
-function unavailable(manualRank, provenance) {
+function unavailable(manualRank, basis) {
   return {
     source: 'unavailable',
     stats: null,
     label: 'Unavailable',
     manualRank,
-    provenance: provenance ?? null,
+    provenance: basis ?? null,
+    basis: basis ?? null,
     note: null,
   };
+}
+
+function heatClass(tone) {
+  switch (tone) {
+    case 'positive':
+      return 'heatplus';
+    case 'negative':
+      return 'heatminus';
+    case 'neutral':
+      return '';
+    default: {
+      const unexpected = tone;
+      throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
+    }
+  }
 }
 
 /**
@@ -95,6 +112,41 @@ export function compareCardResolution(car, catalog, mode, {asBaseline = false} =
     label: labelFor(source),
     manualRank,
     provenance: side.provenance || side.basis || null,
+    basis: side.basis ?? null,
     note: side.note ?? null,
+  };
+}
+
+/**
+ * One table or heatmap row. Cells use compareCardResolution and deltaPlan,
+ * the same evidence the cards render, so imported tracker rank is not a signed delta.
+ */
+export function compareLayoutRow(car, baseline, catalog, mode) {
+  const opposite = modeUsesOppositeBaseline(mode);
+  const isBaseline = !!(baseline && car?.raw?.carId && car.raw.carId === baseline.raw?.carId);
+  const subject = compareCardResolution(car, catalog, mode, {asBaseline: isBaseline && opposite});
+  const baseResolution = !baseline || isBaseline
+    ? null
+    : compareCardResolution(baseline, catalog, mode, {asBaseline: opposite});
+  const plan = deltaPlan(subject, baseResolution);
+  const rows = statRows(subject);
+  const cells = {};
+  for (const [key] of metrics) {
+    const row = rows.find((item) => item.key === key);
+    const delta = Object.hasOwn(plan.deltas, key) ? plan.deltas[key] : null;
+    const formatted = formatDelta(delta);
+    cells[key] = {
+      value: row?.value ?? null,
+      display: row?.display ?? '—',
+      delta,
+      formatted,
+      heat: formatted ? heatClass(formatted.tone) : '',
+    };
+  }
+  return {
+    warning: plan.warning,
+    basis: subject.basis ?? null,
+    note: subject.note ?? null,
+    cells,
   };
 }

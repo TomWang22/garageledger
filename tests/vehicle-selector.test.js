@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterVehicleOptions, reconcileSlots, removeSlot, stableBaseline} from '../src/vehicle-selector.js';
+import {activeIndexForQuery, filterVehicleOptions, optionOnEnter, reconcileSlots, removeSlot, stableBaseline} from '../src/vehicle-selector.js';
 
 function car(id, name, cls, stars, extra = {}) {
   return {
@@ -122,6 +122,43 @@ test('removeSlot clears a default slot and drops extras', () => {
   assert.deepEqual(removeSlot(['a', 'b'], 0), [null, 'b']);
   assert.deepEqual(removeSlot(['a', 'b', 'c'], 1), ['a', 'c']);
   assert.deepEqual(removeSlot([null, null], 1), [null, null]);
+});
+
+test('optionOnEnter keeps the current car when the query is the selected name', () => {
+  const options = filterVehicleOptions(garage, '');
+  assert.notEqual(options[0].id, 'veneno');
+  assert.equal(activeIndexForQuery(options, 'Lamborghini Veneno', 'Lamborghini Veneno', 'veneno'), options.findIndex((option) => option.id === 'veneno'));
+  assert.equal(activeIndexForQuery(options, 'ven', 'Lamborghini Veneno', 'veneno'), 0);
+
+  const retyped = optionOnEnter({
+    query: 'Lamborghini Veneno',
+    selectedName: 'Lamborghini Veneno',
+    selectedId: 'veneno',
+    options,
+    activeIndex: 0,
+    arrowNavigated: false,
+  });
+  assert.equal(retyped.id, 'veneno');
+
+  const arrowed = optionOnEnter({
+    query: 'Lamborghini Veneno',
+    selectedName: 'Lamborghini Veneno',
+    selectedId: 'veneno',
+    options,
+    activeIndex: 0,
+    arrowNavigated: true,
+  });
+  assert.equal(arrowed.id, options[0].id);
+
+  const typed = optionOnEnter({
+    query: 'ven',
+    selectedName: 'Lamborghini Veneno',
+    selectedId: 'veneno',
+    options: filterVehicleOptions(garage, 'ven'),
+    activeIndex: 0,
+    arrowNavigated: false,
+  });
+  assert.equal(typed.id, 'veneno');
 });
 
 test('stableBaseline keeps the current car and otherwise uses garage order', () => {

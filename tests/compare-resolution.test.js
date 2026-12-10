@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty, ingest, save} from '../src/model.js';
-import {compareValue} from '../src/compare-modes.js';
-import {compareCardResolution} from '../src/compare-resolution.js';
+import {compareDelta, compareValue} from '../src/compare-modes.js';
+import {compareCardResolution, compareLayoutRow} from '../src/compare-resolution.js';
 
 const stock = {rank: 1000, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30};
 const gold = {rank: 4000, top_speed_mph: 230, acceleration: 90, handling: 70, nitro: 60};
@@ -99,4 +99,95 @@ test('compareCardResolution rejects a stale calculated candidate and labels trac
   assert.equal(tracker.stats.top_speed_mph, 205);
   assert.equal(tracker.stats.rank, null);
   assert.equal(tracker.manualRank, 1111);
+});
+
+function capture(revision, displayed) {
+  return {
+    revision,
+    parsed: {
+      speed_unit: 'mph',
+      metrics: {
+        top_speed: {stock: 200, displayed: displayed.top_speed, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 70, displayed: displayed.acceleration, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 40, displayed: displayed.handling, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 30, displayed: displayed.nitro, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+}
+
+function twoCars() {
+  let state = ingest(empty(), {
+    a9garage_export: 1,
+    cars: [
+      {carId: 'car-a', car: 'Alpha', locked: false, star: 5, upgStar: 5, evo: false, oc: false, manualRank: 1500},
+      {carId: 'car-b', car: 'Beta', locked: false, star: 5, upgStar: 5, evo: false, oc: false, manualRank: 1200},
+    ],
+  });
+  state = save(state, 'car-a', {...stock, rank: 2500, top_speed_mph: 210, acceleration: 75, handling: 45, nitro: 35, stars: 5, class: 'B'}, true);
+  state = save(state, 'car-b', {...stock, rank: 2400, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30, stars: 5, class: 'C'}, true);
+  const [alpha, beta] = state.cars;
+  alpha.displayCapture = capture(alpha.revision, {top_speed: 220, acceleration: 80, handling: 50, nitro: 40});
+  beta.displayCapture = capture(beta.revision, {top_speed: 200, acceleration: 70, handling: 40, nitro: 30});
+  return {alpha, beta};
+}
+
+test('compareLayoutRow withholds imported tracker rank deltas and still differences performance', () => {
+  const {alpha, beta} = twoCars();
+  const rawRank = compareDelta(
+    compareValue(alpha, {}, 'tracker_vs_tracker', 'rank').value,
+    compareValue(beta, {}, 'tracker_vs_tracker', 'rank').value,
+  );
+  assert.equal(rawRank, 300);
+
+  const row = compareLayoutRow(alpha, beta, {}, 'tracker_vs_tracker');
+  assert.equal(row.warning, null);
+  assert.equal(row.cells.rank.value, null);
+  assert.equal(row.cells.rank.display, '—');
+  assert.equal(row.cells.rank.delta, null);
+  assert.equal(row.cells.rank.formatted, null);
+  assert.equal(row.cells.rank.heat, '');
+  assert.equal(row.cells.top_speed_mph.delta, 20);
+  assert.deepEqual(row.cells.top_speed_mph.formatted, {text: '+20', tone: 'positive'});
+  assert.equal(row.cells.top_speed_mph.heat, 'heatplus');
+  assert.equal(row.cells.acceleration.heat, 'heatplus');
+  assert.equal(row.cells.handling.delta, 10);
+  assert.equal(row.cells.nitro.delta, 10);
+
+  const opposite = compareLayoutRow(beta, alpha, {}, 'tracker_vs_tracker');
+  assert.equal(opposite.warning, null);
+  assert.equal(opposite.cells.rank.delta, null);
+  assert.equal(opposite.cells.rank.heat, '');
+  assert.equal(opposite.cells.top_speed_mph.delta, -20);
+  assert.equal(opposite.cells.top_speed_mph.heat, 'heatminus');
+
+  const baselineRow = compareLayoutRow(beta, beta, {}, 'tracker_vs_tracker');
+  assert.equal(baselineRow.cells.rank.delta, null);
+  assert.equal(baselineRow.cells.top_speed_mph.delta, null);
+  assert.equal(baselineRow.cells.top_speed_mph.formatted, null);
+});
+
+test('compareLayoutRow does not color verified rank against an intentionally blank tracker rank', () => {
+  const {alpha, beta} = twoCars();
+  const signed = compareDelta(
+    compareValue(alpha, {}, 'current_vs_tracker', 'rank').value,
+    compareValue(beta, {}, 'current_vs_tracker', 'rank', {asBaseline: true}).value,
+  );
+  assert.equal(signed, 1300);
+
+  const row = compareLayoutRow(alpha, beta, {}, 'current_vs_tracker');
+  assert.equal(row.warning, null);
+  assert.equal(row.cells.rank.value, 2500);
+  assert.equal(row.cells.rank.delta, null);
+  assert.equal(row.cells.rank.formatted, null);
+  assert.equal(row.cells.rank.heat, '');
+  assert.equal(row.cells.top_speed_mph.delta, 10);
+  assert.equal(row.cells.top_speed_mph.heat, 'heatplus');
+
+  const verified = compareLayoutRow(alpha, beta, {}, 'current_vs_current');
+  assert.equal(verified.warning, null);
+  assert.equal(verified.cells.rank.delta, 100);
+  assert.deepEqual(verified.cells.rank.formatted, {text: '+100', tone: 'positive'});
+  assert.equal(verified.cells.rank.heat, 'heatplus');
 });

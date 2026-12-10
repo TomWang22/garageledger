@@ -126,7 +126,22 @@ test('deltaPlan compares finite metric pairs and withholds unresolved evidence w
     baseline,
   );
   assert.equal(partial.deltas.top_speed_mph, -5);
+  assert.equal(partial.deltas.acceleration, 72 - 80.5);
+  assert.equal(partial.deltas.handling, -13);
+  assert.equal(partial.deltas.nitro, -8);
   assert.equal(partial.deltas.rank, null);
   assert.equal(partial.deltas.manualRank, null);
-  assert.match(partial.warning, /unresolved/);
+  assert.equal(partial.warning, null);
+
+  const missingRank = deltaPlan(
+    {
+      source: 'tracker',
+      stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
+      manualRank: null,
+    },
+    baseline,
+  );
+  assert.equal(missingRank.deltas.top_speed_mph, -5);
+  assert.equal(missingRank.deltas.rank, null);
+  assert.match(missingRank.warning, /unresolved/);
 });

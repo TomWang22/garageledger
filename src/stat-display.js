@@ -65,9 +65,14 @@ function unresolved(resolution) {
   return !resolution || resolution.stats == null || resolution.source === 'unavailable';
 }
 
+function blankRankIsImported(rows, value) {
+  return value == null && rows.some((row) => row.key === 'manualRank');
+}
+
 /**
  * Per-metric subject − baseline. Unresolved pairs stay null and surface a warning
- * instead of a signed delta. Imported rank is never differenced.
+ * instead of a signed delta. Imported rank is never differenced, and an
+ * intentionally blank rank is not unresolved evidence.
  */
 export function deltaPlan(subject, baseline) {
   if (!baseline) return {warning: null, deltas: {}};
@@ -86,9 +91,18 @@ export function deltaPlan(subject, baseline) {
       deltas[row.key] = null;
       continue;
     }
-    if (blocked || row.value == null || base?.value == null) {
+    if (blocked) {
       deltas[row.key] = null;
       withheld = true;
+      continue;
+    }
+    if (row.value == null || base?.value == null) {
+      deltas[row.key] = null;
+      const subjectImported = row.key === 'rank' && blankRankIsImported(subjectRows, row.value);
+      const baselineImported = row.key === 'rank' && blankRankIsImported(baseRows, base?.value);
+      if ((row.value == null && !subjectImported) || (base?.value == null && !baselineImported)) {
+        withheld = true;
+      }
       continue;
     }
     deltas[row.key] = row.value - base.value;

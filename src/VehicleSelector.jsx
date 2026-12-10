@@ -1,7 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {classBadgeProps} from './class-colors.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
-import {filterVehicleOptions} from './vehicle-selector.js';
+import {activeIndexForQuery, filterVehicleOptions, optionOnEnter} from './vehicle-selector.js';
 
 export {filterVehicleOptions};
 
@@ -23,6 +23,7 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
   const [query, setQuery] = useState(selectedName);
   const [activeIndex, setActiveIndex] = useState(0);
   const activeRef = useRef(null);
+  const arrowNavigated = useRef(false);
   const browsing = !open || query.trim() === '' || query === selectedName;
   const excluded = new Set(excludeIds);
   const options = filterVehicleOptions(cars, browsing ? '' : query)
@@ -46,19 +47,30 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
+        arrowNavigated.current = true;
         setOpen(true);
         setActiveIndex(Math.min(options.length - 1, (open ? active : -1) + 1));
         break;
       case 'ArrowUp':
         event.preventDefault();
+        arrowNavigated.current = true;
         setOpen(true);
         setActiveIndex(Math.max(0, active - 1));
         break;
-      case 'Enter':
+      case 'Enter': {
         if (!open || active < 0) return;
         event.preventDefault();
-        choose(options[active]);
+        const choice = optionOnEnter({
+          query,
+          selectedName,
+          selectedId: value,
+          options,
+          activeIndex: active,
+          arrowNavigated: arrowNavigated.current,
+        });
+        if (choice) choose(choice);
         break;
+      }
       case 'Escape':
         event.preventDefault();
         setQuery(selectedName);
@@ -83,6 +95,7 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
         autoComplete="off"
         value={shown}
         onFocus={() => {
+          arrowNavigated.current = false;
           const index = options.findIndex((option) => option.id === value);
           setQuery(selectedName);
           setActiveIndex(index >= 0 ? index : 0);
@@ -93,8 +106,13 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
           setOpen(false);
         }}
         onChange={(event) => {
-          setQuery(event.target.value);
-          setActiveIndex(0);
+          const nextQuery = event.target.value;
+          arrowNavigated.current = false;
+          setQuery(nextQuery);
+          const browsingNext = nextQuery.trim() === '' || nextQuery === selectedName;
+          const nextOptions = filterVehicleOptions(cars, browsingNext ? '' : nextQuery)
+            .filter((option) => option.id === value || !excluded.has(option.id));
+          setActiveIndex(activeIndexForQuery(nextOptions, nextQuery, selectedName, value));
           setOpen(true);
         }}
         onKeyDown={onKeyDown}
@@ -116,7 +134,10 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
                 aria-selected={option.id === value}
                 className={index === active ? 'vehicle-option is-active' : 'vehicle-option'}
                 ref={index === active ? activeRef : null}
-                onMouseEnter={() => setActiveIndex(index)}
+                onMouseEnter={() => {
+                  arrowNavigated.current = true;
+                  setActiveIndex(index);
+                }}
                 onClick={() => choose(option)}
               >
                 <VehicleArtwork carId={option.id} size="thumb" alt="" />
