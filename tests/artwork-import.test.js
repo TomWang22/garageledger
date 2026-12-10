@@ -598,6 +598,7 @@ test('client manifest overlay points at the dev asset and does not invent remote
 test('collection cards expose artwork import, change, remove, and a rights declaration', () => {
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   const page = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  const hook = fs.readFileSync(new URL('../src/use-operator-artwork.js', import.meta.url), 'utf8');
   const server = fs.readFileSync(new URL('../server/local.mjs', import.meta.url), 'utf8');
   const artwork = fs.readFileSync(new URL('../src/VehicleArtwork.jsx', import.meta.url), 'utf8');
   assert.match(card, /Artwork…/);
@@ -605,8 +606,9 @@ test('collection cards expose artwork import, change, remove, and a rights decla
   assert.match(card, /X-Artwork-Rights/);
   assert.match(card, /artworkApi/);
   assert.match(page, /artworkApi/);
-  assert.match(page, /dev\/artwork-manifest/);
-  assert.match(page, /applyArtworkManifest/);
+  assert.match(page, /useOperatorArtwork/);
+  assert.match(hook, /dev\/artwork-manifest/);
+  assert.match(hook, /applyArtworkManifest/);
   assert.match(server, /dispatchArtworkDevRequest/);
   assert.doesNotMatch(server, /express\.static|serve-static/);
   assert.match(artwork, /loading="lazy"/);

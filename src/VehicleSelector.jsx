@@ -14,7 +14,7 @@ function selectedOption(cars, value) {
  * Manufacturer/model combobox. Focus stays on the input.
  * ArrowUp/ArrowDown move the active option, Enter selects it, Escape closes.
  */
-export function VehicleSelector({value = null, onChange, cars = [], label = 'Vehicle', excludeIds = []}) {
+export function VehicleSelector({value = null, onChange, cars = [], label = 'Vehicle', excludeIds = [], registry}) {
   const listId = useId();
   const labelId = useId();
   const selected = selectedOption(cars, value);
@@ -144,7 +144,7 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
                 }}
                 onClick={() => choose(option)}
               >
-                <VehicleArtwork carId={option.id} size="thumb" alt="" />
+                <VehicleArtwork carId={option.id} size="thumb" alt="" registry={registry} />
                 <span className={badge.className}>{badge.letter}</span>
                 <span className="vehicle-option-name">{option.name}</span>
                 <span className="vehicle-option-stars">★ {option.stars ?? '—'}/{option.maxStars ?? '?'}</span>

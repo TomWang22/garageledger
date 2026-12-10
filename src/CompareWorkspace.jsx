@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
+import {useOperatorArtwork} from './use-operator-artwork.js';
 import {compareCardResolution, compareLayoutRow} from './compare-resolution.js';
 import {
   COMPARE_MODES,
@@ -37,6 +38,7 @@ function CompareResults({
   baselineId,
   setBaselineId,
   onRemove,
+  registry,
 }) {
   const [mode, setMode] = useState('current_vs_current');
   const [sortKey, setSortKey] = useState('rank');
@@ -117,7 +119,7 @@ function CompareResults({
             const resolution = compareCardResolution(c, catalog, mode, {asBaseline});
             return (
               <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
-                <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} />
+                <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} registry={registry} />
                 <VehicleIdentity car={c} />
                 <div className="compare-card-notes">
                   {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
@@ -185,12 +187,14 @@ function CompareResults({
 }
 
 export function CompareWorkspace(props) {
+  const {registry} = useOperatorArtwork(props.artworkApi);
   return (
     <ComparePage
       cars={props.cars}
       selection={props.selection}
       setSelection={props.setSelection}
       filters={props.filters}
+      registry={registry}
     >
       {(slot) => (
         <CompareResults
@@ -203,6 +207,7 @@ export function CompareWorkspace(props) {
           baselineId={slot.baselineId}
           setBaselineId={slot.setBaselineId}
           onRemove={slot.onRemove}
+          registry={registry}
         />
       )}
     </ComparePage>
