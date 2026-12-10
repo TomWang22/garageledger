@@ -6,6 +6,10 @@ import {actual, metrics} from './model.js';
 import {preview, attributes} from './quick-config.js';
 import {resolveIdentity} from './identity-map.js';
 import {makeAcquisitionCandidate} from './acquisition-reconcile.js';
+import {
+  stockConfigurationEligibility,
+  isStockPartsConfirmedZero,
+} from './stock-config.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
@@ -223,4 +227,34 @@ export function summarizeBlockers(rows) {
     }
   }
   return out;
+}
+
+/** Stock installed-parts confirmation queue (separate from calculated-candidate save). */
+export function planStockConfigurationConfirmations(cars, catalog = {}) {
+  const active = (cars || []).filter((c) => c.active && !c.raw?.locked);
+  const rows = [];
+  for (const car of active) {
+    const eligibility = stockConfigurationEligibility(car, catalog);
+    const already = car.configurationConfirmation?.kind === 'user_confirmed_stock_configuration'
+      && isStockPartsConfirmedZero(car.parts);
+    rows.push({
+      id: car.raw.carId,
+      name: car.raw.car,
+      class: car.class || catalog[car.raw.carId]?.class || null,
+      ownedStars: car.raw.star,
+      profile: car.raw.upgStar,
+      revision: car.revision,
+      eligible: eligibility.ok && !already,
+      alreadyConfirmed: already,
+      reasons: eligibility.reasons,
+      category: 'stock_profile_confirmation',
+    });
+  }
+  const eligible = rows.filter((r) => r.eligible);
+  return {
+    rows,
+    eligible,
+    alreadyConfirmed: rows.filter((r) => r.alreadyConfirmed).length,
+    ineligible: rows.filter((r) => !r.eligible && !r.alreadyConfirmed).length,
+  };
 }

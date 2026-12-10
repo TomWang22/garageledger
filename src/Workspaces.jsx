@@ -100,11 +100,15 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
               <h2>{cov.exact_installed_remaining_complete}/{cov.cars}</h2>
             </article>
             <article>
+              <small>Stock config confirmed</small>
+              <h2>{cov.stock_configuration_confirmed}/{cov.cars}</h2>
+            </article>
+            <article>
               <small>Installed · exact records</small>
               <h2>{known.length ? number(spent) : '—'}</h2>
             </article>
             <article>
-              <small>Remaining · exact records</small>
+              <small>Remaining · config-confirmed</small>
               <h2>{known.length ? number(left) : '—'}</h2>
             </article>
           </div>
@@ -113,10 +117,13 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
               Upgrade-cost provider conflicts withholding schedules: {cov.upgrade_cost_conflicts}.
               Stock→profile projection known for {cov.stock_to_selected_profile.known}/{cov.cars} cars
               ({number(cov.stock_to_selected_profile.sum)} credits).
+              Configuration-confirmed remaining credits: {number(cov.configuration_confirmed_remaining_credits.sum)}
+              ({cov.configuration_confirmed_remaining_credits.known} cars).
             </p>
             <p className="muted">
               Profile→max is a theoretical endpoint split using imported <code>upgStar</code> — not confirmed remaining cost.
-              Exact remaining stays {cov.exact_installed_remaining_complete}/{cov.cars} until installed stage/common/rare/epic counts are recorded.
+              Exact remaining uses confirmed installed stage/common/rare/epic counts against the selected reference schedule
+              (credits only; trade-coin not applicable in acquired schedules). Not independently verified spending.
             </p>
           </article>
           {partial.length > 0 && (

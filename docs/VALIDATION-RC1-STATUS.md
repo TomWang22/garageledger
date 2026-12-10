@@ -60,3 +60,9 @@ Disagreeing cells span Ferrari 12 Cilindri, Aventador SVJ Roadster, Murciélago 
 - Explicit calculation catalog policy (`merged_strict` default / `asec_only` / `a9_only`) via `state.catalogViews` without relaxing merge. Measured batch eligibility: merged **259**, ASEC **263**, A9 **259**. Focus cars recover under ASEC-only while merged stays blocked.
 - Speed profile probe on 62 ambiguities: **0** safe unique unit resolutions; originals retained.
 - Independent in-game validation remains **0/276**.
+
+## Stock configuration confirmation (post-PR #21)
+
+- Garage Completion supports explicit stock installed-parts confirmation (16 standard fields → confirmed zero) with provenance `user_confirmed_stock_configuration`.
+- Tracker [Stock Upg] does not authorize confirmation. Candidates batch save remains separate (no parts writes).
+- Validation-slot acceptance (ASEC-only): eligible **70**, confirmed **70**, exact remaining coverage **70/276**, configuration-confirmed remaining credits summed for those 70. Policy switch preserves confirmed parts; merged/A9 recalculate/withhold schedules as before. `local` untouched. Not independent in-game verification.

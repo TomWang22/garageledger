@@ -100,6 +100,9 @@ export function investmentCoverage(cars, catalog) {
   let profileToMaxKnown = 0;
   let stockToProfileSum = 0;
   let stockToProfileKnown = 0;
+  let stockConfigConfirmed = 0;
+  let configConfirmedRemainingSum = 0;
+  let configConfirmedRemainingKnown = 0;
 
   for (const car of cars) {
     const ref = catalog?.[car.raw.carId];
@@ -124,18 +127,95 @@ export function investmentCoverage(cars, catalog) {
         stockToProfileKnown++;
       }
     }
+    if (car.configurationConfirmation?.kind === 'user_confirmed_stock_configuration') stockConfigConfirmed++;
     const inv = investment(car, ref);
-    if (inv.installed != null) exactComplete++;
+    if (inv.installed != null) {
+      exactComplete++;
+      if (inv.remaining != null) {
+        configConfirmedRemainingSum += inv.remaining;
+        configConfirmedRemainingKnown++;
+      }
+    }
   }
 
   return {
     cars: cars.length,
     reference_schedule_complete: referenceComplete,
     exact_installed_remaining_complete: exactComplete,
+    stock_configuration_confirmed: stockConfigConfirmed,
+    configuration_confirmed_remaining_credits: {
+      sum: configConfirmedRemainingKnown ? configConfirmedRemainingSum : null,
+      known: configConfirmedRemainingKnown,
+    },
     upgrade_cost_conflicts: costConflict,
     stock_to_max: {sum: stockToMaxKnown ? stockToMaxSum : null, known: stockToMaxKnown},
     stock_to_selected_profile: {sum: stockToProfileKnown ? stockToProfileSum : null, known: stockToProfileKnown},
     selected_profile_to_max: {sum: profileToMaxKnown ? profileToMaxSum : null, known: profileToMaxKnown},
+  };
+}
+
+/**
+ * Currency/part breakdown for configuration-confirmed remaining.
+ * Credits come from upgrade_costs; trade coins are not in the acquired schedule → not_applicable.
+ */
+export function investmentBreakdown(car, ref) {
+  const inv = investment(car, ref);
+  const rows = costRows(ref);
+  const sched = referenceSchedule(ref);
+  const confirmedStock = car?.configurationConfirmation?.kind === 'user_confirmed_stock_configuration';
+  const basis = inv.remaining != null
+    ? (confirmedStock
+      ? 'configuration_confirmed_reference_remaining'
+      : 'configuration_confirmed_reference_remaining')
+    : (sched.complete ? 'installed_parts_incomplete' : 'reference_schedule_incomplete');
+
+  const importRemaining = {common: 0, rare: 0, epic: 0};
+  const importInstalled = {common: 0, rare: 0, epic: 0};
+  let eipRemaining = 0;
+  let eipInstalled = 0;
+  let eipTotal = 0;
+  if (inv.remaining != null && rows) {
+    for (const r of rows) {
+      const count = car.parts?.[r.metric]?.[r.kind];
+      const installed = Number.isInteger(count) && count >= r.slot;
+      if (r.kind === 'common' || r.kind === 'rare' || r.kind === 'epic') {
+        if (installed) importInstalled[r.kind]++;
+        else importRemaining[r.kind]++;
+      }
+      if (r.kind === 'epic') {
+        eipTotal++;
+        if (installed) eipInstalled++;
+        else eipRemaining++;
+      }
+    }
+  }
+
+  return {
+    basis,
+    credits: {
+      installed: inv.installed,
+      remaining: inv.remaining,
+      known: inv.known,
+      total_slots: inv.total,
+      status: inv.remaining != null ? 'known' : 'unknown',
+    },
+    import_parts: {
+      remaining: importRemaining,
+      installed: importInstalled,
+      status: inv.remaining != null ? 'known' : 'unknown',
+      note: 'Import-part slot counts from upgrade_costs common/rare/epic rows — separate from credit totals',
+    },
+    eip: {
+      total_applicable: inv.remaining != null ? eipTotal : null,
+      installed: inv.remaining != null ? eipInstalled : null,
+      remaining: inv.remaining != null ? eipRemaining : null,
+      status: inv.remaining != null ? 'known' : 'unknown',
+    },
+    trade_coin: {
+      status: 'not_applicable',
+      note: 'Trade-coin costs are not present in acquired ASEC/A9 upgrade_costs schedules',
+    },
+    note: 'Configuration-confirmed, reference-based remaining — not independently verified spending',
   };
 }
 
