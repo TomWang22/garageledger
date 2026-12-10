@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
+import {useOperatorArtwork} from './use-operator-artwork.js';
 import {compareCardResolution, compareLayoutRow} from './compare-resolution.js';
 import {
   COMPARE_MODES,
@@ -37,6 +38,7 @@ function CompareResults({
   baselineId,
   setBaselineId,
   onRemove,
+  registry,
 }) {
   const [mode, setMode] = useState('current_vs_current');
   const [sortKey, setSortKey] = useState('rank');
@@ -110,24 +112,26 @@ function CompareResults({
       {!selected.length ? (
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
       ) : tab === 'Cards' && selected.length <= 4 ? (
-        <div className="cards compare-scroll">
+        <div className="cards compare-cards compare-scroll" data-vehicles={selected.length}>
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
             const asBaseline = isBaseline && opposite;
             const resolution = compareCardResolution(c, catalog, mode, {asBaseline});
             return (
               <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
-                <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} />
+                <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} registry={registry} />
                 <VehicleIdentity car={c} />
-                {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
-                {asBaseline ? (
+                <div className="compare-card-notes">
+                  {isBaseline ? <p className="gold compare-card-note">Baseline</p> : null}
+                  {asBaseline ? (
+                    <p className="muted compare-card-note">
+                      Showing opposite evidence side for this mode (not the same source as the other cards).
+                    </p>
+                  ) : null}
                   <p className="muted compare-card-note">
-                    Showing opposite evidence side for this mode (not the same source as the other cards).
+                    {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
                   </p>
-                ) : null}
-                <p className="muted compare-card-note">
-                  {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
-                </p>
+                </div>
                 <StatDisplay
                   resolution={resolution}
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}
@@ -183,12 +187,14 @@ function CompareResults({
 }
 
 export function CompareWorkspace(props) {
+  const {registry} = useOperatorArtwork(props.artworkApi);
   return (
     <ComparePage
       cars={props.cars}
       selection={props.selection}
       setSelection={props.setSelection}
       filters={props.filters}
+      registry={registry}
     >
       {(slot) => (
         <CompareResults
@@ -201,6 +207,7 @@ export function CompareWorkspace(props) {
           baselineId={slot.baselineId}
           setBaselineId={slot.setBaselineId}
           onRemove={slot.onRemove}
+          registry={registry}
         />
       )}
     </ComparePage>

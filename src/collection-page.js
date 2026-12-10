@@ -76,19 +76,34 @@ export function refreshPlanStamp(cars, catalog, catalogPolicy) {
   return stamp;
 }
 
+function perAssetEntries(table) {
+  const kept = {};
+  for (const [id, entry] of Object.entries(table)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || entry.authorized !== true) continue;
+    const local = typeof entry.localOverride === 'string' && entry.localOverride;
+    const remote = typeof entry.remoteUrl === 'string' && entry.remoteUrl;
+    if (!local && !remote) continue;
+    kept[id] = {...entry};
+  }
+  return kept;
+}
+
 /**
- * Node can read private/image-registry when reuse is authorized.
- * The browser bundle has no filesystem and must not import the map, so this
- * returns an empty unauthorized registry and the cards keep placeholders.
- * The result is display-only. Callers must not store it on workspace state.
+ * Node can read private/image-registry. The browser bundle has no filesystem
+ * and must not import the map, so a failed read stays empty and cards use the
+ * silhouette. Provider-gated remote rows are dropped unless that gate is open.
+ * Per-asset authorized locals still pass through. Callers must not store the
+ * result on workspace state.
  */
 export function collectionImageRegistry(load = loadImageRegistry) {
   try {
     const loaded = load();
     const table = loaded?.byCarId;
-    if (loaded?.authorized === true && table && typeof table === 'object' && !Array.isArray(table)) {
-      return {authorized: true, byCarId: table};
+    if (!table || typeof table !== 'object' || Array.isArray(table)) {
+      return {authorized: false, byCarId: {}};
     }
+    if (loaded?.authorized === true) return {authorized: true, byCarId: table};
+    return {authorized: false, byCarId: perAssetEntries(table)};
   } catch {
     /* private/ is unreadable here */
   }

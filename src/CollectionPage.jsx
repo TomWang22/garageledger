@@ -1,7 +1,8 @@
 import React, {useMemo, useState} from 'react';
-import {collectionImageRegistry, sortCollectionCars} from './collection-page.js';
+import {sortCollectionCars} from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
+import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
 
 const SORTS = [
@@ -25,12 +26,13 @@ export function CollectionPage({
   onEdit,
   onCommit,
   storage,
+  artworkApi,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortKey, setSortKey] = useState('garage');
   const [density, setDensity] = useState('comfortable');
-  const [registry] = useState(() => collectionImageRegistry());
+  const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
   const rows = useMemo(
     () => sortCollectionCars(cars, mode, catalog, sortKey),
     [cars, mode, catalog, sortKey],
@@ -60,31 +62,29 @@ export function CollectionPage({
             </button>
           ))}
         </div>
-        <div className="collection-controls">
-          <label>
-            Sort{' '}
-            <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
-              {SORTS.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <div className="tabs" role="group" aria-label="Collection density">
-            <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
-            <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
-          </div>
+        <label>
+          Sort{' '}
+          <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
+            {SORTS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <div className="tabs" role="group" aria-label="Collection density">
+          <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
+          <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
         </div>
+        <RefreshCandidatesPanel
+          cars={garage ?? cars}
+          state={state}
+          catalog={catalog}
+          catalogPolicy={catalogPolicy}
+          catalogPolicyOptions={catalogPolicyOptions}
+          onCatalogPolicy={onCatalogPolicy}
+          workspaceId={workspaceId}
+          onCommit={onCommit}
+        />
       </div>
-      <RefreshCandidatesPanel
-        cars={garage ?? cars}
-        state={state}
-        catalog={catalog}
-        catalogPolicy={catalogPolicy}
-        catalogPolicyOptions={catalogPolicyOptions}
-        onCatalogPolicy={onCatalogPolicy}
-        workspaceId={workspaceId}
-        onCommit={onCommit}
-      />
       <p className="muted">{rows.length} cars · {mode}</p>
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
@@ -94,6 +94,8 @@ export function CollectionPage({
               car={car}
               resolution={resolution}
               registry={registry}
+              artworkApi={artworkApi}
+              onArtworkChange={refreshArtwork}
               selected={selection.includes(car.raw.carId)}
               onToggleCompare={onToggleCompare}
               onEdit={onEdit}

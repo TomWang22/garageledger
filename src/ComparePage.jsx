@@ -12,6 +12,7 @@ export function ComparePage({
   selection = [],
   setSelection,
   filters,
+  registry,
   children,
 }) {
   const selectionKey = selection.join('\0');
@@ -48,9 +49,9 @@ export function ComparePage({
   }
 
   return (
-    <>
+    <div className="compare-layout">
       {filters}
-      <div className="compare-selectors">
+      <div className="compare-selectors" data-vehicles={slots.length}>
         {slots.map((id, index) => (
           <div className="compare-selector" key={`${index}:${id ?? 'empty'}`}>
             <VehicleSelector
@@ -59,6 +60,7 @@ export function ComparePage({
               label={`Vehicle ${index + 1}`}
               excludeIds={slots.filter((slotId, slotIndex) => slotIndex !== index && slotId)}
               onChange={(nextId) => replaceAt(index, nextId)}
+              registry={registry}
             />
             <button
               type="button"
@@ -77,6 +79,6 @@ export function ComparePage({
       {typeof children === 'function'
         ? children({baselineId: baseline, setBaselineId, onRemove: (id) => removeAt(slots.indexOf(id))})
         : children}
-    </>
+    </div>
   );
 }

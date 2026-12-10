@@ -14,7 +14,7 @@ function selectedOption(cars, value) {
  * Manufacturer/model combobox. Focus stays on the input.
  * ArrowUp/ArrowDown move the active option, Enter selects it, Escape closes.
  */
-export function VehicleSelector({value = null, onChange, cars = [], label = 'Vehicle', excludeIds = []}) {
+export function VehicleSelector({value = null, onChange, cars = [], label = 'Vehicle', excludeIds = [], registry}) {
   const listId = useId();
   const labelId = useId();
   const selected = selectedOption(cars, value);
@@ -132,7 +132,11 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
                 id={`${listId}-option-${index}`}
                 role="option"
                 aria-selected={option.id === value}
-                className={index === active ? 'vehicle-option is-active' : 'vehicle-option'}
+                className={[
+                  'vehicle-option',
+                  index === active ? 'is-active' : '',
+                  option.id === value ? 'is-selected' : '',
+                ].filter(Boolean).join(' ')}
                 ref={index === active ? activeRef : null}
                 onMouseEnter={() => {
                   arrowNavigated.current = true;
@@ -140,7 +144,7 @@ export function VehicleSelector({value = null, onChange, cars = [], label = 'Veh
                 }}
                 onClick={() => choose(option)}
               >
-                <VehicleArtwork carId={option.id} size="thumb" alt="" />
+                <VehicleArtwork carId={option.id} size="thumb" alt="" registry={registry} />
                 <span className={badge.className}>{badge.letter}</span>
                 <span className="vehicle-option-name">{option.name}</span>
                 <span className="vehicle-option-stars">★ {option.stars ?? '—'}/{option.maxStars ?? '?'}</span>
