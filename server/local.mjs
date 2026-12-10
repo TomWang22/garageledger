@@ -37,7 +37,8 @@ function reply(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function readBody(req, limit = 20_000_000) {
+// Personal garage snapshots with display captures exceed 20MB JSON (~32MB measured).
+async function readBody(req, limit = 64_000_000) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
