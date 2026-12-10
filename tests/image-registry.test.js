@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  artworkDisplayStatus,
   artworkUsesPlaceholder,
   createArtworkQueue,
   handleArtworkError,
@@ -205,6 +206,42 @@ test('default reader uses the private registry directory and stays unauthorized 
   }
 });
 
+test('artwork queue reuses a released slot so later acquires proceed', async () => {
+  const queue = createArtworkQueue(6);
+  const held = [];
+  for (let i = 0; i < 6; i++) held.push(queue.acquire());
+  await Promise.all(held);
+  assert.equal(queue.active, 6);
+  let seventhGranted = false;
+  const seventh = queue.acquire().then(() => {
+    seventhGranted = true;
+  });
+  await Promise.resolve();
+  assert.equal(seventhGranted, false);
+  assert.equal(queue.waiting, 1);
+  queue.release();
+  await seventh;
+  assert.equal(seventhGranted, true);
+  assert.equal(queue.active, 6);
+  assert.equal(queue.waiting, 0);
+  for (let i = 0; i < 6; i++) queue.release();
+  assert.equal(queue.active, 0);
+  const again = [];
+  for (let i = 0; i < 6; i++) again.push(queue.acquire());
+  await Promise.all(again);
+  assert.equal(queue.active, 6);
+  assert.equal(queue.waiting, 0);
+  for (let i = 0; i < 6; i++) queue.release();
+  assert.equal(queue.active, 0);
+});
+
+test('artwork display status is ready only while the image is showing', () => {
+  assert.equal(artworkDisplayStatus({showing: true, waiting: false, status: 'ready'}), 'ready');
+  assert.equal(artworkDisplayStatus({showing: false, waiting: true, status: 'ready'}), 'waiting');
+  assert.equal(artworkDisplayStatus({showing: false, waiting: false, status: 'placeholder'}), 'placeholder');
+  assert.equal(artworkDisplayStatus({showing: false, waiting: false, status: 'unauthorized'}), 'unauthorized');
+});
+
 test('artwork queue grants at most 6 concurrent slots', async () => {
   const queue = createArtworkQueue(6);
   let granted = 0;
@@ -260,6 +297,9 @@ test('VehicleArtwork uses lazy loading, a fixed aspect, the error callback, and 
   assert.match(src, /handleArtworkError/);
   assert.match(src, /artworkQueue/);
   assert.match(src, /onError/);
+  assert.match(src, /onLoad=\{releaseSlot\}/);
+  assert.match(src, /releaseSlot\(\)/);
+  assert.match(src, /artworkDisplayStatus/);
   assert.match(src, /16 \/ 9/);
   assert.match(src, /thumb/);
   assert.match(src, /card/);

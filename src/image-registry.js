@@ -120,6 +120,25 @@ export function resolveVehicleImage(carId, registry) {
   return {status: 'ready', url, sizeHint};
 }
 
+/**
+ * Frame attribute. `ready` only while the img is mounted.
+ * A resolved url still waiting on the queue is `waiting`.
+ */
+export function artworkDisplayStatus({showing, waiting, status}) {
+  if (showing) return 'ready';
+  if (waiting) return 'waiting';
+  switch (status) {
+    case 'ready':
+    case 'placeholder':
+    case 'unauthorized':
+      return status;
+    default: {
+      const unexpected = status;
+      throw new Error(`Unexpected artwork status: ${String(unexpected)}`);
+    }
+  }
+}
+
 /** True when VehicleArtwork should draw the branded placeholder instead of an img. */
 export function artworkUsesPlaceholder(resolution) {
   return !resolution || resolution.status !== 'ready' || typeof resolution.url !== 'string' || !resolution.url;
