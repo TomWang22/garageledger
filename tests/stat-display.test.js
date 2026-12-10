@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatDelta, statRows, deltaPlan} from '../src/stat-display.js';
+import {collectionMetricLabel, formatDelta, formatMetricDisplay, statRows, deltaPlan} from '../src/stat-display.js';
 import {provenanceIncludes} from '../src/confirmation-provenance.js';
 
 const fullStats = {
@@ -37,6 +37,19 @@ test('formatDelta withholds non-finite values', () => {
   assert.equal(formatDelta('12'), null);
 });
 
+test('collection metric labels keep Top speed on one line and put mph on the value', () => {
+  assert.equal(collectionMetricLabel('top_speed_mph', 'Top speed (mph)'), 'Top speed');
+  assert.equal(collectionMetricLabel('acceleration', 'Acceleration'), 'Acceleration');
+  assert.equal(collectionMetricLabel('handling', 'Handling'), 'Handling');
+  assert.equal(collectionMetricLabel('nitro', 'Nitro'), 'Nitro');
+  assert.equal(collectionMetricLabel('rank', 'Rank'), 'Rank');
+  assert.equal(collectionMetricLabel('manualRank', 'Imported rank'), 'Imported rank');
+  assert.equal(formatMetricDisplay('top_speed_mph', '124.9'), '124.9 mph');
+  assert.equal(formatMetricDisplay('top_speed_mph', '—'), '—');
+  assert.equal(formatMetricDisplay('acceleration', '80.50'), '80.50');
+  assert.equal(formatMetricDisplay('rank', '3000'), '3000');
+});
+
 test('statRows are MPH-first with tabular precision and an em dash for unknown', () => {
   const rows = statRows({
     source: 'calculated',
@@ -52,13 +65,13 @@ test('statRows are MPH-first with tabular precision and an em dash for unknown',
     'rank',
   ]);
   assert.deepEqual(rows.map((row) => row.label), [
-    'Top speed (mph)',
+    'Top speed',
     'Acceleration',
     'Handling',
     'Nitro',
     'Rank',
   ]);
-  assert.equal(rows[0].display, '215.5');
+  assert.equal(rows[0].display, '215.5 mph');
   assert.equal(rows[1].display, '80.50');
   assert.equal(rows[2].display, '50.00');
   assert.equal(rows[3].display, '40.25');
@@ -75,7 +88,7 @@ test('statRows labels imported rank only when manual rank is set and calculated 
     stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
     manualRank: 900,
   });
-  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205.0');
+  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205.0 mph');
   assert.equal(rows.find((row) => row.key === 'rank').display, '—');
   const imported = rows.at(-1);
   assert.equal(imported.key, 'manualRank');
