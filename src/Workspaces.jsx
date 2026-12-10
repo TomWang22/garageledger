@@ -112,6 +112,10 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
               <h2>{cov.no_eip_configuration_confirmed}/{cov.cars}</h2>
             </article>
             <article>
+              <small>Selected-profile confirmed</small>
+              <h2>{cov.selected_profile_configuration_confirmed}/{cov.cars}</h2>
+            </article>
+            <article>
               <small>Acceptance tooling (not personal)</small>
               <h2>{cov.acceptance_tooling_configuration_confirmed}/{cov.cars}</h2>
             </article>
