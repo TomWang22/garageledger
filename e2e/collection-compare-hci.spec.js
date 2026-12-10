@@ -139,8 +139,17 @@ function navButton(page, name) {
   return page.getByRole('complementary').getByRole('button', {name, exact: true});
 }
 
+let acceptNextDialog = null;
+
 function rejectDialogs(page) {
   page.on('dialog', async (dialog) => {
+    if (acceptNextDialog) {
+      const gate = acceptNextDialog;
+      acceptNextDialog = null;
+      gate.message = dialog.message();
+      await dialog.accept();
+      return;
+    }
     const message = dialog.message();
     await dialog.dismiss();
     throw new Error(`Unexpected dialog: ${message}`);
@@ -168,6 +177,7 @@ async function revisionOf(request, id) {
 }
 
 test.beforeEach(async ({page}) => {
+  acceptNextDialog = null;
   rejectDialogs(page);
   await page.addInitScript(() => {
     for (const key of Object.keys(localStorage)) {
@@ -275,18 +285,38 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
   await expect(page.locator('.workspace-note')).toContainText(ACCEPT);
   await navButton(page, 'My Garage').click();
   await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
-  await page.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
-  await expect(page.locator('.refresh-note')).toContainText('ASEC-only profiles');
-  await expect(page.locator('.refresh-note')).toContainText('never refreshed automatically');
-  await page.getByRole('button', {name: 'Preview refresh'}).click();
-  const preview = page.locator('.refresh-summary');
+  await expect(page.locator('.collection-toolbar')).toBeVisible();
+  await expect(page.locator('.refresh-note')).toHaveCount(0);
+  await expect(page.getByLabel('Search cars')).toBeVisible();
+  await expect(page.locator('.vehicle-config', {hasText: 'Unconfirmed'})).toHaveCount(3);
+  await page.getByRole('button', {name: 'Refresh…', exact: true}).click();
+  const dialog = page.getByRole('dialog', {name: 'Refresh calculated candidates'});
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
+  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source-note', {hasText: 'Unverified'})).toHaveCount(1);
+  await dialog.getByText('How refresh works').click();
+  await expect(dialog.locator('.refresh-note')).toContainText('ASEC-only profiles');
+  await expect(dialog.locator('.refresh-note')).toContainText('never refreshed automatically');
+  await expect(dialog.locator('.refresh-note')).toContainText('Nothing is written until you apply');
+  await dialog.getByRole('button', {name: 'Preview refresh'}).click();
+  const preview = dialog.locator('.refresh-summary');
   await expect(preview).toContainText('Eligible 1');
   await expect(preview).toContainText('Blocked 1');
   await expect(preview).toContainText('Unchanged 1');
-  await page.getByText('Blocked reasons').click();
-  await expect(page.getByText('modifier configuration: 1')).toBeVisible();
-  await expect(page.getByRole('button', {name: 'Apply eligible'})).toBeEnabled();
+  await dialog.getByText('Blocked reasons').click();
+  await expect(dialog.getByText('modifier configuration: 1')).toBeVisible();
+  await expect(dialog.getByRole('button', {name: 'Apply eligible'})).toBeEnabled();
   await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  const gate = {message: ''};
+  acceptNextDialog = gate;
+  await dialog.getByRole('button', {name: 'Apply eligible'}).click();
+  expect(gate.message).toMatch(/personal-garage-hci-accept/);
+  expect(gate.message).toMatch(/never refreshed automatically/i);
+  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(2);
+  await expect(page.locator('.vehicle-source-note', {hasText: 'Unverified'})).toHaveCount(2);
+  await expect(page.locator('.vehicle-config', {hasText: 'Unconfirmed'})).toHaveCount(3);
+  await expect(dialog.getByRole('button', {name: 'Apply eligible'})).toBeDisabled();
 });
 
 test('hci audit screenshots of the isolated garage', async ({page}) => {

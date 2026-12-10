@@ -95,31 +95,29 @@ export function CollectionPage({
             </button>
           ))}
         </div>
-        <div className="collection-controls">
-          <label>
-            Sort{' '}
-            <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
-              {SORTS.map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <div className="tabs" role="group" aria-label="Collection density">
-            <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
-            <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
-          </div>
+        <label>
+          Sort{' '}
+          <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
+            {SORTS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <div className="tabs" role="group" aria-label="Collection density">
+          <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
+          <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
         </div>
+        <RefreshCandidatesPanel
+          cars={garage ?? cars}
+          state={state}
+          catalog={catalog}
+          catalogPolicy={catalogPolicy}
+          catalogPolicyOptions={catalogPolicyOptions}
+          onCatalogPolicy={onCatalogPolicy}
+          workspaceId={workspaceId}
+          onCommit={onCommit}
+        />
       </div>
-      <RefreshCandidatesPanel
-        cars={garage ?? cars}
-        state={state}
-        catalog={catalog}
-        catalogPolicy={catalogPolicy}
-        catalogPolicyOptions={catalogPolicyOptions}
-        onCatalogPolicy={onCatalogPolicy}
-        workspaceId={workspaceId}
-        onCommit={onCommit}
-      />
       <p className="muted">{rows.length} cars · {mode}</p>
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
