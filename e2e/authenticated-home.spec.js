@@ -239,10 +239,12 @@ test.describe('PR #39 authenticated Home acceptance', () => {
     await page.goto('/app');
     await expectLoadedHome(page);
     const baseline = await workspaceSnapshot(page);
+    const policyKey = `garageledger.ui.catalogPolicy.v1:${EXPECTED_OWNER}`;
     expect(baseline).toMatchObject({records: 300, unlocked: 276, candidates: 263});
     const homePolicy = page.getByLabel('Home reference catalog policy');
 
     await homePolicy.selectOption('merged_strict');
+    expect(await page.evaluate((key) => localStorage.getItem(key), policyKey)).toBe('merged_strict');
     await page.getByRole('navigation', {name: 'Garage sections'})
       .getByRole('button', {name: 'Analytics', exact: true}).click();
     await expectPerformance(page, {exact: 216, tracker: 49, available: 265});
@@ -260,6 +262,7 @@ test.describe('PR #39 authenticated Home acceptance', () => {
     await homePolicy.selectOption('asec_only');
     await page.reload();
     await expect(page.getByLabel('Home reference catalog policy')).toHaveValue('asec_only');
+    expect(await page.evaluate((key) => localStorage.getItem(key), policyKey)).toBe('asec_only');
     await page.getByRole('navigation', {name: 'Garage sections'})
       .getByRole('button', {name: 'Analytics', exact: true}).click();
     await expectPerformance(page, {exact: 227, tracker: 49, available: 276});
