@@ -7,6 +7,7 @@ import {
   garageHasAsecAlignedCandidates,
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
+import {ConfigurationEditor} from './ConfigurationEditor.jsx';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
@@ -29,7 +30,8 @@ export function CollectionPage({
   workspaceId,
   selection = [],
   onToggleCompare,
-  onEdit,
+  onManualStats,
+  onAdvancedParts,
   onCommit,
   storage,
   artworkApi,
@@ -40,7 +42,9 @@ export function CollectionPage({
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortKey, setSortKey] = useState('garage');
   const [density, setDensity] = useState('comfortable');
+  const [editingId, setEditingId] = useState(null);
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
+  const editing = editingId ? (garage ?? cars).find((car) => car.active && car.raw.carId === editingId) : null;
   const rows = useMemo(
     () => sortCollectionCars(cars, mode, catalog, sortKey),
     [cars, mode, catalog, sortKey],
@@ -159,11 +163,24 @@ export function CollectionPage({
               onArtworkChange={refreshArtwork}
               selected={selection.includes(car.raw.carId)}
               onToggleCompare={onToggleCompare}
-              onEdit={onEdit}
+              onEdit={(item) => setEditingId(item.raw.carId)}
             />
           ))}
         </div>
       )}
+      {editing ? (
+        <ConfigurationEditor
+          key={editing.raw.carId}
+          car={editing}
+          state={state}
+          catalog={catalog}
+          workspaceId={workspaceId}
+          onCommit={onCommit}
+          onClose={() => setEditingId(null)}
+          onManualStats={onManualStats}
+          onAdvancedParts={onAdvancedParts}
+        />
+      ) : null}
     </section>
   );
 }

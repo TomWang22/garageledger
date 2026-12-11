@@ -1,5 +1,8 @@
 export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
+/** Blocker prefix for rank-only gaps; performance fields may still be resolved. */
+export const RANK_EFFECT_ISSUE = 'Rank effect unavailable';
+
 const keys = attributes.map((a) => (a === 'top_speed' ? 'top_speed_mph' : a));
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 const int = (x) => Number.isInteger(x) && x >= 0;
@@ -7,7 +10,9 @@ const statKey = (a) => (a === 'top_speed' ? 'top_speed_mph' : a);
 
 /**
  * Slot-specific upgrade effect record.
- * validated=false means published/derived candidate only — never auto-promoted.
+ * statValidated / rankValidated are independent gates. `validated` is the legacy
+ * alias for statValidated and never authorizes rank subtraction.
+ * Unvalidated means published/derived candidate only — never auto-promoted.
  */
 export function effectRecord({
   carId,
@@ -23,13 +28,18 @@ export function effectRecord({
   eligibility = {},
   evidence = {},
   validated = false,
+  statValidated = validated,
+  rankValidated = false,
 } = {}) {
   if (!carId || !attributes.includes(attribute) || !int(profile) || profile < 1 || profile > 6) {
     throw new Error('Invalid effect identity');
   }
   if (!int(slot) || slot < 1) throw new Error('Invalid slot index');
-  if (validated === true && !(finite(statContribution) && statContribution >= 0)) {
+  if (statValidated === true && !(finite(statContribution) && statContribution >= 0)) {
     throw new Error('Validated effects require non-negative stat contribution');
+  }
+  if (rankValidated === true && !int(rankContribution)) {
+    throw new Error('Rank-validated effects require a non-negative integer rank contribution');
   }
   return {
     carId,
@@ -48,7 +58,9 @@ export function effectRecord({
       method: evidence.method || 'unknown',
       notes: evidence.notes || null,
     },
-    validated: validated === true,
+    validated: statValidated === true,
+    statValidated: statValidated === true,
+    rankValidated: rankValidated === true,
   };
 }
 
@@ -82,12 +94,16 @@ export function deriveEpicPackageCandidates(reference, {gameVersion = 'unknown'}
           method: 'uniform_package_average',
           notes: 'Candidate only; not independently validated slot evidence',
         },
-        validated: false,
+        statValidated: false,
+        rankValidated: false,
       }));
     }
   }
   return {effects, status: effects.length ? 'unvalidated_candidates' : 'no_epic_slots'};
 }
+
+const isStatValidated = (e) => (e.statValidated ?? e.validated) === true;
+const isRankValidated = (e) => e.rankValidated === true && int(e.rankContribution);
 
 function endpointStats(node) {
   if (!node) return null;
@@ -223,8 +239,8 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
       .filter((e) => e.carId === (reference.car_id || car.raw.carId) && e.attribute === a && e.profile === profile && e.upgradeType === 'epic')
       .filter((e) => e.gameVersion === gameVersion || e.gameVersion === 'unknown' || gameVersion === 'unknown');
 
-    const validated = slotEffects.filter((e) => e.validated === true && finite(e.statContribution));
-    const candidates = slotEffects.filter((e) => e.validated !== true);
+    const validated = slotEffects.filter((e) => isStatValidated(e) && finite(e.statContribution));
+    const candidates = slotEffects.filter((e) => !isStatValidated(e));
     if (candidates.length) result.candidates.push(...candidates);
 
     if (validated.length < n) {
@@ -241,11 +257,12 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
     if (finite(base[sk])) result.stats[sk] = Number((base[sk] - gain).toFixed(8));
     else result.stats[sk] = null;
 
-    if (ordered.every((e) => int(e.rankContribution)) && rankKnown) {
+    // Rank is gated independently of stats: every applied effect needs rank_validated + integer rank.
+    if (ordered.every(isRankValidated) && rankKnown) {
       rank -= ordered.reduce((s, e) => s + e.rankContribution, 0);
     } else {
       rankKnown = false;
-      result.blockers.push('Rank effect unavailable: ' + a);
+      result.blockers.push(`${RANK_EFFECT_ISSUE}: ${a}`);
     }
   }
 
