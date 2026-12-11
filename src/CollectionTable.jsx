@@ -7,6 +7,7 @@ import {provenanceIncludes} from './confirmation-provenance.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {statRows} from './stat-display.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
+import {VehicleArtwork} from './VehicleArtwork.jsx';
 
 /** Standard (non-EVO) slots, including applicable EIPs. Stars and profile aren't installed counts. */
 export function standardCompletion(parts, ref) {
@@ -27,7 +28,7 @@ export function standardCompletion(parts, ref) {
   return total && total === schedule.slots ? `${owned}/${total}` : null;
 }
 
-export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompare}) {
+export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompare, registry}) {
   return (
     <div className="collection-table-scroll" role="region" aria-label="Collection table, horizontally scrollable" tabIndex={0}>
       <table className="collection-table">
@@ -45,7 +46,15 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             const p = resolveBlueprintProgression(car, ref?.raw?.blueprint_schedule);
             return (
               <tr key={carId} data-car-id={carId}>
-                <th scope="row"><span aria-label={`Class ${car.class || 'unknown'}`} className={badge.className}>{badge.letter}</span> {name}</th>
+                <th scope="row">
+                  <div className="collection-table-vehicle">
+                    <VehicleArtwork carId={carId} size="thumb" alt="" registry={registry} />
+                    <span>
+                      <span aria-label={`Class ${car.class || 'unknown'}`} className={badge.className}>{badge.letter}</span>
+                      {' '}{name}
+                    </span>
+                  </div>
+                </th>
                 <td>{garageRank.rank ?? '—'}<small>{garageRank.label}</small></td>
                 <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>

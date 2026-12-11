@@ -21,5 +21,12 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
-  projects: [{name: 'chromium', use: {browserName: 'chromium'}}],
+  projects: [{
+    name: 'chromium',
+    use: {
+      browserName: 'chromium',
+      // Prefer system Chrome when Playwright's bundled headless shell is absent (local HCI).
+      channel: process.env.GL_PLAYWRIGHT_CHANNEL || (process.env.CI ? undefined : 'chrome'),
+    },
+  }],
 });

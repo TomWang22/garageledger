@@ -1,5 +1,6 @@
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
 import {confirmationStatus} from './confirmation-provenance.js';
 import {COMPLETENESS, partsCompleteness} from './configuration-evidence.js';
@@ -93,7 +94,21 @@ function profileText(profile) {
  * "Save parts only" writes one parts revision (current goes stale); "Save parts + confirmed stats"
  * additionally records an operator draft observation after an explicit freshness attestation.
  */
-export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit, onClose, onManualStats, onAdvancedParts}) {
+export function ConfigurationEditor({
+  car,
+  state,
+  catalog,
+  workspaceId,
+  onCommit,
+  onClose,
+  onManualStats,
+  onAdvancedParts,
+  artworkApi = null,
+  artworkMode = 'dev',
+  artworkCsrf = null,
+  artworkRegistry = null,
+  onArtworkChange = null,
+}) {
   const dialogRef = useRef(null);
   const [draft, setDraft] = useState(() => draftFromCar(car));
   const [obs, setObs] = useState(() => prefillObservationDraft(car, {catalog}));
@@ -182,11 +197,17 @@ export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit,
 
   const nextRevision = (car.revision ?? 0) + 1;
 
+  const editorLabel = step === 'inventory'
+    ? 'BLUEPRINT PROGRESSION'
+    : step === 'artwork'
+      ? 'ARTWORK'
+      : 'CUSTOM BUILD';
+
   return createPortal(
     <dialog ref={attach} className="modal config-editor custom-build" aria-labelledby="config-editor-title" onClose={() => onClose?.()}>
       <div className="refresh-dialog-head">
         <div>
-          <small>{step === 'inventory' ? 'BLUEPRINT PROGRESSION' : 'CUSTOM BUILD'}</small>
+          <small>{editorLabel}</small>
           <h2 id="config-editor-title">{car.raw.car}</h2>
           <p className="muted cb-subtitle">
             Custom Build · {car.raw.star ?? '?'}★ / {maxStars ?? '?'}★ · Class {car.class ?? '?'}
@@ -197,12 +218,24 @@ export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit,
 
       <div className="tabs" role="group" aria-label="Vehicle editor">
         <button type="button" aria-pressed={step === 'edit'} onClick={() => setStep('edit')}>Custom Build</button>
+        <button type="button" aria-pressed={step === 'artwork'} onClick={() => setStep('artwork')}>Artwork</button>
         <button type="button" aria-pressed={step === 'inventory'} onClick={() => setStep('inventory')}>Blueprint progression</button>
       </div>
       <div hidden={step !== 'inventory'}>
         <BlueprintInventoryEditor cars={[car]} state={state} catalog={catalog} onCommit={onCommit} />
       </div>
-      {step !== 'inventory' && <>
+      <div hidden={step !== 'artwork'}>
+        <ArtworkEditorPanel
+          carId={carId}
+          carName={car.raw.car}
+          apiBase={artworkApi}
+          mode={artworkMode}
+          csrfToken={artworkCsrf}
+          registry={artworkRegistry}
+          onChanged={onArtworkChange}
+        />
+      </div>
+      {step === 'edit' && <>
       <dl className="config-facts">
         <div><dt>Owned stars</dt><dd>{car.raw.star ?? '?'} / {maxStars ?? '?'}</dd></div>
         <div>

@@ -55,10 +55,11 @@ test('compare registry applies local dev artwork and drops unauthorized remotes'
 });
 
 test('compare cards and selector thumbs receive the operator artwork registry', () => {
-  assert.match(main, /const artworkApi=session\|\|localSession\?undefined:API;/);
+  assert.match(main, /const artworkMode=localSession\?'owner':session\?null:'dev'/);
+  assert.match(main, /const artworkApi=artworkMode\?API:undefined/);
   assert.equal(main.match(/artworkApi=\{artworkApi\}/g).length, 2);
-  assert.match(main, /<CompareWorkspace artworkApi=\{artworkApi\}/);
-  assert.match(workspace, /useOperatorArtwork\(props\.artworkApi\)/);
+  assert.match(main, /<CompareWorkspace artworkApi=\{artworkApi\} artworkMode=\{artworkMode\|\|'dev'\}/);
+  assert.match(workspace, /useOperatorArtwork\(props\.artworkApi,\s*\{mode: props\.artworkMode === 'owner' \? 'owner' : 'dev'\}\)/);
   assert.match(workspace, /<ComparePage[\s\S]*registry=\{registry\}/);
   assert.match(workspace, /<VehicleArtwork carId=\{c\.raw\.carId\} size="compare" alt=\{c\.raw\.car\} registry=\{registry\}/);
   assert.match(workspace, /data-vehicles=\{selected\.length\}/);
@@ -67,6 +68,20 @@ test('compare cards and selector thumbs receive the operator artwork registry', 
   assert.match(hook, /collectionImageRegistry/);
   assert.match(hook, /applyArtworkManifest/);
   assert.match(hook, /\/dev\/artwork-manifest/);
+  assert.match(hook, /\/artwork-manifest/);
   assert.equal(hook.includes('personal-garage'), false);
   assert.equal(workspace.includes('personal-garage'), false);
+});
+
+test('owner mode applyArtworkManifest uses /artwork URLs', () => {
+  const base = collectionImageRegistry(() => ({authorized: false, byCarId: {}}));
+  const registry = operatorArtworkRegistry(
+    base,
+    'http://127.0.0.1:8791',
+    {carIds: ['bmw-i8-roadster']},
+    {mode: 'owner'},
+  );
+  const bmw = resolveVehicleImage('bmw-i8-roadster', registry);
+  assert.equal(bmw.url, 'http://127.0.0.1:8791/artwork/bmw-i8-roadster');
+  assert.equal(JSON.stringify(registry).includes('/dev/artwork'), false);
 });

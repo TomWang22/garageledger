@@ -1,8 +1,14 @@
 import React, {useState} from 'react';
-import {MAX_ARTWORK_BYTES, artworkAssetUrl, canonicalCarId} from './artwork-import.js';
+import {
+  MAX_ARTWORK_BYTES,
+  artworkAssetUrl,
+  canonicalCarId,
+  ownerArtworkAssetUrl,
+} from './artwork-import.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
 import {evoRecordedInstalled} from './collection-evo.js';
+import {localAccountRequestInit} from './local-account.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
@@ -39,7 +45,11 @@ function sourceStatus(resolution) {
   };
 }
 
-function ArtworkControls({carId, apiBase, hasLocal, onChanged}) {
+function assetUrl(apiBase, carId, mode) {
+  return mode === 'owner' ? ownerArtworkAssetUrl(apiBase, carId) : artworkAssetUrl(apiBase, carId);
+}
+
+function ArtworkControls({carId, apiBase, mode = 'dev', csrfToken = null, hasLocal, onChanged}) {
   const [open, setOpen] = useState(false);
   const [rights, setRights] = useState(false);
   const [file, setFile] = useState(null);
@@ -64,14 +74,14 @@ function ArtworkControls({carId, apiBase, hasLocal, onChanged}) {
     setBusy(true);
     setMessage('');
     try {
-      const response = await fetch(artworkAssetUrl(apiBase, carId), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'X-Artwork-Rights': 'affirmed',
-        },
-        body: await file.arrayBuffer(),
-      });
+      const headers = {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-Artwork-Rights': 'affirmed',
+      };
+      const init = mode === 'owner'
+        ? localAccountRequestInit({method: 'PUT', headers, body: await file.arrayBuffer()}, csrfToken)
+        : {method: 'PUT', headers, body: await file.arrayBuffer()};
+      const response = await fetch(assetUrl(apiBase, carId, mode), init);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'Artwork was not saved');
       setFile(null);
@@ -88,7 +98,10 @@ function ArtworkControls({carId, apiBase, hasLocal, onChanged}) {
     setBusy(true);
     setMessage('');
     try {
-      const response = await fetch(artworkAssetUrl(apiBase, carId), {method: 'DELETE'});
+      const init = mode === 'owner'
+        ? localAccountRequestInit({method: 'DELETE'}, csrfToken)
+        : {method: 'DELETE'};
+      const response = await fetch(assetUrl(apiBase, carId, mode), init);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'Artwork was not removed');
       setFile(null);
@@ -138,6 +151,8 @@ export function VehicleCard({
   onEdit,
   registry,
   artworkApi,
+  artworkMode = 'dev',
+  artworkCsrf = null,
   onArtworkChange,
 }) {
   const source = sourceStatus(resolution);
@@ -181,7 +196,14 @@ export function VehicleCard({
           title={car?.raw?.locked ? 'Edit blueprint inventory' : 'Edit installed configuration'} onClick={() => onEdit?.(car)}>Edit</button>
       </div>
       {artworkApi ? (
-        <ArtworkControls carId={carId} apiBase={artworkApi} hasLocal={hasLocal} onChanged={onArtworkChange} />
+        <ArtworkControls
+          carId={carId}
+          apiBase={artworkApi}
+          mode={artworkMode}
+          csrfToken={artworkCsrf}
+          hasLocal={hasLocal}
+          onChanged={onArtworkChange}
+        />
       ) : null}
     </article>
   );
