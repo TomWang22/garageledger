@@ -119,7 +119,7 @@ test('Custom Build is the primary sheet: presets, tabs and collapsed reference d
     'Advanced configuration',
   ]);
   const tabs = [...ui.find('[aria-label="Vehicle editor"]').querySelectorAll('button')].map((b) => b.textContent);
-  assert.deepEqual(tabs, ['Custom Build', 'Blueprint progression']);
+  assert.deepEqual(tabs, ['Custom Build', 'Artwork', 'Blueprint progression']);
   assert.equal(ui.find('details.cb-reference').open, false, 'Reference details collapsed by default');
   assert.equal(ui.find('.cb-advanced'), null, 'Advanced grid hidden until disclosed');
   ui.click('Advanced configuration');

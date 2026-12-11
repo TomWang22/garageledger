@@ -67,6 +67,8 @@ export function CollectionPage({
   onCommit,
   storage,
   artworkApi,
+  artworkMode = 'dev',
+  artworkCsrf = null,
   policyRecoveryDismissed,
   onPolicyRecoveryDismissed,
 }) {
@@ -92,7 +94,7 @@ export function CollectionPage({
   }, [roster, catalog, scope, state]);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
-  const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
+  const {registry, refreshArtwork} = useOperatorArtwork(artworkApi, {mode: artworkMode});
   const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
   const cars = useMemo(
     () => filterCollectionProgression(activeCars, catalog, {filter: progressionFilter, state, classFilter, search}),
@@ -266,7 +268,14 @@ export function CollectionPage({
         <BlueprintInventoryForm cars={rows.map(row => row.car)} state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
       </details>}
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : view === 'table' ? (
-        <CollectionTable rows={rows} catalog={catalog} selection={selection} onEdit={editCar} onToggleCompare={onToggleCompare} />
+        <CollectionTable
+          rows={rows}
+          catalog={catalog}
+          selection={selection}
+          onEdit={editCar}
+          onToggleCompare={onToggleCompare}
+          registry={registry}
+        />
       ) : (
         <div className="cards collection-grid" data-density={view}>
           {rows.map(({car, resolution, garageRank}) => (
@@ -278,6 +287,8 @@ export function CollectionPage({
               rankDisclosure={garageRank}
               registry={registry}
               artworkApi={artworkApi}
+              artworkMode={artworkMode}
+              artworkCsrf={artworkCsrf}
               onArtworkChange={refreshArtwork}
               selected={selection.includes(car.raw.carId)}
               onToggleCompare={onToggleCompare}
@@ -297,6 +308,11 @@ export function CollectionPage({
           onClose={() => setEditingId(null)}
           onManualStats={onManualStats}
           onAdvancedParts={onAdvancedParts}
+          artworkApi={artworkApi}
+          artworkMode={artworkMode}
+          artworkCsrf={artworkCsrf}
+          artworkRegistry={registry}
+          onArtworkChange={refreshArtwork}
         />
       ) : null}
     </section>
