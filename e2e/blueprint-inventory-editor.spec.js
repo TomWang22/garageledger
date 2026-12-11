@@ -100,6 +100,23 @@ test('locked inventory is searchable, distinguishes key-only edits from reaffirm
   await expect(page.getByText(/2★.*12 BP/)).toBeVisible();
 });
 
+test('a second import removes omitted locked cars from the inventory queue, not from history', async ({page}) => {
+  const inventory = page.getByRole('button', {name: 'Blueprint inventory', exact: true});
+  await inventory.click();
+  await page.getByRole('button', {name: 'Locked cars (2)'}).click();
+  await expect(balance(page, 'Test Key')).toHaveValue('19');
+
+  const next = ingest(seed, {a9garage_export: 1, cars: seed.imports[0].source.cars.filter(c => c.carId !== 'key-car')});
+  expect(next.cars.find(c => c.raw.carId === 'key-car')).toMatchObject({raw: {locked: true}, blueprintInventory: {balance: 19}});
+  await page.evaluate(({key, value}) => localStorage.setItem(key, JSON.stringify(value)), {key: storageKey, value: next});
+  await page.reload();
+  await inventory.click();
+  await page.getByRole('button', {name: /^Locked cars/}).click();
+  await expect(balance(page, 'Test Key')).toHaveCount(0);
+  await expect(balance(page, 'Test Ford')).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Locked cars (1)'})).toBeVisible();
+});
+
 test('bulk entry saves only changed visible wallets, rejects a bad row atomically, and preserves explicit zero', async ({page}) => {
   await page.getByRole('button', {name: 'Blueprint inventory', exact: true}).click();
   await expect(balance(page, 'Test Maxed')).toHaveCount(0);

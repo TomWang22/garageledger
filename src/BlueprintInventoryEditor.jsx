@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {isBlueprintCount} from './blueprint-inventory.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
-import {updateBlueprintInventory} from './model.js';
+import {currentLockedCars, updateBlueprintInventory} from './model.js';
 import {StarProgression} from './VehicleIdentity.jsx';
 
 function savedFields(car) {
@@ -147,8 +147,8 @@ export function BlueprintInventoryQueue({cars, state, catalog, classFilter, sear
     return car.active && car.raw.locked === false && ownedStars !== null && maxStars !== null && ownedStars < maxStars;
   });
   // Locked imports are deliberately inactive. Never add them to the normal Collection/Compare roster.
-  const lockedCars = state.cars.filter(car => car.raw.locked === true
-    && (classFilter === 'All' || (car.class || 'Unknown') === classFilter)
+  const lockedCars = currentLockedCars(state).filter(car =>
+    (classFilter === 'All' || (car.class || 'Unknown') === classFilter)
     && car.raw.car.toLowerCase().includes(search.toLowerCase()));
   return (
     <section aria-label="Blueprint inventory">
