@@ -174,8 +174,11 @@ export function VehicleCard({
       </div>
       <StatDisplay resolution={resolution} />
       <div className="vehicle-card-actions">
-        <button type="button" aria-pressed={!!selected} onClick={() => onToggleCompare?.(car)}>Compare</button>
-        <button type="button" aria-haspopup="dialog" title="Edit installed configuration" onClick={() => onEdit?.(car)}>Edit</button>
+        <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}
+          title={car?.raw?.locked ? 'Compare is available for unlocked vehicles' : undefined}
+          onClick={() => onToggleCompare?.(car)}>Compare</button>
+        <button type="button" aria-haspopup={car?.raw?.locked ? undefined : 'dialog'}
+          title={car?.raw?.locked ? 'Edit blueprint inventory' : 'Edit installed configuration'} onClick={() => onEdit?.(car)}>Edit</button>
       </div>
       {artworkApi ? (
         <ArtworkControls carId={carId} apiBase={artworkApi} hasLocal={hasLocal} onChanged={onArtworkChange} />

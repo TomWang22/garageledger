@@ -497,10 +497,67 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .workspace-note{margin:0 0 14px;font-size:var(--gl-font-sm)}
 .collection-page{display:flex;flex-direction:column;gap:8px}
 .collection-page>p{margin:0}
-.collection-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.collection-toolbar{
+  display:grid;gap:14px;min-width:0;padding:14px 16px;
+  background:var(--gl-surface);border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg)
+}
+.collection-facets,.collection-controls,.collection-tools,.collection-advanced-body,.collection-results,.collection-recovery{
+  display:flex;align-items:end;flex-wrap:wrap;gap:10px 16px;min-width:0
+}
+.collection-facets{justify-content:space-between}
+.collection-facets>*,.collection-controls>*,.collection-advanced-body>*{min-width:0;max-width:100%}
+.collection-toolbar button,.collection-facets button,.collection-results button,.collection-toolbar select,.collection-search input{
+  padding:6px 10px;min-height:34px;max-width:100%
+}
+.collection-controls select,.collection-search input{width:100%}
+.collection-caption,.collection-field{
+  display:block;color:var(--gl-muted);font-size:var(--gl-font-sm);font-weight:600
+}
+.collection-caption{margin-bottom:4px}
+.direction-short,.collection-scroll-hint{display:none}
+.collection-field{display:grid;gap:4px}
+.collection-field input,.collection-field select{color:var(--gl-text);font-weight:400}
+.collection-chips,.collection-table-actions{display:flex;flex-wrap:wrap;gap:4px}
+.collection-chips button{
+  color:var(--chip-color);background:var(--gl-surface-3);border-radius:20px;font-weight:650
+}
+.collection-chips span{font-variant-numeric:tabular-nums;font-weight:400;color:var(--gl-muted)}
+.collection-chips button[aria-pressed=true]{border-color:var(--chip-color);box-shadow:inset 0 0 0 1px var(--chip-color)}
+.collection-tools{align-items:start;justify-content:space-between;border-top:1px solid var(--gl-border);padding-top:8px}
+.collection-advanced{margin:0;min-width:0;max-width:100%}
+.collection-advanced summary{padding:7px 0;font-weight:650}
+.collection-advanced summary span,.collection-results p{color:var(--gl-muted);font-weight:400}
+.collection-advanced-body{align-items:end;margin-top:8px}
+.collection-recovery{align-items:center}
+.collection-results{justify-content:space-between;align-items:center;margin:10px 0}
+.collection-results p{margin:0;overflow-wrap:anywhere}
+.collection-results strong{color:var(--gl-text)}
+.collection-tools>button,.collection-results button{background:transparent}
+.collection-table-scroll{max-width:100%;overflow:auto;max-height:72vh;border:1px solid var(--gl-border);border-radius:var(--gl-radius)}
+.collection-page summary:focus-visible,.collection-table-scroll:focus-visible{outline:2px solid var(--gl-gold);outline-offset:2px}
+.collection-table{font-size:var(--gl-font-sm)}
+.collection-table caption{padding:8px 10px;text-align:left;background:var(--gl-surface);color:var(--gl-muted)}
+.collection-table th,.collection-table td{padding:8px 10px}
+.collection-table thead th{white-space:normal;z-index:1}
+.collection-table tbody th{position:static;background:inherit;white-space:normal;min-width:12rem}
+.collection-table tbody td{min-width:4rem}
+.collection-table tbody tr:nth-child(even){background:var(--gl-surface-2)}
+.collection-table-actions{flex-wrap:nowrap}
+.collection-table-actions button[aria-pressed=true]{border-color:var(--gl-gold);color:var(--gl-gold)}
+@media(max-width:980px){
+  .collection-scroll-hint{display:inline}
+}
+@media(max-width:600px){
+  .collection-toolbar{padding:10px;gap:10px}
+  .collection-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px}
+  .collection-controls>div:last-child{grid-column:1/-1}
+  .direction-full{display:none}
+  .direction-short{display:inline}
+  .collection-search{width:100%}
+  .collection-facets,.collection-tools,.collection-results{gap:7px}
+  .collection-table{min-width:65rem}
+}
 .collection-toolbar .tabs{margin:0}
-.collection-toolbar button,.collection-toolbar select{padding:4px 8px}
-.collection-toolbar label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .policy-recovery .toolbar{margin-top:8px;gap:8px}
 dialog.refresh-dialog{width:min(36rem,calc(100vw - 2rem));max-width:none}
 dialog.refresh-dialog::backdrop{background:rgba(8,12,20,.72)}

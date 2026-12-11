@@ -662,7 +662,7 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.match(toolbar, /Sort collection/);
   assert.match(toolbar, /Sort direction/);
   assert.match(toolbar, /Group by class/);
-  assert.match(toolbar, /Collection density/);
+  assert.match(toolbar, /Collection view/);
   assert.match(toolbar, /<RefreshCandidatesPanel/);
   assert.match(dialog, /planCandidateRefresh/);
   assert.match(dialog, /summarizeRefreshPlan/);
