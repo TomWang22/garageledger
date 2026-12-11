@@ -174,7 +174,7 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       if (!reference) return blocked('Reference missing');
       return ready(emptyStockParts(), 0, reference);
     case 'regulars_maxed_current': {
-      const current = currentStarContext(car, reference, {epicRequired: true});
+      const current = currentStarContext(car, reference, {epicRequired: false});
       if (!current.ok) return current;
       return ready(withEpic(current.regulars, car?.parts, current.limits, 'preserve'), current.owned, reference);
     }

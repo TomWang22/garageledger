@@ -367,7 +367,7 @@ test('empty parts are unknown, not a full EIP install, including when every epic
   for (const metric of METRICS) assert.equal(upgraded.draft.parts[metric].epic, 0);
 });
 
-test('current-star presets refuse a missing reference, zero stars, an incomplete schedule, or unknown epic limits', () => {
+test('current-star presets refuse a missing reference, zero stars, or an incomplete schedule', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
   assert.equal(applyPlayerPreset('stock', {car: owned, reference: null, profile: 5}).reason, 'Reference missing');
   const zero = car({id: 'kimera-evo37', star: 0, maxStars: 5, parts: {}});
@@ -381,16 +381,39 @@ test('current-star presets refuse a missing reference, zero stars, an incomplete
     complete: false,
   });
   assert.equal(applyPlayerPreset('maxed_custom_eip', {car: owned, reference: incomplete, profile: 5}).reason, 'Reference schedule incomplete');
+  assert.equal(applyPlayerPreset('regulars_maxed_current', {car: owned, reference: incomplete, profile: 5}).reason, 'Reference schedule incomplete');
+});
 
+test('regulars_maxed_current preserves recorded epic when the reference has no epic map', () => {
   const noEpic = reference({
     id: 'kimera-evo37',
     maxStars: 5,
     epicsByStar: {},
     capsByStar: {5: uniform(12, 8, 4, 2)},
   });
-  assert.equal(applyPlayerPreset('regulars_maxed_current', {car: owned, reference: noEpic, profile: 5}).reason, 'Unknown EIP limits');
-  assert.equal(applyPlayerPreset('maxed_custom_eip', {car: owned, reference: noEpic, profile: 5}).reason, 'Unknown EIP limits');
-  const upgraded = applyPlayerPreset('fully_upgraded_current', {car: owned, reference: noEpic, profile: 5});
+  const recorded = car({
+    id: 'kimera-evo37',
+    star: 5,
+    maxStars: 5,
+    parts: {
+      top_speed: {stage: 1, epic: 1},
+      acceleration: {epic: 0},
+      handling: {epic: null},
+    },
+  });
+  const regulars = applyPlayerPreset('regulars_maxed_current', {car: recorded, reference: noEpic, profile: 5});
+  assert.equal(regulars.ok, true);
+  assert.equal(regulars.reason, null);
+  assert.equal(regulars.draft.parts.top_speed.stage, 12);
+  assert.equal(regulars.draft.parts.top_speed.common, 8);
+  assert.equal(regulars.draft.parts.top_speed.rare, 4);
+  assert.equal(regulars.draft.parts.top_speed.epic, 1);
+  assert.equal(regulars.draft.parts.acceleration.epic, 0);
+  assert.equal(regulars.draft.parts.handling.epic, null);
+  assert.equal(regulars.draft.parts.nitro.epic, null);
+  assert.equal(regulars.draft.limits.top_speed.epic, null);
+  assert.equal(applyPlayerPreset('maxed_custom_eip', {car: recorded, reference: noEpic, profile: 5}).reason, 'Unknown EIP limits');
+  const upgraded = applyPlayerPreset('fully_upgraded_current', {car: recorded, reference: noEpic, profile: 5});
   assert.equal(upgraded.ok, true);
   assert.equal(upgraded.draft.parts.top_speed.epic, 0);
   assert.equal(upgraded.draft.parts.top_speed.stage, 12);

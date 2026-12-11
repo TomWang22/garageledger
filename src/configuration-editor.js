@@ -17,7 +17,7 @@ import {
   packageMatchesEndpoint,
   partsCompleteness,
 } from './configuration-evidence.js';
-import {applyPlayerPreset, playerPresetOptions} from './custom-build-presets.js';
+import {PLAYER_PRESET_KINDS, applyPlayerPreset, playerPresetOptions} from './custom-build-presets.js';
 import {candidateFields} from './display-capture.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {metrics, updateParts} from './model.js';
@@ -450,14 +450,20 @@ function playerPresetAsEditorDraft(kind, ctx) {
 
 /** Draft-only preset. Never writes; the operator still reviews and confirms. */
 export function presetDraft(kind, {car, reference, profile} = {}) {
-  switch (kind) {
-    case 'regulars_maxed_current':
-    case 'maxed_custom_eip':
-    case 'fully_upgraded_current':
-      return playerPresetAsEditorDraft(kind, {car, reference, profile});
-    default:
-      // Legacy kinds stay in presetParts / presetBlocker below.
-      break;
+  if (PLAYER_PRESET_KINDS.includes(kind)) {
+    switch (kind) {
+      case 'regulars_maxed_current':
+      case 'maxed_custom_eip':
+      case 'fully_upgraded_current':
+        return playerPresetAsEditorDraft(kind, {car, reference, profile});
+      case 'stock':
+      case 'gold_max':
+        break;
+      default: {
+        const _exhaustive = /** @type {never} */ (kind);
+        throw new Error('Unknown player preset: ' + _exhaustive);
+      }
+    }
   }
   const maxStars = maxStarsOf(car, reference);
   const blocker = presetBlocker(kind, {car, reference, profile, maxStars});
@@ -478,12 +484,13 @@ export function presetOptions(car, reference, profile) {
 }
 
 export {
-  PLAYER_PRESET_KINDS,
   applyPlayerPreset,
   limitsAtStar,
   playerPresetOptions,
   retargetDraftProfile,
 } from './custom-build-presets.js';
+
+export {PLAYER_PRESET_KINDS};
 
 function endpointStats(node) {
   if (!node) return null;
