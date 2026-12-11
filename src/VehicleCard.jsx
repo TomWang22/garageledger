@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import {MAX_ARTWORK_BYTES, artworkAssetUrl, canonicalCarId} from './artwork-import.js';
+import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
 import {evoRecordedInstalled} from './collection-evo.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -129,6 +130,7 @@ function ArtworkControls({carId, apiBase, hasLocal, onChanged}) {
 
 export function VehicleCard({
   car,
+  blueprintSchedule,
   resolution,
   rankDisclosure,
   selected,
@@ -146,7 +148,7 @@ export function VehicleCard({
   return (
     <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={carId || undefined}>
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
-      <VehicleIdentity car={car} />
+      <VehicleIdentity car={car} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
       <div className="vehicle-card-meta">
         {evoRecordedInstalled(car) ? (
           <span className="vehicle-evo" title="EVO installation recorded by import">Installed (import)</span>

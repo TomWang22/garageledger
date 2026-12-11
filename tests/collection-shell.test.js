@@ -1,6 +1,11 @@
-import test from 'node:test';
+import test, {after, before, describe} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createServer} from 'vite';
+import {recordBlueprintInventory} from '../src/blueprint-inventory.js';
+import {parseBpString} from '../src/blueprint-schedule.js';
 import {
   COLLECTION_MODE_PREF_KEY,
   readCollectionMode,
@@ -9,6 +14,7 @@ import {
 import {
   COLLECTION_SORT_PREF_KEY,
   collectionImageRegistry,
+  filterCollectionProgression,
   readCollectionSortPreference,
   refreshPlanStamp,
   sortCollectionCars,
@@ -80,6 +86,129 @@ function goldReference(id, rank) {
     },
   };
 }
+
+describe('Collection card progression', () => {
+  let vite, CollectionPage, VehicleCard;
+  before(async () => {
+    vite = await createServer({configFile: false, server: {middlewareMode: true, hmr: false, watch: null, ws: false}});
+    ({CollectionPage} = await vite.ssrLoadModule('/src/CollectionPage.jsx'));
+    ({VehicleCard} = await vite.ssrLoadModule('/src/VehicleCard.jsx'));
+  });
+  after(async () => { await vite?.close(); });
+
+  const owner = {
+    ...car('example', 'Example', 'B', null),
+    raw: {carId: 'example', car: 'Example', star: 2, upgStar: 0, locked: false, manualRank: 1234},
+    maxStars: 4,
+  };
+  const schedule = parseBpString('KEY / 30 / 60 / 75');
+  const wallet = (balance, record = owner, keyOwned = null) =>
+    recordBlueprintInventory(record, {balance, keyOwned}, '2026-12-11T00:00:00Z');
+  function content(element) {
+    const markup = renderToStaticMarkup(element).match(/<article\b[^>]*>[\s\S]*?<\/article>/)[0];
+    return {markup, text: markup.replace(/<[^>]*>/g, '')};
+  }
+  function pageCard(record, selectedSchedule = schedule) {
+    const catalog = {example: {max_stars: 4, raw: {blueprint_schedule: selectedSchedule}}};
+    return content(createElement(CollectionPage, {cars: [record], catalog}));
+  }
+  const render = (record, blueprintSchedule = schedule) =>
+    content(createElement(VehicleCard, {car: record, blueprintSchedule}));
+
+  test('toolbar distinguishes BP star-ups from locks and discloses unsupported to-max sorting', () => {
+    const markup = renderToStaticMarkup(createElement(CollectionPage, {cars: [], catalog: {}}));
+    const options = label => markup.match(new RegExp(`<select aria-label="${label}"[^>]*>(.*?)</select>`))?.[1] ?? '';
+    const filters = options('Filter by progression');
+    for (const label of ['Maximum stars', 'Below maximum stars', 'Ready to star up (BP)', 'Unknown inventory', 'Locked / key-required progression']) {
+      assert.ok(filters.includes(`>${label}</option>`), `missing progression filter: ${label}`);
+    }
+    const sorts = options('Sort collection');
+    assert.match(sorts, />Next-star shortfall</);
+    assert.match(sorts, />Closest to next star</);
+    assert.match(sorts, /<option[^>]*disabled[^>]*>Total-to-max shortfall \(unavailable\)</);
+  });
+
+  test('shows owned stars, incremental cost, shortfall and a secondary Stock reference', () => {
+    const {text, markup} = pageCard(wallet(23, {...owner, raw: {...owner.raw, evo: true}}));
+    assert.match(text, /★★☆☆\s*2\/4/);
+    assert.match(markup, /aria-label="2 of 4 stars owned"/);
+    assert.match(text, /Next 3★.*23\/60 BP.*37 short/);
+    assert.match(text, /Upgrade reference · Stock/);
+    assert.doesNotMatch(text, /Profile 0|Owned2|Ready/);
+    assert.match(markup, /var\(--gl-class-b\)/);
+    assert.match(text, /Rank 1234 · Imported/);
+    assert.match(text, /Installed \(import\)/);
+  });
+
+  test('zeros, unknown and stale inventory give different reports for the same cost', () => {
+    const zero = render(wallet(0)).text;
+    assert.match(zero, /0\/60 BP.*60 short/);
+    const missing = render(owner).text;
+    assert.match(missing, /60 BP/);
+    assert.match(missing, /BP balance unknown/);
+    assert.doesNotMatch(missing, /0\/60|short|Ready/);
+    const stale = render({...wallet(99), blueprintInventoryObservedLocked: null}).text;
+    assert.match(stale, /re-record inventory/i);
+    assert.doesNotMatch(stale, /99\/60|short|Ready/);
+  });
+
+  test('uses the selected schedule and withholds readiness for missing or disputed costs', () => {
+    assert.match(pageCard(wallet(50), parseBpString('KEY / 30 / 50 / 75')).text, /50\/50 BP.*Ready to star up/);
+    for (const reference of [null, {...schedule, conflicts: [{path: 'star3'}]}]) {
+      const {text} = pageCard(wallet(99), reference);
+      assert.match(text, /99 BP/);
+      assert.match(text, /BP requirement review/);
+      assert.doesNotMatch(text, /Ready|short|\/60 BP/);
+    }
+  });
+
+  test('maximum stars is not evidence of full upgrades, gold-max or EVO', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: 4, upgStar: 1}});
+    assert.match(text, /★★★★\s*4\/4/);
+    assert.match(text, /Maximum stars reached/);
+    assert.match(text, /Upgrade reference · Profile 1/);
+    assert.doesNotMatch(text, /Next|short|Ready|Gold-max|fully upgraded|Installed \(import\)/i);
+  });
+
+  test('owned stars above the stated maximum need review, not a maxed label', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: 5}});
+    assert.match(text, /Check maximum stars/);
+    assert.doesNotMatch(text, /Maximum stars reached|Next|Ready to star up/);
+  });
+
+  test('locked key cars disclose key ownership separately from the next star cost', () => {
+    const locked = {...owner, raw: {...owner.raw, locked: true}};
+    for (const keyOwned of [false, null]) {
+      const {text} = render(wallet(60, locked, keyOwned));
+      assert.match(text, /60\/60 BP/);
+      assert.match(text, /Locked/);
+      assert.match(text, keyOwned === false ? /key not owned/i : /key ownership unknown/i);
+      assert.doesNotMatch(text, /Ready to star up|Ready to unlock/);
+    }
+    const zeroStars = {...owner, raw: {...locked.raw, star: 0}};
+    const {text} = render(wallet(null, zeroStars, true));
+    assert.match(text, /Ready to unlock/);
+    assert.doesNotMatch(text, /BP requirement review|Ready to star up/);
+  });
+
+  test('a locked car can still need unlock blueprints at maximum stars', () => {
+    const locked = {...owner, raw: {...owner.raw, locked: true, star: 4}};
+    const reference = parseBpString('15 / 30 / 60 / 75');
+    const {text} = render(wallet(5, locked), reference);
+    assert.match(text, /Maximum stars reached/);
+    assert.match(text, /Locked.*unlock.*10 short/i);
+    assert.doesNotMatch(text, /Next|Ready to star up|Ready to unlock/);
+  });
+
+  test('missing owned or maximum stars are not rendered as zero', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: null}});
+    assert.match(text, /—\/4/);
+    assert.doesNotMatch(text, /[★☆]|Next 1|Maximum stars reached/);
+    const unknownMax = render({...owner, maxStars: null}, null).text;
+    assert.match(unknownMax, /2\/—/);
+    assert.doesNotMatch(unknownMax, /☆|Maximum stars reached/);
+  });
+});
 
 test('workspace identity labels lab slots; signed-in accounts carry no lab label', () => {
   assert.equal(workspaceIdentityLabel({session: {user: {id: 'u'}}, workspaceId: 'personal-garage'}), null);
@@ -212,6 +341,97 @@ test('gold-max sorting is separate from garage rank and name ties use canonical 
   assert.deepEqual(ids('gold_max_rank', 'desc'), ['a-id', 'z-id', 'missing']);
   assert.deepEqual(ids('name', 'asc'), ['missing', 'a-id', 'z-id']);
   assert.deepEqual(ids('name', 'desc'), ['a-id', 'z-id', 'missing']);
+});
+
+function progressionCar(id, {star = 1, locked = false, balance, keyOwned, cls = 'D', rank = 100, evo = false} = {}) {
+  const record = car(id, id, cls, null, {star, manualRank: rank});
+  record.raw = {...record.raw, locked, evo};
+  record.active = !locked;
+  record.maxStars = 3;
+  return balance === undefined && keyOwned === undefined ? record
+    : recordBlueprintInventory(record, {balance: balance ?? null, keyOwned: keyOwned ?? null}, '2026-12-11');
+}
+
+function progressionCatalog(cars, overrides = {}) {
+  return Object.fromEntries(cars.map(({raw: {carId}}) => [carId, {
+    raw: {blueprint_schedule: parseBpString(overrides[carId] ?? '5 / 10 / 25')},
+  }]));
+}
+
+test('progression filters distinguish star count, wallet knowledge, BP readiness and unlock readiness', () => {
+  const stale = {...progressionCar('stale', {balance: 100}), blueprintInventoryObservedLocked: null};
+  const cars = [
+    progressionCar('ready', {balance: 10}), progressionCar('zero', {balance: 0}), stale,
+    progressionCar('absent'), progressionCar('max', {star: 3, balance: 99}),
+    progressionCar('no-stars', {star: null}), progressionCar('review', {balance: 99}),
+    progressionCar('key-model', {balance: 0}), progressionCar('key-ready', {star: 0, locked: true, keyOwned: true}),
+    progressionCar('locked-bp', {locked: true, balance: 99}), progressionCar('archived', {locked: true}),
+  ];
+  const catalog = progressionCatalog(cars, {'key-model': 'KEY / 10 / 25', 'key-ready': 'KEY / 10 / 25', review: '5 / ? / 25'});
+  const active = cars.filter(c => c.active);
+  const roster = cars.filter(c => c.raw.carId !== 'archived').map(c => c.raw);
+  const state = {cars, imports: [{source: {a9garage_export: 1, cars: roster}}]};
+  const ids = filter => filterCollectionProgression(active, catalog, {filter, state}).map(c => c.raw.carId);
+  assert.deepEqual(ids('maximum'), ['max']);
+  assert.deepEqual(ids('below_maximum'), ['ready', 'zero', 'stale', 'absent', 'review', 'key-model']);
+  assert.deepEqual(ids('bp_ready'), ['ready']);
+  assert.deepEqual(ids('unknown_inventory'), ['stale', 'absent', 'no-stars']);
+  assert.deepEqual(ids('locked_or_key'), ['key-model', 'key-ready', 'locked-bp']);
+  assert.deepEqual(ids('all'), active.map(c => c.raw.carId));
+});
+
+test('locked/key progression preserves garage order across interleaved locked and owned key cars', () => {
+  const cars = [
+    progressionCar('first-locked', {locked: true}), progressionCar('first-key'),
+    progressionCar('ordinary'), progressionCar('second-locked', {locked: true}), progressionCar('second-key'),
+  ];
+  const catalog = progressionCatalog(cars, {'first-key': 'KEY / 10 / 25', 'second-key': 'KEY / 10 / 25'});
+  const filtered = filterCollectionProgression(cars.filter(c => c.active), catalog, {
+    filter: 'locked_or_key', state: {cars, imports: []},
+  });
+  assert.deepEqual(filtered.map(c => c.raw.carId), ['first-locked', 'first-key', 'second-locked', 'second-key']);
+});
+
+test('locked progression extends the class/search slice without adding active or historical cars to it', () => {
+  const cars = [
+    progressionCar('alpha-unlocked-key'), progressionCar('alpha-locked', {locked: true, rank: 300}),
+    progressionCar('beta-locked', {locked: true}), progressionCar('alpha-other-class', {locked: true, cls: 'S'}),
+  ];
+  const catalog = progressionCatalog(cars, {'alpha-unlocked-key': 'KEY / 10 / 25'});
+  const state = {cars, imports: []};
+  const slice = [cars[0]];
+  const filtered = filterCollectionProgression(slice, catalog, {filter: 'locked_or_key', state, classFilter: 'D', search: 'ALPHA'});
+  assert.deepEqual(sortCollectionCars(filtered, 'Auto', catalog, 'garage_rank', 'desc').map(row => row.car.raw.carId),
+    ['alpha-locked', 'alpha-unlocked-key']);
+  assert.deepEqual(slice, [cars[0]]);
+  assert.equal(cars[1].active, false);
+});
+
+test('progression sorts separate BP distance from fractional progress, with unknown always last', () => {
+  const cars = [
+    progressionCar('absent'),
+    progressionCar('five-short', {balance: 5}),
+    progressionCar('ten-short', {balance: 90, cls: 'S'}),
+    progressionCar('ready', {balance: 99}),
+    progressionCar('zero', {balance: 0}),
+    progressionCar('max', {star: 3, balance: 99}),
+  ];
+  const catalog = progressionCatalog(cars, {'ten-short': '5 / 100 / 25'});
+  const order = (key, direction, group = false) => sortCollectionCars(cars, 'Auto', catalog, key, direction, group)
+    .map(row => row.car.raw.carId);
+  assert.deepEqual(order('next_star_shortfall', 'asc'), ['ready', 'five-short', 'ten-short', 'zero', 'absent', 'max']);
+  assert.deepEqual(order('next_star_shortfall', 'desc'), ['ten-short', 'zero', 'five-short', 'ready', 'absent', 'max']);
+  assert.deepEqual(order('closest_to_next_star', 'desc'), ['ready', 'ten-short', 'five-short', 'zero', 'absent', 'max']);
+  assert.deepEqual(order('closest_to_next_star', 'asc'), ['zero', 'five-short', 'ten-short', 'ready', 'absent', 'max']);
+  for (const key of ['next_star_shortfall', 'closest_to_next_star']) {
+    for (const direction of ['asc', 'desc']) {
+      assert.deepEqual(order(key, direction, true).slice(-2), ['absent', 'max']);
+      const storage = memoryStorage();
+      const preference = {sortKey: key, direction, groupByClass: true};
+      writeCollectionSortPreference(preference, storage);
+      assert.deepEqual(readCollectionSortPreference(storage), preference);
+    }
+  }
 });
 
 test('collection rows retain garage-rank disclosure when sorted by another field', () => {

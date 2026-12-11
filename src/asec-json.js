@@ -1,5 +1,6 @@
 import {attributes} from './quick-config.js';
 import {indexIdentityMap, resolveIdentity} from './identity-map.js';
+import {scheduleFromPatterns} from './blueprint-schedule.js';
 
 const toMph = (kmh, unit) => {
   if (kmh == null || !Number.isFinite(kmh)) return null;
@@ -117,6 +118,7 @@ export function parseAsecCarSingle(payload, {asecId, speedUnit = 'km/h', sourceU
     name: resolved.match.displayName,
     class: row.car_class,
     max_stars: maxStars,
+    blueprint_schedule: scheduleFromPatterns(row.bp_patterns, {maxStars}),
     stock_stats: statsFrom(row.stock, speedUnit),
     max_stats: profiles[maxStars]?.stats ?? null,
     star_profiles: profiles,

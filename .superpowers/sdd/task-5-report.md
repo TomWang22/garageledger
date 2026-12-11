@@ -1,32 +1,16 @@
-# Task 5 report — Compare Auto best-available default
+# Task 5 — Collection card UI
 
-## Status
+Status: complete. Commit subject: `feat(collection): show star and blueprint progression on cards`.
 
-Complete. Compare now defaults universally to `auto_vs_auto` when no saved preference
-exists and persists every explicit valid mode in localStorage. Each Auto side delegates to
-Collection's `resolveCollectionStats(..., {mode: 'Auto'})`, preserving one coherent source
-per vehicle, null unknowns, and manual rank as a separate imported value.
+- Collection now shows a star strip with a screen-reader label, an owned/max count, and the next star's incremental BP cost and shortfall. “Maximum stars reached” describes stars only. The secondary upgrade reference shows **Stock** for profile 0.
+- `CollectionPage` passes the existing selected catalog's `raw.blueprint_schedule` to `VehicleCard`; the card uses `resolveBlueprintProgression`. A missing/disputed cost, missing balance, stale observation, and recorded zero have different presentations. Only the resolver's ready flags produce badges. Key/BP unlock is distinct from star-up, even for locked vehicles with stars.
+- Class colors, rank sources, EVO, confirmation badges, card actions, and Compare's existing identity layout are preserved. No filter, editor, persistence, or password-reveal changes.
 
-Cards, tables, and heatmaps disclose the friendly evidence source, in-game verification
-status, and configuration-confirmation status as separate axes. Numeric deltas remain
-available across different Auto sources with an explicit warning that they are not
-independently verified in-game differences. All prior modes remain available.
+## Verification
 
-## Commit
+- Red: seven real rendering cases failed against the original Owned/Profile/Max strip. Green: all seven passed. The tests render the actual Collection page for schedule wiring and the card directly for individual states.
+- `node --test --test-concurrency=1 --test-reporter=spec 'tests/*.test.js'`: 624 passed, 0 failed, 0 skipped.
+- Chromium smoke check on a synthetic 2/4 car: the star group was accessible as “2 of 4 stars owned” and the 23/60 BP balance showed a shortfall of 37. Progression content fit comfortable and compact layouts, including a 172 px content width, without horizontal overflow.
+- Production build and `git diff --check` passed. Vite emitted its existing chunk-size advisory.
 
-- `bdf6abb feat(compare): default to best available evidence`
-
-## TDD and verification
-
-- RED: focused tests failed for the missing Auto mode, preference helpers, evidence axes,
-  and mixed-source disclosure.
-- GREEN: focused Compare suite — 21 passed, 0 failed.
-- Full sequential unit suite — 541 passed, 0 failed.
-- Production build — passed; existing >500 kB chunk advisory only.
-- `git diff --check` — passed before commit.
-
-## Concerns
-
-The default parallel `npm test` run intermittently crashed two concurrent headless Chromium
-processes with `SIGSEGV`; both browser tests passed focused, and the complete suite passed
-with `--test-concurrency=1`. No product-code failure remains.
+No blockers. No live-account or database acceptance tests were run for this display-only task.
