@@ -41,6 +41,39 @@ test('preflight for PUT /dev/artwork/:carId allows X-Artwork-Rights from the vit
   }
 });
 
+test('credentialed preflight allows CSRF and delete-confirmation headers for allow-listed origins only', async () => {
+  const server = http.createServer((req, res) => {
+    if (handleDevCors(req, res, devAllowedOrigins({}))) return;
+    res.writeHead(404);
+    res.end();
+  });
+  const port = await listen(server);
+  try {
+    const ok = await fetch(`http://127.0.0.1:${port}/workspace`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://127.0.0.1:5173',
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': 'content-type,x-csrf-token,x-confirm-delete',
+      },
+    });
+    assert.equal(ok.status, 204);
+    assert.equal(ok.headers.get('access-control-allow-credentials'), 'true');
+    const allowedHeaders = (ok.headers.get('access-control-allow-headers') || '').split(',').map((part) => part.trim().toLowerCase());
+    assert.ok(allowedHeaders.includes('x-csrf-token'));
+    assert.ok(allowedHeaders.includes('x-confirm-delete'));
+
+    const foreign = await fetch(`http://127.0.0.1:${port}/auth/login`, {
+      method: 'OPTIONS',
+      headers: {Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST'},
+    });
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.headers.get('access-control-allow-credentials'), null);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('local server preflight uses the shared dev CORS policy', () => {
   const source = fs.readFileSync(new URL('../server/local.mjs', import.meta.url), 'utf8');
   assert.match(source, /handleDevCors\(req, res, allowed\)/);

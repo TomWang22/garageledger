@@ -12,7 +12,9 @@ import {
   artworkRouteAllowed,
   canonicalCarId,
   dispatchArtworkDevRequest,
+  dispatchOwnerArtworkRequest,
   importOperatorArtwork,
+  ownerArtworkDirectory,
   listManagedArtworkIds,
   readManagedArtwork,
   removeOperatorArtwork,
@@ -613,6 +615,46 @@ test('collection cards expose artwork import, change, remove, and a rights decla
   assert.doesNotMatch(server, /express\.static|serve-static/);
   assert.match(artwork, /loading="lazy"/);
   assert.equal(card.includes('personal-garage.json'), false);
+});
+
+test('owner artwork route is session-scoped and isolated per account', async () => {
+  const ownerA = 'account:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  const ownerB = 'account:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gl-owner-art-'));
+  const dirA = ownerArtworkDirectory(ownerA, root);
+  const dirB = ownerArtworkDirectory(ownerB, root);
+  assert.equal(dirA, path.join(root, 'private', 'image-registry', 'owners', 'account-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'));
+  for (const bad of ['local', 'personal-garage', 'account:../x', undefined]) {
+    assert.throws(() => ownerArtworkDirectory(bad, root), bad);
+  }
+
+  for (const identity of [null, 'local']) {
+    const anon = await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/artwork-manifest'}), {identity, directory: dirA});
+    assert.equal(anon.status, 401);
+  }
+
+  const saved = await dispatchOwnerArtworkRequest(mockReq({
+    method: 'PUT',
+    url: '/artwork/acura-2017-nsx',
+    headers: {'content-type': 'image/webp', 'x-artwork-rights': 'affirmed'},
+    body: TINY_WEBP,
+  }), {identity: ownerA, directory: dirA});
+  assert.equal(saved.status, 200);
+  assert.equal(JSON.parse(saved.body).localOverride, '/artwork/acura-2017-nsx');
+
+  const mine = await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/artwork/acura-2017-nsx'}), {identity: ownerA, directory: dirA});
+  assert.equal(mine.status, 200);
+  const theirs = await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/artwork/acura-2017-nsx'}), {identity: ownerB, directory: dirB});
+  assert.equal(theirs.status, 404);
+  const manifestB = await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/artwork-manifest'}), {identity: ownerB, directory: dirB});
+  assert.deepEqual(JSON.parse(manifestB.body), {carIds: []});
+
+  for (const url of ['/artwork', '/artwork/', '/artwork/../registry.json', '/artwork/%2e%2e/x', '/artwork/acura-2017-nsx.webp']) {
+    const denied = await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url}), {identity: ownerA, directory: dirA});
+    assert.equal(denied.status, 400, url);
+  }
+  assert.equal(await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/dev/artwork/acura-2017-nsx'}), {identity: ownerA}), null);
+  assert.equal(await dispatchArtworkDevRequest(mockReq({method: 'GET', url: '/artwork/acura-2017-nsx'}), {mode: 'local', identity: 'local'}), null);
 });
 
 function mockReq({method, url, headers = {}, body = Buffer.alloc(0)}) {
