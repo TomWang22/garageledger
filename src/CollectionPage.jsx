@@ -1,5 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import {
+  filterCollectionProgression,
   readCollectionSortPreference,
   sortCollectionCars,
   writeCollectionSortPreference,
@@ -13,6 +14,7 @@ import {
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
+import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
@@ -26,13 +28,25 @@ const SORTS = [
   ['handling', 'Handling'],
   ['nitro', 'Nitro'],
   ['owned_stars', 'Owned stars'],
+  ['next_star_shortfall', 'Next-star shortfall'],
+  ['closest_to_next_star', 'Closest to next star'],
   ['garage', 'Preserve Garage order'],
 ];
 
+const PROGRESSION_FILTERS = [
+  ['all', 'All progression'],
+  ['maximum', 'Maximum stars'],
+  ['below_maximum', 'Below maximum stars'],
+  ['bp_ready', 'Ready to star up (BP)'],
+  ['unknown_inventory', 'Unknown inventory'],
+  ['locked_or_key', 'Locked / key-required progression'],
+];
+
 export function CollectionPage({
-  cars = [],
+  cars: activeCars = [],
   garage,
   classFilter = 'All',
+  search = '',
   state,
   catalog,
   catalogPolicy,
@@ -54,11 +68,19 @@ export function CollectionPage({
   const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
   const [density, setDensity] = useState('comfortable');
   const [evoOnly, setEvoOnly] = useState(false);
+  const [progressionFilter, setProgressionFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const inventoryDrafts = useState(() => new Map());
+  const lockedView = progressionFilter === 'locked_or_key';
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
-  const editing = editingId ? (garage ?? cars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const cars = useMemo(
+    () => filterCollectionProgression(activeCars, catalog, {filter: progressionFilter, state, classFilter, search}),
+    [activeCars, catalog, progressionFilter, state, classFilter, search],
+  );
   const evoCount = useMemo(() => cars.filter(evoRecordedInstalled).length, [cars]);
   const evoFilteredCars = useMemo(
     () => evoOnly ? cars.filter(evoRecordedInstalled) : cars,
@@ -77,13 +99,24 @@ export function CollectionPage({
     setSortPreference((current) => writeCollectionSortPreference({...current, ...patch}, prefStorage));
   }
 
+  function chooseSort(sortKey) {
+    if (sortKey === 'next_star_shortfall') updateSortPreference({sortKey, direction: 'asc'});
+    else if (sortKey === 'closest_to_next_star') updateSortPreference({sortKey, direction: 'desc'});
+    else updateSortPreference({sortKey});
+  }
+
   const offerRecovery = !policyRecoveryDismissed && shouldOfferAsecRecovery({
     workspaceId,
     policyUnset: catalogPolicyPrefUnset(workspaceId, prefStorage),
-    hasAsecAlignedCandidates: garageHasAsecAlignedCandidates(garage ?? cars),
+    hasAsecAlignedCandidates: garageHasAsecAlignedCandidates(garage ?? activeCars),
   });
 
   const policyLabel = CATALOG_POLICY_LABELS[catalogPolicy] || catalogPolicy || 'selected catalog';
+
+  if (inventoryOpen) {
+    return <BlueprintInventoryQueue cars={activeCars} state={state} catalog={catalog} classFilter={classFilter} search={search}
+      draftState={inventoryDrafts} onCommit={onCommit} onClose={() => setInventoryOpen(false)} />;
+  }
 
   return (
     <section
@@ -121,15 +154,23 @@ export function CollectionPage({
           </select>
         </label>
         <label>
+          Progression{' '}
+          <select aria-label="Filter by progression" value={progressionFilter}
+            onChange={(event) => setProgressionFilter(event.target.value)}>
+            {PROGRESSION_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label>
           Sort{' '}
           <select
             aria-label="Sort collection"
             value={sortKey}
-            onChange={(event) => updateSortPreference({sortKey: event.target.value})}
+            onChange={(event) => chooseSort(event.target.value)}
           >
             {SORTS.map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
+            <option value="to_max_shortfall" disabled>Total-to-max shortfall (unavailable)</option>
           </select>
         </label>
         <div className="tabs" role="group" aria-label="Sort direction">
@@ -173,8 +214,9 @@ export function CollectionPage({
         >
           EVO installed ({evoCount})
         </button>
+        <button type="button" onClick={() => setInventoryOpen(true)}>Blueprint inventory</button>
         <RefreshCandidatesPanel
-          cars={garage ?? cars}
+          cars={garage ?? activeCars}
           state={state}
           catalog={catalog}
           catalogPolicy={catalogPolicy}
@@ -224,13 +266,24 @@ export function CollectionPage({
           Rank source: Verified → Imported → Installed calc / Exact reference → Estimate. Missing ranks stay last.
         </p>
       ) : null}
+      {(sortKey === 'next_star_shortfall' || sortKey === 'closest_to_next_star') && (
+        <p className="muted">
+          {sortKey === 'next_star_shortfall' ? 'BP still needed for the next star.' : 'Share of the next star’s BP cost already held.'}
+          {' '}Unknown or inapplicable values stay last.
+        </p>
+      )}
       {classFilter !== 'All' ? <p className="muted">Class grouping is a no-op when one class is selected.</p> : null}
-      {rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
+      {lockedView && <section aria-label="Locked and key-required progression">
+        <p>Ready to unlock means the key or unlock BP requirement is met. It is separate from being ready to star up with BP.</p>
+        <BlueprintInventoryForm cars={rows.map(row => row.car)} state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
+      </section>}
+      {!lockedView && (rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
           {rows.map(({car, resolution, garageRank}) => (
             <VehicleCard
               key={car.raw.carId}
               car={car}
+              blueprintSchedule={catalog?.[car.raw.carId]?.raw?.blueprint_schedule}
               resolution={resolution}
               rankDisclosure={garageRank}
               registry={registry}
@@ -242,7 +295,7 @@ export function CollectionPage({
             />
           ))}
         </div>
-      )}
+      ))}
       {editing ? (
         <ConfigurationEditor
           key={editing.raw.carId}

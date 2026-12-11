@@ -10,6 +10,11 @@
 | `dual` (default) | `workspaces.state` | JSONB + normalized in one transaction |
 | `normalized` | Rebuild `garageledger-1` from relational tables | JSONB + normalized (JSONB kept as backup) |
 
+If the normalized projection is missing, behind JSONB, or from a pre-wallet writer at
+the same revision, a normalized read returns the JSONB snapshot and its revision
+(`store: "jsonb"`).
+The next normalized save updates both copies under the usual revision check.
+
 ## Schema
 
 - `db/002_personal_normalized.sql` — personal tables
@@ -35,6 +40,10 @@ erDiagram
 5. Unknown fields → `legacy_payload`.
 6. Evidence untouched on ordinary garage saves.
 7. History revisions upserted by `(vehicle_id, revision_number)` — not deleted on update.
+8. Manual `blueprintInventory` and its `blueprintInventoryObservedLocked` companion
+   round-trip in `owned_vehicles.legacy_payload`. Absent, `null`, `false` and `0` stay
+   distinct. Neither lock context nor a balance is inferred on load. Wallet edits do
+   not advance the car's configuration revision; the workspace save revision still advances.
 
 ## Nonempty acceptance (Dec 8 private export)
 

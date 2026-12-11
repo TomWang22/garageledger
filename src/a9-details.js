@@ -8,6 +8,7 @@
 import {attributes} from './quick-config.js';
 import {decodeAsecPartPattern} from './asec-json.js';
 import {resolveIdentity} from './identity-map.js';
+import {reconcileSchedules} from './blueprint-schedule.js';
 
 const CLASSES = ['D', 'C', 'B', 'A', 'S'];
 
@@ -95,7 +96,7 @@ function buildCosts(patterns, upgCost, maxStars) {
 
 /**
  * @param {object} detail A9 details row (id, stars, upg_patterns, upg_cost, …)
- * @param {{brand:string, model:string, classIndex?:number, maxStars?:number, stockArr?:number[], noEipArr?:number[], flags?:number}} lite matching lite row fields
+ * @param {{brand:string, model:string, classIndex?:number, maxStars?:number, stockArr?:number[], noEipArr?:number[], flags?:number, bp_string?:string, bp_total?:number}} lite matching lite row fields
  */
 export function parseA9DetailsCar(detail, lite) {
   if (!detail || !Number.isInteger(detail.id)) throw new Error('Invalid A9 details record');
@@ -154,6 +155,9 @@ export function parseA9DetailsCar(detail, lite) {
     name: resolved.match?.displayName || `${lite.brand} ${lite.model}`.trim(),
     class: carClass,
     max_stars: maxStars,
+    blueprint_schedule: reconcileSchedules({
+      maxStars, a9: {bp_patterns: detail.bp_patterns, bp_string: lite.bp_string, bp_total: lite.bp_total},
+    }),
     stock_stats: stockFromLite || statsFromDetailsNode(detail.oc_boosted?.stock),
     max_stats: Number.isInteger(maxStars) ? profiles[maxStars]?.stats ?? null : null,
     star_profiles: profiles,
@@ -168,6 +172,7 @@ export function parseA9DetailsCar(detail, lite) {
     asec_id: resolved.match?.asecId ?? null,
     issues: [...issues, ...cost.issues],
     raw_provider: {
+      bp_patterns: detail.bp_patterns,
       upg_patterns: detail.upg_patterns,
       upg_cost: detail.upg_cost,
       stars_keys: Object.keys(detail.stars || {}),
@@ -188,6 +193,8 @@ export function unpackA9Details(detailsDoc, liteDoc) {
       classIndex: r[3],
       maxStars: r[4],
       flags: r[5],
+      bp_string: r[7],
+      bp_total: r[8],
       stockArr: r[9],
       noEipArr: r[10],
     });

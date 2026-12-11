@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {before} from 'node:test';
 import pg from 'pg';
-import {empty, ingest, save} from '../../src/model.js';
+import {inventoryCompatible, recordBlueprintInventory} from '../../src/blueprint-inventory.js';
+import {compatibleQuickCandidate} from '../../src/collection-display.js';
+import {candidateFields, parseCard} from '../../src/display-capture.js';
+import {empty, ingest, save, updateBlueprintInventory} from '../../src/model.js';
+import {withTenant} from '../../server/tenant-db.mjs';
 import {
   upsertNormalizedGarage,
   loadNormalizedDump,
   exportGarageledgerState,
   exportParityReport,
+  deletePersonalData,
+  readPersonalState,
   savePersonalState,
   backfillWorkspace,
 } from '../../server/personal-store.mjs';
@@ -35,6 +42,15 @@ async function applyMigrations(client) {
   await client.query(readFileSync(join(root, 'db/003_persistence_hardening.sql'), 'utf8'));
 }
 
+before(async () => {
+  const p = pool();
+  try {
+    await applyMigrations(p);
+  } finally {
+    await p.end();
+  }
+});
+
 function richState() {
   let state = ingest(empty(), {
     a9garage_export: 1,
@@ -57,6 +73,117 @@ function richState() {
   };
   return state;
 }
+
+for (const mode of ['jsonb', 'dual', 'normalized']) {
+  test(`blueprint-only account workspace save/reload (${mode}) preserves the wallet and compatible evidence`, async () => {
+    const p = pool();
+    const owner = `account:${randomUUID()}`;
+    const read = () => withTenant(p, owner, client => readPersonalState(client, owner, mode));
+    const storedCandidates = () => withTenant(p, owner, async client => (await client.query(
+      `SELECT c.id, c.status, c.target_revision, c.recorded_at
+       FROM acquisition_candidates c JOIN owned_vehicles v ON v.id = c.vehicle_id
+       JOIN personal_garages g ON g.id = v.garage_id WHERE g.owner_key = $1 ORDER BY c.id`, [owner],
+    )).rows);
+    const storedObservations = () => withTenant(p, owner, async client => (await client.query(
+      `SELECT o.*, o.recorded_at::text AS recorded_at FROM metric_observations o JOIN configuration_revisions r ON r.id = o.revision_id
+       JOIN owned_vehicles v ON v.id = r.vehicle_id JOIN personal_garages g ON g.id = v.garage_id
+       WHERE g.owner_key = $1 AND o.value IS NOT NULL ORDER BY o.id`, [owner],
+    )).rows);
+    try {
+      const state = richState();
+      const lotus = state.cars[0];
+      const id = lotus.raw.carId;
+      delete lotus.current.recorded; // Legacy observations can lack a supplied timestamp.
+      lotus.current.metricRecorded = {rank: '2026-12-01T00:00:00.123456Z'};
+      state.catalogViews = {asec: {[id]: {release_id: 'fixture:1'}}};
+      state.catalog[id] = {release_id: 'merged:other'};
+      lotus.configurationConfirmation = {kind: 'user_confirmed_stock'};
+      lotus.quickCandidate.profile = 0;
+      // Reconciled inputs can carry the same source, values and kind in multiple fields.
+      lotus.importCandidate = {...lotus.quickCandidate, revision: null};
+      lotus.acquisitionCandidate = {...lotus.importCandidate};
+      lotus.displayCapture = {
+        revision: lotus.revision, captured_at: '2026-12-11T00:00:00.000Z',
+        parsed: parseCard('TOP SPEED (MPH) 100 101 ACCELERATION 20 21 HANDLING 30 31 NITRO 40 41'),
+      };
+      await savePersonalState(p, owner, 0, state, mode);
+      if (mode === 'dual') {
+        // Existing rows have an untagged candidate and a pre-wallet idempotency key.
+        await withTenant(p, owner, client => client.query(
+          `UPDATE acquisition_candidates c SET legacy_payload = c.legacy_payload->'candidate',
+               idempotency_key = 'pre-wallet-key'
+           FROM owned_vehicles v JOIN personal_garages g ON g.id = v.garage_id
+           WHERE c.vehicle_id = v.id AND g.owner_key = $1 AND c.legacy_payload->>'field' = 'quickCandidate'`, [owner],
+        ));
+      }
+      const baseline = await read();
+      const candidates = mode !== 'jsonb' ? await storedCandidates() : [];
+      const observations = mode !== 'jsonb' ? await storedObservations() : [];
+      const edited = updateBlueprintInventory(baseline.state, id, {balance: 0, keyOwned: false});
+      const index = edited.cars.findIndex(c => c.raw.carId === id);
+      await savePersonalState(p, owner, baseline.revision, edited, mode);
+      await assert.rejects(savePersonalState(p, owner, baseline.revision, baseline.state, mode),
+        {code: 'REVISION_CONFLICT'});
+
+      const account = await read();
+      assert.equal(account.revision, '2');
+      const restored = ingest(empty(), account.state);
+      const car = restored.cars.find(c => c.raw.carId === id);
+      assert.deepEqual(car.blueprintInventory, edited.cars[index].blueprintInventory);
+      assert.equal(inventoryCompatible(car), true);
+      assert.equal(Object.hasOwn(restored.cars.find(c => c.raw.carId !== id), 'blueprintInventory'), false);
+      assert.deepEqual(car.configurationConfirmation, lotus.configurationConfirmation);
+      assert.equal(car.revision, lotus.revision);
+      assert.deepEqual(car.current, baseline.state.cars[index].current);
+      assert.deepEqual(compatibleQuickCandidate(car, restored.catalogViews?.asec), lotus.quickCandidate);
+      assert.deepEqual(car.importCandidate, lotus.importCandidate);
+      assert.deepEqual(car.acquisitionCandidate, lotus.acquisitionCandidate);
+      assert.deepEqual(candidateFields(car), candidateFields(lotus));
+      if (mode !== 'jsonb') {
+        assert.deepEqual(await storedObservations(), observations);
+        assert.deepEqual(await storedCandidates(), candidates);
+      }
+    } finally {
+      try { await withTenant(p, owner, client => deletePersonalData(client, owner)); }
+      finally { await p.end(); }
+    }
+  });
+}
+
+test('switching from JSONB to normalized cannot hide a wallet behind an absent or older projection', async () => {
+  const p = pool();
+  const owner = `account:${randomUUID()}`;
+  const read = () => withTenant(p, owner, client => readPersonalState(client, owner, 'normalized'));
+  try {
+    const state = richState();
+    state.cars[0] = recordBlueprintInventory(state.cars[0], {balance: 0});
+    await savePersonalState(p, owner, 0, state, 'jsonb');
+    let loaded = await read();
+    assert.equal(loaded.revision, '1');
+    assert.equal(loaded.store, 'jsonb');
+    assert.deepEqual(loaded.state, state);
+
+    await savePersonalState(p, owner, loaded.revision, loaded.state, 'normalized');
+    assert.equal((await read()).store, 'normalized');
+    // Simulate a pre-wallet relational projection: same revision but no guarantees
+    // about wallet context, candidate slots, or selected-policy releases.
+    await withTenant(p, owner, client => client.query(
+      `UPDATE personal_garages SET legacy_payload = '{"schema":"garageledger-1"}' WHERE owner_key = $1`, [owner],
+    ));
+    loaded = await read();
+    assert.equal(loaded.store, 'jsonb');
+    assert.deepEqual(loaded.state, state);
+    state.cars[0] = recordBlueprintInventory(state.cars[0], {balance: 14});
+    await savePersonalState(p, owner, 2, state, 'jsonb');
+    loaded = await read();
+    assert.equal(loaded.revision, '3');
+    assert.equal(loaded.store, 'jsonb');
+    assert.deepEqual(loaded.state, state);
+  } finally {
+    try { await withTenant(p, owner, client => deletePersonalData(client, owner)); }
+    finally { await p.end(); }
+  }
+});
 
 test('additive migrations create personal tables without dropping workspaces', async () => {
   const p = pool();
@@ -85,7 +212,6 @@ test('workspace backfill is idempotent and preserves observations', async () => 
   const client = await p.connect();
   const owner = 'integration-backfill';
   try {
-    await applyMigrations(client);
     const state = richState();
     await client.query(`DELETE FROM workspaces WHERE id=$1`, [owner]);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
@@ -128,7 +254,6 @@ test('atomic dual-write rolls back normalized changes on revision conflict', asy
   try {
     const client = await p.connect();
     try {
-      await applyMigrations(client);
       await client.query(`DELETE FROM workspaces WHERE id=$1`, [owner]);
       await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     } finally {
@@ -164,7 +289,6 @@ test('referential integrity and stale candidate revision fields', async () => {
   const client = await p.connect();
   const owner = 'integration-integrity';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = richState();
     await upsertNormalizedGarage(client, owner, state, 5);
@@ -194,7 +318,6 @@ test('unresolved identities and unknown slot states persist', async () => {
   const client = await p.connect();
   const owner = 'integration-unresolved';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = empty();
     state.cars.push({
@@ -226,7 +349,6 @@ test('incremental sync preserves stable vehicle UUIDs and soft-removes', async (
   const client = await p.connect();
   const owner = 'integration-stable-ids';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = richState();
     const first = await upsertNormalizedGarage(client, owner, state, 1);
@@ -263,7 +385,6 @@ test('mixed metric provenance is stored independently', async () => {
   const client = await p.connect();
   const owner = 'integration-mixed-provenance';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     let state = ingest(empty(), {
       a9garage_export: 1,

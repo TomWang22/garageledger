@@ -3,7 +3,7 @@
  * Separates shared reference catalog use from private player ownership.
  * A9Garage JSON remains optional Path A — never required for core use.
  */
-import {empty, ingest, metrics, validate} from './model.js';
+import {empty, ingest, metrics, removeOmittedRosterCars, replaceRosterOwnership, validate} from './model.js';
 import {resolveIdentity, suggestIdentities} from './identity-map.js';
 import {preview} from './quick-config.js';
 
@@ -129,8 +129,7 @@ export function applyCatalogSelections(state, drafts, {replaceRoster = false} = 
         c.revision++;
         if (c.current && c.status === 'verified') c.status = 'stale';
       }
-      c.raw = {...c.raw, ...raw};
-      c.active = !raw.locked;
+      replaceRosterOwnership(c, {...c.raw, ...raw});
       if (d.class && !c.class) c.class = d.class;
       if (d.maxStars != null && (c.maxStars == null || d.maxStars >= c.raw.star)) c.maxStars = d.maxStars;
       c.onboarding = d.provenance || c.onboarding;
@@ -145,21 +144,14 @@ export function applyCatalogSelections(state, drafts, {replaceRoster = false} = 
       c.status = 'draft';
     }
   }
-  if (replaceRoster) {
-    for (const c of next.cars) {
-      if (!seen.has(c.raw.carId) && c.active) {
-        c.active = false;
-        c.revision++;
-        if (c.current) c.status = 'stale';
-      }
-    }
-  }
+  if (replaceRoster) removeOmittedRosterCars(next.cars, seen);
   next.imports.push({
     at: new Date().toISOString(),
     source: {
       schema: 'garageledger-onboarding-catalog-1',
       path: 'catalog_build',
       car_ids: [...seen],
+      ...(replaceRoster && {replaceRoster: true}),
     },
   });
   return next;
