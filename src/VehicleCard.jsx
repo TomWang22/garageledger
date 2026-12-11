@@ -126,7 +126,17 @@ function ArtworkControls({carId, apiBase, hasLocal, onChanged}) {
   );
 }
 
-export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit, registry, artworkApi, onArtworkChange}) {
+export function VehicleCard({
+  car,
+  resolution,
+  rankDisclosure,
+  selected,
+  onToggleCompare,
+  onEdit,
+  registry,
+  artworkApi,
+  onArtworkChange,
+}) {
   const source = sourceStatus(resolution);
   const config = configurationStatus(car);
   const name = car?.raw?.car || 'Vehicle';
@@ -137,6 +147,12 @@ export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit,
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} />
       <div className="vehicle-card-meta">
+        {rankDisclosure ? (
+          <span className="vehicle-source" title="Garage-rank sort source">
+            {rankDisclosure.rank == null ? 'Rank unavailable' : `Rank ${rankDisclosure.rank}`}
+            {' · '}{rankDisclosure.label}
+          </span>
+        ) : null}
         <span className="vehicle-source" title={source.title}>{source.label}</span>
         {source.unverified ? <span className="vehicle-source-note">Unverified</span> : null}
         {source.disclosure ? <span className="vehicle-source-note">{source.disclosure}</span> : null}
