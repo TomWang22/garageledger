@@ -1,12 +1,154 @@
-import test from 'node:test';
+import './helpers/component-dom.js';
+import test, {after, before} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {chromium} from 'playwright-core';
+import {act, createElement, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {createServer} from 'vite';
+import {empty, ingest, save} from '../src/model.js';
 
 const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
 const workspace = fs.readFileSync(new URL('../src/CompareWorkspace.jsx', import.meta.url), 'utf8');
 const page = fs.readFileSync(new URL('../src/ComparePage.jsx', import.meta.url), 'utf8');
 const selector = fs.readFileSync(new URL('../src/VehicleSelector.jsx', import.meta.url), 'utf8');
+
+let server, CompareWorkspace;
+before(async () => {
+  server = await createServer({configFile: false, optimizeDeps: {noDiscovery: true},
+    server: {middlewareMode: true, hmr: false, watch: null, ws: false}});
+  ({CompareWorkspace} = await server.ssrLoadModule('/src/CompareWorkspace.jsx'));
+});
+after(() => server?.close());
+
+async function mountCompare(t, size) {
+  const ids = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
+  let state = ingest(empty(), {a9garage_export: 1, cars: ids.map((carId) => ({
+    carId, car: carId, locked: false, star: 5, upgStar: 5, manualRank: 1500,
+  }))});
+  [200, 210, 190, 200].forEach((speed, i) => {
+    state = save(state, ids[i], {
+      rank: 2500, top_speed_mph: speed, acceleration: 75, handling: 45, nitro: 35, stars: 5, class: 'B',
+    }, true);
+  });
+  const storage = {getItem: () => null, setItem: () => {}};
+  function Workspace() {
+    // Start in an order different from garage order and preserve it in the strip.
+    const [selection, setSelection] = useState([ids[1], ids[0], ...ids.slice(2)].slice(0, size));
+    return createElement(CompareWorkspace, {
+      cars: state.cars, filtered: state.cars, catalog: {}, selection, setSelection, storage,
+    });
+  }
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  t.after(() => {act(() => root.unmount()); el.remove();});
+  await act(async () => root.render(createElement(Workspace)));
+  const button = (name) => {
+    const node = [...el.querySelectorAll('button')]
+      .find((b) => (b.getAttribute('aria-label') || b.textContent) === name);
+    assert.ok(node, `missing button ${name}`);
+    return node;
+  };
+  const click = async (name) => act(async () => button(name).click());
+  return {el, button, click};
+}
+
+test('adding a fifth vehicle switches the pressed view from Cards to Table', async (t) => {
+  const {el, button, click} = await mountCompare(t, 4);
+  assert.equal(el.querySelectorAll('article.vehicle-card').length, 4);
+  assert.equal(button('Cards').getAttribute('aria-pressed'), 'true');
+  await click('Select filtered');
+  assert.equal(el.querySelectorAll('tbody tr').length, 5);
+  assert.equal(el.querySelectorAll('article.vehicle-card').length, 0);
+  assert.equal(button('Cards').getAttribute('aria-pressed'), 'false');
+  assert.equal(button('Cards').disabled, true);
+  assert.equal(button('Table').getAttribute('aria-pressed'), 'true');
+  assert.equal(button('Heatmap').getAttribute('aria-pressed'), 'false');
+});
+
+test('growing the selection keeps Heatmap active when already chosen', async (t) => {
+  const {el, button, click} = await mountCompare(t, 4);
+  await click('Heatmap');
+  await click('Select filtered');
+  assert.equal(el.querySelectorAll('tbody tr').length, 5);
+  assert.ok(el.querySelector('td.heatplus'));
+  assert.equal(button('Heatmap').getAttribute('aria-pressed'), 'true');
+  assert.equal(button('Table').getAttribute('aria-pressed'), 'false');
+});
+
+test('selected vehicle controls show the count, artwork and class, and update the shared selection', async (t) => {
+  const {el, button, click} = await mountCompare(t, 2);
+  const strip = () => [...el.querySelectorAll('ul[aria-label="Selected vehicles"] li')];
+  const count = () => el.querySelector('[role="status"]')?.textContent ?? '';
+  assert.match(count(), /2 vehicles selected/);
+  assert.match(strip()[0].textContent, /beta/);
+  assert.match(strip()[1].textContent, /alpha/);
+  assert.equal(strip()[0].querySelector('.class-badge').textContent, 'B');
+  assert.ok(strip()[0].querySelector('[data-artwork-size="thumb"]'));
+  assert.ok(button('Add another vehicle').classList.contains('primary'));
+  await click('Add another vehicle');
+  const selectors = el.querySelectorAll('.compare-selectors [role="combobox"]');
+  assert.equal(selectors.length, 3);
+  assert.equal(document.getElementById(selectors[2].getAttribute('aria-labelledby')).textContent, 'Vehicle 3');
+  assert.match(count(), /2 vehicles selected/);
+  await click('Remove beta');
+  assert.match(count(), /1 vehicle selected/);
+  assert.equal(el.querySelectorAll('article.vehicle-card').length, 1);
+  assert.equal(strip().length, 1);
+  await click('Clear');
+  assert.match(count(), /0 vehicles selected/);
+  assert.equal(strip().length, 0);
+});
+
+test('baseline hint and markers follow the selected baseline in all views', async (t) => {
+  const {el, click} = await mountCompare(t, 5);
+  const baseline = el.querySelector('[aria-label="Baseline car"]');
+  assert.equal(baseline.value, 'alpha');
+  assert.match(el.textContent, /Deltas vs alpha/);
+  await act(async () => {
+    baseline.value = 'beta';
+    baseline.dispatchEvent(new window.Event('change', {bubbles: true}));
+  });
+  assert.match(el.textContent, /Deltas vs beta/);
+  assert.match(el.querySelector('.compare-selected-strip [data-baseline="true"]').textContent, /beta.*Baseline/);
+  for (const view of ['Table', 'Heatmap']) {
+    await click(view);
+    const rows = el.querySelectorAll('tbody tr[data-baseline="true"]');
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].cells[0].textContent, /^beta.*Baseline/);
+  }
+  await click('Remove epsilon');
+  await click('Cards');
+  assert.deepEqual([...el.querySelectorAll('article[data-baseline="true"]')]
+    .map((card) => card.dataset.carId), ['beta']);
+});
+
+test('Table and Heatmap disclose imported rank separately without a delta', async (t) => {
+  const {el, click} = await mountCompare(t, 5);
+  for (const view of ['Table', 'Heatmap']) {
+    await click(view);
+    const row = [...el.querySelectorAll('tbody tr')].find((r) => r.cells[0].textContent.startsWith('epsilon'));
+    const rank = row.cells[2];
+    assert.equal(rank.querySelector('b').textContent, '—');
+    assert.match(rank.textContent, /Imported rank: 1500/);
+    assert.equal(rank.querySelector('[aria-label]'), null);
+    assert.equal(rank.className, '');
+    assert.equal([...el.querySelectorAll('tbody td')].filter((cell) => cell.textContent.includes('Imported rank:')).length, 1);
+  }
+});
+
+test('numeric deltas retain signed text and expose their baseline relation across views', async (t) => {
+  const {el, click} = await mountCompare(t, 4);
+  for (const view of ['Cards', 'Table', 'Heatmap']) {
+    await click(view);
+    for (const [text, relation] of [['+10', 'higher than'], ['-10', 'lower than'], ['0', 'equal to']]) {
+      const node = [...el.querySelectorAll('[role="img"][aria-label]')].find((delta) => (
+        delta.textContent === text && delta.getAttribute('aria-label').includes(`${relation} baseline`)
+      ));
+      assert.ok(node, `${view}: missing label for ${text} (${relation} baseline)`);
+    }
+  }
+});
 
 function block(selectorText) {
   const start = css.indexOf(selectorText);
@@ -68,6 +210,26 @@ async function launchBrowser() {
     return chromium.launch({channel: 'chrome'});
   }
 }
+
+test('the selected strip stays compact and scrolls inside a mobile Compare workspace', async (t) => {
+  const {el} = await mountCompare(t, 5);
+  const browser = await launchBrowser();
+  try {
+    const view = await browser.newPage({viewport: {width: 390, height: 844}});
+    await view.setContent(`<!doctype html><style>${css}</style><main class="app-main">${el.innerHTML}</main>`);
+    const sizes = await view.locator('.compare-selected-strip').evaluate((strip) => ({
+      width: strip.clientWidth,
+      contentWidth: strip.scrollWidth,
+      pageWidth: document.documentElement.scrollWidth,
+      sameRow: strip.firstElementChild.offsetTop === strip.lastElementChild.offsetTop,
+    }));
+    assert.ok(sizes.contentWidth > sizes.width, 'the strip can scroll through the remaining vehicles');
+    assert.equal(sizes.pageWidth, 390, 'the strip and table do not widen the page');
+    assert.equal(sizes.sameRow, true);
+  } finally {
+    await browser.close();
+  }
+});
 
 function statRow({key, label, value, delta}) {
   const deltaHtml = delta
