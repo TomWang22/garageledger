@@ -2,16 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {recordBlueprintInventory} from '../src/blueprint-inventory.js';
 import {CLASS_ORDER} from '../src/class-colors.js';
+import {filterCollectionCompletion} from '../src/collection-page.js';
 import {CONFIRMATION_STATUSES} from '../src/confirmation-provenance.js';
 import {GOLD_MAX_ACCEPTANCE_PROVENANCE, GOLD_MAX_OPERATOR_PROVENANCE} from '../src/gold-max-config.js';
 import {
   classifyStandardCompletion,
   compareToHistoricalBaseline,
   garageProgressionTallies,
+  garageResourceSummary,
   progressionPredicate,
   STANDARD_COMPLETION,
 } from '../src/garage-progression.js';
 import {NO_EIP_ACCEPTANCE_PROVENANCE} from '../src/no-eip-config.js';
+import {completionFilterLabel, progressionMetricGroups} from '../src/progression-metrics.js';
 import {PROFILE_ACCEPTANCE_PROVENANCE} from '../src/selected-profile-config.js';
 import {STOCK_ACCEPTANCE_PROVENANCE, STOCK_PART_METRICS, emptyStockParts} from '../src/stock-config.js';
 
@@ -29,15 +32,15 @@ function reference({withEpics = true, ...overrides} = {}) {
       upgrade_costs_complete: true,
       upgrade_costs: [
         ...STOCK_PART_METRICS.flatMap(metric => [
-          ...[1, 2, 3].map(slot => ({metric, kind: 'stage', slot, required_stars: slot})),
-          {metric, kind: 'common', slot: 1, required_stars: 1},
-          {metric, kind: 'rare', slot: 1, required_stars: 2},
+          ...[1, 2, 3].map(slot => ({metric, kind: 'stage', slot, required_stars: slot, credits: 100})),
+          {metric, kind: 'common', slot: 1, required_stars: 1, credits: 50},
+          {metric, kind: 'rare', slot: 1, required_stars: 2, credits: 80},
         ]),
         ...(withEpics ? [
-          {metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 1},
-          {metric: 'top_speed', kind: 'epic', slot: 2, required_stars: 2},
-          {metric: 'handling', kind: 'epic', slot: 1, required_stars: 2},
-          {metric: 'acceleration', kind: 'epic', slot: 1, required_stars: 3},
+          {metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 1, credits: 10},
+          {metric: 'top_speed', kind: 'epic', slot: 2, required_stars: 2, credits: 10},
+          {metric: 'handling', kind: 'epic', slot: 1, required_stars: 2, credits: 20},
+          {metric: 'acceleration', kind: 'epic', slot: 1, required_stars: 3, credits: 30},
         ] : []),
       ],
       blueprint_schedule: {
@@ -239,4 +242,93 @@ test('historical comparison documents current, historical, and signed delta per 
   assert.deepEqual(deltas, Object.fromEntries(Object.entries(expected).map(([key, [current, historical]]) => [
     key, {current, historical, delta: current - historical},
   ])));
+});
+
+test('Collection Analytics scopes include the same current roster and catalog classes as tallies', () => {
+  const {cars, records, catalog} = fixture();
+  const omittedLocked = car('old-lock', {locked: true, star: 0});
+  const currentRecords = [...records, car('unknown-wallet', {locked: true, star: 0})];
+  const state = {
+    cars: [...currentRecords, omittedLocked],
+    imports: [{source: {a9garage_export: 1, cars: currentRecords.map(car => car.raw)}}],
+  };
+  const tallies = garageProgressionTallies({cars, records: currentRecords, catalog});
+  const expected = [
+    ['below_maximum', null, ['pending-other'], tallies.stars.belowMax],
+    ['gold_max_without_evo', null, ['gold-false'], tallies.packages.goldMaxWithoutEvo],
+    [C.PARTIAL_EIP, null, ['pending-other'], tallies.standard[C.PARTIAL_EIP]],
+    ['evo_installed', null, ['gold-evo'], tallies.evo.installed],
+    ['not_gold_max', 'D', ['pending-other', 'pending-stock', 'pending-no-eip'], tallies.byClass.D.ownership.unlocked - tallies.byClass.D.standard[C.GOLD_MAX]],
+    [CONFIRMATION_STATUSES.PENDING, null, ['gold-evo', 'gold-unknown', 'pending-other', 'pending-stock', 'pending-no-eip'], tallies.confirmation[CONFIRMATION_STATUSES.PENDING]],
+    ['unknown_inventory', null, ['gold-evo', 'gold-false', 'gold-unknown', 'pending-stock', 'pending-no-eip', 'unknown-max', 'unknown-wallet'], tallies.blueprints.unknownInventory],
+    ['bp_ready_to_unlock', null, ['locked'], tallies.blueprints.readyToUnlock],
+  ];
+  for (const [kind, classFilter, ids, count] of expected) {
+    const result = filterCollectionCompletion(cars, catalog, {completionFilter: {kind, classFilter}, state});
+    assert.deepEqual(result.map(car => car.raw.carId), ids, kind);
+    assert.equal(result.length, count, kind);
+  }
+});
+
+test('every displayed Analytics count opens an identically sized Collection population', () => {
+  const {cars, records, catalog} = fixture();
+  const state = {cars: records, imports: []};
+  const groups = progressionMetricGroups(garageProgressionTallies({cars, records, catalog}));
+  const {classes, ...topLevel} = groups;
+  const metrics = [...Object.values(topLevel).flat(), ...classes.flatMap(row => row.metrics)];
+  for (const {value, completionFilter} of metrics) {
+    const filtered = filterCollectionCompletion(cars, catalog, {completionFilter, state});
+    assert.equal(filtered.length, value, completionFilterLabel(completionFilter));
+  }
+});
+
+test('resource totals distinguish unknown coverage from a recorded zero', () => {
+  const ref = reference();
+  const unknown = car('unknown', {star: 2});
+  const noData = garageResourceSummary({cars: [unknown], catalog: {unknown: ref}});
+  assert.deepEqual(noData.blueprintShortfall, {sum: null, known: 0, total: 1});
+  assert.deepEqual(noData.installableEips, {sum: null, known: 0, total: 1});
+  assert.deepEqual(noData.futureEips, {sum: 1, known: 1, total: 1});
+  assert.deepEqual(noData.remainingCredits, {sum: null, known: 0, total: 1});
+
+  const ready = recordBlueprintInventory(car('ready', {star: 2, parts: parts(2, {top_speed: 2, handling: 1})}), {balance: 15});
+  const mixed = garageResourceSummary({cars: [unknown, ready], catalog: {unknown: ref, ready: ref}});
+  assert.deepEqual(mixed.blueprintShortfall, {sum: 0, known: 1, total: 2});
+  assert.deepEqual(mixed.installableEips, {sum: 0, known: 1, total: 2});
+  assert.deepEqual(mixed.futureEips, {sum: 2, known: 2, total: 2});
+  assert.deepEqual(mixed.remainingCredits, {sum: 430, known: 1, total: 2});
+  assert.equal(garageResourceSummary().blueprintShortfall.sum, null);
+});
+
+test('resource shortfalls use next BP step and EIP slots at owned stars, never the selected profile', () => {
+  const owner = recordBlueprintInventory(car('owner', {star: 2, upgStar: 1, parts: parts(2, {top_speed: 1})}), {balance: 0});
+  const locked = recordBlueprintInventory(car('locked', {locked: true, star: 0}), {balance: 2});
+  const staleRecord = recordBlueprintInventory(car('stale', {star: 1}), {balance: 10});
+  const stale = {...staleRecord, raw: {...staleRecord.raw, star: 2}};
+  const key = car('key', {locked: true, star: 0});
+  const ref = reference();
+  const summary = garageResourceSummary({
+    cars: [owner, stale],
+    records: [locked, key],
+    catalog: {owner: ref, locked: ref, stale: ref, key: {...ref, raw: {...ref.raw,
+      blueprint_schedule: {...ref.raw.blueprint_schedule, unlock: {kind: 'key'}},
+    }}},
+  });
+  assert.deepEqual(summary.blueprintShortfall, {sum: 18, known: 2, total: 3});
+  assert.deepEqual(summary.installableEips, {sum: 2, known: 1, total: 2});
+  assert.deepEqual(summary.futureEips, {sum: 2, known: 2, total: 2});
+  assert.deepEqual(summary.remainingCredits, {sum: 460, known: 1, total: 2});
+});
+
+test('incompatible schedules or parts cannot contribute to upgrade resources', () => {
+  const invalid = car('invalid', {star: 2, parts: parts(2, {acceleration: 1})});
+  const incompatible = car('incompatible', {parts: parts(3, maxEpics)});
+  const ref = reference();
+  const t = garageResourceSummary({
+    cars: [invalid, incompatible],
+    catalog: {invalid: ref, incompatible: {...ref, raw: {...ref.raw, game_version_compatible: false}}},
+  });
+  for (const metric of ['installableEips', 'futureEips', 'remainingCredits']) {
+    assert.deepEqual(t[metric], {sum: null, known: 0, total: 2});
+  }
 });
