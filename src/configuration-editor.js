@@ -17,6 +17,7 @@ import {
   packageMatchesEndpoint,
   partsCompleteness,
 } from './configuration-evidence.js';
+import {PLAYER_PRESET_KINDS, applyPlayerPreset, playerPresetOptions} from './custom-build-presets.js';
 import {candidateFields} from './display-capture.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {metrics, updateParts} from './model.js';
@@ -365,13 +366,21 @@ export function confirmConfiguration(state, carId, draft, {catalog = {}, writeCa
   const validation = validateDraft(draft, {car, reference: catalog?.[carId]});
   if (!validation.ok) throw new Error(validation.errors[0].message);
   if (!diffConfiguration(car, validation).changed) throw new Error('No configuration changes to record');
-  let next = recordConfiguration(state, carId, validation);
-  const plan = candidatePlan(next, carId, catalog);
+  const saved = recordConfiguration(state, carId, validation);
+  return writeCandidateAfterSave(saved, carId, {catalog, writeCandidate});
+}
+
+/**
+ * Optional single-car candidate write after parts were saved. Candidate-only: it never touches
+ * observed performance and is skipped unless the plan is writable.
+ */
+export function writeCandidateAfterSave(state, carId, {catalog = {}, writeCandidate = false} = {}) {
+  const plan = candidatePlan(state, carId, catalog);
   const candidateWritten = !!(writeCandidate && plan.writable);
-  if (candidateWritten) {
-    next = applyCandidateRefresh(next, {catalog, ids: [carId], includeProfileEstimates: plan.includeProfileEstimates});
-  }
-  return {state: next, plan, candidateWritten, revision: findCar(next, carId).revision};
+  const next = candidateWritten
+    ? applyCandidateRefresh(state, {catalog, ids: [carId], includeProfileEstimates: plan.includeProfileEstimates})
+    : state;
+  return {state: next, plan, candidateWritten, revision: findCar(next, carId)?.revision ?? null};
 }
 
 function presetParts(kind, reference, profile) {
@@ -441,8 +450,29 @@ function presetBlocker(kind, {car, reference, profile, maxStars}) {
   }
 }
 
+function playerPresetAsEditorDraft(kind, ctx) {
+  const result = applyPlayerPreset(kind, ctx);
+  if (!result.ok) return {ok: false, reason: result.reason, draft: null};
+  return {ok: true, reason: null, draft: draftFromParts(result.draft.parts, result.draft.profile)};
+}
+
 /** Draft-only preset. Never writes; the operator still reviews and confirms. */
 export function presetDraft(kind, {car, reference, profile} = {}) {
+  if (PLAYER_PRESET_KINDS.includes(kind)) {
+    switch (kind) {
+      case 'regulars_maxed_current':
+      case 'maxed_custom_eip':
+      case 'fully_upgraded_current':
+        return playerPresetAsEditorDraft(kind, {car, reference, profile});
+      case 'stock':
+      case 'gold_max':
+        break;
+      default: {
+        const _exhaustive = /** @type {never} */ (kind);
+        throw new Error('Unknown player preset: ' + _exhaustive);
+      }
+    }
+  }
   const maxStars = maxStarsOf(car, reference);
   const blocker = presetBlocker(kind, {car, reference, profile, maxStars});
   if (blocker) return {ok: false, reason: blocker, draft: null};
@@ -452,11 +482,23 @@ export function presetDraft(kind, {car, reference, profile} = {}) {
 }
 
 export function presetOptions(car, reference, profile) {
-  return PRESET_KINDS.map((kind) => {
+  const legacy = PRESET_KINDS.map((kind) => {
     const result = presetDraft(kind, {car, reference, profile});
     return {kind, label: presetLabel(kind, profile), ok: result.ok, reason: result.reason};
   });
+  const player = playerPresetOptions(car, reference, profile)
+    .filter((option) => !PRESET_KINDS.includes(option.kind));
+  return [...legacy, ...player];
 }
+
+export {
+  applyPlayerPreset,
+  limitsAtStar,
+  playerPresetOptions,
+  retargetDraftProfile,
+} from './custom-build-presets.js';
+
+export {PLAYER_PRESET_KINDS};
 
 function endpointStats(node) {
   if (!node) return null;
