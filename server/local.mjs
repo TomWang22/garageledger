@@ -249,10 +249,15 @@ http.createServer(async (req, res) => {
 
     if (pathname === '/workspace' && req.method === 'DELETE') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});
-      const confirm = req.headers['x-confirm-delete'];
-      if (confirm !== 'DELETE-MY-GARAGE') {
-        return reply(res, 400, {error: 'Confirmation required: header X-Confirm-Delete=DELETE-MY-GARAGE'});
+      if (!session) return reply(res, 403, {error: 'Garage deletion requires a password-verified local account'});
+      if (!isJsonRequest(req)) return reply(res, 415, {error: 'Content-Type must be application/json'});
+      const d = await readJson(req, res, AUTH_BODY_LIMIT);
+      if (res.headersSent) return;
+      if (hasOwnerFields(d)) return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
+      if (d?.confirm !== true || typeof d.currentPassword !== 'string' || !d.currentPassword) {
+        return reply(res, 400, {error: 'Confirmation and current password required'});
       }
+      await verifyAccountPassword(pool, {accountId: session.accountId, password: d.currentPassword});
       await withTenant(pool, identity, async (client) => deletePersonalData(client, identity));
       return reply(res, 200, {deleted: true, ownerDerivedServerSide: true});
     }
@@ -390,7 +395,7 @@ http.createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof AuthError) {
       const headers = e.retryAfterSeconds ? {'Retry-After': String(e.retryAfterSeconds)} : {};
-      return reply(res, e.status, {error: e.message}, headers);
+      return reply(res, e.status, {error: e.message, code: e.code}, headers);
     }
     if (e instanceof ClaimError) return reply(res, e.status, {error: e.message});
     console.error(e.message);

@@ -34,7 +34,8 @@ Design: [superpowers/specs/2026-12-10-auth-account-ownership-design.md](superpow
 | `POST /auth/login` | — | `{username, password}` → sets cookie; generic `401` on failure |
 | `POST /auth/logout` | cookie + CSRF | Revokes the server session; clears cookie |
 | `POST /auth/password` | cookie + CSRF | `{currentPassword, newPassword}`; clears cookie, re-login required |
-| `GET/PUT /workspace`, `GET /workspace/export`, `DELETE /workspace` | cookie (+ CSRF for writes) | Owner derived from session; `?workspace=` is ignored; anonymous → `401` |
+| `GET/PUT /workspace`, `GET /workspace/export` | cookie (+ CSRF for writes) | Owner derived from session; `?workspace=` is ignored; anonymous → `401` |
+| `DELETE /workspace` | cookie + CSRF + current password | JSON `{confirm: true, currentPassword}`; per-account rate-limited reauthentication. Removes only this account's server garage, not its account or browser copy. |
 | `GET/PUT/DELETE /artwork/:carId`, `GET /artwork-manifest` | cookie (+ CSRF for writes) | Files under `private/image-registry/owners/account-<uuid>/` |
 | `POST /workspace/claim-preview`, `POST /workspace/claim` | cookie + CSRF | See runbook below |
 | `/dev/workspace*`, `/dev/artwork*` | — | `403` unless `GL_AUTH_MODE=local` + `GL_DEV_TOOLS=true` + loopback |
@@ -164,7 +165,7 @@ node --env-file=.env tools/setup_app_role.mjs
 | Action | Mechanism |
 |---|---|
 | Export | `GET /workspace/export` or Backup JSON in UI |
-| Delete garage data | `DELETE /workspace` with header `X-Confirm-Delete: DELETE-MY-GARAGE` |
+| Delete garage data | Settings → Danger zone in `local_account` mode. Local lab and Supabase modes do not support this password verification and cannot use this endpoint. |
 | Provider account deletion | Must be performed in Supabase dashboard / Auth admin — document retention with your project settings |
 | Session end | Supabase `signOut()` |
 
