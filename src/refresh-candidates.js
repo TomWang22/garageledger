@@ -6,6 +6,7 @@
  * When parts are present, a null or invalid installed epic fails closed.
  */
 import {attributes, preview} from './quick-config.js';
+import {RANK_EFFECT_ISSUE} from './upgrade-effects.js';
 
 /** Browser-safe deep compare for plain candidate stats and missing maps. */
 function isDeepStrictEqual(left, right) {
@@ -159,7 +160,7 @@ export function planCandidateRefresh(cars, catalog = {}) {
       }
     } else if (car.raw?.manualRank != null) {
       const perfOk = PERF.every((key) => typeof result.stats[key] === 'number')
-        && result.issues.length === 0
+        && result.issues.every((issue) => issue.startsWith(RANK_EFFECT_ISSUE))
         && !!reference;
       if (!perfOk) {
         blocked.push({...base, missing: derived.missing, result, reason: 'Manual rank override'});

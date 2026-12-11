@@ -704,3 +704,41 @@ test('cloned private garage fixture blocks empty-parts cars as unknown installed
   }
   assert.deepEqual(state, before);
 });
+
+function partialRankGateScenario({rankValidated, manualRank}) {
+  const ref = reference('partial', {epic: {top_speed: 2}});
+  ref.raw.epic_effects.top_speed.rank_validated = rankValidated;
+  const catalog = {partial: ref};
+  const state = garage([{
+    id: 'partial',
+    parts: partsFromEpics({top_speed: 1, acceleration: 0, handling: 0, nitro: 0}),
+    ...(manualRank != null ? {manualRank} : {}),
+  }], catalog);
+  return {state, catalog, plan: planCandidateRefresh(state.cars, catalog)};
+}
+
+test('rank-unvalidated partial EIP keeps manual rank as performance-only candidate', () => {
+  const {state, plan} = partialRankGateScenario({rankValidated: false, manualRank: 2844});
+  assert.deepEqual(plan.blocked, []);
+  const row = byId(plan.eligible, 'partial');
+  assert.equal(row.performanceOnly, true);
+  assert.equal(row.result.stats.rank, null);
+  assert.equal(row.result.stats.top_speed_mph, GOLD_STATS.top_speed_mph - 2);
+  assert.equal(row.result.fieldStatus.rank, 'manual_rank_preserved');
+  assert.equal(row.result.rankReview.manualRank, 2844);
+  assert.equal(row.result.rankReview.calculatedRank, null);
+  assert.equal(state.cars[0].raw.manualRank, 2844);
+});
+
+test('rank-unvalidated partial EIP without manual rank is not a complete candidate', () => {
+  const {plan} = partialRankGateScenario({rankValidated: false, manualRank: null});
+  assert.equal(byId(plan.blocked, 'partial').reason, 'Incomplete reference');
+  assert.equal(byId(plan.blocked, 'partial').result.stats.rank, null);
+});
+
+test('rank-validated partial EIP subtracts rank without a manual rank', () => {
+  const {plan} = partialRankGateScenario({rankValidated: true, manualRank: null});
+  const row = byId(plan.eligible, 'partial');
+  assert.equal(row.result.stats.rank, GOLD_STATS.rank - 5);
+  assert.equal(row.performanceOnly, false);
+});

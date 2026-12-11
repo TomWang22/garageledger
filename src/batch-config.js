@@ -1,4 +1,5 @@
 import {preview, attributes} from './quick-config.js';
+import {RANK_EFFECT_ISSUE} from './upgrade-effects.js';
 
 const PERF = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
 
@@ -40,7 +41,7 @@ export function planBatch(cars, catalog) {
       }
     } else if (c.raw.manualRank != null) {
       result = preview(c, r, p, missing);
-      const perfOk = PERF.every((k) => typeof result.stats[k] === 'number') && !result.issues.length && r;
+      const perfOk = PERF.every((k) => typeof result.stats[k] === 'number') && result.issues.every((x) => x.startsWith(RANK_EFFECT_ISSUE)) && r;
       if (perfOk) {
         result = performanceOnlyCandidate(result, c.raw.manualRank);
         reason = null;
