@@ -41,9 +41,11 @@
   --gl-font-md:14px;
   --gl-font-lg:17px;
   --gl-font-xl:30px;
+  --gl-sticky-offset:72px;
   --gold:var(--gl-gold);
   --line:var(--gl-border);
 }
+html{scroll-padding-top:var(--gl-sticky-offset)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--gl-bg);color:var(--gl-text)}
 button,input,select{
@@ -99,7 +101,11 @@ article{background:var(--gl-surface);border:1px solid var(--gl-border);border-ra
 .ghost{background:transparent;border-color:var(--gl-border)}
 .app-header{padding-bottom:14px;margin-bottom:22px;border-bottom:1px solid var(--gl-border)}
 .app-header h1{margin:0;font-size:28px}
-.app-main{padding:30px clamp(16px,3vw,44px);width:100%;align-self:start}
+.app-main{
+  padding:30px clamp(16px,3vw,44px);width:100%;min-width:0;align-self:start;
+  scroll-margin-top:var(--gl-sticky-offset)
+}
+.collection-page,.compare-layout,.investment,.overview{width:100%;max-width:none}
 header,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 .tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button{background:transparent}
@@ -324,6 +330,11 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);letter-spacing:.02em;
   color:var(--gl-muted);background:#1a2434;white-space:nowrap
 }
+.vehicle-evo{
+  display:inline-flex;align-items:center;border:1px solid var(--gl-positive);border-radius:999px;
+  padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);font-weight:700;letter-spacing:.02em;
+  color:var(--gl-positive);background:color-mix(in srgb,var(--gl-positive) 10%,var(--gl-surface));white-space:nowrap
+}
 .vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
 .vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}
 .stat-display{
@@ -366,6 +377,7 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 }
 
 @media(max-width:760px){
+  :root{--gl-sticky-offset:120px}
   .account-name{display:none}
   .account-separator{display:none}
   .account-trigger{padding:3px}
@@ -500,6 +512,7 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cards.collection-grid[data-density="compact"]{grid-template-columns:repeat(auto-fill,minmax(min(100%,186px),1fr));gap:8px}
 .cards.collection-grid>.vehicle-card{content-visibility:auto;contain-intrinsic-size:auto 420px;min-width:0}
 .cards.collection-grid[data-density="compact"]>.vehicle-card{contain-intrinsic-size:auto 280px;padding:8px}
+.cards.collection-grid[data-density="compact"] .vehicle-artwork{--vehicle-artwork-ratio:12/5;min-height:72px}
 .cards.collection-grid[data-density="compact"] .vehicle-card .stat-display{min-height:8.75rem}
 .cards.collection-grid[data-density="compact"] .vehicle-stat{min-height:1.75rem;padding:2px 0}
 .cards.collection-grid[data-density="compact"] .vehicle-card-meta{gap:3px}
@@ -657,12 +670,16 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .invest-stat strong.unknown{color:var(--gl-muted)}
 .invest-stat p{margin:0;font-size:var(--gl-font-sm);color:var(--gl-muted)}
 .invest-stat .track{height:6px;margin-top:4px}
+.credit-amount{font-variant-numeric:tabular-nums;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.invest-cohort-caption{margin:-6px 0 0;font-size:var(--gl-font-sm)}
 .invest-review{display:flex;gap:24px;flex-wrap:wrap;align-items:center}
 .invest-review h2{margin:0 auto 0 0}
 .invest-review dl{display:flex;gap:24px;margin:0;flex-wrap:wrap}
 .invest-review dt{font-size:var(--gl-font-xs);color:var(--gl-muted);letter-spacing:.04em;text-transform:uppercase}
 .invest-review dd{margin:2px 0 0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.invest-review-note{flex-basis:100%;margin:0;color:var(--gl-muted);font-size:var(--gl-font-sm)}
 .invest-details-body{display:flex;flex-direction:column;gap:12px}
+.invest-details-body h3{margin:0;font-size:var(--gl-font-sm)}
 .invest-tally{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:0 24px;margin:0}
 .invest-tally>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--gl-border)}
 .invest-tally dt{color:var(--gl-muted);font-size:var(--gl-font-sm)}
