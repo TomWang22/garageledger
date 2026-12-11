@@ -21,6 +21,8 @@ export function useAppRoute({ready, authMode, authenticated, bootstrapRequired, 
   }, []);
 
   useEffect(() => {
+    const previousScrollRestoration = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
     function onPopState() {
       const next = location.pathname;
       const leaving = pageForPath(next) !== pageForPath(acceptedRef.current);
@@ -32,7 +34,10 @@ export function useAppRoute({ready, authMode, authenticated, bootstrapRequired, 
       setPathname(next);
     }
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      history.scrollRestoration = previousScrollRestoration;
+    };
   }, []);
 
   const route = ready ? resolveRoute({pathname, authMode, authenticated, bootstrapRequired, workspaceId}) : null;
