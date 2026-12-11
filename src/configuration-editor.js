@@ -17,6 +17,7 @@ import {
   packageMatchesEndpoint,
   partsCompleteness,
 } from './configuration-evidence.js';
+import {applyPlayerPreset, playerPresetOptions} from './custom-build-presets.js';
 import {candidateFields} from './display-capture.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {metrics, updateParts} from './model.js';
@@ -441,8 +442,23 @@ function presetBlocker(kind, {car, reference, profile, maxStars}) {
   }
 }
 
+function playerPresetAsEditorDraft(kind, ctx) {
+  const result = applyPlayerPreset(kind, ctx);
+  if (!result.ok) return {ok: false, reason: result.reason, draft: null};
+  return {ok: true, reason: null, draft: draftFromParts(result.draft.parts, result.draft.profile)};
+}
+
 /** Draft-only preset. Never writes; the operator still reviews and confirms. */
 export function presetDraft(kind, {car, reference, profile} = {}) {
+  switch (kind) {
+    case 'regulars_maxed_current':
+    case 'maxed_custom_eip':
+    case 'fully_upgraded_current':
+      return playerPresetAsEditorDraft(kind, {car, reference, profile});
+    default:
+      // Legacy kinds stay in presetParts / presetBlocker below.
+      break;
+  }
   const maxStars = maxStarsOf(car, reference);
   const blocker = presetBlocker(kind, {car, reference, profile, maxStars});
   if (blocker) return {ok: false, reason: blocker, draft: null};
@@ -452,11 +468,22 @@ export function presetDraft(kind, {car, reference, profile} = {}) {
 }
 
 export function presetOptions(car, reference, profile) {
-  return PRESET_KINDS.map((kind) => {
+  const legacy = PRESET_KINDS.map((kind) => {
     const result = presetDraft(kind, {car, reference, profile});
     return {kind, label: presetLabel(kind, profile), ok: result.ok, reason: result.reason};
   });
+  const player = playerPresetOptions(car, reference, profile)
+    .filter((option) => !PRESET_KINDS.includes(option.kind));
+  return [...legacy, ...player];
 }
+
+export {
+  PLAYER_PRESET_KINDS,
+  applyPlayerPreset,
+  limitsAtStar,
+  playerPresetOptions,
+  retargetDraftProfile,
+} from './custom-build-presets.js';
 
 function endpointStats(node) {
   if (!node) return null;
