@@ -72,7 +72,7 @@ before(async () => {
 });
 after(() => server?.close());
 
-function mount(t, {vehicle = car(), commits = [], closes = []} = {}) {
+function mount(t, {vehicle = car(), catalog = {[ID]: reference()}, commits = [], closes = []} = {}) {
   const state = {schema: 'garageledger-1', cars: [vehicle], imports: [], catalog: {}};
   const before = structuredClone(state);
   const el = document.body.appendChild(document.createElement('div'));
@@ -84,7 +84,7 @@ function mount(t, {vehicle = car(), commits = [], closes = []} = {}) {
   act(() => root.render(createElement(ConfigurationEditor, {
     car: vehicle,
     state,
-    catalog: {[ID]: reference()},
+    catalog,
     workspaceId: 'fixture',
     onCommit: (next) => { commits.push(next); return true; },
     onClose: () => closes.push(true),
@@ -121,6 +121,7 @@ test('Custom Build is the primary sheet: presets, tabs and collapsed reference d
   const tabs = [...ui.find('[aria-label="Vehicle editor"]').querySelectorAll('button')].map((b) => b.textContent);
   assert.deepEqual(tabs, ['Custom Build', 'Artwork', 'Blueprint progression']);
   assert.equal(ui.find('details.cb-reference').open, false, 'Reference details collapsed by default');
+  assert.ok(ui.find('details.cb-reference [aria-label="Calculated candidate (supported only)"]'));
   assert.equal(ui.find('.cb-advanced'), null, 'Advanced grid hidden until disclosed');
   ui.click('Advanced configuration');
   assert.ok(ui.byLabel('Top speed stage'), 'existing 4x4 grid is preserved');
@@ -128,17 +129,55 @@ test('Custom Build is the primary sheet: presets, tabs and collapsed reference d
   assert.equal(ui.byLabel('Nitro epic'), null, 'zero-slot cells stay N/A');
 });
 
+test('attribute rows pair owned-star EIP slots with their own observation, references and gap', (t) => {
+  const ui = mount(t, {vehicle: car({star: 4})});
+  const rows = [...ui.dialog().querySelectorAll('[data-attribute]')];
+  assert.deepEqual(rows.map((row) => row.dataset.attribute), METRICS);
+  const [speed, acceleration, handling, nitro] = rows;
+  for (const [row, label] of [[speed, 'top speed (mph)'], [acceleration, 'acceleration'], [handling, 'handling'], [nitro, 'nitro']]) {
+    assert.ok(row.querySelector(`[aria-label="Observed ${label}"]`));
+  }
+  assert.ok(speed.querySelector('[aria-label="Top speed EIP count"]'));
+  assert.match(speed.textContent, /1 available · missing unknown/);
+  assert.match(speed.textContent, /Current-star\s*191\.9/);
+  assert.match(speed.textContent, /Gold-max\s*195\.1/);
+  assert.match(speed.textContent, /Observed gap\s*—/);
+  assert.match(acceleration.textContent, /N\/A · no EIP slots/);
+  assert.equal(acceleration.querySelector('[aria-label="Acceleration EIP count"]'), null);
+  ui.type('Top speed EIP count', '0');
+  assert.match(speed.textContent, /1 available · missing 1/);
+  ui.type('Observed top speed (mph)', '190');
+  assert.match(speed.textContent, /Observed gap\s*\+1\.9/);
+  assert.equal(ui.byLabel('Observed acceleration').value, '');
+});
+
 test('estimate is OFF by default, labeled when shown, and never writes into observed fields', (t) => {
   const ui = mount(t);
+  const speed = ui.find('[data-attribute="top_speed"]');
   const toggle = [...ui.dialog().querySelectorAll('.cb-reference label')].find((l) => l.textContent.includes('experimental estimate')).querySelector('input');
   assert.equal(toggle.checked, false);
   assert.equal(ui.find('.cb-estimate-note'), null);
-  assert.equal(ui.find('.cb-estimate-chip'), null);
+  assert.doesNotMatch(speed.textContent, /Estimated per EIP/);
+  ui.click('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
   act(() => toggle.click());
   assert.match(ui.find('.cb-estimate-note').textContent, /equal-increment assumption/);
+  assert.match(speed.textContent, /Estimated per EIP\s*0\.4/);
+  assert.match(speed.textContent, /Observed gap\s*—/);
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
   const rankRow = ui.find('tr[data-stat="rank"]');
   assert.match(rankRow.textContent, /never estimated/);
+  act(() => toggle.click());
+  assert.doesNotMatch(speed.textContent, /Estimated per EIP/);
+});
+
+test('Kimera identity in the editor uses the catalog class over stale fixture metadata', (t) => {
+  const id = 'kimera-evo37';
+  const vehicle = car();
+  vehicle.raw = {...vehicle.raw, carId: id, car: 'Kimera EVO37'};
+  vehicle.class = 'S';
+  const ui = mount(t, {vehicle, catalog: {[id]: {...reference(), car_id: id, class: 'D'}}});
+  assert.match(ui.find('.cb-subtitle').textContent, /Class D$/);
 });
 
 test('EIP edits are independent of observed performance; unknown stays distinct from zero', (t) => {
@@ -240,6 +279,7 @@ test('cost panel keeps current-star and gold-max targets separate and unknown st
   const panel = ui.find('[aria-label="Cost targets"]');
   assert.match(panel.textContent, /Finish current owned stars/);
   assert.match(panel.textContent, /Reach full gold-max/);
-  assert.match(panel.textContent, /Future slots/);
+  assert.equal(panel.querySelector('details').open, false);
+  assert.match(panel.querySelector('details').textContent, /Future slots/);
   assert.match(panel.textContent, /unknown/, 'unknown installs do not produce exact credits');
 });

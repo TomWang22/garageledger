@@ -22,7 +22,7 @@ import {
   validateDraft,
   writeCandidateAfterSave,
 } from './configuration-editor.js';
-import {CostPanel, EipPanel, PerformancePanel, ReferenceDetails} from './CustomBuildPanels.jsx';
+import {CustomBuildPanel} from './CustomBuildPanels.jsx';
 import {
   confirmCustomBuild,
   markFreshnessRequired,
@@ -125,8 +125,8 @@ export function ConfigurationEditor({
 
   const carId = car.raw.carId;
   const reference = catalog?.[carId];
-  const ownedStars = Number.isInteger(car.raw.star) ? car.raw.star : null;
   const maxStars = maxStarsOf(car, reference);
+  const displayClass = reference?.class ?? reference?.raw?.class ?? car.class ?? '?';
   const preview = useMemo(() => previewConfiguration(state, carId, draft, catalog), [state, carId, draft, catalog]);
   const {validation, diff, plan} = preview;
   const errors = Object.fromEntries(validation.errors.map((error) => [error.field, error.message]));
@@ -140,7 +140,6 @@ export function ConfigurationEditor({
   const overall = eipOverall(eipRows);
   const parsedObs = useMemo(() => parseObservationText(obsText), [obsText]);
   const targets = useMemo(() => referenceTargets(car, reference), [car, reference]);
-  const calculated = plan && (plan.outcome === 'exact' || plan.outcome === 'installed') ? plan.stats : {};
   const nonEpicErrors = validation.errors.filter((error) => !String(error.field).endsWith('.epic') && error.field !== 'profile');
   const canSaveParts = validation.ok && !!diff?.changed;
   const canSaveStats = validation.ok && obs.freshnessConfirmed === true && parsedObs.ok && parsedObs.hasValue;
@@ -210,7 +209,7 @@ export function ConfigurationEditor({
           <small>{editorLabel}</small>
           <h2 id="config-editor-title">{car.raw.car}</h2>
           <p className="muted cb-subtitle">
-            Custom Build · {car.raw.star ?? '?'}★ / {maxStars ?? '?'}★ · Class {car.class ?? '?'}
+            Custom Build · {car.raw.star ?? '?'}★ / {maxStars ?? '?'}★ · Class {displayClass}
           </p>
         </div>
         <button type="button" onClick={cancel}>Close</button>
@@ -258,79 +257,104 @@ export function ConfigurationEditor({
       </dl>
       {errors.profile ? <p role="alert" className="config-error">{errors.profile}</p> : null}
 
-      <div className="config-editor-body cb-body">
-        <div className="cb-column">
-          <div className="config-presets" role="group" aria-label="Player presets">
-            {playerPresets.map((option) => (
-              <button
-                key={option.kind}
-                type="button"
-                data-preset={option.kind}
-                disabled={!option.ok}
-                title={option.reason || 'Fills the draft only — nothing is saved until you save'}
-                onClick={() => applyPreset(option.kind)}
-              >
-                {option.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="cb-advanced-toggle"
-              aria-expanded={advancedOpen}
-              onClick={() => setAdvancedOpen(!advancedOpen)}
-            >
-              Advanced configuration
-            </button>
-          </div>
-          {playerPresets.some((option) => !option.ok) ? (
-            <ul className="muted cb-preset-reasons">
-              {playerPresets.filter((option) => !option.ok).map((option) => <li key={option.kind}>{option.label}: {option.reason}</li>)}
-            </ul>
-          ) : null}
-          <EipPanel rows={eipRows} overall={overall} ownedStars={ownedStars} errors={errors} onSetCount={setEpicCount} />
-          {!advancedOpen && nonEpicErrors.length ? (
-            <p role="alert" className="config-error">
-              Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="cb-column">
-          <PerformancePanel
-            text={obsText}
-            errors={parsedObs.errors}
-            sourceLabel={obs.sourceLabel}
-            freshnessRequired={obs.freshnessRequired}
-            freshnessConfirmed={obs.freshnessConfirmed === true}
-            calculated={calculated}
-            onChange={(key, value) => setObsText((current) => ({...current, [key]: value}))}
-            onFreshness={(checked) => setObs((current) => ({...current, freshnessConfirmed: checked}))}
-          />
-          <section className="config-preview" aria-label="Calculated candidate (supported only)">
-            <h3>Calculated (supported only)</h3>
-            {plan ? (
-              <>
-                <div className="vehicle-card-meta">
-                  <span className="vehicle-source" data-evidence={plan.outcome}>{plan.label}</span>
-                  <span className="vehicle-source-note">Unverified</span>
-                </div>
-                <p className="muted config-plan-note">{planNote(plan)}</p>
-                <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
-                <label className="config-write">
-                  <input
-                    type="checkbox"
-                    checked={writeCandidate && plan.writable}
-                    disabled={!plan.writable}
-                    onChange={(event) => setWriteChoice(event.target.checked)}
-                  />{' '}
-                  Also write a fresh candidate for revision {nextRevision}
-                  {plan.outcome === 'estimate' ? ' (Reference-profile estimate)' : ''}
-                </label>
-              </>
-            ) : <p className="muted">Fix the highlighted fields to preview.</p>}
-          </section>
-        </div>
+      <div className="config-presets" role="group" aria-label="Player presets">
+        {playerPresets.map((option) => (
+          <button
+            key={option.kind}
+            type="button"
+            data-preset={option.kind}
+            disabled={!option.ok}
+            title={option.reason || 'Fills the draft only — nothing is saved until you save'}
+            onClick={() => applyPreset(option.kind)}
+          >
+            {option.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="cb-advanced-toggle"
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen(!advancedOpen)}
+        >
+          Advanced configuration
+        </button>
       </div>
+      {playerPresets.some((option) => !option.ok) ? (
+        <ul className="muted cb-preset-reasons">
+          {playerPresets.filter((option) => !option.ok).map((option) => <li key={option.kind}>{option.label}: {option.reason}</li>)}
+        </ul>
+      ) : null}
+      {!advancedOpen && nonEpicErrors.length ? (
+        <p role="alert" className="config-error">
+          Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
+        </p>
+      ) : null}
+
+      <CustomBuildPanel
+        car={car}
+        reference={reference}
+        targets={targets}
+        plan={plan}
+        draft={draft}
+        limits={validation.limits}
+        parts={validation.ok ? validation.parts : null}
+        rows={eipRows}
+        overall={overall}
+        partErrors={errors}
+        onSetCount={setEpicCount}
+        observation={{
+          text: obsText,
+          errors: parsedObs.errors,
+          values: parsedObs.values,
+          sourceLabel: obs.sourceLabel,
+          freshnessRequired: obs.freshnessRequired,
+          freshnessConfirmed: obs.freshnessConfirmed === true,
+          onChange: (key, value) => setObsText((current) => ({...current, [key]: value})),
+          onFreshness: (checked) => setObs((current) => ({...current, freshnessConfirmed: checked})),
+        }}
+      >
+        <section className="config-preview" aria-label="Calculated candidate (supported only)">
+          <h3>Calculated (supported only)</h3>
+          {plan ? (
+            <>
+              <div className="vehicle-card-meta">
+                <span className="vehicle-source" data-evidence={plan.outcome}>{plan.label}</span>
+                <span className="vehicle-source-note">Unverified</span>
+              </div>
+              <p className="muted config-plan-note">{planNote(plan)}</p>
+              <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
+              <label className="config-write">
+                <input
+                  type="checkbox"
+                  checked={writeCandidate && plan.writable}
+                  disabled={!plan.writable}
+                  onChange={(event) => setWriteChoice(event.target.checked)}
+                />{' '}
+                Also write a fresh candidate for revision {nextRevision}
+                {plan.outcome === 'estimate' ? ' (Reference-profile estimate)' : ''}
+              </label>
+            </>
+          ) : <p className="muted">Fix the highlighted fields to preview.</p>}
+        </section>
+        <h4>Source comparisons</h4>
+        <div className="compare-scroll">
+          <table className="config-compare">
+            <thead>
+              <tr><th>Stat</th>{columns.map((column) => <th key={column.key} title={column.note}>{column.label}<small>{column.note}</small></th>)}</tr>
+            </thead>
+            <tbody>
+              {statRows({stats: null}).map((row) => (
+                <tr key={row.key}>
+                  <th scope="row">{row.label}</th>
+                  {columns.map((column) => (
+                    <td key={column.key}>{statRows({stats: column.stats}).find((item) => item.key === row.key).display}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CustomBuildPanel>
 
       {advancedOpen ? (
         <section className="cb-advanced" aria-label="Advanced configuration">
@@ -423,37 +447,6 @@ export function ConfigurationEditor({
           </p>
         </section>
       ) : null}
-
-      <ReferenceDetails
-        car={car}
-        reference={reference}
-        targets={targets}
-        observed={parsedObs.values}
-        plan={plan}
-        draft={draft}
-        limits={validation.limits}
-      >
-        <h4>Source comparisons</h4>
-        <div className="compare-scroll">
-          <table className="config-compare">
-            <thead>
-              <tr><th>Stat</th>{columns.map((column) => <th key={column.key} title={column.note}>{column.label}<small>{column.note}</small></th>)}</tr>
-            </thead>
-            <tbody>
-              {statRows({stats: null}).map((row) => (
-                <tr key={row.key}>
-                  <th scope="row">{row.label}</th>
-                  {columns.map((column) => (
-                    <td key={column.key}>{statRows({stats: column.stats}).find((item) => item.key === row.key).display}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </ReferenceDetails>
-
-      <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={ownedStars} />
 
       {message ? <p role="alert" className="config-error">{message}</p> : null}
       <div className="toolbar config-actions">
