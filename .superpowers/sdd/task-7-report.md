@@ -15,3 +15,10 @@ Status: complete. Commit subject: `feat(collection): filter and sort by blueprin
 - `npm run build` and `git diff --check` passed. Vite retains the existing large-chunk advisory.
 
 No blocker. No live workspace, database or credentials used; populated-stack acceptance remains Task 8.
+
+## Quality follow-up
+
+- Fixed **Preserve Garage order** in the locked/key view. The filter selects matching IDs from the original roster, so current locked cars and owned key cars stay interleaved.
+- The locked/key view and Blueprint inventory now share unsaved wallet drafts in both directions. Opening either view writes nothing. Save commits only the visible changes; hidden drafts remain available. Cancel in the single-car dialog still discards that dialog’s edits.
+- TDD red: the mixed-roster test returned both owned keys before both locked cars; the Chromium transition test received a blank balance instead of the entered `13`.
+- Green: all 631 unit tests and all 6 Chromium inventory tests passed. The separate Task 7 progression browser check, production build and `git diff --check` also passed.

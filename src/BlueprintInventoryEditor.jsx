@@ -57,9 +57,15 @@ function ReferenceSchedule({schedule, progression}) {
   );
 }
 
+/** The single-vehicle dialog owns its drafts, so Cancel can drop them. */
+export function BlueprintInventoryEditor(props) {
+  const draftState = useState(() => new Map());
+  return <BlueprintInventoryForm {...props} draftState={draftState} />;
+}
+
 /** Same manual-only write path for one vehicle or a filtered page of wallet drafts. */
-export function BlueprintInventoryEditor({cars, state, catalog, onCommit}) {
-  const [drafts, setDrafts] = useState(() => new Map());
+export function BlueprintInventoryForm({cars, state, catalog, onCommit, draftState}) {
+  const [drafts, setDrafts] = draftState;
   const [error, setError] = useState('');
   const changed = cars.filter(car => drafts.has(car.raw.carId));
 
@@ -140,7 +146,7 @@ export function BlueprintInventoryEditor({cars, state, catalog, onCommit}) {
   );
 }
 
-export function BlueprintInventoryQueue({cars, state, catalog, classFilter, search, onCommit, onClose}) {
+export function BlueprintInventoryQueue({cars, state, catalog, classFilter, search, onCommit, onClose, draftState}) {
   const [locked, setLocked] = useState(false);
   const belowMax = cars.filter(car => {
     const {ownedStars, maxStars} = resolveBlueprintProgression(car, catalog?.[car.raw.carId]?.raw?.blueprint_schedule);
@@ -160,7 +166,7 @@ export function BlueprintInventoryQueue({cars, state, catalog, classFilter, sear
         <button type="button" aria-pressed={!locked} className={!locked ? 'active' : ''} onClick={() => setLocked(false)}>Below maximum stars ({belowMax.length})</button>
         <button type="button" aria-pressed={locked} className={locked ? 'active' : ''} onClick={() => setLocked(true)}>Locked cars ({lockedCars.length})</button>
       </div>
-      <BlueprintInventoryEditor cars={locked ? lockedCars : belowMax} state={state} catalog={catalog} onCommit={onCommit} />
+      <BlueprintInventoryForm cars={locked ? lockedCars : belowMax} state={state} catalog={catalog} onCommit={onCommit} draftState={draftState} />
     </section>
   );
 }
