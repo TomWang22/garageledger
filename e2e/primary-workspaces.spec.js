@@ -86,7 +86,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await page.locator('summary', {hasText: 'Technical tallies'}).click();
     await expect(page.getByText(/Reference schedule coverage/i)).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
-    await expect(page.getByText(/Stock config confirmed/i)).toBeVisible();
+    await expect(page.getByText(/Stock config recorded/i)).toBeVisible();
   });
 
   test('Analytics empty state points to import', async ({page}) => {
@@ -160,14 +160,15 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('button', {name: /Authorize and create copy/i})).toBeVisible();
   });
 
-  test('Investment shows gold-max configuration confirmed coverage', async ({page}) => {
+  test('Investment shows recorded configuration coverage without implying operator confirmation', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
     await page.locator('summary', {hasText: 'Technical tallies'}).click();
-    await expect(page.getByText(/Gold-max config confirmed/i)).toBeVisible();
-    await expect(page.getByText(/No-EIP config confirmed/i)).toBeVisible();
-    await expect(page.getByText(/Selected-profile confirmed/i)).toBeVisible();
-    await expect(page.getByText(/Manual config confirmed/i)).toBeVisible();
+    await expect(page.getByText(/Gold-max config recorded/i)).toBeVisible();
+    await expect(page.getByText(/No-EIP config recorded/i)).toBeVisible();
+    await expect(page.getByText(/Selected-profile recorded/i)).toBeVisible();
+    await expect(page.getByText(/Manual config recorded/i)).toBeVisible();
     await expect(page.getByText(/Acceptance-prepared \(tooling\)/i).last()).toBeVisible();
+    await expect(page.getByText(/Operator-confirmed/i).last()).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
   });
 
