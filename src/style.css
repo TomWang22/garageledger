@@ -324,6 +324,11 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);letter-spacing:.02em;
   color:var(--gl-muted);background:#1a2434;white-space:nowrap
 }
+.vehicle-evo{
+  display:inline-flex;align-items:center;border:1px solid var(--gl-positive);border-radius:999px;
+  padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);font-weight:700;letter-spacing:.02em;
+  color:var(--gl-positive);background:color-mix(in srgb,var(--gl-positive) 10%,var(--gl-surface));white-space:nowrap
+}
 .vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
 .vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}
 .stat-display{

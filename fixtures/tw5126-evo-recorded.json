@@ -1,0 +1,21 @@
+{
+  "workspace": "tw5126",
+  "cars": [
+    {"raw": {"carId": "acura-2017-nsx", "car": "Acura 2017 NSX", "evo": true, "manualRank": 3699}},
+    {"raw": {"carId": "bmw-3-0-csl-hommage", "car": "BMW 3.0 CSL Hommage", "evo": true, "manualRank": 2526}},
+    {"raw": {"carId": "bugatti-chiron", "car": "Bugatti Chiron", "evo": true}},
+    {"raw": {"carId": "chevrolet-camaro-lt", "car": "Chevrolet Camaro LT", "evo": true, "manualRank": 2046}},
+    {"raw": {"carId": "chevrolet-corvette-zr1", "car": "Chevrolet Corvette ZR1", "evo": true}},
+    {"raw": {"carId": "ferrari-enzo-ferrari", "car": "Ferrari Enzo Ferrari", "evo": true}},
+    {"raw": {"carId": "ferrari-sf90-stradale", "car": "Ferrari SF90 Stradale", "evo": true, "manualRank": 4895}},
+    {"raw": {"carId": "ford-shelby-gt350r", "car": "Ford Shelby GT350R", "evo": true, "manualRank": 3048}},
+    {"raw": {"carId": "italdesign-zerouno", "car": "Italdesign Zerouno", "evo": true, "manualRank": 3845}},
+    {"raw": {"carId": "lamborghini-centenario", "car": "Lamborghini Centenario", "evo": true}},
+    {"raw": {"carId": "lamborghini-murcielago-lp-640-roadster", "car": "Lamborghini Murcielago LP 640 Roadster", "evo": true}},
+    {"raw": {"carId": "mclaren-p1", "car": "McLaren P1", "evo": true}},
+    {"raw": {"carId": "porsche-911-carrera-rs-3-8", "car": "Porsche 911 Carrera RS 3.8", "evo": true, "manualRank": 2939}},
+    {"raw": {"carId": "supported-only", "car": "Supported only", "evo_supported": true}},
+    {"raw": {"carId": "rank-only", "car": "Rank only", "manualRank": 9999}},
+    {"raw": {"carId": "truthy-only", "car": "Truthy only", "evo": "true"}}
+  ]
+}

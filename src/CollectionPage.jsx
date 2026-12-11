@@ -5,6 +5,7 @@ import {
   writeCollectionSortPreference,
 } from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
+import {evoRecordedInstalled} from './collection-evo.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {
   catalogPolicyPrefUnset,
@@ -52,14 +53,20 @@ export function CollectionPage({
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
   const [density, setDensity] = useState('comfortable');
+  const [evoOnly, setEvoOnly] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
   const editing = editingId ? (garage ?? cars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const evoCount = useMemo(() => cars.filter(evoRecordedInstalled).length, [cars]);
+  const evoFilteredCars = useMemo(
+    () => evoOnly ? cars.filter(evoRecordedInstalled) : cars,
+    [cars, evoOnly],
+  );
   const rows = useMemo(
-    () => sortCollectionCars(cars, mode, catalog, sortKey, direction, groupingApplies),
-    [cars, mode, catalog, sortKey, direction, groupingApplies],
+    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
+    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
   );
 
   function chooseMode(next) {
@@ -158,6 +165,14 @@ export function CollectionPage({
           <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
           <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
         </div>
+        <button
+          type="button"
+          className={evoOnly ? 'evo-toggle active' : 'evo-toggle'}
+          aria-pressed={evoOnly}
+          onClick={() => setEvoOnly((value) => !value)}
+        >
+          EVO installed ({evoCount})
+        </button>
         <RefreshCandidatesPanel
           cars={garage ?? cars}
           state={state}

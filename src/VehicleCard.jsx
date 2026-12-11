@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {MAX_ARTWORK_BYTES, artworkAssetUrl, canonicalCarId} from './artwork-import.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
+import {evoRecordedInstalled} from './collection-evo.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
@@ -147,6 +148,9 @@ export function VehicleCard({
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} />
       <div className="vehicle-card-meta">
+        {evoRecordedInstalled(car) ? (
+          <span className="vehicle-evo" title="EVO installation recorded by import">Installed (import)</span>
+        ) : null}
         {rankDisclosure ? (
           <span className="vehicle-source" title="Garage-rank sort source">
             {rankDisclosure.rank == null ? 'Rank unavailable' : `Rank ${rankDisclosure.rank}`}
