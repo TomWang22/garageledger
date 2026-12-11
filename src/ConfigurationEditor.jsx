@@ -36,12 +36,19 @@ import {
   parseObservationText,
   referenceTargets,
 } from './custom-build-view.js';
+import {progressionClass} from './garage-progression.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {statRows} from './stat-display.js';
 import {isPersonalWorkspaceId} from './workspace-slot.js';
 
 /** Legacy endpoint presets that stay reachable from Advanced configuration. */
 const ADVANCED_PRESET_KINDS = ['selected_profile', 'no_eip'];
+const EDITOR_TABS = {
+  edit: 'Custom Build',
+  advanced: 'Advanced configuration',
+  inventory: 'Blueprint progression',
+  artwork: 'Artwork',
+};
 
 function completenessLabel(completeness) {
   switch (completeness) {
@@ -114,7 +121,6 @@ export function ConfigurationEditor({
   const [obs, setObs] = useState(() => prefillObservationDraft(car, {catalog}));
   const [obsText, setObsText] = useState(() => observationTextFromDraft(prefillObservationDraft(car, {catalog})));
   const [step, setStep] = useState('edit');
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [writeChoice, setWriteChoice] = useState(null);
   const [message, setMessage] = useState('');
 
@@ -126,14 +132,15 @@ export function ConfigurationEditor({
   const carId = car.raw.carId;
   const reference = catalog?.[carId];
   const maxStars = maxStarsOf(car, reference);
-  const displayClass = reference?.class ?? reference?.raw?.class ?? car.class ?? '?';
+  const displayClass = progressionClass(car, catalog);
   const preview = useMemo(() => previewConfiguration(state, carId, draft, catalog), [state, carId, draft, catalog]);
   const {validation, diff, plan} = preview;
   const errors = Object.fromEntries(validation.errors.map((error) => [error.field, error.message]));
   const playerPresets = playerPresetOptions(car, reference, draft.profile);
+  const hasPlayerPresets = playerPresets.some((option) => option.ok);
   const advancedPresets = presetOptions(car, reference, draft.profile).filter((option) => ADVANCED_PRESET_KINDS.includes(option.kind));
   const columns = comparisonColumns(car, catalog, draft.profile);
-  const writeCandidate = writeChoice ?? defaultWriteCandidate(plan);
+  const writeCandidate = !!plan?.writable && (writeChoice ?? defaultWriteCandidate(plan));
   const confirmation = confirmationStatus(car.configurationConfirmation?.kind);
   const profileChoices = Array.from({length: Math.max(0, Math.min(car.raw.star ?? 0, maxStars ?? car.raw.star ?? 0)) + 1}, (_, i) => i);
   const eipRows = eipAttributeRows(validation.limits, draft);
@@ -150,7 +157,6 @@ export function ConfigurationEditor({
   function updateDraft(next) {
     const check = validateDraft(next, {car, reference});
     setDraft(next);
-    setWriteChoice(null);
     setMessage('');
     // Observed numbers stay as typed; only the freshness flag follows a parts/profile change.
     setObs((current) => markFreshnessRequired(current, check.ok ? {parts: check.parts, profile: check.profile} : undefined));
@@ -195,96 +201,38 @@ export function ConfigurationEditor({
   }
 
   const nextRevision = (car.revision ?? 0) + 1;
+  const buildTab = step === 'edit' || step === 'advanced';
+  const mustReconfirm = obs.freshnessRequired && !obs.freshnessConfirmed;
+  const partsOnlyStalesObservation = diff?.changed && !!car.current;
+  const referenceProfile = (
+    <label className="cb-profile">
+      Selected reference profile
+      <select value={draft.profile} onChange={(event) => changeProfile(Number(event.target.value))}>
+        {profileChoices.map((value) => <option key={value} value={value}>{profileText(value)}</option>)}
+      </select>
+    </label>
+  );
 
-  const editorLabel = step === 'inventory'
-    ? 'BLUEPRINT PROGRESSION'
-    : step === 'artwork'
-      ? 'ARTWORK'
-      : 'CUSTOM BUILD';
-
-  return createPortal(
-    <dialog ref={attach} className="modal config-editor custom-build" aria-labelledby="config-editor-title" onClose={() => onClose?.()}>
-      <div className="refresh-dialog-head">
-        <div>
-          <small>{editorLabel}</small>
-          <h2 id="config-editor-title">{car.raw.car}</h2>
-          <p className="muted cb-subtitle">
-            Custom Build · {car.raw.star ?? '?'}★ / {maxStars ?? '?'}★ · Class {displayClass}
-          </p>
-        </div>
-        <button type="button" onClick={cancel}>Close</button>
+  const buildPanel = (
+    <>
+      <div className="cb-build-controls">
+        <label>
+          Apply build preset
+          <select value="" disabled={!hasPlayerPresets} onChange={(event) => applyPreset(event.target.value)}>
+            <option value="" disabled>Choose a preset…</option>
+            {playerPresets.map((option) => (
+              <option key={option.kind} value={option.kind} disabled={!option.ok}>
+                {option.label}{option.ok ? '' : ` — ${option.reason}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        {step === 'edit' && referenceProfile}
       </div>
-
-      <div className="tabs" role="group" aria-label="Vehicle editor">
-        <button type="button" aria-pressed={step === 'edit'} onClick={() => setStep('edit')}>Custom Build</button>
-        <button type="button" aria-pressed={step === 'artwork'} onClick={() => setStep('artwork')}>Artwork</button>
-        <button type="button" aria-pressed={step === 'inventory'} onClick={() => setStep('inventory')}>Blueprint progression</button>
-      </div>
-      <div hidden={step !== 'inventory'}>
-        <BlueprintInventoryEditor cars={[car]} state={state} catalog={catalog} onCommit={onCommit} />
-      </div>
-      <div hidden={step !== 'artwork'}>
-        <ArtworkEditorPanel
-          carId={carId}
-          carName={car.raw.car}
-          apiBase={artworkApi}
-          mode={artworkMode}
-          csrfToken={artworkCsrf}
-          registry={artworkRegistry}
-          onChanged={onArtworkChange}
-        />
-      </div>
-      {step === 'edit' && <>
-      <dl className="config-facts">
-        <div><dt>Owned stars</dt><dd>{car.raw.star ?? '?'} / {maxStars ?? '?'}</dd></div>
-        <div>
-          <dt>Selected reference profile</dt>
-          <dd>
-            <select
-              aria-label="Selected reference profile"
-              value={draft.profile}
-              onChange={(event) => changeProfile(Number(event.target.value))}
-            >
-              {profileChoices.map((value) => (
-                <option key={value} value={value}>{profileText(value)}</option>
-              ))}
-            </select>
-          </dd>
-        </div>
-        <div><dt>Saved parts</dt><dd>{completenessLabel(partsCompleteness(car.parts))}</dd></div>
-        <div><dt>Confirmation</dt><dd title={confirmation.title}>{confirmation.label}</dd></div>
-        <div><dt>Imported rank</dt><dd>{car.raw.manualRank ?? '—'}</dd></div>
-      </dl>
-      {errors.profile ? <p role="alert" className="config-error">{errors.profile}</p> : null}
-
-      <div className="config-presets" role="group" aria-label="Player presets">
-        {playerPresets.map((option) => (
-          <button
-            key={option.kind}
-            type="button"
-            data-preset={option.kind}
-            disabled={!option.ok}
-            title={option.reason || 'Fills the draft only — nothing is saved until you save'}
-            onClick={() => applyPreset(option.kind)}
-          >
-            {option.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="cb-advanced-toggle"
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen(!advancedOpen)}
-        >
-          Advanced configuration
-        </button>
-      </div>
-      {playerPresets.some((option) => !option.ok) ? (
-        <ul className="muted cb-preset-reasons">
-          {playerPresets.filter((option) => !option.ok).map((option) => <li key={option.kind}>{option.label}: {option.reason}</li>)}
-        </ul>
-      ) : null}
-      {!advancedOpen && nonEpicErrors.length ? (
+      {!hasPlayerPresets && <p className="muted cb-preset-note">
+        Presets unavailable: {[...new Set(playerPresets.map((option) => option.reason))].join('; ')}.
+      </p>}
+      {nonEpicErrors.length ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
@@ -307,7 +255,6 @@ export function ConfigurationEditor({
           errors: parsedObs.errors,
           values: parsedObs.values,
           sourceLabel: obs.sourceLabel,
-          freshnessRequired: obs.freshnessRequired,
           freshnessConfirmed: obs.freshnessConfirmed === true,
           onChange: (key, value) => setObsText((current) => ({...current, [key]: value})),
           onFreshness: (checked) => setObs((current) => ({...current, freshnessConfirmed: checked})),
@@ -323,16 +270,6 @@ export function ConfigurationEditor({
               </div>
               <p className="muted config-plan-note">{planNote(plan)}</p>
               <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
-              <label className="config-write">
-                <input
-                  type="checkbox"
-                  checked={writeCandidate && plan.writable}
-                  disabled={!plan.writable}
-                  onChange={(event) => setWriteChoice(event.target.checked)}
-                />{' '}
-                Also write a fresh candidate for revision {nextRevision}
-                {plan.outcome === 'estimate' ? ' (Reference-profile estimate)' : ''}
-              </label>
             </>
           ) : <p className="muted">Fix the highlighted fields to preview.</p>}
         </section>
@@ -355,10 +292,16 @@ export function ConfigurationEditor({
           </table>
         </div>
       </CustomBuildPanel>
+    </>
+  );
 
-      {advancedOpen ? (
+  const advancedPanel = step === 'advanced' && (
         <section className="cb-advanced" aria-label="Advanced configuration">
           <h3>Advanced configuration</h3>
+          <div className="cb-build-controls">
+            {referenceProfile}
+            <p className="muted">{completenessLabel(partsCompleteness(car.parts))}</p>
+          </div>
           <div className="config-presets" role="group" aria-label="Advanced presets">
             {advancedPresets.map((option) => (
               <button
@@ -377,7 +320,7 @@ export function ConfigurationEditor({
             ))}
             <button type="button" onClick={() => updateDraft(draftFromCar(car))}>Revert to saved</button>
           </div>
-          <table className="config-parts">
+          <div className="compare-scroll"><table className="config-parts">
             <thead>
               <tr><th>Attribute</th>{PART_KINDS.map((kind) => <th key={kind}>{kind}</th>)}</tr>
             </thead>
@@ -410,16 +353,19 @@ export function ConfigurationEditor({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="muted">Blank = unknown. 0 = none installed. Limits are catalog slots at owned stars.</p>
-          <button type="button" onClick={() => setAdvancedOpen(false)}>Hide advanced</button>
+          <div className="config-advanced">
+            {onManualStats ? <button type="button" onClick={() => leave(onManualStats)}>Manual stats…</button> : null}
+            {onAdvancedParts ? <button type="button" onClick={() => leave(onAdvancedParts)}>Parts tab…</button> : null}
+          </div>
         </section>
-      ) : null}
+  );
 
-      {diff?.changed ? (
-        <section className="config-review" aria-label="Pending changes">
-          <h3>Pending parts changes</h3>
-          <table className="config-diff">
+  const pendingChanges = buildTab && diff?.changed && (
+        <details className="config-review">
+          <summary>Review pending parts changes</summary>
+          <div className="compare-scroll"><table className="config-diff">
             <thead><tr><th>Field</th><th>Saved</th><th>Draft</th></tr></thead>
             <tbody>
               {diff.profile.changed ? (
@@ -437,24 +383,80 @@ export function ConfigurationEditor({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <p className="muted">
             “unknown” means not recorded; 0 means none installed. Saving records revision {car.revision} → {nextRevision}
-            {workspaceId ? <> in workspace <code>{workspaceId}</code></> : null}; any current observation becomes stale.
+            {workspaceId ? <> in workspace <code>{workspaceId}</code></> : null}.
             Nothing is marked verified and manual rank is kept.
             {isPersonalWorkspaceId(workspaceId) ? ' This is your personal garage.' : ''}
-            {car.configurationConfirmation?.kind ? ' The existing confirmation record is left unchanged and describes the previous parts.' : ''}
           </p>
-        </section>
-      ) : null}
+        </details>
+  );
 
-      {message ? <p role="alert" className="config-error">{message}</p> : null}
-      <div className="toolbar config-actions">
-        <div className="config-advanced">
-          {onManualStats ? <button type="button" onClick={() => leave(onManualStats)}>Manual stats…</button> : null}
-          {onAdvancedParts ? <button type="button" onClick={() => leave(onAdvancedParts)}>Parts tab…</button> : null}
+  return createPortal(
+    <dialog ref={attach} className="modal config-editor custom-build" aria-labelledby="config-editor-title" onClose={() => onClose?.()}>
+      <div className="cb-editor-body" role="region" aria-label="Vehicle editor content" tabIndex={0}>
+        <div className="refresh-dialog-head">
+          <div>
+            <small>{EDITOR_TABS[step].toUpperCase()}</small>
+            <h2 id="config-editor-title">{car.raw.car}</h2>
+            <p className="muted cb-subtitle">
+              Custom Build · {car.raw.star ?? '?'}★ / {maxStars ?? '?'}★ · Class {displayClass}
+            </p>
+          </div>
+          <button type="button" onClick={cancel}>Close</button>
         </div>
-        <div className="config-advanced">
+        <div className="tabs" role="group" aria-label="Vehicle editor">
+          {Object.entries(EDITOR_TABS).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={step === id} onClick={() => setStep(id)}>{label}</button>
+          ))}
+        </div>
+        <div hidden={step !== 'inventory'}>
+          <BlueprintInventoryEditor cars={[car]} state={state} catalog={catalog} onCommit={onCommit} />
+        </div>
+        <div hidden={step !== 'artwork'}>
+          <ArtworkEditorPanel
+            carId={carId}
+            carName={car.raw.car}
+            apiBase={artworkApi}
+            mode={artworkMode}
+            csrfToken={artworkCsrf}
+            registry={artworkRegistry}
+            onChanged={onArtworkChange}
+          />
+        </div>
+        {buildTab && errors.profile ? <p role="alert" className="config-error">{errors.profile}</p> : null}
+        <div hidden={step !== 'edit'}>{buildPanel}</div>
+        {advancedPanel}
+        {pendingChanges}
+      </div>
+      {buildTab && <footer className="config-actions">
+        {message ? <p role="alert" className="config-error">{message}</p> : null}
+        <div className="cb-save-notes">
+          <p className="muted" title={confirmation.title}>
+            Confirmation: {confirmation.label}.
+            {diff?.changed && car.configurationConfirmation?.kind ? ' The saved confirmation describes the previous parts.' : ''}
+          </p>
+          <p className="cb-stale" role="status" hidden={!mustReconfirm && !partsOnlyStalesObservation}>
+            {mustReconfirm ? 'Reconfirm observed values in Custom Build before saving stats. ' : ''}
+            {partsOnlyStalesObservation ? 'Saving parts only makes your saved observation stale.' : ''}
+          </p>
+        </div>
+        <label className="config-write cb-candidate-choice">
+          <input
+            type="checkbox"
+            checked={writeCandidate}
+            disabled={!plan?.writable}
+            onChange={(event) => setWriteChoice(event.target.checked)}
+          />
+          <span>
+            Also write a fresh candidate
+            {plan?.writable
+              ? (plan.outcome === 'estimate' ? ' (unverified reference-profile estimate)' : ' (unverified)')
+              : ' (not available for this draft)'}
+          </span>
+        </label>
+        <div className="cb-save-buttons">
           <button type="button" onClick={cancel}>Cancel</button>
           <button
             type="button"
@@ -474,8 +476,7 @@ export function ConfigurationEditor({
             Save parts + confirmed stats
           </button>
         </div>
-      </div>
-      </>}
+      </footer>}
     </dialog>,
     document.body,
   );

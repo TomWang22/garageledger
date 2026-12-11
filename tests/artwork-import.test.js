@@ -618,7 +618,7 @@ test('collection cards expose artwork import, change, remove, and a rights decla
   assert.match(page, /artworkApi/);
   assert.match(page, /useOperatorArtwork/);
   assert.match(page, /artworkRegistry/);
-  assert.match(editor, />Artwork</);
+  assert.match(editor, /<ArtworkEditorPanel\b/);
   assert.match(panel, /Drag and drop/);
   assert.match(panel, /Replace artwork|Save artwork/);
   assert.match(panel, /Remove artwork/);

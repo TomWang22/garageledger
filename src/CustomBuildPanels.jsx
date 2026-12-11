@@ -172,11 +172,6 @@ function AttributeRows({rows, overall, partErrors, onSetCount, targets, observat
           {estimate.ok ? null : <> {estimateReasonText(estimate.reason)}</>}
         </div>
       ) : null}
-      {observation.freshnessRequired ? (
-        <p className="cb-stale muted" role="status">
-          Parts or profile changed after this observation. Reconfirm the values before saving them for the new configuration.
-        </p>
-      ) : null}
       <label className="config-write cb-freshness">
         <input
           type="checkbox"
