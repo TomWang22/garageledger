@@ -11,6 +11,19 @@ test('Investment separates acceptance-prepared records from operator confirmatio
   assert.doesNotMatch(source, /Pending · acceptance tooling/);
 });
 
+test('Investment mixed-provenance configuration tallies say recorded, not confirmed', () => {
+  for (const [recorded, confirmed] of [
+    ['Stock config recorded', 'Stock config confirmed'],
+    ['Gold-max config recorded', 'Gold-max config confirmed'],
+    ['No-EIP config recorded', 'No-EIP config confirmed'],
+    ['Selected-profile recorded', 'Selected-profile confirmed'],
+    ['Manual config recorded', 'Manual config confirmed'],
+  ]) {
+    assert.match(source, new RegExp(recorded));
+    assert.doesNotMatch(source, new RegExp(confirmed));
+  }
+});
+
 test('Investment compacts credits while retaining exact amounts', () => {
   assert.match(source, /function CreditAmount/);
   assert.match(source, /notation: 'compact'/);

@@ -214,6 +214,22 @@ test('gold-max sorting is separate from garage rank and name ties use canonical 
   assert.deepEqual(ids('name', 'desc'), ['a-id', 'z-id', 'missing']);
 });
 
+test('collection rows retain garage-rank disclosure when sorted by another field', () => {
+  const [row] = sortCollectionCars(
+    [car('ranked', 'Ranked', 'A', null, {manualRank: 900})],
+    'Auto',
+    {},
+    'name',
+    'asc',
+  );
+
+  assert.deepEqual(row.garageRank, {
+    rank: 900,
+    source: 'imported_manual_rank',
+    label: 'Imported',
+  });
+});
+
 test('class grouping uses D through Unknown and is a no-op for one selected class', () => {
   const cars = [
     car('s', 'S car', 'S', null, {manualRank: 900}),
@@ -433,6 +449,8 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.match(card, /CONFIRMATION_STATUSES\.PENDING/);
   assert.match(card, /source\.disclosure/);
   assert.match(card, /rankDisclosure/);
+  assert.match(page, /rankDisclosure=\{garageRank\}/);
+  assert.doesNotMatch(page, /rankDisclosure=\{sortKey === 'garage_rank'/);
   assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);
@@ -482,6 +500,12 @@ test('authenticated shell uses horizontal primary navigation with an accessible 
   assert.match(css, /\.app-topnav\{\s*position:sticky;top:0/);
   assert.ok(mobileTopnav, 'mobile app-topnav rule should exist');
   assert.doesNotMatch(mobileTopnav, /position\s*:\s*relative/, 'mobile top nav must remain sticky');
+});
+
+test('collection acceptance screenshots default to a repository-private path', () => {
+  const acceptance = fs.readFileSync(new URL('../e2e/collection-usability.spec.js', import.meta.url), 'utf8');
+  assert.match(acceptance, /private\/hci-audit-2026-12-11\/pr39-collection-usability/);
+  assert.doesNotMatch(acceptance, /\/Users\/tom\//);
 });
 
 test('workspace wires primary pages, Home content, and landing garage actions to Home', () => {

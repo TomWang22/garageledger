@@ -232,7 +232,7 @@ export function CollectionPage({
               key={car.raw.carId}
               car={car}
               resolution={resolution}
-              rankDisclosure={sortKey === 'garage_rank' ? garageRank : null}
+              rankDisclosure={garageRank}
               registry={registry}
               artworkApi={artworkApi}
               onArtworkChange={refreshArtwork}

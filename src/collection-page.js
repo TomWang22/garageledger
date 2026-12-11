@@ -121,9 +121,7 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
     car,
     index,
     resolution: resolveCollectionStats(car, {mode, catalog}),
-    garageRank: sortKey === 'garage_rank' || sortKey === 'rank'
-      ? resolveGarageRank(car, {catalog, displayMode: mode})
-      : null,
+    garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
     goldMaxRank: sortKey === 'gold_max_rank'
       ? resolveGoldMaxReferenceRank(car, {catalog})
       : null,

@@ -10,7 +10,7 @@ import {sortCollectionCars} from '../src/collection-page.js';
 const API_URL = process.env.GL_API_URL || 'http://127.0.0.1:8791';
 const CREDENTIALS_FILE = process.env.GL_VISUAL_CREDENTIALS_FILE || '';
 const SCREENSHOT_DIR = process.env.PR39_COLLECTION_SCREENSHOT_DIR
-  || '/Users/tom/GarageLedger-Backups/pr39-collection-visual';
+  || path.resolve('private/hci-audit-2026-12-11/pr39-collection-usability');
 const EXPECTED_OWNER = 'account:fdd44f8b-123a-4997-b455-e47e9743ed88';
 const POLICY_KEY = `garageledger.ui.catalogPolicy.v1:${EXPECTED_OWNER}`;
 const EXPECTED_EVO_IDS = [
