@@ -2,6 +2,7 @@ import {expect, test} from '@playwright/test';
 import {empty, ingest} from '../src/model.js';
 
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const KIMERA = 'kimera-evo37';
 const stats = (rank, speed) => ({rank, top_speed_mph: speed, acceleration: 50, handling: 40, nitro: 30});
 
 function schedule() {
@@ -21,7 +22,8 @@ function reference() {
   const epic = {top_speed: 2, acceleration: 2, handling: 2, nitro: 2};
   const none = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
   return {
-    car_id: 'kimera',
+    car_id: KIMERA,
+    class: 'D',
     release_id: 'asec:fixture',
     max_stars: 5,
     stock_stats: stats(1000, 180),
@@ -43,14 +45,15 @@ function reference() {
 
 function customBuildGarage() {
   const state = ingest(empty(), {a9garage_export: 1, cars: [
-    {carId: 'kimera', car: 'Kimera EVO37 (synthetic)', manualRank: 2844, star: 5, upgStar: 4, locked: false},
+    {carId: KIMERA, car: 'Kimera EVO37 (synthetic)', manualRank: 2844, star: 5, upgStar: 4, locked: false},
     {carId: 'plain', car: 'Plain Example (no reference)', manualRank: 900, star: 2, upgStar: 0, locked: false},
   ]});
+  state.catalog = {[KIMERA]: reference()};
   for (const car of state.cars) {
-    car.class = car.raw.carId === 'kimera' ? 'S' : 'D';
-    car.maxStars = car.raw.carId === 'kimera' ? 5 : 4;
+    const identity = state.catalog[car.raw.carId];
+    car.class = identity?.class ?? 'D';
+    car.maxStars = identity?.max_stars ?? 4;
   }
-  state.catalog = {kimera: reference()};
   return state;
 }
 
@@ -75,11 +78,13 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await page.goto('/app/garage');
   const card = page.locator('article.vehicle-card', {hasText: 'Kimera EVO37'});
   await expect(card).toBeVisible();
+  await expect(card.getByLabel('Class D')).toBeVisible();
   await card.getByRole('button', {name: 'Edit', exact: true}).click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', {name: /Kimera EVO37/})).toBeVisible();
+  await expect(dialog.locator('.cb-subtitle')).toContainText('Class D');
   await expect(dialog.getByRole('button', {name: 'Blueprint progression', exact: true})).toBeVisible();
 
   // Player presets from playerPresetOptions.
@@ -116,7 +121,8 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await expect(dialog.getByLabel('Acceleration EIP slot 1: unknown')).toBeVisible();
   // Observed fields are untouched by EIP edits.
   await expect(dialog.getByLabel('Observed rank')).toHaveValue('2844');
-  await expect(dialog.getByLabel('Observed top speed (mph)')).toHaveValue('');
+  const speed = dialog.locator('[data-attribute="top_speed"]');
+  await expect(speed.getByLabel('Observed top speed (mph)')).toHaveValue('');
 
   // Freshness checkbox gates parts + stats.
   await dialog.getByLabel('Observed top speed (mph)').fill('193.5');
@@ -131,11 +137,14 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
 
-  // Re-open: the draft was discarded.
+  // Re-open on mobile: the draft was discarded and the row fits without horizontal scrolling.
+  await page.setViewportSize({width: 390, height: 844});
   await card.getByRole('button', {name: 'Edit', exact: true}).click();
   const again = page.getByRole('dialog');
-  await expect(again.getByLabel('Observed top speed (mph)')).toHaveValue('');
-  await expect(again.getByLabel('Top speed EIP count')).toHaveValue('');
+  const mobileSpeed = again.locator('[data-attribute="top_speed"]');
+  await expect(mobileSpeed.getByLabel('Observed top speed (mph)')).toHaveValue('');
+  await expect(mobileSpeed.getByLabel('Top speed EIP count')).toHaveValue('');
+  expect(await mobileSpeed.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
