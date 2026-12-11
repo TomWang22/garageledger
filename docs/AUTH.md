@@ -17,13 +17,46 @@ Design: [superpowers/specs/2026-12-10-auth-account-ownership-design.md](superpow
 | Concern | Implementation (`server/password-auth.mjs`) |
 |---|---|
 | Storage | `db/005_accounts.sql`: `accounts`, `sessions`, `login_attempts` — global tables, **not** behind `app.owner_key` RLS |
-| Passwords | argon2id; 12–1024 characters for bootstrap and change; never logged or returned |
+| Passwords | argon2id; 12–1024 characters for bootstrap, change and administrative reset; never logged or returned |
 | Usernames | Lowercased; `^[a-z0-9_]{3,32}$` |
 | Sessions | 32 random bytes in cookie `gl_session` (`HttpOnly; SameSite=Lax; Path=/`, 7 days, `Secure` when `GL_COOKIE_SECURE=true`); only the sha256 hash is stored |
 | CSRF | Random per-session token returned by login/bootstrap/`/auth/me`; required as `X-CSRF-Token` on every POST/PUT/PATCH/DELETE except login and bootstrap (which require `Content-Type: application/json`) |
 | Rate limit | 5 failures / 15 minutes per username and per (hashed) client IP; re-authentication (password change, claim) limited per account; `429` + `Retry-After` |
 | Bootstrap | `POST /auth/bootstrap` needs `GL_BOOTSTRAP_TOKEN` (≥ 16 chars) and works only while zero accounts exist. No default password |
 | Password change | Verifies the current password and revokes **all** sessions for the account |
+
+### Administrative password recovery
+
+For a forgotten `local_account` password, the installation's database operator runs the CLI.
+The login page's **Forgot password?** explains this procedure; there is no reset email,
+HTTP reset endpoint, or bootstrap-token override.
+
+Example for a disposable installation on port **5556**:
+
+```sh
+./scripts/gl-admin-reset-password.sh --db-port 5556 --username recovery_target
+```
+
+Provide database credentials through `GL_DB_PASSWORD` or the normal PostgreSQL client
+credentials (`PGPASSWORD`, `.pgpass`). The wrapper does not load `.env`. Host defaults to
+`127.0.0.1`; database and user default to `garageledger`. Override with `--db-host`,
+`--db-name`, `--db-user`. **Always supply `--db-port`**; `GL_DB_PORT` is not a substitute.
+The CLI checks the connected database, role and server port (5432 inside standard Compose).
+Port 5544 is forbidden. Live 5545 requires both `--i-understand-live-5545` and
+`GL_ADMIN_RESET_CONFIRM_LIVE_5545=1`. The frozen username `tw5126` is refused by default;
+its exact override is `--allow-frozen-account=tw5126`. Do not use it during the freeze.
+
+Enter the new password twice at the hidden terminal prompts. A mismatch or cancellation
+before confirmation changes nothing. Success prints only `username`, `accountId`, `ownerKey`
+and the number of sessions revoked. The UUID and garage remain unchanged, and the account
+must sign in again on every device. Session revocation and credential replacement commit
+together. If the connection is lost during commit, check sign-in before retrying.
+Existing login rate limits still apply.
+
+**Test harnesses only (disposable 5556):** `GL_ADMIN_RESET_ALLOW_ENV=1` enables noninteractive
+input, either a JSON object on stdin with matching string fields `newPassword` and
+`confirmation`, or `GL_ADMIN_NEW_PASSWORD` for an already-confirmed test value. Do not pass
+passwords on the command line or use these test inputs for operator recovery.
 
 ### Routes
 
