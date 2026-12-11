@@ -55,7 +55,7 @@ function isolatedAcceptState() {
     merged: {},
   };
   const catalog = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
-  return JSON.parse(JSON.stringify(applyCandidateRefresh(state, {catalog, ids: ['acura-nsx']})));
+  return JSON.parse(JSON.stringify(applyCandidateRefresh(state, {catalog, ids: ['acura-nsx'], includeProfileEstimates: true})));
 }
 
 function displayGarage() {
@@ -272,8 +272,11 @@ test('collection auto labels, placeholders, and keyboard compare deltas', async 
 test('refresh preview numbers stay on the isolated accept workspace', async ({page}) => {
   const state = isolatedAcceptState();
   const catalog = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
-  const summary = summarizeRefreshPlan(planCandidateRefresh(state.cars, catalog));
+  const defaultSummary = summarizeRefreshPlan(planCandidateRefresh(state.cars, catalog));
+  expect(defaultSummary).toMatchObject({eligible: 0, estimates: 0, blocked: 3, unchanged: 0});
+  const summary = summarizeRefreshPlan(planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: true}));
   expect(summary).toEqual({
+    estimates: 1,
     eligible: 1,
     blocked: 1,
     unchanged: 1,
@@ -304,6 +307,13 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
   await expect(dialog.locator('.refresh-note')).toContainText('ASEC-only profiles');
   await expect(dialog.locator('.refresh-note')).toContainText('never refreshed automatically');
   await expect(dialog.locator('.refresh-note')).toContainText('Nothing is written until you apply');
+  await dialog.getByRole('button', {name: 'Preview refresh'}).click();
+  const defaultPreview = dialog.locator('.refresh-summary');
+  await expect(defaultPreview).toContainText('Eligible 0');
+  await expect(defaultPreview).toContainText('Blocked 3');
+  await expect(dialog.getByRole('button', {name: 'Apply eligible'})).toBeDisabled();
+  await dialog.getByLabel('Also include Reference-Profile Estimates for unknown installs').check();
+  await expect(dialog.locator('.refresh-summary')).toHaveCount(0);
   await dialog.getByRole('button', {name: 'Preview refresh'}).click();
   const preview = dialog.locator('.refresh-summary');
   await expect(preview).toContainText('Eligible 1');
