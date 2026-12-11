@@ -113,6 +113,14 @@ export function LocalAccountForm({client, setup, bootstrapRequired, onSignedIn, 
         <button disabled={busy} className="primary" type="submit">{busy ? 'Checking…' : idleLabel}</button>
       </form>
       <p role="status" className={message ? 'auth-error' : 'auth-status'}>{message}</p>
+      {!setup && (
+        <details>
+          <summary>Forgot password?</summary>
+          <p>Ask the person who manages this installation to reset your local account password
+            using the administrative CLI in <code>docs/AUTH.md</code>. There is no email reset
+            link or online reset form.</p>
+        </details>
+      )}
       {bootstrapRequired && (
         <button type="button" className="link-button" onClick={switchMode}>
           {setup ? 'I already have an account' : 'First-time setup'}
