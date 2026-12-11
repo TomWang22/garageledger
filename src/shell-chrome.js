@@ -33,19 +33,36 @@ export function workspaceSettingsTitle(workspaceId) {
   return 'Local workspace';
 }
 
+/** @typedef {'Loading'|'Saving'|'Save failed'|'No server copy'|'Unsaved'|'Saved'} SaveStatusLabel */
+/** @typedef {{dbRevision?: string|number|null, dirty?: boolean, saving?: boolean, saveError?: string|null, noServerCopy?: boolean, loading?: boolean}} SaveStatus */
+
 /**
  * Saving and Save failed win. Saved requires a known PostgreSQL revision
  * and a browser copy that still matches that save.
+ * @param {SaveStatus} status
+ * @returns {SaveStatusLabel}
  */
-export function saveStatusLabel({dbRevision = null, dirty = true, saving = false, saveError = null} = {}) {
+export function saveStatusLabel({dbRevision = null, dirty = true, saving = false, saveError = null, noServerCopy = false, loading = false} = {}) {
   if (saving) return 'Saving';
   if (saveError) return 'Save failed';
-  if (dirty || dbRevision == null) return 'Unsaved';
+  if (noServerCopy) return 'No server copy';
+  if (loading) return 'Loading';
+  if (dirty || dbRevision == null || String(dbRevision) === '0') return 'Unsaved';
   return 'Saved';
 }
 
+/** @param {never} label */
+function unknownStatus(label) {
+  throw new Error('Unknown save status: ' + label);
+}
+
+/** @param {SaveStatusLabel} label */
 export function saveStatusState(label) {
   switch (label) {
+    case 'Loading':
+      return 'loading';
+    case 'No server copy':
+      return 'absent';
     case 'Saved':
       return 'saved';
     case 'Unsaved':
@@ -54,15 +71,17 @@ export function saveStatusState(label) {
       return 'saving';
     case 'Save failed':
       return 'failed';
-    default: {
-      const unknown = label;
-      throw new Error('Unknown save status: ' + unknown);
-    }
+    default: return unknownStatus(label);
   }
 }
 
-export function saveStatusTitle({label, dbRevision = null, saveError = null} = {}) {
+/** @param {{label: SaveStatusLabel, dbRevision?: string|number|null, saveError?: string|null}} status */
+export function saveStatusTitle({label, dbRevision = null, saveError = null}) {
   switch (label) {
+    case 'Loading':
+      return 'Checking the PostgreSQL copy';
+    case 'No server copy':
+      return 'No garage snapshot in PostgreSQL';
     case 'Saving':
       return 'Saving to PostgreSQL';
     case 'Save failed':
@@ -73,15 +92,14 @@ export function saveStatusTitle({label, dbRevision = null, saveError = null} = {
       return dbRevision == null
         ? 'Browser copy is not saved to PostgreSQL'
         : `Browser copy differs from PostgreSQL revision ${dbRevision}`;
-    default: {
-      const unknown = label;
-      throw new Error('Unknown save status: ' + unknown);
-    }
+    default: return unknownStatus(label);
   }
 }
 
-export function saveStatusChip({dbRevision = null, dirty = true, saving = false, saveError = null} = {}) {
-  const label = saveStatusLabel({dbRevision, dirty, saving, saveError});
+/** @param {SaveStatus} status */
+export function saveStatusChip(status = {}) {
+  const {dbRevision, saveError} = status;
+  const label = saveStatusLabel(status);
   return {label, state: saveStatusState(label), title: saveStatusTitle({label, dbRevision, saveError})};
 }
 

@@ -43,7 +43,7 @@ async function loginThroughUi(page, requestedPath = '/login') {
   await expect(page).toHaveURL(/\/login$/);
   const form = page.locator('.auth-card');
   await form.getByLabel('Username').fill(credentials.username);
-  await form.getByLabel('Password').fill(credentials.password);
+  await form.getByLabel('Password', {exact: true}).fill(credentials.password);
   await form.getByRole('button', {name: 'Sign in', exact: true}).click();
 }
 

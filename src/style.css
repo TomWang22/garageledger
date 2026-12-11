@@ -491,8 +491,8 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 }
 .save-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .save-chip[data-state="saved"]{border-color:var(--gl-positive);color:var(--gl-positive)}
-.save-chip[data-state="unsaved"]{border-color:var(--gl-gold);color:var(--gl-gold-soft)}
-.save-chip[data-state="saving"]{border-color:var(--gl-info);color:var(--gl-info)}
+.save-chip[data-state="unsaved"],.save-chip[data-state="absent"]{border-color:var(--gl-gold);color:var(--gl-gold-soft)}
+.save-chip[data-state="saving"],.save-chip[data-state="loading"]{border-color:var(--gl-info);color:var(--gl-info)}
 .save-chip[data-state="failed"]{border-color:var(--gl-negative);color:var(--gl-negative)}
 .workspace-note{margin:0 0 14px;font-size:var(--gl-font-sm)}
 .collection-page{display:flex;flex-direction:column;gap:8px}

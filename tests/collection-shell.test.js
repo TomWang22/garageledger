@@ -255,6 +255,19 @@ test('save chip is Saving, Save failed, Unsaved, then Saved', () => {
   assert.equal(saveStatusChip().state, 'unsaved');
 });
 
+test('delete acknowledgement wins over a prior saved revision; every chip state has a title', () => {
+  const deleted = saveStatusChip({noServerCopy: true, dirty: false, dbRevision: '4'});
+  assert.deepEqual(deleted, {label: 'No server copy', state: 'absent', title: 'No garage snapshot in PostgreSQL'});
+  assert.equal(saveStatusChip({dirty: false, dbRevision: '0'}).state, 'unsaved');
+  for (const [label, state] of [['Loading', 'loading'], ['Saving', 'saving'], ['Saved', 'saved'],
+    ['Unsaved', 'unsaved'], ['No server copy', 'absent'], ['Save failed', 'failed']]) {
+    assert.equal(saveStatusState(label), state);
+    assert.ok(saveStatusTitle({label}));
+  }
+  assert.throws(() => saveStatusState('typo'), /Unknown save status/);
+  assert.throws(() => saveStatusTitle({label: 'typo'}), /Unknown save status/);
+});
+
 test('account initials come from username words or the first two characters', () => {
   assert.equal(accountInitials('garage_owner'), 'GO');
   assert.equal(accountInitials('tom'), 'TO');
