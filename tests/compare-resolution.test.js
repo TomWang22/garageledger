@@ -191,6 +191,9 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
 
   const row = compareLayoutRow(alpha, beta, {}, 'tracker_vs_tracker');
   assert.equal(row.warning, null);
+  assert.equal(row.isBaseline, false);
+  assert.equal(row.importedRank.label, 'Imported rank');
+  assert.equal(row.importedRank.display, '1500');
   assert.equal(row.cells.rank.value, null);
   assert.equal(row.cells.rank.display, '—');
   assert.equal(row.cells.rank.delta, null);
@@ -211,6 +214,8 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
   assert.equal(opposite.cells.top_speed_mph.heat, 'heatminus');
 
   const baselineRow = compareLayoutRow(beta, beta, {}, 'tracker_vs_tracker');
+  assert.equal(baselineRow.isBaseline, true);
+  assert.equal(baselineRow.importedRank.display, '1200');
   assert.equal(baselineRow.cells.rank.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.formatted, null);
@@ -235,6 +240,7 @@ test('compareLayoutRow does not color verified rank against an intentionally bla
 
   const verified = compareLayoutRow(alpha, beta, {}, 'current_vs_current');
   assert.equal(verified.warning, null);
+  assert.equal(verified.importedRank, null);
   assert.equal(verified.cells.rank.delta, 100);
   assert.deepEqual(verified.cells.rank.formatted, {text: '+100', tone: 'positive'});
   assert.equal(verified.cells.rank.heat, 'heatplus');
