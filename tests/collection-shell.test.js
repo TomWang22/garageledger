@@ -345,12 +345,13 @@ test('authenticated shell uses horizontal primary navigation with an accessible 
   assert.match(shell, /aria-expanded=\{mobileOpen\}/);
   assert.match(shell, /event\.key === 'Escape'/);
   assert.match(shell, /menuButtonRef\.current\?\.focus\(\)/);
-  assert.match(shell, /setMobileOpen\(false\)/);
+  assert.match(shell, /const navigated = onNav\(target\);\s+if \(navigated\) setMobileOpen\(false\);/);
   assert.match(menu, /className="account-separator"/);
   assert.match(css, /\.shell\{display:flex;flex-direction:column/);
   assert.match(css, /\.mobile-nav-toggle\{display:none/);
   assert.match(css, /@media\(max-width:760px\)/);
   assert.match(css, /\.app-nav\[data-open=false\]\{display:none\}/);
+  assert.doesNotMatch(css, /\.backup-button\{display:none\}/);
 });
 
 test('workspace wires primary pages, Home content, and landing garage actions to Home', () => {

@@ -369,7 +369,6 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   .account-name{display:none}
   .account-separator{display:none}
   .account-trigger{padding:3px}
-  .backup-button{display:none}
   .app-main{padding:16px}
   .barrow span{width:110px}
   .cards{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}

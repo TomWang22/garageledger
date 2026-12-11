@@ -43,8 +43,9 @@ export function AppShell({page, pages, onNav, identity, account, saveChip, onBac
   }, [mobileOpen]);
 
   function navigate(target) {
-    setMobileOpen(false);
-    onNav(target);
+    const navigated = onNav(target);
+    if (navigated) setMobileOpen(false);
+    return navigated;
   }
 
   return (
