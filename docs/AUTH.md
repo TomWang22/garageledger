@@ -141,7 +141,7 @@ Moves `personal-garage` (revision 4) to your account key in one transaction. Rev
 
 7. **Verify**: `GET /workspace` (signed in) returns revision 4; UI tallies match (227 exact / 36 estimate / 49 tracker Auto / 263 candidates / 227 pending); `validation-rc1-276` stays at revision 9 and `local` at revision 1.
 
-8. **Artwork** (optional until PR #33 wires account artwork in the UI): copy `private/image-registry/assets/local/*` into `private/image-registry/owners/account-<uuid>/assets/local/`.
+8. **Artwork**: signed-in UI uses `GET/PUT/DELETE /artwork/:carId` and `GET /artwork-manifest` (Edit → Artwork tab). Optional migration from lab files: copy `private/image-registry/assets/local/*` into `private/image-registry/owners/account-<uuid>/assets/local/` and refresh the owner `registry.json`. See [ARTWORK-STORAGE.md](ARTWORK-STORAGE.md).
 
 **Rollback**: restore the backup, or re-key back as the owner role:
 
