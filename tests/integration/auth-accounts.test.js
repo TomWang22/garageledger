@@ -67,9 +67,19 @@ async function createIsolatedSchema() {
   return {schema, pool, drop};
 }
 
+/**
+ * Snapshot selected live public workspace rows for before/after equality.
+ * CI starts from an empty postgres:17 with no public migrations — there is no
+ * public.workspaces relation. Return [] in that case so auth tests still run
+ * against throwaway schemas without requiring a pre-seeded public catalog.
+ * When public.workspaces exists (developer / personal-garage hosts), digests
+ * must remain unchanged across the test.
+ */
 async function liveRevisions() {
   const pool = schemaPool('public');
   try {
+    const {rows: reg} = await pool.query(`SELECT to_regclass('public.workspaces') AS rel`);
+    if (!reg[0]?.rel) return [];
     const {rows} = await pool.query(
       `SELECT id, revision::text AS revision, md5(state::text) AS digest FROM public.workspaces WHERE id = ANY($1::text[]) ORDER BY id`,
       [LIVE_IDS],
