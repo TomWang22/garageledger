@@ -48,6 +48,10 @@ try {
     GRANT SELECT ON catalog_releases, cars, car_versions, upgrade_costs, evo_parts, schema_migrations
     TO garageledger_app
   `);
+  const {rows: authTables} = await client.query(`SELECT to_regclass('public.accounts') IS NOT NULL AS present`);
+  if (authTables[0].present) {
+    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, login_attempts TO garageledger_app`);
+  }
   await client.query(`
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO garageledger_app
   `);

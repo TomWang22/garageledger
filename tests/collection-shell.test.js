@@ -52,6 +52,7 @@ test('workspace identity distinguishes personal, validation, named, local, and a
   assert.equal(workspaceIdentityLabel({workspaceId: 'validation-rc1-276'}), 'VALIDATION · validation-rc1-276');
   assert.equal(workspaceIdentityLabel({workspaceId: 'other-slot'}), 'NAMED · other-slot');
   assert.equal(workspaceIdentityLabel({}), 'LOCAL DEVELOPMENT');
+  assert.equal(workspaceIdentityLabel({localUsername: 'garage_owner', workspaceId: 'personal-garage'}), 'ACCOUNT · garage_owner');
 });
 
 test('personal workspace banner is soft and settings title is not validation', () => {

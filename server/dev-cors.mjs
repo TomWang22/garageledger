@@ -23,9 +23,13 @@ export function handleDevCors(req, res, allowed) {
     res.end(JSON.stringify({error: 'Origin not allowed'}));
     return true;
   }
-  if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    // Cookie sessions (local_account) need credentialed requests from the allow-listed origin only.
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
   res.setHeader('Vary', 'Origin');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Artwork-Rights');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Artwork-Rights, X-CSRF-Token, X-Confirm-Delete');
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.writeHead(204);

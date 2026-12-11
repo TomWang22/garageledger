@@ -1,4 +1,4 @@
-import {dispatchArtworkDevRequest} from '../src/artwork-import.js';
+import {dispatchArtworkDevRequest, dispatchOwnerArtworkRequest, parseArtworkDevUrl} from '../src/artwork-import.js';
 import {devAllowedOrigins, handleDevCors} from './dev-cors.mjs';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {resolveIdentity} from './identity.mjs';
@@ -8,29 +8,48 @@ import {
   savePersonalState,
   deletePersonalData,
 } from './personal-store.mjs';
-import {assertSafeRuntime, createPools, withTenant} from './tenant-db.mjs';
+import {assertSafeRuntime, createPools, devToolsEnabled, withTenant} from './tenant-db.mjs';
 import {previewGuestAccountMigration} from './guest-migration.mjs';
+import {
+  AuthError,
+  assertCsrf,
+  bootstrapAccount,
+  changePassword,
+  clearSessionCookie,
+  hasAccounts,
+  isMutatingMethod,
+  login,
+  logout,
+  resolveSession,
+  sessionTokenFromCookieHeader,
+  setSessionCookie,
+  verifyAccountPassword,
+} from './password-auth.mjs';
+import {ClaimError, applyClaim, previewClaim} from './workspace-claim.mjs';
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
 
 const runtime = assertSafeRuntime();
+const devTools = devToolsEnabled();
 const storeMode = resolveStoreMode();
 const pools = createPools();
 const pool = pools.runtime;
 const port = Number(process.env.GL_API_PORT || 8787);
 const bind = runtime.bind;
 const authConfig = {
-  mode: process.env.GL_AUTH_MODE || 'local',
+  mode: runtime.mode,
   url: process.env.GL_SUPABASE_URL,
   key: process.env.GL_SUPABASE_PUBLISHABLE_KEY,
 };
-if (!['local', 'account'].includes(authConfig.mode) || (authConfig.mode === 'account' && (!authConfig.url || !authConfig.key))) {
+if (authConfig.mode === 'account' && (!authConfig.url || !authConfig.key)) {
   throw Error('Invalid auth configuration');
 }
+const cookieOptions = {secure: process.env.GL_COOKIE_SECURE === 'true'};
 const allowed = devAllowedOrigins();
+const AUTH_BODY_LIMIT = 16_000;
 
-function reply(res, status, data) {
-  res.writeHead(status, {'Content-Type': 'application/json'});
+function reply(res, status, data, headers = {}) {
+  res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers});
   res.end(JSON.stringify(data));
 }
 
@@ -48,11 +67,95 @@ async function readBody(req, limit = 64_000_000) {
   return body;
 }
 
+async function readJson(req, res, limit) {
+  try {
+    return JSON.parse(await readBody(req, limit));
+  } catch (e) {
+    if (e.code === 'PAYLOAD_TOO_LARGE') reply(res, 413, {error: e.message});
+    else reply(res, 400, {error: 'Invalid JSON'});
+    return null;
+  }
+}
+
+function hasOwnerFields(d) {
+  return !!(d?.ownerKey || d?.owner_key || d?.accountId || d?.userId);
+}
+
+function isJsonRequest(req) {
+  return String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() === 'application/json';
+}
+
+function signedInPayload(result) {
+  return {
+    authenticated: true,
+    account: result.account,
+    ownerKey: result.ownerKey,
+    csrfToken: result.csrfToken,
+    expiresAt: result.expiresAt,
+  };
+}
+
+async function handleAuthRoute(req, res, pathname) {
+  const ip = req.socket?.remoteAddress || null;
+  const userAgent = req.headers['user-agent'] ? String(req.headers['user-agent']) : null;
+  const token = sessionTokenFromCookieHeader(req.headers.cookie);
+
+  if (pathname === '/auth/me') {
+    if (req.method !== 'GET') return reply(res, 405, {error: 'Method not allowed'});
+    const session = await resolveSession(pool, token);
+    if (!session) return reply(res, 401, {authenticated: false, bootstrapRequired: !(await hasAccounts(pool))});
+    return reply(res, 200, {
+      authenticated: true,
+      account: {id: session.accountId, username: session.username},
+      ownerKey: session.ownerKey,
+      csrfToken: session.csrfSecret,
+    });
+  }
+
+  if (req.method !== 'POST') return reply(res, 405, {error: 'Method not allowed'});
+
+  if (pathname === '/auth/bootstrap' || pathname === '/auth/login') {
+    // Login/bootstrap have no session yet; a JSON content type forces a CORS preflight for cross-site callers.
+    if (!isJsonRequest(req)) return reply(res, 415, {error: 'Content-Type must be application/json'});
+    const d = await readJson(req, res, AUTH_BODY_LIMIT);
+    if (!d) return;
+    const result = pathname === '/auth/bootstrap'
+      ? await bootstrapAccount(pool, {username: d.username, password: d.password, bootstrapToken: d.bootstrapToken, env: process.env, ip, userAgent})
+      : await login(pool, {username: d.username, password: d.password, ip, userAgent});
+    setSessionCookie(res, result.sessionToken, cookieOptions);
+    return reply(res, pathname === '/auth/bootstrap' ? 201 : 200, signedInPayload(result));
+  }
+
+  if (pathname === '/auth/logout') {
+    const session = await resolveSession(pool, token);
+    if (session) {
+      assertCsrf(session, req.headers['x-csrf-token']);
+      await logout(pool, token);
+    }
+    clearSessionCookie(res, cookieOptions);
+    return reply(res, 200, {loggedOut: true});
+  }
+
+  if (pathname === '/auth/password') {
+    const session = await resolveSession(pool, token);
+    if (!session) return reply(res, 401, {error: 'Authentication required'});
+    assertCsrf(session, req.headers['x-csrf-token']);
+    const d = await readJson(req, res, AUTH_BODY_LIMIT);
+    if (!d) return;
+    const out = await changePassword(pool, {accountId: session.accountId, currentPassword: d.currentPassword, newPassword: d.newPassword});
+    clearSessionCookie(res, cookieOptions);
+    return reply(res, 200, {...out, reloginRequired: true});
+  }
+
+  return reply(res, 404, {error: 'Not found'});
+}
+
 http.createServer(async (req, res) => {
   try {
     if (handleDevCors(req, res, allowed)) return;
+    const pathname = (req.url || '').split('?')[0];
 
-    if (req.url === '/health' && req.method === 'GET') {
+    if (pathname === '/health' && req.method === 'GET') {
       await pool.query('SELECT 1');
       return reply(res, 200, {
         ok: true,
@@ -60,13 +163,15 @@ http.createServer(async (req, res) => {
         personalStore: storeMode,
         rlsEnforced: pools.rlsEnforced,
         bind,
-        note: authConfig.mode === 'local'
-          ? 'Local-development mode must never be exposed on the public internet'
-          : undefined,
+        devTools,
+        bootstrapRequired: authConfig.mode === 'local_account' ? !(await hasAccounts(pool)) : undefined,
+        note: authConfig.mode === 'account'
+          ? undefined
+          : 'Local modes are loopback-only and must never be exposed on the public internet',
       });
     }
 
-    if (req.url === '/catalog' && req.method === 'GET') {
+    if (pathname === '/catalog' && req.method === 'GET') {
       const {rows} = await pool.query(
         `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
          FROM car_versions v JOIN cars c USING(car_id)
@@ -76,38 +181,73 @@ http.createServer(async (req, res) => {
       return reply(res, 200, mergeReferences(rows));
     }
 
-    // Owner key is server-derived only — never trust client-supplied tenant IDs.
-    const identity = await resolveIdentity(req.headers.authorization, authConfig);
+    if (pathname.startsWith('/auth/')) {
+      if (authConfig.mode !== 'local_account') return reply(res, 404, {error: 'Local accounts are disabled'});
+      return await handleAuthRoute(req, res, pathname);
+    }
 
-    const artwork = await dispatchArtworkDevRequest(req, {mode: authConfig.mode, identity});
-    if (artwork) {
+    // Owner key is server-derived only — never trust client-supplied tenant IDs.
+    let session = null;
+    const identity = await resolveIdentity(req, authConfig, {
+      resolveSession: async (token) => (session = await resolveSession(pool, token)),
+    });
+
+    if (authConfig.mode === 'local_account' && isMutatingMethod(req.method)) {
+      if (!session) return reply(res, 401, {error: 'Authentication required'});
+      assertCsrf(session, req.headers['x-csrf-token']);
+    }
+
+    if (parseArtworkDevUrl(req.url)) {
+      if (!devTools) return reply(res, 403, {error: 'Developer tools are disabled (GL_AUTH_MODE=local and GL_DEV_TOOLS=true required)'});
+      const artwork = await dispatchArtworkDevRequest(req, {mode: authConfig.mode, identity});
       res.writeHead(artwork.status, artwork.headers);
       res.end(artwork.body);
       return;
     }
 
-    if (req.url === '/workspace/migration-preview' && req.method === 'POST') {
+    const ownerArtwork = await dispatchOwnerArtworkRequest(req, {identity});
+    if (ownerArtwork) {
+      res.writeHead(ownerArtwork.status, ownerArtwork.headers);
+      res.end(ownerArtwork.body);
+      return;
+    }
+
+    if (pathname === '/workspace/claim-preview' || pathname === '/workspace/claim') {
+      if (authConfig.mode !== 'local_account') return reply(res, 404, {error: 'Workspace claim requires local_account mode'});
+      if (req.method !== 'POST') return reply(res, 405, {error: 'Method not allowed'});
+      if (!session) return reply(res, 401, {error: 'Authentication required'});
+      const d = await readJson(req, res, AUTH_BODY_LIMIT);
+      if (!d) return;
+      if (hasOwnerFields(d)) return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
+      if (pathname === '/workspace/claim-preview') {
+        return reply(res, 200, await previewClaim(pools.admin, {sourceWorkspaceId: d.sourceWorkspaceId, ownerKey: session.ownerKey}));
+      }
+      await verifyAccountPassword(pool, {accountId: session.accountId, password: d.password});
+      return reply(res, 200, await applyClaim(pools.admin, {
+        sourceWorkspaceId: d.sourceWorkspaceId,
+        ownerKey: session.ownerKey,
+        expectedRevision: d.expectedRevision,
+        confirmPhrase: d.confirmPhrase,
+      }));
+    }
+
+    if (pathname === '/workspace/migration-preview' && req.method === 'POST') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});
       if (authConfig.mode === 'local') return reply(res, 400, {error: 'Guest migration preview requires account mode'});
-      let d;
-      try {
-        d = JSON.parse(await readBody(req));
-      } catch (e) {
-        if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
-        return reply(res, 400, {error: 'Invalid JSON'});
-      }
+      const d = await readJson(req, res);
+      if (!d) return;
       const account = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
       const preview = previewGuestAccountMigration(account.state, d.guestState);
       return reply(res, 200, preview);
     }
 
-    if (req.url === '/workspace/export' && req.method === 'GET') {
+    if (pathname === '/workspace/export' && req.method === 'GET') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});
       const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
       return reply(res, 200, {revision: out.revision, state: out.state, store: out.store, exportedAt: new Date().toISOString()});
     }
 
-    if (req.url === '/workspace' && req.method === 'DELETE') {
+    if (pathname === '/workspace' && req.method === 'DELETE') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});
       const confirm = req.headers['x-confirm-delete'];
       if (confirm !== 'DELETE-MY-GARAGE') {
@@ -120,10 +260,10 @@ http.createServer(async (req, res) => {
     // Local-dev only: named validation / personal workspaces (never the account tenant path).
     // Allowed: validation-rc1[-slug], personal-garage[-slug]. Does not read/write `local`.
     const DEV_WS = /^\/dev\/workspace(?:\/((?:validation-rc1|personal-garage)(?:-[a-z0-9-]+)?))?\/?$/;
-    const devMatch = DEV_WS.exec(req.url?.split('?')[0] || '');
+    const devMatch = DEV_WS.exec(pathname);
     if (devMatch) {
-      if (authConfig.mode !== 'local') {
-        return reply(res, 403, {error: 'Named workspaces are local-development only'});
+      if (!devTools) {
+        return reply(res, 403, {error: 'Named workspaces require GL_AUTH_MODE=local and GL_DEV_TOOLS=true on a loopback bind'});
       }
       if (req.method === 'GET' && !devMatch[1]) {
         const {rows} = await pool.query(
@@ -151,14 +291,9 @@ http.createServer(async (req, res) => {
         });
       }
       if (req.method === 'PUT') {
-        let d;
-        try {
-          d = JSON.parse(await readBody(req));
-        } catch (e) {
-          if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
-          return reply(res, 400, {error: 'Invalid JSON'});
-        }
-        if (d.ownerKey || d.owner_key || d.accountId || d.userId) {
+        const d = await readJson(req, res);
+        if (!d) return;
+        if (hasOwnerFields(d)) {
           return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
         }
         if (!/^\d+$/.test(String(d.revision)) || d.state?.schema !== 'garageledger-1'
@@ -219,7 +354,7 @@ http.createServer(async (req, res) => {
       return reply(res, 405, {error: 'Method not allowed'});
     }
 
-    if (req.url !== '/workspace') return reply(res, 404, {error: 'Not found'});
+    if (pathname !== '/workspace') return reply(res, 404, {error: 'Not found'});
     if (!identity) return reply(res, 401, {error: 'Authentication required'});
 
     if (req.method === 'GET') {
@@ -228,15 +363,10 @@ http.createServer(async (req, res) => {
     }
 
     if (req.method === 'PUT') {
-      let d;
-      try {
-        d = JSON.parse(await readBody(req));
-      } catch (e) {
-        if (e.code === 'PAYLOAD_TOO_LARGE') return reply(res, 413, {error: e.message});
-        return reply(res, 400, {error: 'Invalid JSON'});
-      }
+      const d = await readJson(req, res);
+      if (!d) return;
       // Reject client-supplied owner impersonation fields if present.
-      if (d.ownerKey || d.owner_key || d.accountId || d.userId) {
+      if (hasOwnerFields(d)) {
         return reply(res, 400, {error: 'Client-supplied owner identity is not accepted'});
       }
       if (!/^\d+$/.test(String(d.revision)) || d.state?.schema !== 'garageledger-1' || !Array.isArray(d.state.cars) || !Array.isArray(d.state.imports)) {
@@ -258,8 +388,13 @@ http.createServer(async (req, res) => {
 
     return reply(res, 405, {error: 'Method not allowed'});
   } catch (e) {
+    if (e instanceof AuthError) {
+      const headers = e.retryAfterSeconds ? {'Retry-After': String(e.retryAfterSeconds)} : {};
+      return reply(res, e.status, {error: e.message}, headers);
+    }
+    if (e instanceof ClaimError) return reply(res, e.status, {error: e.message});
     console.error(e.message);
     if (e.code === 'MISSING_TENANT') return reply(res, 401, {error: 'Missing tenant context'});
     reply(res, 503, {error: 'Database unavailable or request failed'});
   }
-}).listen(port, bind, () => console.log(`Local API http://${bind}:${port} mode=${authConfig.mode} store=${storeMode} rls=${pools.rlsEnforced}`));
+}).listen(port, bind, () => console.log(`Local API http://${bind}:${port} mode=${authConfig.mode} store=${storeMode} rls=${pools.rlsEnforced} devTools=${devTools}`));
