@@ -240,6 +240,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('heading', {name: 'Alpha Test'})).toBeVisible();
 
     await navButton(page, 'Compare').click();
+    await expect(page.getByLabel('Compare mode')).toHaveValue('auto_vs_auto');
     await page.locator('summary', {hasText: 'Bulk select'}).click();
     await page.getByRole('button', {name: 'Select filtered'}).click();
     await expect(page.getByText(/Bulk select \(3\)/)).toBeVisible();
