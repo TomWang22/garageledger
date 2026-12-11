@@ -377,15 +377,16 @@ test('cancel is a no-op: preview and plan never touch workspace state', () => {
 
   const editor = fs.readFileSync(new URL('../src/ConfigurationEditor.jsx', import.meta.url), 'utf8');
   assert.equal(editor.includes('useEffect'), false, 'nothing runs on open');
-  assert.equal(editor.includes('updateParts'), false, 'writes go through confirmConfiguration only');
-  const confirmAt = editor.indexOf('function confirm()');
-  assert.ok(confirmAt > 0);
+  assert.equal(editor.includes('updateParts'), false, 'writes go through confirmCustomBuild only');
+  const saveAt = editor.indexOf('function save(');
+  assert.ok(saveAt > 0);
   const commits = [...editor.matchAll(/onCommit\(/g)].map((match) => match.index);
   assert.equal(commits.length, 1);
-  assert.ok(commits[0] > confirmAt, 'onCommit only runs inside confirm');
+  assert.ok(commits[0] > saveAt, 'onCommit only runs inside save');
   const cancelBody = editor.slice(editor.indexOf('function cancel()'), editor.indexOf('}', editor.indexOf('function cancel()')));
   assert.equal(cancelBody.includes('onCommit'), false);
-  assert.match(editor, /confirmConfiguration\(/);
+  assert.match(editor, /confirmCustomBuild\(/);
+  assert.match(editor, /retargetDraftProfile\(/);
   assert.match(editor, /Unverified/);
 });
 

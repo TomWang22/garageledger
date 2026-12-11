@@ -1,0 +1,245 @@
+import './helpers/component-dom.js';
+import assert from 'node:assert/strict';
+import {after, before, test} from 'node:test';
+import {act, createElement} from 'react';
+import {createRoot} from 'react-dom/client';
+import {createServer} from 'vite';
+
+const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const ID = 'giulia';
+const stats = (rank, speed) => ({rank, top_speed_mph: speed, acceleration: 50, handling: 40, nitro: 30});
+
+function schedule() {
+  const rows = [];
+  for (const metric of METRICS) {
+    for (let slot = 1; slot <= 5; slot++) rows.push({metric, kind: 'stage', slot, required_stars: slot, credits: 1000 * slot});
+    rows.push({metric, kind: 'common', slot: 1, required_stars: 1, credits: 500});
+    rows.push({metric, kind: 'common', slot: 2, required_stars: 3, credits: 700});
+    rows.push({metric, kind: 'rare', slot: 1, required_stars: 2, credits: 900});
+  }
+  rows.push({metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 4, credits: 5000});
+  rows.push({metric: 'top_speed', kind: 'epic', slot: 2, required_stars: 5, credits: 6000});
+  return rows;
+}
+
+function reference() {
+  const noEpic = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
+  return {
+    car_id: ID,
+    release_id: 'asec:test',
+    max_stars: 5,
+    stock_stats: stats(1000, 180),
+    no_eip_stats: stats(2761, 194.365),
+    max_stats: stats(2895, 195.11),
+    raw: {
+      upgrade_costs_complete: true,
+      upgrade_costs: schedule(),
+      star_profiles: {
+        1: {stats: stats(1500, 184), epic: noEpic},
+        2: {stats: stats(1800, 186), epic: noEpic},
+        3: {stats: stats(2100, 189), epic: noEpic},
+        4: {stats: stats(2386, 191.942), epic: {...noEpic, top_speed: 1}},
+        5: {stats: stats(2895, 195.11), epic: {...noEpic, top_speed: 2}},
+      },
+    },
+  };
+}
+
+function car({star = 5} = {}) {
+  return {
+    active: true,
+    revision: 3,
+    status: 'missing',
+    current: null,
+    history: [],
+    class: 'B',
+    maxStars: 5,
+    build: 'Unknown',
+    evoParts: {},
+    raw: {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked: false, star, upgStar: 4, manualRank: 2844},
+    parts: {},
+  };
+}
+
+let server, ConfigurationEditor;
+before(async () => {
+  // jsdom has no modal dialog implementation.
+  window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function close() { this.open = false; };
+  server = await createServer({configFile: false, optimizeDeps: {noDiscovery: true},
+    server: {middlewareMode: true, hmr: false, watch: null, ws: false}});
+  ({ConfigurationEditor} = await server.ssrLoadModule('/src/ConfigurationEditor.jsx'));
+});
+after(() => server?.close());
+
+function mount(t, {vehicle = car(), commits = [], closes = []} = {}) {
+  const state = {schema: 'garageledger-1', cars: [vehicle], imports: [], catalog: {}};
+  const before = structuredClone(state);
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  t.after(() => {
+    act(() => root.unmount());
+    el.remove();
+  });
+  act(() => root.render(createElement(ConfigurationEditor, {
+    car: vehicle,
+    state,
+    catalog: {[ID]: reference()},
+    workspaceId: 'fixture',
+    onCommit: (next) => { commits.push(next); return true; },
+    onClose: () => closes.push(true),
+  })));
+  const dialog = () => document.body.querySelector('dialog.custom-build');
+  const find = (selector) => dialog().querySelector(selector);
+  const byLabel = (label) => find(`[aria-label="${label}"]`);
+  const button = (name) => [...dialog().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent) === name);
+  const click = (name) => act(() => button(name).click());
+  const type = (label, value) => act(() => {
+    const field = byLabel(label);
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new window.Event('input', {bubbles: true}));
+  });
+  const tick = (label) => act(() => byLabel(label).click());
+  return {state, before, dialog, find, byLabel, button, click, type, tick, commits, closes};
+}
+
+const FRESH = 'I confirm these values were freshly observed in-game for this configuration.';
+const freshness = (ui) => [...ui.dialog().querySelectorAll('label')].find((l) => l.textContent.includes('freshly observed')).querySelector('input');
+
+test('Custom Build is the primary sheet: presets, tabs and collapsed reference details', (t) => {
+  const ui = mount(t);
+  assert.equal(ui.find('small').textContent, 'CUSTOM BUILD');
+  const presets = [...ui.find('[aria-label="Player presets"]').querySelectorAll('button')].map((b) => b.textContent);
+  assert.deepEqual(presets, [
+    'Stock',
+    'Regular upgrades maxed at current stars',
+    'Maxed with custom EIPs',
+    'Fully upgraded at current stars',
+    'Full gold-max',
+    'Advanced configuration',
+  ]);
+  const tabs = [...ui.find('[aria-label="Vehicle editor"]').querySelectorAll('button')].map((b) => b.textContent);
+  assert.deepEqual(tabs, ['Custom Build', 'Blueprint progression']);
+  assert.equal(ui.find('details.cb-reference').open, false, 'Reference details collapsed by default');
+  assert.equal(ui.find('.cb-advanced'), null, 'Advanced grid hidden until disclosed');
+  ui.click('Advanced configuration');
+  assert.ok(ui.byLabel('Top speed stage'), 'existing 4x4 grid is preserved');
+  assert.ok(ui.byLabel('Top speed epic'));
+  assert.equal(ui.byLabel('Nitro epic'), null, 'zero-slot cells stay N/A');
+});
+
+test('estimate is OFF by default, labeled when shown, and never writes into observed fields', (t) => {
+  const ui = mount(t);
+  const toggle = [...ui.dialog().querySelectorAll('.cb-reference label')].find((l) => l.textContent.includes('experimental estimate')).querySelector('input');
+  assert.equal(toggle.checked, false);
+  assert.equal(ui.find('.cb-estimate-note'), null);
+  assert.equal(ui.find('.cb-estimate-chip'), null);
+  act(() => toggle.click());
+  assert.match(ui.find('.cb-estimate-note').textContent, /equal-increment assumption/);
+  assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
+  const rankRow = ui.find('tr[data-stat="rank"]');
+  assert.match(rankRow.textContent, /never estimated/);
+});
+
+test('EIP edits are independent of observed performance; unknown stays distinct from zero', (t) => {
+  const ui = mount(t);
+  assert.equal(ui.byLabel('Observed rank').value, '2844', 'manualRank prefill');
+  assert.match(ui.find('.cb-source').textContent, /Import rank \(manualRank\)/);
+  ui.click('Maxed with custom EIPs');
+  // Unknown EIP: chips are unknown, not installed or missing.
+  assert.equal(ui.byLabel('Top speed EIP count').value, '');
+  assert.equal(ui.byLabel('Top speed EIP slot 1: unknown').dataset.status, 'unknown');
+  ui.type('Observed top speed (mph)', '193.5');
+  ui.type('Top speed EIP count', '1');
+  assert.equal(ui.byLabel('Top speed EIP slot 1: installed').dataset.status, 'installed');
+  assert.equal(ui.byLabel('Top speed EIP slot 2: missing').dataset.status, 'missing');
+  assert.match(ui.find('.cb-eip-total').textContent, /Total installed 1 \/ 2 available · missing 1/);
+  assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
+  assert.equal(ui.byLabel('Observed rank').value, '2844');
+  assert.equal(ui.find('[data-attribute="acceleration"]').dataset.state, 'na');
+  ui.type('Top speed EIP count', '0');
+  assert.match(ui.find('.cb-eip-total').textContent, /missing 2/, 'explicit zero is known, not unknown');
+  assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
+});
+
+test('changing the selected profile keeps recorded parts', (t) => {
+  const ui = mount(t);
+  ui.click('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '2');
+  ui.click('Advanced configuration');
+  const stage = ui.byLabel('Top speed stage').value;
+  assert.equal(stage, '5');
+  act(() => {
+    const select = ui.byLabel('Selected reference profile');
+    select.value = '2';
+    select.dispatchEvent(new window.Event('change', {bubbles: true}));
+  });
+  assert.equal(ui.byLabel('Selected reference profile').value, '2');
+  assert.equal(ui.byLabel('Top speed stage').value, '5');
+  assert.equal(ui.byLabel('Top speed EIP count').value, '2');
+});
+
+test('parts + stats requires the freshness attestation and saves a draft observation', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits});
+  ui.click('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.type('Observed rank', '3000');
+  ui.type('Observed top speed (mph)', '193.5');
+  const both = ui.button('Save parts + confirmed stats');
+  assert.equal(both.disabled, true, 'needs freshness confirmation');
+  act(() => freshness(ui).click());
+  assert.equal(both.disabled, false);
+  ui.click('Save parts + confirmed stats');
+  assert.equal(commits.length, 1);
+  const saved = commits[0].cars[0];
+  assert.equal(saved.status, 'draft');
+  assert.notEqual(saved.status, 'verified');
+  assert.equal(saved.current.rank, 3000);
+  assert.equal(saved.current.top_speed_mph, 193.5);
+  assert.equal(saved.parts.top_speed.epic, 1);
+  assert.equal(saved.raw.manualRank, 2844, 'import rank preserved');
+  assert.ok(FRESH.includes('freshly observed'));
+});
+
+test('parts only saves parts, preserves manualRank, and does not write observation numbers', (t) => {
+  const commits = [];
+  const vehicle = car();
+  vehicle.status = 'verified';
+  vehicle.current = {rank: 2900, top_speed_mph: 194, acceleration: 50, handling: 40, nitro: 30};
+  const ui = mount(t, {commits, vehicle});
+  assert.equal(ui.byLabel('Observed rank').value, '2900', 'current observation prefill');
+  ui.click('Maxed with custom EIPs');
+  assert.match(ui.find('.cb-stale').textContent, /Reconfirm/);
+  ui.type('Top speed EIP count', '2');
+  ui.type('Observed rank', '1');
+  ui.click('Save parts only');
+  assert.equal(commits.length, 1);
+  const saved = commits[0].cars[0];
+  assert.equal(saved.status, 'stale');
+  assert.equal(saved.current.rank, 2900, 'observation numbers untouched');
+  assert.equal(saved.raw.manualRank, 2844);
+  assert.equal(saved.revision, 4);
+});
+
+test('cancel and close never mutate or commit', (t) => {
+  const commits = [];
+  const closes = [];
+  const ui = mount(t, {commits, closes});
+  ui.click('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.type('Observed rank', '3000');
+  ui.click('Cancel');
+  assert.equal(commits.length, 0);
+  assert.equal(closes.length, 1);
+  assert.deepEqual(ui.state, ui.before);
+});
+
+test('cost panel keeps current-star and gold-max targets separate and unknown stays unknown', (t) => {
+  const ui = mount(t);
+  const panel = ui.find('[aria-label="Cost targets"]');
+  assert.match(panel.textContent, /Finish current owned stars/);
+  assert.match(panel.textContent, /Reach full gold-max/);
+  assert.match(panel.textContent, /Future slots/);
+  assert.match(panel.textContent, /unknown/, 'unknown installs do not produce exact credits');
+});
