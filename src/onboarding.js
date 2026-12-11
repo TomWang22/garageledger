@@ -4,6 +4,7 @@
  * A9Garage JSON remains optional Path A — never required for core use.
  */
 import {empty, ingest, metrics, validate} from './model.js';
+import {replaceOwnershipRaw} from './blueprint-inventory.js';
 import {resolveIdentity, suggestIdentities} from './identity-map.js';
 import {preview} from './quick-config.js';
 
@@ -129,7 +130,7 @@ export function applyCatalogSelections(state, drafts, {replaceRoster = false} = 
         c.revision++;
         if (c.current && c.status === 'verified') c.status = 'stale';
       }
-      c.raw = {...c.raw, ...raw};
+      replaceOwnershipRaw(c, {...c.raw, ...raw});
       c.active = !raw.locked;
       if (d.class && !c.class) c.class = d.class;
       if (d.maxStars != null && (c.maxStars == null || d.maxStars >= c.raw.star)) c.maxStars = d.maxStars;

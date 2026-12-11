@@ -28,6 +28,7 @@ test('changing stars or lock alone invalidates a recorded wallet until explicitl
     const keyOnly = recordBlueprintInventory(changed, {keyOwned: true}, later);
     assert.deepEqual(keyOnly.blueprintInventory, {...recorded.blueprintInventory, keyOwned: true});
     assert.equal(inventoryCompatible(keyOnly), false);
+    assert.equal(inventoryCompatible({...keyOnly, raw: car.raw}), false);
     const reaffirmed = recordBlueprintInventory(keyOnly, {balance: 12}, later);
     assert.equal(inventoryCompatible(reaffirmed), true);
     assert.equal(reaffirmed.blueprintInventory.observedStars, raw.star);

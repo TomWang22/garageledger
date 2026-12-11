@@ -3,6 +3,7 @@
  * Sources: json_import | catalog_build | screenshot_ocr | display_capture | manual | quick_config | batch
  */
 import {metrics, validate} from './model.js';
+import {replaceOwnershipRaw} from './blueprint-inventory.js';
 import {previewJsonImport} from './onboarding.js';
 
 export const ACQUISITION_SOURCES = [
@@ -145,7 +146,7 @@ export function applyAcquisitionCandidates(state, candidates, {partial = true} =
       if (c.raw.star !== cand.ownedStars) {
         c.revision++;
         if (c.status === 'verified' && c.current) c.status = 'stale';
-        c.raw.star = cand.ownedStars;
+        replaceOwnershipRaw(c, {...c.raw, star: cand.ownedStars});
       }
     }
     if (cand.upgradeProfile != null && Number.isInteger(cand.upgradeProfile)) {

@@ -20,6 +20,16 @@ export function inventoryCompatible(car) {
     && typeof car.raw.locked === 'boolean' && car.raw.locked === car.blueprintInventoryObservedLocked;
 }
 
+/** Replace raw on a writable car draft. A null lock snapshot keeps the wallet
+ * stale across later ownership changes without discarding the operator's entry.
+ */
+export function replaceOwnershipRaw(car, nextRaw) {
+  if (car.blueprintInventory && (car.raw.star !== nextRaw.star || car.raw.locked !== nextRaw.locked)) {
+    car.blueprintInventoryObservedLocked = null;
+  }
+  car.raw = nextRaw;
+}
+
 /** Return a new car. Supplying balance explicitly records/reaffirms it; editing only
  * the key never refreshes the wallet. Keep the lock snapshot beside the five-field
  * record: a locked car can already own several stars, so stars alone cannot encode it.
@@ -29,7 +39,7 @@ export function recordBlueprintInventory(car, edits, recordedAt = new Date().toI
   const recordBalance = Object.hasOwn(edits, 'balance');
   const balance = recordBalance ? edits.balance : previous?.balance ?? null;
   const keyOwned = Object.hasOwn(edits, 'keyOwned') ? edits.keyOwned : previous?.keyOwned ?? null;
-  const observedLocked = recordBalance ? car.raw?.locked : previous && car.blueprintInventoryObservedLocked;
+  const observedLocked = recordBalance || inventoryCompatible(car) ? car.raw?.locked : null;
   if (balance !== null && !isBlueprintCount(balance)) throw new TypeError('Expected a non-negative integer balance or null');
   if (keyOwned !== null && typeof keyOwned !== 'boolean') throw new TypeError('Expected boolean key ownership or null');
   return {
