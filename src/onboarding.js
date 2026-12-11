@@ -151,6 +151,7 @@ export function applyCatalogSelections(state, drafts, {replaceRoster = false} = 
       schema: 'garageledger-onboarding-catalog-1',
       path: 'catalog_build',
       car_ids: [...seen],
+      ...(replaceRoster && {replaceRoster: true}),
     },
   });
   return next;

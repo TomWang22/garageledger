@@ -15,3 +15,11 @@ Status: complete. Commit subject: `feat(blueprints): edit manual inventory for o
 - `npm run build` and `git diff --check` passed. Vite reported the existing bundle-size advisory.
 
 No blocker. No live account or database was changed or tested. No password Show/Hide changes; no PR.
+
+## Follow-up — current roster membership
+
+The locked queue now uses the most recent full roster plus subsequent catalog selections and confirmed acquisitions. A car omitted from a replacement import stays in workspace history with its saved wallet but disappears from the queue and its count. No car's active or locked status is changed by the queue.
+
+Catalog replacements now identify themselves in import history. Older catalog events did not distinguish replacement from addition and are treated as additions; backups without any full roster snapshot keep their stored locked cars visible.
+
+The two-import Chromium regression failed before the fix (the omitted car still had a balance input) and passed afterward, with the other locked car still editable. All five inventory browser tests, the full unit suite, the production build and `git diff --check` passed.

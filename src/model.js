@@ -3,6 +3,32 @@ import {invalidateBlueprintInventory, recordBlueprintInventory, replaceOwnership
 export const metrics=[['rank','Rank',0],['top_speed_mph','Top speed (mph)',1],['acceleration','Acceleration',2],['handling','Handling',2],['nitro','Nitro',2]];
 export const empty=()=>({schema:'garageledger-1',cars:[],imports:[],catalog:{}});
 
+/** Locked cars aren't active; use the last full roster plus subsequent additions. */
+export function currentLockedCars(state) {
+  const present = new Set();
+  let hasSnapshot = false;
+  for (let i = state.imports.length - 1; i >= 0; i--) {
+    const source = state.imports[i]?.source;
+    if ((source?.a9garage_export === 1 || source?.local_schema === 2) && Array.isArray(source.cars)) {
+      for (const row of source.cars) present.add((source.local_schema === 2 ? row?.imported : row)?.carId);
+      hasSnapshot = true;
+      break;
+    }
+    if (source?.schema === 'garageledger-onboarding-catalog-1' && Array.isArray(source.car_ids)) {
+      for (const id of source.car_ids) present.add(id);
+      if (source.replaceRoster) {
+        hasSnapshot = true;
+        break;
+      }
+    }
+    if (source?.schema === 'garageledger-acquisition-review-1' && Array.isArray(source.confirmed)) {
+      for (const id of source.confirmed) present.add(id);
+    }
+  }
+  // Without a full snapshot, older backups may contain cars predating their import history.
+  return state.cars.filter(car => car.raw.locked === true && (!hasSnapshot || present.has(car.raw.carId)));
+}
+
 /** Inventory is personal wallet data, not a new performance/configuration revision. */
 export function updateBlueprintInventory(state, carId, edits, recordedAt) {
   const index = state.cars.findIndex(car => car.raw.carId === carId);

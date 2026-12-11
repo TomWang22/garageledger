@@ -5,7 +5,7 @@ import {applyConfirmedReviews} from '../src/acquisition-review.js';
 import {inventoryCompatible, recordBlueprintInventory} from '../src/blueprint-inventory.js';
 import {resolveBlueprintProgression} from '../src/blueprint-progression.js';
 import {parseBpString} from '../src/blueprint-schedule.js';
-import {empty, ingest, save} from '../src/model.js';
+import {currentLockedCars, empty, ingest, save} from '../src/model.js';
 import {applyCatalogSelections} from '../src/onboarding.js';
 
 const original = {carId: 'camaro', car: 'Camaro', star: 1, locked: false, upgStar: 0};
@@ -63,6 +63,20 @@ const rosterWriters = {
   import: (state, cars) => ingest(state, {a9garage_export: 1, cars}),
   catalog: (state, cars) => applyCatalogSelections(state, cars, {replaceRoster: true}),
 };
+
+test('locked roster membership follows replacements and later individual additions', () => {
+  const first = {...original, locked: true};
+  const other = {...first, carId: 'other', car: 'Other'};
+  const ids = state => currentLockedCars(state).map(car => car.raw.carId);
+  const imported = ingest(empty(), {local_schema: 2, cars: [{imported: first}]});
+  const added = writers.catalog(imported, other);
+  assert.deepEqual(ids(added), ['camaro', 'other']);
+  const replaced = rosterWriters.catalog(added, [other]);
+  assert.deepEqual(ids(replaced), ['other']);
+  assert.deepEqual(ids(writers.review(replaced, first)), ['camaro', 'other']);
+  assert.deepEqual(ids(rosterWriters.import(added, [])), []);
+  assert.deepEqual(ids({...imported, imports: []}), ['camaro']);
+});
 
 for (const [path, replace] of Object.entries(rosterWriters)) {
   for (const locked of [false, true]) {
