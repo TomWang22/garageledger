@@ -32,7 +32,7 @@ The script:
 ## Manual operator install (day-to-day)
 
 ```sh
-cp .env.example .env          # set GL_DB_PASSWORD
+cp .env.example .env          # set GL_DB_PASSWORD and GL_BOOTSTRAP_TOKEN (openssl rand -hex 32); see docs/AUTH.md
 lsof -nP -iTCP:5545 -sTCP:LISTEN
 docker compose -p garageledger up -d db
 ./db/migrate.sh

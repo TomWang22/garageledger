@@ -59,7 +59,7 @@ Kubernetes / K3s is **not** a development or V1 dependency. Optional example man
 **v0.8.3 primary path: Docker Compose.** Host PostgreSQL port **5545** avoids Auction ETL **5544**, **5440** and standard **5432**. Availability must still be checked. Do not restart Colima or touch other containers. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).
 
 ```sh
-cp .env.example .env   # set GL_DB_PASSWORD
+cp .env.example .env   # set GL_DB_PASSWORD and GL_BOOTSTRAP_TOKEN (openssl rand -hex 32); see docs/AUTH.md
 lsof -nP -iTCP:5545 -sTCP:LISTEN
 docker compose -p garageledger up -d db
 ./db/migrate.sh
