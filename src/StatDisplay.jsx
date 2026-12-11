@@ -1,5 +1,5 @@
 import React from 'react';
-import {deltaPlan, formatDelta, statRows} from './stat-display.js';
+import {deltaAriaLabel, deltaPlan, formatDelta, statRows} from './stat-display.js';
 
 function deltaClass(tone) {
   switch (tone) {
@@ -28,7 +28,9 @@ export function StatDisplay({resolution, deltaBase}) {
             <span>{row.label}</span>
             <b>{row.display}</b>
             {formatted ? (
-              <small className={`vehicle-delta ${deltaClass(formatted.tone)}`}>{formatted.text}</small>
+              <small className={`vehicle-delta ${deltaClass(formatted.tone)}`} role="img" aria-label={deltaAriaLabel(formatted)}>
+                {formatted.text}
+              </small>
             ) : (
               <small className="vehicle-delta" />
             )}

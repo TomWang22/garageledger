@@ -428,8 +428,8 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   await expect(page.locator('article.vehicle-card')).toHaveCount(2);
   await page.screenshot({path: path.join(SHOT_DIR, '03-compare-2-vehicle.png')});
 
-  await page.getByRole('button', {name: 'Add vehicle'}).click();
-  await page.getByRole('button', {name: 'Add vehicle'}).click();
+  await page.getByRole('button', {name: 'Add another vehicle'}).click();
+  await page.getByRole('button', {name: 'Add another vehicle'}).click();
   await chooseVehicle(3, picked[2]);
   await chooseVehicle(4, picked[3]);
   await expect(page.locator('article.vehicle-card')).toHaveCount(4);
@@ -439,6 +439,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   await page.locator('summary', {hasText: 'Bulk select'}).click();
   await page.getByRole('button', {name: 'Select filtered'}).click();
   await expect(page.locator('table')).toBeVisible({timeout: 60_000});
+  await expect(page.getByRole('button', {name: 'Table', exact: true})).toHaveAttribute('aria-pressed', 'true');
   await page.locator('table').scrollIntoViewIfNeeded();
   await page.screenshot({path: path.join(SHOT_DIR, '05-compare-large-table.png')});
 

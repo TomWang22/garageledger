@@ -39,6 +39,17 @@ export function formatDelta(n) {
   return {text, tone};
 }
 
+const BASELINE_RELATION = {
+  positive: 'higher than baseline',
+  negative: 'lower than baseline',
+  neutral: 'equal to baseline',
+};
+
+/** Describe the direction shown by a formatted delta (including rounding). */
+export function deltaAriaLabel({text, tone}) {
+  return `${text}, ${BASELINE_RELATION[tone]}`;
+}
+
 /**
  * MPH-first stat rows. Unknown values render as an em dash.
  * Imported rank is a separate row only when manualRank is set and calculated rank is absent.

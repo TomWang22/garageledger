@@ -54,7 +54,7 @@ test('compare registry applies local dev artwork and drops unauthorized remotes'
   assert.equal(registry.authorized, false);
 });
 
-test('compare cards and selector thumbs receive the operator artwork registry', () => {
+test('compare cards, selector thumbs and selected strip receive the operator artwork registry', () => {
   assert.match(main, /const artworkMode=localSession\?'owner':session\?null:'dev'/);
   assert.match(main, /const artworkApi=artworkMode\?API:undefined/);
   assert.equal(main.match(/artworkApi=\{artworkApi\}/g).length, 2);
@@ -64,6 +64,7 @@ test('compare cards and selector thumbs receive the operator artwork registry', 
   assert.match(workspace, /<VehicleArtwork carId=\{c\.raw\.carId\} size="compare" alt=\{c\.raw\.car\} registry=\{registry\}/);
   assert.match(workspace, /data-vehicles=\{selected\.length\}/);
   assert.match(page, /<VehicleSelector[\s\S]*registry=\{registry\}/);
+  assert.match(page, /<VehicleArtwork carId=\{id\} size="thumb" alt="" registry=\{registry\}/);
   assert.match(selector, /<VehicleArtwork carId=\{option\.id\} size="thumb" alt="" registry=\{registry\}/);
   assert.match(hook, /collectionImageRegistry/);
   assert.match(hook, /applyArtworkManifest/);

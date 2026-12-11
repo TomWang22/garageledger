@@ -1,4 +1,6 @@
 import React, {useState} from 'react';
+import {classBadgeProps} from './class-colors.js';
+import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleSelector} from './VehicleSelector.jsx';
 import {reconcileSlots, removeSlot, stableBaseline} from './vehicle-selector.js';
 
@@ -18,21 +20,31 @@ export function ComparePage({
   const selectionKey = selection.join('\0');
   const [slots, setSlots] = useState(() => reconcileSlots([null, null], selection));
   const [baselineId, setBaselineId] = useState(() => stableBaseline('', selection, cars));
+  const [replacementId, setReplacementId] = useState('');
   const [seenKey, setSeenKey] = useState(selectionKey);
   if (seenKey !== selectionKey) {
     setSeenKey(selectionKey);
     setSlots((current) => reconcileSlots(current, selection));
-    setBaselineId((current) => stableBaseline(current, selection, cars));
   }
 
-  const selectedIds = slots.filter(Boolean);
-  const baseline = stableBaseline(baselineId, selectedIds, cars);
+  const baseline = stableBaseline(baselineId, selection, cars);
+  if (baseline !== baselineId) {
+    setBaselineId(baseline);
+    setReplacementId(baselineId ? baseline : '');
+  }
+  const carsById = new Map(cars.map((car) => [car.raw.carId, car]));
+  const replacement = carsById.get(replacementId);
+  const selectedCars = selection.map((id) => carsById.get(id)).filter(Boolean);
+  const count = selectedCars.length;
 
-  function applySlots(next, nextBaseline) {
-    const ids = next.filter(Boolean);
+  function chooseBaseline(id) {
+    setBaselineId(id);
+    setReplacementId('');
+  }
+
+  function applySlots(next) {
     setSlots(next);
-    setBaselineId(stableBaseline(nextBaseline === undefined ? baselineId : nextBaseline, ids, cars));
-    setSelection?.(ids);
+    setSelection?.(next.filter(Boolean));
   }
 
   function replaceAt(index, id) {
@@ -48,9 +60,44 @@ export function ComparePage({
     applySlots(removeSlot(slots, index));
   }
 
+  function removeVehicle(id) {
+    removeAt(slots.indexOf(id));
+  }
+
   return (
     <div className="compare-layout">
       {filters}
+      <div className="compare-selector-actions">
+        <button type="button" className="primary" onClick={() => setSlots((current) => [...current, null])}>
+          Add another vehicle
+        </button>
+        <button type="button" onClick={() => applySlots([null, null])}>Clear</button>
+        <span className="compare-selected-count" role="status">{count} {count === 1 ? 'vehicle' : 'vehicles'} selected</span>
+      </div>
+      <div role="status">{replacement ? `Baseline changed to ${replacement.raw.car} after the previous baseline was removed.` : ''}</div>
+      {count > 0 && (
+        <ul className="compare-selected-strip" role="list" aria-label="Selected vehicles">
+          {selectedCars.map((car) => {
+            const {carId: id, car: name} = car.raw;
+            const badge = classBadgeProps(car.class);
+            return (
+              <li key={id} className="compare-selected-vehicle" data-baseline={id === baseline || undefined}>
+                <div aria-hidden="true">
+                  <VehicleArtwork carId={id} size="thumb" alt="" registry={registry} />
+                </div>
+                <div className="compare-selected-identity">
+                  <strong>{name}</strong>
+                  <div className="compare-selected-meta">
+                    <span className={badge.className} title={badge.letter === '?' ? 'Unknown class' : `Class ${badge.letter}`}>{badge.letter}</span>
+                    {id === baseline && <span className="compare-baseline-badge">Baseline</span>}
+                  </div>
+                </div>
+                <button type="button" aria-label={`Remove ${name}`} onClick={() => removeVehicle(id)}>Remove</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="compare-selectors" data-vehicles={slots.length}>
         {slots.map((id, index) => (
           <div className="compare-selector" key={`${index}:${id ?? 'empty'}`}>
@@ -71,13 +118,9 @@ export function ComparePage({
             </button>
           </div>
         ))}
-        <div className="compare-selector-actions">
-          <button type="button" onClick={() => setSlots((current) => [...current, null])}>Add vehicle</button>
-          <button type="button" onClick={() => applySlots([null, null], '')}>Clear</button>
-        </div>
       </div>
       {typeof children === 'function'
-        ? children({baselineId: baseline, setBaselineId, onRemove: (id) => removeAt(slots.indexOf(id))})
+        ? children({baselineId: baseline, setBaselineId: chooseBaseline, onRemove: removeVehicle})
         : children}
     </div>
   );

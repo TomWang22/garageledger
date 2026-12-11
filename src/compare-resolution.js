@@ -179,6 +179,8 @@ export function compareLayoutRow(car, baseline, catalog, mode) {
     };
   }
   return {
+    isBaseline,
+    importedRank: rows.find((row) => row.imported) ?? null,
     warning: plan.warning,
     deltaDisclosure,
     source: subject.source,

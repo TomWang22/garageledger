@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useId, useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {
@@ -17,6 +17,7 @@ import {
 import {metrics} from './model.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {StatDisplay} from './StatDisplay.jsx';
+import {deltaAriaLabel} from './stat-display.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
 
@@ -53,7 +54,11 @@ function CompareResults({
   const [mode, setMode] = useState(() => readCompareMode(prefStorage));
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
-  const [tab, setTab] = useState(selection.length > 4 ? 'Table' : 'Cards');
+  const canShowCards = selection.length <= 4;
+  const [tab, setTab] = useState(canShowCards ? 'Cards' : 'Table');
+  if (!canShowCards && tab === 'Cards') setTab('Table');
+
+  const baselineHintId = useId();
   const selected = cars.filter((c) => selection.includes(c.raw.carId));
   const baseline = selected.find((c) => c.raw.carId === baselineId) || selected[0] || null;
   const opposite = modeUsesOppositeBaseline(mode);
@@ -66,9 +71,12 @@ function CompareResults({
   }
 
   function sorted() {
+    const sortValue = (car) => compareValue(car, catalog, mode, sortKey, {
+      asBaseline: opposite && car.raw.carId === baseline?.raw.carId,
+    }).value;
     return [...selected].sort((a, b) => {
-      const av = compareValue(a, catalog, mode, sortKey).value;
-      const bv = compareValue(b, catalog, mode, sortKey).value;
+      const av = sortValue(a);
+      const bv = sortValue(b);
       if (av == null && bv == null) return a.raw.car.localeCompare(b.raw.car);
       if (av == null) return 1;
       if (bv == null) return -1;
@@ -106,12 +114,20 @@ function CompareResults({
             {COMPARE_MODES.map((m) => <option key={m} value={m}>{COMPARE_MODE_LABELS[m]}</option>)}
           </select>
         </label>
-        <label>
-          Baseline{' '}
-          <select value={baseline?.raw.carId ?? ''} onChange={(e) => setBaselineId(e.target.value)} aria-label="Baseline car">
-            {selected.map((c) => <option key={c.raw.carId} value={c.raw.carId}>{c.raw.car}</option>)}
-          </select>
-        </label>
+        <div className="compare-baseline-control">
+          <label>
+            Baseline{' '}
+            <select
+              value={baseline?.raw.carId ?? ''}
+              onChange={(e) => setBaselineId(e.target.value)}
+              aria-label="Baseline car"
+              aria-describedby={baseline ? baselineHintId : undefined}
+            >
+              {selected.map((c) => <option key={c.raw.carId} value={c.raw.carId}>{c.raw.car}</option>)}
+            </select>
+          </label>
+          {baseline && <small id={baselineHintId}>Deltas vs {baseline.raw.car}</small>}
+        </div>
         <label>
           Sort{' '}
           <select value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label="Sort metric">
@@ -120,14 +136,23 @@ function CompareResults({
         </label>
         <button type="button" onClick={() => setSortDesc((x) => !x)}>{sortDesc ? 'Descending' : 'Ascending'}</button>
       </div>
-      <div className="tabs">
+      <div className="tabs compare-view-tabs" role="group" aria-label="Compare view">
         {['Cards', 'Table', 'Heatmap'].map((t) => (
-          <button key={t} type="button" className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
+          <button
+            key={t}
+            type="button"
+            className={tab === t ? 'active' : ''}
+            aria-pressed={tab === t}
+            disabled={t === 'Cards' && !canShowCards}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
         ))}
       </div>
       {!selected.length ? (
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
-      ) : tab === 'Cards' && selected.length <= 4 ? (
+      ) : tab === 'Cards' ? (
         <div className="cards compare-cards compare-scroll" data-vehicles={selected.length}>
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
@@ -137,7 +162,7 @@ function CompareResults({
               ? mixedSourceDeltaDisclosure(resolution, baselineResolution)
               : null;
             return (
-              <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
+              <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId} data-baseline={isBaseline || undefined}>
                 <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} registry={registry} />
                 <VehicleIdentity car={c} />
                 <div className="compare-card-notes">
@@ -168,7 +193,7 @@ function CompareResults({
         </div>
       ) : (
         <div className="scroll compare-scroll">
-          <table>
+          <table className="compare-table">
             <thead>
               <tr>
                 <th>Car</th>
@@ -180,9 +205,12 @@ function CompareResults({
               {sorted().map((c) => {
                 const layout = compareLayoutRow(c, baseline, catalog, mode);
                 return (
-                  <tr key={c.raw.carId}>
+                  <tr key={c.raw.carId} data-baseline={layout.isBaseline || undefined}>
                     <td>
-                      {c.raw.car}
+                      <div className="compare-table-vehicle">
+                        {c.raw.car}
+                        {layout.isBaseline && <span className="compare-baseline-badge">Baseline</span>}
+                      </div>
                       <div className="muted">Source: {layout.label}</div>
                       <div className="muted">Verification: {layout.verification.label}</div>
                       <div className="muted">Configuration: {layout.confirmation.label}</div>
@@ -199,7 +227,16 @@ function CompareResults({
                           <b>{cell.display}</b>
                           <div className="muted" style={{fontSize: 11}}>{layout.basis}</div>
                           {layout.note ? <div className="muted" style={{fontSize: 10}}>{layout.note}</div> : null}
-                          {cell.formatted ? <div className={deltaClass(cell.formatted.tone)}>{cell.formatted.text}</div> : null}
+                          {k === 'rank' && layout.importedRank && (
+                            <div className="muted compare-imported-rank">
+                              {layout.importedRank.label}: {layout.importedRank.display}
+                            </div>
+                          )}
+                          {cell.formatted && (
+                            <div className={deltaClass(cell.formatted.tone)} role="img" aria-label={deltaAriaLabel(cell.formatted)}>
+                              {cell.formatted.text}
+                            </div>
+                          )}
                         </td>
                       );
                     })}
