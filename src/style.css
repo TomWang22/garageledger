@@ -670,12 +670,16 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .invest-stat strong.unknown{color:var(--gl-muted)}
 .invest-stat p{margin:0;font-size:var(--gl-font-sm);color:var(--gl-muted)}
 .invest-stat .track{height:6px;margin-top:4px}
+.credit-amount{font-variant-numeric:tabular-nums;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.invest-cohort-caption{margin:-6px 0 0;font-size:var(--gl-font-sm)}
 .invest-review{display:flex;gap:24px;flex-wrap:wrap;align-items:center}
 .invest-review h2{margin:0 auto 0 0}
 .invest-review dl{display:flex;gap:24px;margin:0;flex-wrap:wrap}
 .invest-review dt{font-size:var(--gl-font-xs);color:var(--gl-muted);letter-spacing:.04em;text-transform:uppercase}
 .invest-review dd{margin:2px 0 0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.invest-review-note{flex-basis:100%;margin:0;color:var(--gl-muted);font-size:var(--gl-font-sm)}
 .invest-details-body{display:flex;flex-direction:column;gap:12px}
+.invest-details-body h3{margin:0;font-size:var(--gl-font-sm)}
 .invest-tally{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:0 24px;margin:0}
 .invest-tally>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--gl-border)}
 .invest-tally dt{color:var(--gl-muted);font-size:var(--gl-font-sm)}
