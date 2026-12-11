@@ -213,8 +213,8 @@ export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit,
             <p className="muted">Blank = unknown. 0 = none installed. Limits are catalog slots at owned stars.</p>
           </section>
 
-          <section className="config-preview" aria-label="Preview">
-            <h3>After save</h3>
+          <section className="config-preview" aria-label="Draft performance preview">
+            <h3>Draft performance preview</h3>
             {plan ? (
               <>
                 <div className="vehicle-card-meta">
