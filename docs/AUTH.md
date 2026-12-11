@@ -4,10 +4,123 @@
 
 | `GL_AUTH_MODE` | Behavior |
 |---|---|
-| `local` | Offline development. Identity is always `local`. **Never expose publicly.** Rejected when `GL_ENV=production` or non-loopback bind without explicit lab override. |
-| `account` | Supabase Auth. Bearer token verified via `/auth/v1/user`. Workspace key = `account:<uuid>` from provider only. |
+| `local` | Offline lab. Identity is always `local`. Named `/dev/workspace/*` slots and `/dev/artwork*` exist **only** with `GL_DEV_TOOLS=true` on a loopback bind. **Never expose publicly.** |
+| `local_account` | **Product mode (PR #32).** Username/password accounts in PostgreSQL, HttpOnly cookie sessions, CSRF header. Workspace key = `account:<uuid>` from the server session only. Loopback-only; rejected in production profile. `/dev/*` is always off. |
+| `account` | Supabase Auth bearer tokens. **Deferred / dormant** for this personal deployment — adapters are unchanged but not required for product login. |
 
-## Supabase dashboard setup (manual)
+`local` and `local_account` both refuse `GL_ENV=production` / `NODE_ENV=production` / `GL_PRODUCTION=true` and any non-loopback `GL_API_BIND` unless `GL_ALLOW_PUBLIC_BIND=true` (reviewed lab use only).
+
+## Local accounts (`GL_AUTH_MODE=local_account`)
+
+Design: [superpowers/specs/2026-12-10-auth-account-ownership-design.md](superpowers/specs/2026-12-10-auth-account-ownership-design.md).
+
+| Concern | Implementation (`server/password-auth.mjs`) |
+|---|---|
+| Storage | `db/005_accounts.sql`: `accounts`, `sessions`, `login_attempts` — global tables, **not** behind `app.owner_key` RLS |
+| Passwords | argon2id; 12–1024 characters for bootstrap and change; never logged or returned |
+| Usernames | Lowercased; `^[a-z0-9_]{3,32}$` |
+| Sessions | 32 random bytes in cookie `gl_session` (`HttpOnly; SameSite=Lax; Path=/`, 7 days, `Secure` when `GL_COOKIE_SECURE=true`); only the sha256 hash is stored |
+| CSRF | Random per-session token returned by login/bootstrap/`/auth/me`; required as `X-CSRF-Token` on every POST/PUT/PATCH/DELETE except login and bootstrap (which require `Content-Type: application/json`) |
+| Rate limit | 5 failures / 15 minutes per username and per (hashed) client IP; re-authentication (password change, claim) limited per account; `429` + `Retry-After` |
+| Bootstrap | `POST /auth/bootstrap` needs `GL_BOOTSTRAP_TOKEN` (≥ 16 chars) and works only while zero accounts exist. No default password |
+| Password change | Verifies the current password and revokes **all** sessions for the account |
+
+### Routes
+
+| Route | Auth | Notes |
+|---|---|---|
+| `GET /auth/me` | cookie | `200 {account, ownerKey, csrfToken}` or `401 {bootstrapRequired}` |
+| `POST /auth/bootstrap` | token | `{username, password, bootstrapToken}` → sets cookie |
+| `POST /auth/login` | — | `{username, password}` → sets cookie; generic `401` on failure |
+| `POST /auth/logout` | cookie + CSRF | Revokes the server session; clears cookie |
+| `POST /auth/password` | cookie + CSRF | `{currentPassword, newPassword}`; clears cookie, re-login required |
+| `GET/PUT /workspace`, `GET /workspace/export`, `DELETE /workspace` | cookie (+ CSRF for writes) | Owner derived from session; `?workspace=` is ignored; anonymous → `401` |
+| `GET/PUT/DELETE /artwork/:carId`, `GET /artwork-manifest` | cookie (+ CSRF for writes) | Files under `private/image-registry/owners/account-<uuid>/` |
+| `POST /workspace/claim-preview`, `POST /workspace/claim` | cookie + CSRF | See runbook below |
+| `/dev/workspace*`, `/dev/artwork*` | — | `403` unless `GL_AUTH_MODE=local` + `GL_DEV_TOOLS=true` + loopback |
+
+### Browser
+
+The UI checks `/health`; in `local_account` mode it shows setup/sign-in, sends `credentials: 'include'`, and keeps the CSRF token in React state only. Open the UI on the **same host** as the API (e.g. `http://127.0.0.1:5173` with API `http://127.0.0.1:8787`) so the `SameSite=Lax` cookie is same-site, and list that origin in `GL_ALLOWED_ORIGINS`.
+
+### Lab / e2e workflows
+
+Named slots (`?workspace=validation-rc1-276`, `personal-garage-*` copies) and the `/dev/*` API now need `GL_AUTH_MODE=local` **and** `GL_DEV_TOOLS=true`. Add `GL_DEV_TOOLS=true` to a lab `.env` before running `npm run test:e2e` or the `tools/pr3x_*` acceptance scripts.
+
+## Personal garage claim runbook
+
+Moves `personal-garage` (revision 4) to your account key in one transaction. Revision and state are preserved; the API verifies the fingerprint before commit. Sources other than `personal-garage[-slug]` (`validation-rc1*`, `local`, `account:*`) are refused, as is a destination account that already has cars. CI only claims throwaway copies (`personal-garage-pr32-claim-fixture` in an isolated schema).
+
+1. **Back up** (API still in `local` mode, or straight from PostgreSQL):
+
+   ```sh
+   mkdir -p private/backups
+   docker compose -p garageledger exec -T db \
+     pg_dump -U garageledger -d garageledger --data-only \
+     -t workspaces -t personal_garages -t owned_vehicles -t configuration_revisions \
+     -t metric_observations -t upgrade_slot_states -t acquisition_candidates \
+     -t evidence_records -t reference_release_links -t personal_migration_runs \
+     > "private/backups/pre-claim-$(date +%Y%m%d-%H%M%S).sql"
+   ```
+
+2. **Migrate** (idempotent; adds `005_accounts.sql`), and refresh app-role grants if you use `garageledger_app`:
+
+   ```sh
+   ./db/migrate.sh
+   node --env-file=.env tools/setup_app_role.mjs   # only with GL_DB_APP_USER
+   ```
+
+3. **Configure** `.env` and restart `npm run api`:
+
+   ```sh
+   GL_AUTH_MODE=local_account
+   GL_BOOTSTRAP_TOKEN=<output of: openssl rand -hex 32>
+   GL_DEV_TOOLS=false
+   ```
+
+4. **Bootstrap** the owner account in the UI (setup form) or with curl. Then remove `GL_BOOTSTRAP_TOKEN` from `.env` (bootstrap is already closed once an account exists).
+
+5. **Claim preview** — sign in and keep the cookie in a jar (use `read -s` so passwords stay out of shell history):
+
+   ```sh
+   API=http://127.0.0.1:8787; JAR=$(mktemp)
+   read -r -p 'username: ' GL_USER; read -r -s -p 'password: ' GL_PASS; echo
+   CSRF=$(curl -s -c "$JAR" -H 'Content-Type: application/json' \
+     -d "$(node -e 'console.log(JSON.stringify({username:process.argv[1],password:process.argv[2]}))' "$GL_USER" "$GL_PASS")" \
+     "$API/auth/login" | node -pe 'JSON.parse(require("fs").readFileSync(0)).csrfToken')
+   curl -s -b "$JAR" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+     -d '{"sourceWorkspaceId":"personal-garage"}' "$API/workspace/claim-preview"
+   ```
+
+   Check `revision` is `"4"`, `counts.cars`, `destination.blocked` is `false`, and record `fingerprint`.
+
+6. **Claim** with the typed phrase, the previewed revision, and your password:
+
+   ```sh
+   curl -s -b "$JAR" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+     -d "$(node -e 'console.log(JSON.stringify({sourceWorkspaceId:"personal-garage",expectedRevision:"4",confirmPhrase:"CLAIM-PERSONAL-GARAGE",password:process.argv[1]}))' "$GL_PASS")" \
+     "$API/workspace/claim"
+   unset GL_PASS
+   ```
+
+   The response `fingerprint` must equal the preview's.
+
+7. **Verify**: `GET /workspace` (signed in) returns revision 4; UI tallies match (227 exact / 36 estimate / 49 tracker Auto / 263 candidates / 227 pending); `validation-rc1-276` stays at revision 9 and `local` at revision 1.
+
+8. **Artwork** (optional until PR #33 wires account artwork in the UI): copy `private/image-registry/assets/local/*` into `private/image-registry/owners/account-<uuid>/assets/local/`.
+
+**Rollback**: restore the backup, or re-key back as the owner role:
+
+```sql
+BEGIN;
+UPDATE workspaces SET id = 'personal-garage' WHERE id = 'account:<uuid>';
+UPDATE personal_garages SET owner_key = 'personal-garage' WHERE owner_key = 'account:<uuid>';
+COMMIT;
+```
+
+## Supabase dashboard setup (manual, deferred)
+
+Not required for `local_account`. Kept for a future hosted deployment.
 
 Step-by-step operator guide: [AUTH-SETUP.md](AUTH-SETUP.md).
 
