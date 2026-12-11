@@ -5,16 +5,21 @@
  */
 import {isPersonalWorkspaceId, isValidationWorkspaceId} from './workspace-slot.js';
 
+/**
+ * Signed-in accounts get no label: the account menu carries identity.
+ * Named lab slots keep their label because their data lives apart from `local`.
+ */
 export function workspaceIdentityLabel({session = null, workspaceId = null, localUsername = null} = {}) {
-  if (session) return 'ACCOUNT DEVELOPMENT';
-  if (localUsername) return `ACCOUNT · ${localUsername}`;
+  if (session || localUsername) return null;
   if (isPersonalWorkspaceId(workspaceId)) return `PERSONAL · ${workspaceId}`;
   if (isValidationWorkspaceId(workspaceId)) return `VALIDATION · ${workspaceId}`;
   if (workspaceId) return `NAMED · ${workspaceId}`;
-  return 'LOCAL DEVELOPMENT';
+  return 'Local workspace';
 }
 
-export function workspaceBannerKind(workspaceId) {
+/** Lab banners need both API developer tools and a named `?workspace=` slot. */
+export function workspaceBannerKind(workspaceId, {devTools = false} = {}) {
+  if (devTools !== true || !workspaceId) return 'none';
   if (isValidationWorkspaceId(workspaceId)) return 'validation';
   if (isPersonalWorkspaceId(workspaceId)) return 'personal';
   if (workspaceId) return 'named';
@@ -73,6 +78,20 @@ export function saveStatusTitle({label, dbRevision = null, saveError = null} = {
       throw new Error('Unknown save status: ' + unknown);
     }
   }
+}
+
+export function saveStatusChip({dbRevision = null, dirty = true, saving = false, saveError = null} = {}) {
+  const label = saveStatusLabel({dbRevision, dirty, saving, saveError});
+  return {label, state: saveStatusState(label), title: saveStatusTitle({label, dbRevision, saveError})};
+}
+
+/** Two letters for the avatar: word initials (`garage_owner` → GO) or the first two characters. */
+export function accountInitials(name) {
+  const base = String(name ?? '').split('@')[0];
+  const words = base.split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])/).filter(Boolean);
+  if (!words.length) return '?';
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2);
+  return letters.toUpperCase();
 }
 
 /** Key order and omitted undefined values do not change the fingerprint. */
