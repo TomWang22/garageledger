@@ -13,6 +13,7 @@ import {
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
+import {BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
@@ -33,6 +34,7 @@ export function CollectionPage({
   cars = [],
   garage,
   classFilter = 'All',
+  search = '',
   state,
   catalog,
   catalogPolicy,
@@ -55,6 +57,7 @@ export function CollectionPage({
   const [density, setDensity] = useState('comfortable');
   const [evoOnly, setEvoOnly] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
@@ -84,6 +87,11 @@ export function CollectionPage({
   });
 
   const policyLabel = CATALOG_POLICY_LABELS[catalogPolicy] || catalogPolicy || 'selected catalog';
+
+  if (inventoryOpen) {
+    return <BlueprintInventoryQueue cars={cars} state={state} catalog={catalog} classFilter={classFilter} search={search}
+      onCommit={onCommit} onClose={() => setInventoryOpen(false)} />;
+  }
 
   return (
     <section
@@ -173,6 +181,7 @@ export function CollectionPage({
         >
           EVO installed ({evoCount})
         </button>
+        <button type="button" onClick={() => setInventoryOpen(true)}>Blueprint inventory</button>
         <RefreshCandidatesPanel
           cars={garage ?? cars}
           state={state}

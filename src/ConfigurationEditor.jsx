@@ -1,5 +1,6 @@
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
+import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
 import {confirmationStatus} from './confirmation-provenance.js';
 import {COMPLETENESS, partsCompleteness} from './configuration-evidence.js';
 import {
@@ -129,12 +130,22 @@ export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit,
     <dialog ref={attach} className="modal config-editor" aria-labelledby="config-editor-title" onClose={() => onClose?.()}>
       <div className="refresh-dialog-head">
         <div>
-          <small>CONFIGURATION</small>
+          <small>{step === 'inventory' ? 'BLUEPRINT PROGRESSION' : 'CONFIGURATION'}</small>
           <h2 id="config-editor-title">{car.raw.car}</h2>
         </div>
         <button type="button" onClick={cancel}>Close</button>
       </div>
 
+      {step !== 'review' && (
+        <div className="tabs" role="group" aria-label="Vehicle editor">
+          <button type="button" aria-pressed={step === 'edit'} onClick={() => setStep('edit')}>Installed configuration</button>
+          <button type="button" aria-pressed={step === 'inventory'} onClick={() => setStep('inventory')}>Blueprint progression</button>
+        </div>
+      )}
+      <div hidden={step !== 'inventory'}>
+        <BlueprintInventoryEditor cars={[car]} state={state} catalog={catalog} onCommit={onCommit} />
+      </div>
+      {step !== 'inventory' && <>
       <dl className="config-facts">
         <div><dt>Owned stars</dt><dd>{car.raw.star ?? '?'} / {maxStars ?? '?'}</dd></div>
         <div>
@@ -285,6 +296,7 @@ export function ConfigurationEditor({car, state, catalog, workspaceId, onCommit,
           )}
         </div>
       </div>
+      </>}
     </dialog>,
     document.body,
   );

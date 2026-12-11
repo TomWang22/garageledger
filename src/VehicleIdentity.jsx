@@ -27,7 +27,7 @@ function unlockDetail(p) {
   return 'Unlock requirement review';
 }
 
-function CollectionProgression({progression: p, profile}) {
+export function StarProgression({progression: p, profile}) {
   const {ownedStars, maxStars} = p;
   const glyphs = ownedStars === null ? '' : '★'.repeat(ownedStars)
     + '☆'.repeat(Math.max(0, (maxStars ?? ownedStars) - ownedStars));
@@ -40,7 +40,7 @@ function CollectionProgression({progression: p, profile}) {
         {glyphs && <span>{glyphs}</span>}
         <b>{starValue(ownedStars)}/{starValue(maxStars)}</b>
       </div>
-      {p.atMax && <div>Maximum stars reached</div>}
+      {p.atMax && <div>{ownedStars > maxStars ? 'Check maximum stars' : 'Maximum stars reached'}</div>}
       {showNext && (
         <div>
           Next {p.nextStar}★ · {blueprintDetail(p, p.nextCost, p.nextShortfall)}
@@ -69,7 +69,7 @@ export function VehicleIdentity({car, progression}) {
         <span className={badge.className}>{badge.letter}</span>
         <h2 className="vehicle-title" title={name} style={{color: `var(${accent.cssVar})`}}>{name}</h2>
       </div>
-      {progression ? <CollectionProgression progression={progression} profile={car?.raw?.upgStar} /> : (
+      {progression ? <StarProgression progression={progression} profile={car?.raw?.upgStar} /> : (
         <p className="vehicle-stars star-indicator">
           <span><small>Owned</small>{starValue(car?.raw?.star)}</span>
           <span><small>Profile</small>{starValue(car?.raw?.upgStar)}</span>
