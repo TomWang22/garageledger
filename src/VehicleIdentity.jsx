@@ -59,14 +59,14 @@ export function StarProgression({progression: p, profile}) {
   );
 }
 
-export function VehicleIdentity({car, progression}) {
-  const badge = classBadgeProps(car?.class);
-  const accent = classAccent(car?.class);
+export function VehicleIdentity({car, progression, displayClass = car?.class}) {
+  const badge = classBadgeProps(displayClass);
+  const accent = classAccent(displayClass);
   const name = car?.raw?.car || 'Unknown vehicle';
   return (
     <div className="vehicle-identity">
       <div className="vehicle-identity-title">
-        <span className={badge.className}>{badge.letter}</span>
+        <span aria-label={`Class ${accent.label === 'Unknown' ? 'unknown' : accent.label}`} className={badge.className}>{badge.letter}</span>
         <h2 className="vehicle-title" title={name} style={{color: `var(${accent.cssVar})`}}>{name}</h2>
       </div>
       {progression ? <StarProgression progression={progression} profile={car?.raw?.upgStar} /> : (

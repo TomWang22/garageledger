@@ -10,6 +10,7 @@ import {
   resolveGarageRank,
   resolveGoldMaxReferenceRank,
 } from './collection-rank.js';
+import {progressionClass, progressionPredicate} from './garage-progression.js';
 import {loadImageRegistry} from './image-registry.js';
 import {currentLockedCars} from './model.js';
 
@@ -107,14 +108,18 @@ export function writeCollectionSortPreference(preference, storage) {
 }
 
 /** Counts describe the chosen roster before class, search, EVO or star filters. */
-export function collectionClassCounts(roster) {
+export function collectionClassCounts(roster, catalog) {
   const counts = Object.fromEntries(CLASS_ORDER.map(cls => [cls, 0]));
-  for (const car of roster) counts[classAccent(car.class).label]++;
+  for (const car of roster) counts[collectionClass(car, catalog)]++;
   return {All: roster.length, ...counts};
 }
 
-export function matchesGarageFilters(car, classFilter, search) {
-  return (classFilter === 'All' || classAccent(car.class).label === classFilter)
+function collectionClass(car, catalog) {
+  return catalog ? progressionClass(car, catalog) : classAccent(car.class).label;
+}
+
+export function matchesGarageFilters(car, classFilter, search, catalog) {
+  return (classFilter === 'All' || collectionClass(car, catalog) === classFilter)
     && car.raw.car.toLowerCase().includes(search.toLowerCase());
 }
 
@@ -129,6 +134,23 @@ function metricValue(item, sortKey) {
 
 function progressionFor(car, catalog) {
   return resolveBlueprintProgression(car, catalog?.[car.raw.carId]?.raw?.blueprint_schedule);
+}
+
+/** An Analytics scope starts with the same unlocked and current locked roster as its count. */
+export function filterCollectionCompletion(cars, catalog, {completionFilter, state} = {}) {
+  if (!completionFilter) return cars;
+  const {kind, classFilter} = completionFilter;
+  const matches = progressionPredicate(kind);
+  // Restored locked records may still be marked active. Current locked
+  // records, not the active slice, define the locked Analytics population.
+  const roster = state
+    ? [...cars.filter(car => car.raw.locked !== true), ...currentLockedCars(state)]
+    : cars;
+  const byId = new Map(roster.map(car => [car.raw.carId, car]));
+  return [...byId.values()].filter(car =>
+    (!classFilter || classFilter === 'All' || progressionClass(car, catalog) === classFilter)
+    && matches(car, catalog),
+  );
 }
 
 /** `cars` is the active class/search slice. Only the locked/key view extends that roster. */
@@ -157,13 +179,14 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
-export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
+export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false, classCatalog) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
     : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
   const decorated = (cars || []).map((car, index) => ({
     car,
     index,
+    displayClass: collectionClass(car, classCatalog),
     progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
     resolution: resolveCollectionStats(car, {mode, catalog}),
     garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
@@ -173,14 +196,14 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
   }));
   const grouped = sortKey !== 'garage'
     && groupByClass
-    && new Set(decorated.map((item) => classRank(item.car?.class))).size > 1;
+    && new Set(decorated.map(item => item.displayClass)).size > 1;
   decorated.sort((a, b) => {
     if (grouped) {
       // Class groups apply within known results and again within the unknown tail.
       if (progressionKey && (a.progressionValue === null) !== (b.progressionValue === null)) {
         return a.progressionValue === null ? 1 : -1;
       }
-      const classDelta = classRank(a.car?.class) - classRank(b.car?.class);
+      const classDelta = classRank(a.displayClass) - classRank(b.displayClass);
       if (classDelta) return classDelta;
     }
     let delta = 0;
@@ -188,7 +211,7 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
       case 'garage':
         return a.index - b.index;
       case 'class':
-        delta = classRank(a.car?.class) - classRank(b.car?.class);
+        delta = classRank(a.displayClass) - classRank(b.displayClass);
         break;
       case 'garage_rank':
       case 'rank':
