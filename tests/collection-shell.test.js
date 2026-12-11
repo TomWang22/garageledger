@@ -258,7 +258,9 @@ test('save chip is Saving, Save failed, Unsaved, then Saved', () => {
 test('delete acknowledgement wins over a prior saved revision; every chip state has a title', () => {
   const deleted = saveStatusChip({noServerCopy: true, dirty: false, dbRevision: '4'});
   assert.deepEqual(deleted, {label: 'No server copy', state: 'absent', title: 'No garage snapshot in PostgreSQL'});
-  assert.equal(saveStatusChip({dirty: false, dbRevision: '0'}).state, 'unsaved');
+  for (const dbRevision of ['0', undefined, 'invalid']) {
+    assert.equal(saveStatusChip({dirty: false, dbRevision}).state, 'unsaved');
+  }
   for (const [label, state] of [['Loading', 'loading'], ['Saving', 'saving'], ['Saved', 'saved'],
     ['Unsaved', 'unsaved'], ['No server copy', 'absent'], ['Save failed', 'failed']]) {
     assert.equal(saveStatusState(label), state);

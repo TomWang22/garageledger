@@ -47,7 +47,7 @@ export function saveStatusLabel({dbRevision = null, dirty = true, saving = false
   if (saveError) return 'Save failed';
   if (noServerCopy) return 'No server copy';
   if (loading) return 'Loading';
-  if (dirty || dbRevision == null || String(dbRevision) === '0') return 'Unsaved';
+  if (dirty || !/^[1-9]\d*$/.test(String(dbRevision))) return 'Unsaved';
   return 'Saved';
 }
 
