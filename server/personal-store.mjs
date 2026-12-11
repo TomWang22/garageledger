@@ -4,11 +4,14 @@
  */
 import {empty, ingest, metrics} from '../src/model.js';
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 
 export const STORE_MODES = ['jsonb', 'dual', 'normalized'];
 export const METRICS = metrics.map(([k]) => k);
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const WALLET_FIELDS = ['blueprintInventory', 'blueprintInventoryObservedLocked'];
+const CANDIDATE_FIELDS = ['quickCandidate', 'importCandidate', 'acquisitionCandidate'];
 
 export function resolveStoreMode(env = process.env) {
   const mode = (env.GL_PERSONAL_STORE || 'dual').toLowerCase();
@@ -125,19 +128,20 @@ function slotRowsFromParts(parts, kindDefault = 'other') {
 function candidateIdempotency(carId, cand) {
   const body = JSON.stringify({
     carId,
-    source: cand?.source,
-    kind: cand?.kind,
-    revision: cand?.revision,
-    stats: cand?.stats,
-    missing: cand?.missing,
-    release: cand?.release ?? cand?.releaseId,
+    field: cand.legacy_payload.field,
+    source: cand.source,
+    kind: cand.kind,
+    revision: cand.target_revision,
+    stats: cand.stats,
+    missing: cand.missing,
+    release: cand.release_key,
   });
   return createHash('sha256').update(body).digest('hex').slice(0, 40);
 }
 
 function collectCandidates(car) {
   const out = [];
-  const push = (cand, fallbackSource) => {
+  const push = (field, cand, fallbackSource) => {
     if (!cand) return;
     out.push({
       source: cand.source || fallbackSource,
@@ -148,16 +152,16 @@ function collectCandidates(car) {
       missing: cand.missing || {},
       issues: cand.issues || [],
       release_key: cand.release || cand.releaseId || null,
-      target_revision: cand.revision ?? car.revision,
+      target_revision: cand.revision ?? null,
       recorded_at: cand.recorded || null,
-      legacy_payload: cand,
+      legacy_payload: {field, candidate: cand},
     });
   };
-  push(car.quickCandidate, 'quick_config');
-  push(car.importCandidate, 'json_import');
-  push(car.acquisitionCandidate, car.acquisitionCandidate?.source || 'manual');
+  push('quickCandidate', car.quickCandidate, 'quick_config');
+  push('importCandidate', car.importCandidate, 'json_import');
+  push('acquisitionCandidate', car.acquisitionCandidate, 'manual');
   if (car.displayCapture?.parsed) {
-    push({
+    push('displayCapture', {
       source: 'display_capture',
       kind: 'tracker_displayed_value',
       stats: car.displayCapture.parsed,
@@ -184,7 +188,10 @@ export function planNormalizedWrite(ownerKey, state) {
     ]);
     const legacy = {};
     for (const [k, v] of Object.entries(car)) {
-      if (!knownKeys.has(k)) {
+      if (WALLET_FIELDS.includes(k)) {
+        // First-class JSON fields. Never infer an omitted/null lock snapshot from current ownership.
+        legacy[k] = v;
+      } else if (!knownKeys.has(k)) {
         legacy[k] = v;
         unsupported.push({carId, field: k});
       }
@@ -268,7 +275,9 @@ export function planNormalizedWrite(ownerKey, state) {
     catalog_cache: doc.catalog || {},
     legacy_payload: {
       schema: doc.schema,
+      blueprintInventoryVersion: 1,
       unsupportedFields: unsupported,
+      ...(doc.catalogViews && {catalogViews: doc.catalogViews}),
     },
     vehicles,
     unsupported,
@@ -328,42 +337,7 @@ export function exportGarageledgerState(dump) {
       active: v.active,
       ...(v.legacy_payload || {}),
     };
-    // Restore pending candidates into familiar fields when present.
-    for (const c of v.candidates || []) {
-      if (c.source === 'quick_config' || c.kind === 'calculated_candidate') {
-        car.quickCandidate = {
-          stats: c.stats,
-          missing: c.missing,
-          fieldStatus: c.field_status,
-          issues: c.issues,
-          kind: c.kind,
-          source: c.source,
-          revision: c.target_revision,
-          release: c.release_key,
-          recorded: c.recorded_at,
-        };
-      } else if (c.source === 'json_import') {
-        car.importCandidate = {
-          stats: c.stats,
-          kind: c.kind,
-          source: c.source,
-          revision: c.target_revision,
-          recorded: c.recorded_at,
-        };
-      } else {
-        car.acquisitionCandidate = {
-          stats: c.stats,
-          kind: c.kind,
-          source: c.source,
-          revision: c.target_revision,
-          releaseId: c.release_key,
-          recorded: c.recorded_at,
-          fieldStatus: c.field_status,
-          missing: c.missing,
-          issues: c.issues,
-        };
-      }
-    }
+    for (const candidate of v.candidates || []) restorePendingCandidate(car, candidate);
     return car;
   });
 
@@ -372,19 +346,51 @@ export function exportGarageledgerState(dump) {
     cars,
     imports: dump.imports || [],
     catalog: dump.catalog_cache || {},
+    ...(dump.legacy_payload?.catalogViews && {catalogViews: dump.legacy_payload.catalogViews}),
   };
   return ingest(empty(), state);
 }
 
+function restorePendingCandidate(car, row) {
+  if (row.status && row.status !== 'pending') return;
+  const payload = row.legacy_payload;
+  if (CANDIDATE_FIELDS.includes(payload?.field) && payload.candidate) {
+    car[payload.field] = payload.candidate;
+    return;
+  }
+  // The vehicle already carries displayCapture; its metric row is not a second candidate.
+  if (payload?.field === 'displayCapture' || row.source === 'display_capture') return;
+  // Older writes did not tag the workspace field. Prefer original evidence when available.
+  let field = 'acquisitionCandidate';
+  if (row.source === 'json_import') field = 'importCandidate';
+  else if (row.source === 'quick_config' || row.kind === 'calculated_candidate') field = 'quickCandidate';
+  if (payload && Object.keys(payload).length) {
+    car[field] = payload;
+    return;
+  }
+  const candidate = {
+    stats: row.stats, kind: row.kind, source: row.source,
+    revision: row.target_revision, recorded: row.recorded_at,
+  };
+  if (field !== 'importCandidate') {
+    Object.assign(candidate, {fieldStatus: row.field_status, missing: row.missing, issues: row.issues});
+    candidate[field === 'quickCandidate' ? 'release' : 'releaseId'] = row.release_key;
+  }
+  car[field] = candidate;
+}
+
 function observationsToCurrent(observations, status) {
   if (!observations || !observations.length) return null;
-  const out = {recorded: null, source: 'normalized', mode: 'Normal', metricSources: {}, metricConfirmations: {}};
+  const out = {recorded: null, source: 'normalized', mode: 'Normal', metricSources: {}, metricConfirmations: {}, metricRecorded: {}};
   let any = false;
   const kinds = new Set();
   for (const o of observations) {
     out[o.metric] = o.value == null ? null : Number(o.value);
     if (o.value != null) any = true;
-    if (o.recorded_at) out.recorded = o.recorded_at;
+    if (o.recorded_at) {
+      out.metricRecorded[o.metric] = o.recorded_at;
+      if (!out.recorded || o.recorded_at > out.recorded) out.recorded = o.recorded_at;
+    }
     if (o.source_detail) out.source = o.source_detail;
     out.metricSources[o.metric] = {kind: o.provenance_kind, detail: o.source_detail || null};
     out.metricConfirmations[o.metric] = o.confirmation_status;
@@ -414,6 +420,9 @@ export function exportParityReport(original, restored) {
     if (!!c.active !== !!d.active) issues.push(`${c.raw.carId} active ${c.active}→${d.active}`);
     if (!!c.raw.evo !== !!d.raw.evo) issues.push(`${c.raw.carId} evo mismatch`);
     if (!!c.raw.oc !== !!d.raw.oc) issues.push(`${c.raw.carId} oc mismatch`);
+    for (const field of WALLET_FIELDS) {
+      if (!isDeepStrictEqual(c[field], d[field])) issues.push(`${c.raw.carId} ${field} mismatch`);
+    }
     if ((c.raw.manualRank ?? null) !== (d.raw.manualRank ?? null)) issues.push(`${c.raw.carId} manualRank mismatch`);
     if ((c.raw.upgStar ?? null) !== (d.raw.upgStar ?? null)) issues.push(`${c.raw.carId} upgStar mismatch`);
     if ((c.history || []).length !== (d.history || []).length) {
@@ -543,7 +552,7 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
            parts=EXCLUDED.parts,
            evo_parts=EXCLUDED.evo_parts,
            is_active=EXCLUDED.is_active,
-           recorded_at=COALESCE(EXCLUDED.recorded_at, configuration_revisions.recorded_at),
+           recorded_at=COALESCE($12::timestamptz, configuration_revisions.recorded_at),
            legacy_payload=EXCLUDED.legacy_payload
          RETURNING id`,
         [
@@ -578,7 +587,7 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
              provenance_kind = EXCLUDED.provenance_kind,
              confirmation_status = EXCLUDED.confirmation_status,
              source_detail = EXCLUDED.source_detail,
-             recorded_at = EXCLUDED.recorded_at`,
+             recorded_at = COALESCE($9::timestamptz, metric_observations.recorded_at)`,
           [
             rev.id, row.metric, row.value, row.unit, row.display_precision,
             row.provenance_kind, row.confirmation_status, row.source_detail, row.recorded_at,
@@ -601,13 +610,18 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
 
     const seenCand = new Set();
     for (const c of v.candidates) {
-      const key = candidateIdempotency(syncKey, c);
-      seenCand.add(key);
-      await client.query(
+      // Reuse the actual key for unchanged evidence, even on pre-tag rows or if JSONB
+      // reordered the payload's keys since the original JS-side hash was computed.
+      const {rows: [saved]} = await client.query(
         `INSERT INTO acquisition_candidates(
            vehicle_id, target_revision, source, kind, status, stats, field_status, missing,
            issues, release_key, idempotency_key, recorded_at, legacy_payload
-         ) VALUES ($1,$2,$3,$4,'pending',$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,$9,$10,COALESCE($11::timestamptz,now()),$12::jsonb)
+         ) VALUES ($1,$2,$3,$4,'pending',$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,$9,
+           COALESCE((SELECT idempotency_key FROM acquisition_candidates
+             WHERE vehicle_id=$1 AND source=$3 AND kind=$4 AND status='pending'
+               AND legacy_payload IN ($12::jsonb, $12::jsonb->'candidate')
+             ORDER BY idempotency_key LIMIT 1), $10),
+           COALESCE($11::timestamptz,now()),$12::jsonb)
          ON CONFLICT (vehicle_id, idempotency_key) DO UPDATE SET
            status = 'pending',
            stats = EXCLUDED.stats,
@@ -615,14 +629,18 @@ export async function upsertNormalizedGarage(client, ownerKey, state, workspaceR
            missing = EXCLUDED.missing,
            issues = EXCLUDED.issues,
            target_revision = EXCLUDED.target_revision,
-           recorded_at = EXCLUDED.recorded_at`,
+           release_key = EXCLUDED.release_key,
+           legacy_payload = EXCLUDED.legacy_payload,
+           recorded_at = COALESCE($11::timestamptz, acquisition_candidates.recorded_at)
+         RETURNING idempotency_key`,
         [
           vehicle.id, c.target_revision, c.source, c.kind,
           JSON.stringify(c.stats || {}), JSON.stringify(c.field_status || {}),
           JSON.stringify(c.missing || {}), JSON.stringify(c.issues || []),
-          c.release_key, key, c.recorded_at, JSON.stringify(c.legacy_payload || {}),
+          c.release_key, candidateIdempotency(syncKey, c), c.recorded_at, JSON.stringify(c.legacy_payload),
         ],
       );
+      seenCand.add(saved.idempotency_key);
       candidateCount++;
     }
     // Candidates no longer present become stale — identities preserved.
@@ -683,8 +701,10 @@ export async function loadNormalizedDump(client, ownerKey) {
     );
     const enriched = [];
     for (const r of revisions) {
+      // pg's JS Date reader truncates microseconds; keep evidence times exact on resave.
       const {rows: observations} = await client.query(
-        `SELECT * FROM metric_observations WHERE revision_id = $1`,
+        `SELECT *, to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS recorded_at
+         FROM metric_observations WHERE revision_id = $1`,
         [r.id],
       );
       enriched.push({
@@ -725,6 +745,15 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
   await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
   if (mode === 'normalized') {
     const dump = await loadNormalizedDump(client, ownerKey);
+    // A JSONB-only save (or a not-yet-backfilled account) can be ahead of the
+    // relational projection. Serve its actual revision, not an empty/older garage.
+    // At the same revision, an older writer's JSONB is also the lossless source.
+    const {rows: [snapshot]} = await client.query(
+      `SELECT revision::text, state FROM workspaces WHERE id = $1
+         AND (revision > $2::bigint OR (revision = $2::bigint AND $3))`,
+      [ownerKey, dump?.revision ?? -1, !dump?.legacy_payload?.blueprintInventoryVersion],
+    );
+    if (snapshot) return {...snapshot, store: 'jsonb'};
     if (!dump) return {revision: '0', state: null, store: mode};
     return {
       revision: String(garageRevision(dump)),
@@ -810,6 +839,7 @@ export async function backfillWorkspace(client, ownerKey, {dryRun = true} = {}) 
   const parityPreview = exportParityReport(ws.state, exportGarageledgerState({
     imports: plan.imports,
     catalog_cache: plan.catalog_cache,
+    legacy_payload: plan.legacy_payload,
     vehicles: plan.vehicles.map((v, i) => ({
       id: `preview-${i}`,
       ...v,
