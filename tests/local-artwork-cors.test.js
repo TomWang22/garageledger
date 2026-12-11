@@ -41,7 +41,7 @@ test('preflight for PUT /dev/artwork/:carId allows X-Artwork-Rights from the vit
   }
 });
 
-test('credentialed preflight allows CSRF and delete-confirmation headers for allow-listed origins only', async () => {
+test('credentialed preflight allows JSON deletion with CSRF for allow-listed origins only', async () => {
   const server = http.createServer((req, res) => {
     if (handleDevCors(req, res, devAllowedOrigins({}))) return;
     res.writeHead(404);
@@ -53,15 +53,16 @@ test('credentialed preflight allows CSRF and delete-confirmation headers for all
       method: 'OPTIONS',
       headers: {
         Origin: 'http://127.0.0.1:5173',
-        'Access-Control-Request-Method': 'PUT',
-        'Access-Control-Request-Headers': 'content-type,x-csrf-token,x-confirm-delete',
+        'Access-Control-Request-Method': 'DELETE',
+        'Access-Control-Request-Headers': 'content-type,x-csrf-token',
       },
     });
     assert.equal(ok.status, 204);
     assert.equal(ok.headers.get('access-control-allow-credentials'), 'true');
     const allowedHeaders = (ok.headers.get('access-control-allow-headers') || '').split(',').map((part) => part.trim().toLowerCase());
     assert.ok(allowedHeaders.includes('x-csrf-token'));
-    assert.ok(allowedHeaders.includes('x-confirm-delete'));
+    assert.ok(allowedHeaders.includes('content-type'));
+    assert.match(ok.headers.get('access-control-allow-methods'), /DELETE/);
 
     const foreign = await fetch(`http://127.0.0.1:${port}/auth/login`, {
       method: 'OPTIONS',

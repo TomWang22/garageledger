@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {randomBytes} from 'node:crypto';
-import {readFileSync} from 'node:fs';
-import net from 'node:net';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import pg from 'pg';
+import {BOOTSTRAP_TOKEN, createIsolatedSchema, schemaPool, startApi} from '../helpers/local-account-fixture.js';
 import {empty, ingest} from '../../src/model.js';
 import {
   LOGIN_MAX_FAILURES,
@@ -21,51 +15,10 @@ import {CLAIM_CONFIRM_PHRASE, applyClaim, previewClaim, stateFingerprint} from '
 
 // Every table lives in a throwaway schema; live public rows (personal-garage rev 4,
 // validation-rc1-276 rev 9, local rev 1) are only read to prove they stay unchanged.
-const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const password = process.env.GL_DB_PASSWORD;
-const port = Number(process.env.GL_DB_PORT || 5545);
-const BOOTSTRAP_TOKEN = randomBytes(24).toString('hex');
 const FIXTURE = 'personal-garage-pr32-claim-fixture';
 const LIVE_IDS = ['personal-garage', 'validation-rc1-276', 'local'];
 const OWNER_PASSWORD = 'owner passphrase 2026';
 const OTHER_PASSWORD = 'second account passphrase';
-
-function schemaPool(schema) {
-  if (!password) throw new Error('GL_DB_PASSWORD required');
-  return new pg.Pool({
-    host: '127.0.0.1',
-    port,
-    database: 'garageledger',
-    user: 'garageledger',
-    password,
-    options: `-c search_path=${schema},public`,
-  });
-}
-
-async function createIsolatedSchema() {
-  const schema = `gl_pr32_${randomBytes(6).toString('hex')}`;
-  const pool = schemaPool(schema);
-  const drop = async () => {
-    await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    await pool.end();
-  };
-  await pool.query(`CREATE SCHEMA ${schema}`);
-  try {
-    for (const f of ['001.sql', '002_personal_normalized.sql', '003_persistence_hardening.sql', '004_tenant_rls.sql', '005_accounts.sql']) {
-      await pool.query(readFileSync(join(root, 'db', f), 'utf8'));
-    }
-    const {rows} = await pool.query(
-      `SELECT c.relname, n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE c.oid IN (to_regclass('accounts'), to_regclass('sessions'), to_regclass('workspaces'), to_regclass('personal_garages'))`,
-    );
-    assert.equal(rows.length, 4);
-    assert.ok(rows.every((r) => r.nspname === schema), JSON.stringify(rows));
-  } catch (e) {
-    await drop();
-    throw e;
-  }
-  return {schema, pool, drop};
-}
 
 /**
  * Snapshot selected live public workspace rows for before/after equality.
@@ -97,50 +50,6 @@ function fixtureState(cars) {
       carId: `fixture-car-${i}`, car: `Fixture Car ${i}`, locked: false, star: 1, upgStar: 0, evo: false, oc: false,
     })),
   });
-}
-
-async function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const {port: p} = srv.address();
-      srv.close(() => resolve(p));
-    });
-  });
-}
-
-async function startApi(schema, extraEnv = {}) {
-  const apiPort = await freePort();
-  const env = {
-    PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    GL_DB_PASSWORD: password,
-    GL_DB_PORT: String(port),
-    GL_API_PORT: String(apiPort),
-    GL_API_BIND: '127.0.0.1',
-    GL_ENV: 'development',
-    GL_PERSONAL_STORE: 'dual',
-    GL_AUTH_MODE: 'local_account',
-    GL_BOOTSTRAP_TOKEN: BOOTSTRAP_TOKEN,
-    PGOPTIONS: `-c search_path=${schema},public`,
-    ...extraEnv,
-  };
-  const child = spawn(process.execPath, ['server/local.mjs'], {cwd: root, env, stdio: ['ignore', 'pipe', 'pipe']});
-  let output = '';
-  child.stdout.on('data', (d) => { output += d; });
-  child.stderr.on('data', (d) => { output += d; });
-  const base = `http://127.0.0.1:${apiPort}`;
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health`);
-      if (r.ok) return {base, child, stop: () => new Promise((resolve) => { child.once('exit', resolve); child.kill(); })};
-    } catch { /* not up yet */ }
-    if (child.exitCode !== null) break;
-    await new Promise((r) => setTimeout(r, 125));
-  }
-  child.kill();
-  throw new Error(`API did not start:\n${output}`);
 }
 
 function client(base) {
@@ -324,6 +233,24 @@ test('local_account HTTP API: bootstrap, CSRF, isolation, claim, logout, passwor
     const blocked = await owner.call('/workspace/claim', {method: 'POST', body: {...claimBody, sourceWorkspaceId: `${FIXTURE}-2`, expectedRevision: '1', password: OWNER_PASSWORD}});
     assert.equal(blocked.status, 409);
 
+    // Both garages belong to disposable fixture accounts in this test's schema.
+    const remove = {method: 'DELETE', body: {confirm: true, currentPassword: OTHER_PASSWORD}};
+    assert.equal((await anon.call('/workspace', remove)).status, 401);
+    assert.equal((await other.call('/workspace', {...remove, withCsrf: false})).status, 403);
+    assert.equal((await other.call('/workspace', {method: 'DELETE', headers: {'X-Confirm-Delete': 'DELETE-MY-GARAGE'}})).status, 415);
+    for (const body of [null, {}, {confirm: true}, {...remove.body, confirm: false}, {...remove.body, ownerKey: boot.body.ownerKey}]) {
+      assert.equal((await other.call('/workspace', {...remove, body})).status, 400);
+    }
+    const rejected = await other.call('/workspace', {...remove, body: {...remove.body, currentPassword: OWNER_PASSWORD}});
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.body.code, 'INVALID_CREDENTIALS');
+    assert.equal((await other.call('/workspace')).body.revision, '4');
+    assert.equal((await other.call(`/workspace?workspace=${encodeURIComponent(boot.body.ownerKey)}`, remove)).body.deleted, true);
+    assert.equal((await other.call('/workspace')).body.state, null);
+    const preserved = await owner.call('/workspace');
+    assert.equal(preserved.body.revision, '1');
+    assert.equal(preserved.body.state.cars.length, 2);
+
     // Logout revokes the server session even if the cookie is replayed.
     const oldCookie = owner.cookie;
     const out = await owner.call('/auth/logout', {method: 'POST', body: {}});
@@ -367,6 +294,7 @@ test('local mode without GL_DEV_TOOLS refuses /dev routes and auth routes', asyn
     assert.equal((await anon.call('/auth/me')).status, 404);
     assert.equal((await anon.call('/workspace/claim-preview', {method: 'POST', body: {}})).status, 404);
     assert.equal((await anon.call('/workspace')).status, 200);
+    assert.equal((await anon.call('/workspace', {method: 'DELETE', headers: {'X-Confirm-Delete': 'DELETE-MY-GARAGE'}})).status, 403);
   } finally {
     await api.stop();
   }

@@ -75,7 +75,7 @@ Only mark these done with evidence:
 - [ ] Missing / invalid bearer rejected
 - [ ] Guest local key remains separate; migration preview never auto-overwrites
 - [ ] Export account JSON
-- [ ] Delete server garage with confirm header
+- [ ] Server garage deletion is refused in Supabase mode (requires local-account password verification)
 - [ ] DB RLS still isolates when using `garageledger_app`
 
 ## 7. Guest → account migration
