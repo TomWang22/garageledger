@@ -13,6 +13,7 @@ import {
   progressionPredicate,
   STANDARD_COMPLETION,
 } from '../src/garage-progression.js';
+import {currentLockedCars} from '../src/model.js';
 import {NO_EIP_ACCEPTANCE_PROVENANCE} from '../src/no-eip-config.js';
 import {completionFilterLabel, progressionMetricGroups} from '../src/progression-metrics.js';
 import {PROFILE_ACCEPTANCE_PROVENANCE} from '../src/selected-profile-config.js';
@@ -282,6 +283,19 @@ test('every displayed Analytics count opens an identically sized Collection popu
   }
 });
 
+test('a restored active locked record appears once in its Analytics Collection scope', () => {
+  const restoredLock = car('restored', {locked: true, active: true, star: 0});
+  const omittedLock = car('omitted', {locked: true, active: true, star: 0});
+  const cars = [restoredLock, omittedLock];
+  const state = {cars, imports: [{source: {a9garage_export: 1, cars: [restoredLock.raw]}}]};
+  const catalog = {restored: reference(), omitted: reference()};
+  const tallies = garageProgressionTallies({cars, records: currentLockedCars(state), catalog});
+  const matches = filterCollectionCompletion(cars, catalog, {completionFilter: {kind: 'locked', classFilter: 'D'}, state});
+  assert.equal(tallies.byClass.D.ownership.locked, 1);
+  assert.equal(matches.length, tallies.byClass.D.ownership.locked);
+  assert.deepEqual(matches, [restoredLock]);
+});
+
 test('resource totals distinguish unknown coverage from a recorded zero', () => {
   const ref = reference();
   const unknown = car('unknown', {star: 2});
@@ -298,6 +312,23 @@ test('resource totals distinguish unknown coverage from a recorded zero', () => 
   assert.deepEqual(mixed.futureEips, {sum: 2, known: 2, total: 2});
   assert.deepEqual(mixed.remainingCredits, {sum: 430, known: 1, total: 2});
   assert.equal(garageResourceSummary().blueprintShortfall.sum, null);
+});
+
+test('a below-max car with a disputed manual maximum remains in BP coverage as unknown', () => {
+  const ref = reference();
+  const recorded = recordBlueprintInventory(car('recorded', {star: 2}), {balance: 10});
+  const disputed = car('disputed', {star: 2, maxStars: 2});
+  const catalog = {recorded: ref, disputed: ref};
+  const garage = {cars: [recorded, disputed], catalog};
+
+  assert.equal(garageProgressionTallies(garage).stars.belowMax, 2);
+  assert.deepEqual(garageResourceSummary(garage).blueprintShortfall, {sum: 5, known: 1, total: 2});
+
+  const resolved = recordBlueprintInventory({...disputed, maxStars: 3}, {balance: 15});
+  assert.deepEqual(
+    garageResourceSummary({...garage, cars: [recorded, resolved]}).blueprintShortfall,
+    {sum: 5, known: 2, total: 2},
+  );
 });
 
 test('resource shortfalls use next BP step and EIP slots at owned stars, never the selected profile', () => {

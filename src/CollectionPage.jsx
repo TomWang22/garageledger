@@ -120,9 +120,10 @@ export function CollectionPage({
     () => evoOnly ? cars.filter(evoRecordedInstalled) : cars,
     [cars, evoOnly],
   );
+  const classCatalog = completionFilter ? catalog : undefined;
   const rows = useMemo(
-    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
-    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
+    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, classCatalog),
+    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, classCatalog],
   );
   const selectedIds = new Set(selection);
   const visibleIds = new Set(evoFilteredCars.map(car => car.raw.carId));
@@ -325,10 +326,11 @@ export function CollectionPage({
         />
       ) : (
         <div className="cards collection-grid" data-density={view}>
-          {rows.map(({car, resolution, garageRank}) => (
+          {rows.map(({car, displayClass, resolution, garageRank}) => (
             <VehicleCard
               key={car.raw.carId}
               car={car}
+              displayClass={displayClass}
               blueprintSchedule={catalog?.[car.raw.carId]?.raw?.blueprint_schedule}
               resolution={resolution}
               rankDisclosure={garageRank}

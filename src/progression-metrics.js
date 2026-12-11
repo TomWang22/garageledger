@@ -29,6 +29,8 @@ const LABELS = {
   ...Object.fromEntries(CONFIRMATION_CATEGORIES.map(kind => [kind, confirmationLabel(kind)])),
 };
 
+export const isProgressionMetric = kind => Object.hasOwn(LABELS, kind);
+
 export function completionFilterLabel({kind, classFilter}) {
   const label = LABELS[kind];
   if (!classFilter || classFilter === 'All') return label;

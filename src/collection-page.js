@@ -141,8 +141,13 @@ export function filterCollectionCompletion(cars, catalog, {completionFilter, sta
   if (!completionFilter) return cars;
   const {kind, classFilter} = completionFilter;
   const matches = progressionPredicate(kind);
-  const locked = state ? currentLockedCars(state) : [];
-  return [...cars, ...locked].filter(car =>
+  // Restored locked records may still be marked active. Current locked
+  // records, not the active slice, define the locked Analytics population.
+  const roster = state
+    ? [...cars.filter(car => car.raw.locked !== true), ...currentLockedCars(state)]
+    : cars;
+  const byId = new Map(roster.map(car => [car.raw.carId, car]));
+  return [...byId.values()].filter(car =>
     (!classFilter || classFilter === 'All' || progressionClass(car, catalog) === classFilter)
     && matches(car, catalog),
   );
@@ -174,13 +179,14 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
-export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
+export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false, classCatalog) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
     : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
   const decorated = (cars || []).map((car, index) => ({
     car,
     index,
+    displayClass: collectionClass(car, classCatalog),
     progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
     resolution: resolveCollectionStats(car, {mode, catalog}),
     garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
@@ -190,14 +196,14 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
   }));
   const grouped = sortKey !== 'garage'
     && groupByClass
-    && new Set(decorated.map((item) => classRank(item.car?.class))).size > 1;
+    && new Set(decorated.map(item => item.displayClass)).size > 1;
   decorated.sort((a, b) => {
     if (grouped) {
       // Class groups apply within known results and again within the unknown tail.
       if (progressionKey && (a.progressionValue === null) !== (b.progressionValue === null)) {
         return a.progressionValue === null ? 1 : -1;
       }
-      const classDelta = classRank(a.car?.class) - classRank(b.car?.class);
+      const classDelta = classRank(a.displayClass) - classRank(b.displayClass);
       if (classDelta) return classDelta;
     }
     let delta = 0;
@@ -205,7 +211,7 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
       case 'garage':
         return a.index - b.index;
       case 'class':
-        delta = classRank(a.car?.class) - classRank(b.car?.class);
+        delta = classRank(a.displayClass) - classRank(b.displayClass);
         break;
       case 'garage_rank':
       case 'rank':
