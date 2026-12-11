@@ -117,6 +117,31 @@ test('a second import removes omitted locked cars from the inventory queue, not 
   await expect(page.getByRole('button', {name: 'Locked cars (1)'})).toBeVisible();
 });
 
+test('collection and blueprint inventory share unsaved drafts and save only visible wallets', async ({page}) => {
+  await page.getByLabel('Filter by progression').selectOption('locked_or_key');
+  await balance(page, 'Test Coupe').fill('13');
+  await balance(page, 'Test Ford').fill('27');
+  await page.getByRole('button', {name: 'Blueprint inventory', exact: true}).click();
+
+  await expect(balance(page, 'Test Coupe')).toHaveValue('13');
+  await expect(page.getByText('1 hidden draft(s) excluded')).toBeVisible();
+  expect(await stored(page)).toEqual(seed);
+  await save(page).click();
+  const saved = await stored(page);
+  expect(saved.cars[0].blueprintInventory.balance).toBe(13);
+  expect(saved.cars[3]).toEqual(seed.cars[3]);
+
+  await page.getByRole('button', {name: /^Locked cars/}).click();
+  await expect(balance(page, 'Test Ford')).toHaveValue('27');
+  await balance(page, 'Test Ford').fill('28');
+  await page.getByRole('button', {name: 'Back to collection'}).click();
+  await expect(balance(page, 'Test Ford')).toHaveValue('28');
+  expect(await stored(page)).toEqual(saved);
+  await page.getByRole('button', {name: 'Save inventory (1)'}).click();
+  expect((await stored(page)).cars[3].blueprintInventory.balance).toBe(28);
+  await expect(save(page)).toBeDisabled();
+});
+
 test('bulk entry saves only changed visible wallets, rejects a bad row atomically, and preserves explicit zero', async ({page}) => {
   await page.getByRole('button', {name: 'Blueprint inventory', exact: true}).click();
   await expect(balance(page, 'Test Maxed')).toHaveCount(0);

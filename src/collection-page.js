@@ -136,9 +136,12 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
   if (filter !== 'locked_or_key' || !state) return matches;
   const query = search.toLowerCase();
   const ids = new Set(matches.map(car => car.raw.carId));
-  return matches.concat(currentLockedCars(state).filter(car =>
-    !ids.has(car.raw.carId) && (classFilter === 'All' || (car.class || 'Unknown') === classFilter)
-    && car.raw.car.toLowerCase().includes(query)));
+  for (const car of currentLockedCars(state)) {
+    if ((classFilter === 'All' || (car.class || 'Unknown') === classFilter) && car.raw.car.toLowerCase().includes(query)) {
+      ids.add(car.raw.carId);
+    }
+  }
+  return state.cars.filter(car => ids.has(car.raw.carId));
 }
 
 /**

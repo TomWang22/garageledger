@@ -380,6 +380,18 @@ test('progression filters distinguish star count, wallet knowledge, BP readiness
   assert.deepEqual(ids('all'), active.map(c => c.raw.carId));
 });
 
+test('locked/key progression preserves garage order across interleaved locked and owned key cars', () => {
+  const cars = [
+    progressionCar('first-locked', {locked: true}), progressionCar('first-key'),
+    progressionCar('ordinary'), progressionCar('second-locked', {locked: true}), progressionCar('second-key'),
+  ];
+  const catalog = progressionCatalog(cars, {'first-key': 'KEY / 10 / 25', 'second-key': 'KEY / 10 / 25'});
+  const filtered = filterCollectionProgression(cars.filter(c => c.active), catalog, {
+    filter: 'locked_or_key', state: {cars, imports: []},
+  });
+  assert.deepEqual(filtered.map(c => c.raw.carId), ['first-locked', 'first-key', 'second-locked', 'second-key']);
+});
+
 test('locked progression extends the class/search slice without adding active or historical cars to it', () => {
   const cars = [
     progressionCar('alpha-unlocked-key'), progressionCar('alpha-locked', {locked: true, rank: 300}),

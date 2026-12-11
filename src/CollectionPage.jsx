@@ -14,7 +14,7 @@ import {
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
-import {BlueprintInventoryEditor, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
+import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
@@ -71,6 +71,7 @@ export function CollectionPage({
   const [progressionFilter, setProgressionFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const inventoryDrafts = useState(() => new Map());
   const lockedView = progressionFilter === 'locked_or_key';
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
@@ -114,7 +115,7 @@ export function CollectionPage({
 
   if (inventoryOpen) {
     return <BlueprintInventoryQueue cars={activeCars} state={state} catalog={catalog} classFilter={classFilter} search={search}
-      onCommit={onCommit} onClose={() => setInventoryOpen(false)} />;
+      draftState={inventoryDrafts} onCommit={onCommit} onClose={() => setInventoryOpen(false)} />;
   }
 
   return (
@@ -272,11 +273,10 @@ export function CollectionPage({
         </p>
       )}
       {classFilter !== 'All' ? <p className="muted">Class grouping is a no-op when one class is selected.</p> : null}
-      {/* Keep wallet drafts when a filter hides their rows; hidden entries cannot be saved. */}
-      <section hidden={!lockedView} aria-label="Locked and key-required progression">
+      {lockedView && <section aria-label="Locked and key-required progression">
         <p>Ready to unlock means the key or unlock BP requirement is met. It is separate from being ready to star up with BP.</p>
-        <BlueprintInventoryEditor cars={lockedView ? rows.map(row => row.car) : []} state={state} catalog={catalog} onCommit={onCommit} />
-      </section>
+        <BlueprintInventoryForm cars={rows.map(row => row.car)} state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
+      </section>}
       {!lockedView && (rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
           {rows.map(({car, resolution, garageRank}) => (
