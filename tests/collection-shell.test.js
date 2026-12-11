@@ -332,6 +332,64 @@ test('app shell hosts the save chip and account menu without development labels'
   }
 });
 
+test('authenticated shell uses horizontal primary navigation with an accessible mobile menu', () => {
+  const shell = fs.readFileSync(new URL('../src/AppShell.jsx', import.meta.url), 'utf8');
+  const menu = fs.readFileSync(new URL('../src/AccountMenu.jsx', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const mobileTopnav = css.match(/@media\(max-width:980px\)\{[\s\S]*?\.app-topnav\{([^}]*)\}/)?.[1];
+  assert.match(shell, /className="app-topnav"/);
+  assert.match(shell, /aria-label="GarageLedger home"/);
+  assert.match(shell, /navigate\('Home'\)/);
+  assert.doesNotMatch(shell, /<aside/);
+  assert.match(shell, /p === 'Overview' \? 'Analytics' : p/);
+  assert.match(shell, /aria-controls="primary-navigation"/);
+  assert.match(shell, /aria-expanded=\{mobileOpen\}/);
+  assert.match(shell, /event\.key === 'Escape'/);
+  assert.match(shell, /menuButtonRef\.current\?\.focus\(\)/);
+  assert.match(shell, /const navigated = onNav\(target\);\s+if \(navigated\) setMobileOpen\(false\);/);
+  assert.match(menu, /className="account-separator"/);
+  assert.match(css, /\.shell\{display:flex;flex-direction:column/);
+  assert.match(css, /\.mobile-nav-toggle\{display:none/);
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /\.app-nav\[data-open=false\]\{display:none\}/);
+  assert.doesNotMatch(css, /\.backup-button\{display:none\}/);
+  assert.match(css, /\.app-topnav\{\s*position:sticky;top:0/);
+  assert.ok(mobileTopnav, 'mobile app-topnav rule should exist');
+  assert.doesNotMatch(mobileTopnav, /position\s*:\s*relative/, 'mobile top nav must remain sticky');
+});
+
+test('workspace wires primary pages, Home content, and landing garage actions to Home', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /import \{APP_PAGES,PRIMARY_NAV_PAGES,/);
+  assert.match(main, /pages=\{accountMenu\?PRIMARY_NAV_PAGES:APP_PAGES\}/);
+  assert.match(main, /page==='Home'/);
+  assert.match(main, /import \{AuthenticatedHome\}/);
+  assert.match(main, /page==='Home'&&<AuthenticatedHome/);
+  assert.doesNotMatch(main, /home-placeholder/);
+  assert.doesNotMatch(main, /go\('Overview'\)/);
+  assert.doesNotMatch(main, /openLocal\('Overview'\)/);
+});
+
+test('Supabase account landing offers Open Home while signed-out landing keeps guest entry', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /headerAction=\{session\?\{label:'Open Home',onClick:\(\)=>go\('Home'\)\}:\{label:'Sign in'/);
+  assert.match(main, /actions=\{session\?\[\{label:'Open Home',primary:true,onClick:\(\)=>go\('Home'\)\}\]:\[\{label:'Open local workspace →',primary:true/);
+});
+
+test('Settings joins shell navigation only when no account menu is available', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /import \{APP_PAGES,PRIMARY_NAV_PAGES,/);
+  assert.match(main, /pages=\{accountMenu\?PRIMARY_NAV_PAGES:APP_PAGES\}/);
+});
+
+test('local-account landing offers Sign in when signed out and Open Home when signed in', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /local\.session\?\{label:'Open Home',onClick:\(\)=>go\('Home'\)\}:\{label:'Sign in'/);
+  assert.match(main, /local\.session\?\[\{label:'Open Home',primary:true,onClick:\(\)=>go\('Home'\)\}\]:\[\{label:'Sign in',primary:true/);
+  assert.match(main, /label:'First-time setup',onClick:\(\)=>go\('Setup'\)/);
+  assert.doesNotMatch(main, /Open garage|Open your garage/);
+});
+
 test('landing shows marketing previews only, with original artwork and no remote images', () => {
   const landing = fs.readFileSync(new URL('../src/LandingPage.jsx', import.meta.url), 'utf8');
   assert.match(landing, /Collection/);

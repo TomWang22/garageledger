@@ -6,6 +6,17 @@ import {CATALOG_POLICIES} from './catalog-policy.js';
 
 export const CATALOG_POLICY_PREF_PREFIX = 'garageledger.ui.catalogPolicy.v1:';
 
+export function catalogPolicyIdentity({
+  workspaceId,
+  accountUserId,
+  localOwnerKey,
+} = {}) {
+  if (typeof workspaceId === 'string' && workspaceId) return workspaceId;
+  if (typeof localOwnerKey === 'string' && localOwnerKey) return localOwnerKey;
+  if (typeof accountUserId === 'string' && accountUserId) return `account:${accountUserId}`;
+  return null;
+}
+
 export function catalogPolicyPrefKey(workspaceId) {
   const id = typeof workspaceId === 'string' && workspaceId ? workspaceId : 'default';
   return CATALOG_POLICY_PREF_PREFIX + id;
@@ -42,7 +53,8 @@ export function catalogPolicyPrefUnset(workspaceId, storage) {
 }
 
 /**
- * One-time recovery for personal-garage after ASEC refresh when no pref was stored.
+ * One-time recovery for personal-garage and account workspaces after ASEC refresh
+ * when no pref was stored.
  * Does not mutate workspace data.
  */
 export function shouldOfferAsecRecovery({
@@ -52,7 +64,9 @@ export function shouldOfferAsecRecovery({
 } = {}) {
   const personal = typeof workspaceId === 'string'
     && /^personal-garage(?:-[a-z0-9-]+)?$/.test(workspaceId);
-  return personal
+  const account = typeof workspaceId === 'string'
+    && workspaceId.startsWith('account:');
+  return (personal || account)
     && !!policyUnset
     && !!hasAsecAlignedCandidates;
 }

@@ -137,7 +137,8 @@ function displayGarage() {
 }
 
 function navButton(page, name) {
-  return page.getByRole('complementary').getByRole('button', {name, exact: true});
+  return page.getByRole('navigation', {name: 'Garage sections'})
+    .getByRole('button', {name, exact: true});
 }
 
 let acceptNextDialog = null;
@@ -201,7 +202,7 @@ test('personal and validation workspaces keep distinct labels', async ({page}) =
   await expect(page.locator('.workspace-identity')).toHaveText('PERSONAL · personal-garage');
   await expect(page.locator('.workspace-note')).toContainText('Personal garage');
   await expect(page.getByText('Validation workspace')).toHaveCount(0);
-  await navButton(page, 'Settings').click();
+  await page.goto('/app/settings?workspace=personal-garage');
   await expect(page.getByRole('heading', {name: 'Personal workspace', exact: true})).toBeVisible();
   await expect(page.getByRole('heading', {name: 'Validation workspace', exact: true})).toHaveCount(0);
 
@@ -209,7 +210,7 @@ test('personal and validation workspaces keep distinct labels', async ({page}) =
   await expect(page.locator('.workspace-identity')).toHaveText('VALIDATION · validation-rc1-276');
   await expect(page.getByText(/Validation workspace/)).toBeVisible();
   await expect(page.locator('.workspace-note')).toHaveCount(0);
-  await navButton(page, 'Settings').click();
+  await page.goto('/app/settings?workspace=validation-rc1-276');
   await expect(page.getByRole('heading', {name: 'Validation workspace', exact: true})).toBeVisible();
 });
 
@@ -367,7 +368,9 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
 
   async function openWorkspace(id) {
     await page.goto(`/?workspace=${id}`);
-    await expect(page.locator('.notice')).toContainText(`Loaded workspace ${id}`, {timeout: 90_000});
+    await expect(page.locator('.notice', {
+      hasText: `Workspace ${id} loaded from PostgreSQL`,
+    })).toBeVisible({timeout: 90_000});
     await expect(page.locator('.workspace-identity')).toHaveText(
       id.startsWith('validation-') ? `VALIDATION · ${id}` : `PERSONAL · ${id}`,
     );
@@ -404,7 +407,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
 
   await openWorkspace(ACCEPT);
   await openCollection();
-  await page.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
+  await page.getByLabel('Collection reference catalog policy').selectOption({label: 'ASEC-only profiles'});
   await expect(page.locator('.vehicle-source', {hasText: CANDIDATE_SOURCE_LABEL}).first()).toBeVisible();
   await page.getByRole('button', {name: 'All', exact: true}).click();
   await page.screenshot({path: path.join(SHOT_DIR, '02-collection-accept-multiclass.png')});
@@ -436,6 +439,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   await page.screenshot({path: path.join(SHOT_DIR, '05-compare-large-table.png')});
 
   await page.setViewportSize({width: 390, height: 844});
+  await page.getByRole('button', {name: 'Toggle primary navigation'}).click();
   await navButton(page, 'My Garage').click();
   await expect(page.locator('.collection-grid')).toBeVisible();
   await page.locator('.vehicle-card').first().scrollIntoViewIfNeeded();
