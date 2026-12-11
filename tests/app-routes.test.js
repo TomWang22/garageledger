@@ -17,14 +17,18 @@ const LOCAL = 'local_account';
 test('every page has one path and maps back to itself', () => {
   assert.deepEqual(
     [...PUBLIC_PAGES, ...APP_PAGES].map(pathForPage),
-    ['/', '/login', '/setup', '/app', '/app/garage', '/app/compare', '/app/investment', '/app/import', '/app/settings'],
+    ['/', '/login', '/setup', '/app', '/app/garage', '/app/compare', '/app/investment', '/app/import', '/app/overview', '/app/settings'],
   );
+  assert.equal(pageForPath('/app'), 'Home');
+  assert.equal(pageForPath('/app/overview'), 'Overview');
+  assert.equal(pathForPage('Home'), '/app');
+  assert.equal(pathForPage('Overview'), '/app/overview');
   for (const page of [...PUBLIC_PAGES, ...APP_PAGES]) assert.equal(pageForPath(pathForPage(page)), page);
   assert.throws(() => pathForPage('Onboarding'), /Unknown page/);
 });
 
 test('paths ignore trailing slashes and case; unknown paths are null', () => {
-  assert.equal(pageForPath('/app/'), 'Overview');
+  assert.equal(pageForPath('/app/'), 'Home');
   assert.equal(pageForPath('/APP/Garage'), 'My Garage');
   assert.equal(pageForPath(''), 'Landing');
   assert.equal(pageForPath('/app/nope'), null);
@@ -45,11 +49,11 @@ test('local_account: signed-out visitors see public pages; /app/* goes to /login
 
 test('local_account: signed-in users skip /login and /setup but may view the landing', () => {
   const inn = {authMode: LOCAL, authenticated: true};
-  assert.deepEqual(resolveRoute({...inn, pathname: '/login'}), {page: 'Overview', path: APP_HOME});
-  assert.deepEqual(resolveRoute({...inn, pathname: '/setup', bootstrapRequired: true}), {page: 'Overview', path: APP_HOME});
+  assert.deepEqual(resolveRoute({...inn, pathname: '/login'}), {page: 'Home', path: APP_HOME});
+  assert.deepEqual(resolveRoute({...inn, pathname: '/setup', bootstrapRequired: true}), {page: 'Home', path: APP_HOME});
   assert.deepEqual(resolveRoute({...inn, pathname: '/app/investment'}), {page: 'Investment', path: '/app/investment'});
   assert.deepEqual(resolveRoute({...inn, pathname: '/'}), {page: 'Landing', path: '/'});
-  assert.deepEqual(resolveRoute({...inn, pathname: '/nowhere'}), {page: 'Overview', path: APP_HOME});
+  assert.deepEqual(resolveRoute({...inn, pathname: '/nowhere'}), {page: 'Home', path: APP_HOME});
 });
 
 test('local_account ignores ?workspace= for routing', () => {
@@ -62,10 +66,10 @@ test('lab and guest modes open /app/* directly; named slots skip the landing', (
     assert.deepEqual(resolveRoute({authMode, pathname: '/'}), {page: 'Landing', path: '/'});
     assert.deepEqual(resolveRoute({authMode, pathname: '/app/import'}), {page: 'Import & Review', path: '/app/import'});
     assert.deepEqual(resolveRoute({authMode, pathname: '/setup'}), {page: 'Sign in', path: '/login'});
-    assert.deepEqual(resolveRoute({authMode, pathname: '/', workspaceId: 'validation-rc1-276'}), {page: 'Overview', path: APP_HOME});
+    assert.deepEqual(resolveRoute({authMode, pathname: '/', workspaceId: 'validation-rc1-276'}), {page: 'Home', path: APP_HOME});
   }
-  assert.deepEqual(resolveRoute({authMode: 'account', authenticated: true, pathname: '/'}), {page: 'Overview', path: APP_HOME});
-  assert.deepEqual(resolveRoute({authMode: 'account', authenticated: true, pathname: '/login'}), {page: 'Overview', path: APP_HOME});
+  assert.deepEqual(resolveRoute({authMode: 'account', authenticated: true, pathname: '/'}), {page: 'Landing', path: '/'});
+  assert.deepEqual(resolveRoute({authMode: 'account', authenticated: true, pathname: '/login'}), {page: 'Home', path: APP_HOME});
 });
 
 test('sign-in returns to the protected page that was requested', () => {
