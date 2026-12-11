@@ -57,7 +57,7 @@ export function parseTrackerCardText(raw) {
   if (lines[1]) out.brand = lines[1];
   if (lines[2]) out.model = lines[2];
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const star = line.match(/^(★+)(?:\s*\[([^\]]+)\])?$/);
     if (star) {
       out.owned_stars_glyphs = star[1];
@@ -70,8 +70,12 @@ export function parseTrackerCardText(raw) {
     }
     if (/★\s*MAXED/i.test(line) || /^MAXED$/i.test(line)) out.ownership_label = 'MAXED';
     if (/✓\s*OWNED/i.test(line) || /^OWNED$/i.test(line)) out.ownership_label = 'OWNED';
-    const bps = line.match(/^BPS\s*:\s*(.+)$/i);
-    if (bps) out.bps = bps[1].trim();
+    const bps = line.match(/^BPS\s*:\s*(.*)$/i);
+    if (bps) {
+      const next = lines[index + 1];
+      if (bps[1]) out.bps = bps[1];
+      else if (next && /^(?:KEY|\d*)(?:\s*\/\s*\d*){0,5}(?:\s*\(\d+\))?$/.test(next)) out.bps = next;
+    }
   }
 
   // Rank block: line RANK followed by value lines until EDIT or next section

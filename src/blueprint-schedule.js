@@ -51,9 +51,11 @@ export function reconcileSchedules({asec, a9, tracker, maxStars, keyUnlock = fal
   const observations = [];
   const totals = [];
   const raw = {};
-  const lite = textObservation(a9?.bp_string);
+  // A separately published lite release and the lite copy joined to details can differ.
+  const a9Inputs = a9 ? [['', a9], ...Object.entries(a9.alternates ?? {}).map(([id, fields]) => [`${id}.`, fields])] : [];
+  const liteInputs = a9Inputs.map(([, fields]) => textObservation(fields.bp_string));
   const trackerLine = textObservation(tracker?.scheduleText);
-  const hasKey = keyUnlock || lite?.slots[0] === 'KEY';
+  const hasKey = keyUnlock || liteInputs.some(lite => lite?.slots[0] === 'KEY');
 
   function observe(source, field, observation) {
     if (observation) observations.push({source, field: `${source}.${field}`, ...observation});
@@ -68,10 +70,12 @@ export function reconcileSchedules({asec, a9, tracker, maxStars, keyUnlock = fal
   }
   if (a9?.bp_patterns != null || a9?.bp_string != null || a9?.bp_total != null) {
     raw.a9 = {...a9};
-    observe('a9', 'bp_string', lite);
-    observe('a9', 'bp_patterns', patternObservation(a9.bp_patterns, hasKey));
-    reportTotal('a9', 'bp_string', lite?.reportedTotal);
-    reportTotal('a9', 'bp_total', a9.bp_total);
+    for (const [i, [prefix, fields]] of a9Inputs.entries()) {
+      observe('a9', `${prefix}bp_string`, liteInputs[i]);
+      observe('a9', `${prefix}bp_patterns`, patternObservation(fields.bp_patterns, hasKey));
+      reportTotal('a9', `${prefix}bp_string`, liteInputs[i]?.reportedTotal);
+      reportTotal('a9', `${prefix}bp_total`, fields.bp_total);
+    }
   }
   if (tracker?.scheduleText != null || tracker?.total != null) {
     raw.tracker = {...tracker};

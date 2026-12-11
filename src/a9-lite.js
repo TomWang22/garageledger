@@ -3,6 +3,7 @@
  * This does not grant redistribution rights; callers must keep raw payloads private
  * and set reuse_authorized only after explicit operator review.
  */
+import {reconcileSchedules} from './blueprint-schedule.js';
 
 const CLASSES = ['D', 'C', 'B', 'A', 'S'];
 
@@ -48,6 +49,7 @@ export function unpackA9Lite(doc) {
       name: `${brand} ${model}`.trim(),
       class: carClass,
       max_stars: maxStars,
+      blueprint_schedule: reconcileSchedules({maxStars, a9: {bp_string: r[7], bp_total: r[8]}}),
       stock_stats: stock,
       max_stats: null,
       no_eip_stats: noEip,
