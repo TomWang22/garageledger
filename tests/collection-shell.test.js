@@ -128,7 +128,7 @@ test('collection sort keeps garage order and orders class and rank', () => {
   const byRank = sortCollectionCars(cars, 'Auto', catalog, 'rank').map((row) => row.car.raw.carId);
   assert.deepEqual(byRank, ['c', 'b', 'a']);
   assert.deepEqual(cars.map((item) => item.raw.carId), ['b', 'a', 'c']);
-  assert.equal(sortCollectionCars(cars, 'Auto', catalog, 'rank')[0].resolution.source, 'calculated');
+  assert.equal(sortCollectionCars(cars, 'Auto', catalog, 'rank')[0].resolution.source, 'reference_estimate');
   assert.throws(() => sortCollectionCars(cars, 'Auto', catalog, 'price'), /Unknown collection sort/);
 });
 
@@ -278,7 +278,10 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.equal(dialog.includes('state.catalog'), false);
   assert.match(card, />Unverified</);
   assert.match(card, /Stale tracker/);
-  assert.match(card, /Pending confirmation/);
+  // Card labels come from confirmationStatus ('Pending confirmation' is asserted in configuration-evidence tests).
+  assert.match(card, /confirmationStatus\(car\?\.configurationConfirmation\?\.kind\)/);
+  assert.match(card, /CONFIRMATION_STATUSES\.PENDING/);
+  assert.match(card, /source\.disclosure/);
   assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);

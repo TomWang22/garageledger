@@ -7,10 +7,12 @@ import {
   compatibleQuickCandidate,
   releaseCompatible,
 } from '../src/collection-display.js';
+import {CONFIRMATION_STATUSES} from '../src/confirmation-provenance.js';
 
 const RELEASE = 'asec:test';
 const stock = {rank: 1000, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30};
 const gold = {rank: 4000, top_speed_mph: 230, acceleration: 90, handling: 70, nitro: 60};
+const profile4 = {rank: 2386, top_speed_mph: 191.942, acceleration: 78, handling: 48, nitro: 38};
 const calculatedStats = {rank: 3000, top_speed_mph: 215, acceleration: 80, handling: 50, nitro: 40};
 const STAT_KEYS = ['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'];
 
@@ -20,14 +22,32 @@ const catalog = {
     release_id: RELEASE,
     max_stars: 5,
     stock_stats: stock,
+    no_eip_stats: gold,
     raw: {
       game_version_compatible: true,
+      upgrade_costs_complete: true,
+      upgrade_costs: schedule(),
       star_profiles: {
+        4: {stats: profile4, epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0}},
         5: {stats: gold, epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0}},
       },
     },
   },
 };
+
+/** Stage slot k needs k stars; no common, rare, or epic slots (those are N/A, so installed 0). */
+function schedule() {
+  return ['top_speed', 'acceleration', 'handling', 'nitro'].flatMap((metric) => [1, 2, 3, 4, 5].map(
+    (slot) => ({metric, kind: 'stage', slot, required_stars: slot}),
+  ));
+}
+
+function stagedParts(stage) {
+  return Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((metric) => [
+    metric,
+    {stage, common: 0, rare: 0, epic: 0},
+  ]));
+}
 
 function baseCar() {
   return ingest(empty(), {
@@ -75,11 +95,16 @@ function withCalculated(car, {
   release = RELEASE,
   stats = calculatedStats,
   performanceOnly = false,
+  profile = 5,
+  endpoint = null,
 } = {}) {
   car.quickCandidate = {
     revision,
     release,
     performanceOnly,
+    profile,
+    missing: {},
+    ...(endpoint ? {provenance: [{method: 'direct_endpoint', endpoint}]} : {}),
     stats: {...stats, leakedTrackerSpeed: 205, leakedVerifiedSpeed: 210},
   };
   return car;
@@ -89,17 +114,42 @@ function resolve(car, mode, cat = catalog) {
   return resolveCollectionStats(car, {mode, catalog: cat});
 }
 
+/** Fully known gold-max package whose candidate is the published 5-star endpoint. */
+function exactCar(kind = null) {
+  const car = withCalculated(baseCar(), {endpoint: 'star_profile_5'});
+  car.parts = stagedParts(5);
+  if (kind) car.configurationConfirmation = {kind};
+  return car;
+}
+
+/** Giulia-style: owned 5, selected profile 4, installed parts unknown, manual rank preserved. */
+function giuliaCar() {
+  const car = withCalculated(baseCar(), {
+    stats: profile4,
+    performanceOnly: true,
+    profile: 4,
+    endpoint: 'star_profile_4',
+  });
+  car.raw.upgStar = 4;
+  car.raw.manualRank = 2844;
+  car.parts = {};
+  return car;
+}
+
 test('collection display modes are Auto Calculated Tracker Verified Stock Gold-max', () => {
   assert.deepEqual(COLLECTION_DISPLAY_MODES, ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max']);
 });
 
-test('Auto prefers revision-and-release compatible calculated over aligned tracker', () => {
-  const car = withTracker(withCalculated(baseCar()));
+test('Auto prefers a package-consistent exact endpoint over aligned tracker', () => {
+  const car = withTracker(exactCar());
   car.raw.manualRank = 1111;
   const result = resolve(car, 'Auto');
-  assert.equal(result.source, 'calculated');
-  assert.equal(result.label, 'Calculated');
-  assert.equal(result.provenance, 'calculated_candidate_unverified');
+  assert.equal(result.source, 'reference_endpoint');
+  assert.equal(result.label, 'Exact reference endpoint');
+  assert.equal(result.provenance, 'exact_reference_endpoint_unverified');
+  assert.equal(result.evidence.class, 'exact_reference_endpoint');
+  assert.equal(result.evidence.installedAuthorized, true);
+  assert.equal(result.disclosure, null);
   assert.equal(result.stats.top_speed_mph, 215);
   assert.equal(result.stats.acceleration, 80);
   assert.equal(result.stats.handling, 50);
@@ -109,6 +159,142 @@ test('Auto prefers revision-and-release compatible calculated over aligned track
   assert.equal(result.staleTracker, false);
   assert.equal(result.manualRank, 1111);
   assert.deepEqual(Object.keys(result.stats).sort(), [...STAT_KEYS].sort());
+});
+
+test('Auto prefers tracker over an empty-parts reference-profile estimate (Giulia)', () => {
+  const car = withTracker(giuliaCar(), {displayedSpeed: 194.8});
+  const result = resolve(car, 'Auto');
+  assert.equal(result.source, 'tracker');
+  assert.equal(result.label, 'Tracker');
+  assert.equal(result.stats.top_speed_mph, 194.8);
+  assert.ok(!Object.values(result.stats).includes(191.942));
+  assert.equal(result.manualRank, 2844);
+});
+
+test('Auto falls to a reference-profile estimate last and discloses unknown installed configuration', () => {
+  const car = giuliaCar();
+  const result = resolve(car, 'Auto');
+  assert.equal(result.source, 'reference_estimate');
+  assert.equal(result.label, 'Reference-profile estimate');
+  assert.equal(result.disclosure, 'Installed configuration unknown');
+  assert.equal(result.provenance, 'reference_profile_estimate_unverified_performance_only_manual_rank_preserved');
+  assert.equal(result.evidence.class, 'reference_profile_estimate');
+  assert.equal(result.evidence.completeness, 'unknown');
+  assert.equal(result.evidence.installedAuthorized, false);
+  assert.equal(result.stats.top_speed_mph, 191.942);
+  assert.equal(result.stats.rank, null);
+  assert.equal(result.manualRank, 2844);
+  assert.notEqual(result.label, 'Calculated');
+  assert.notEqual(result.label, 'Installed-configuration calculation');
+
+  const partial = giuliaCar();
+  partial.parts = stagedParts(4);
+  partial.parts.nitro.epic = null;
+  assert.equal(resolve(partial, 'Auto').disclosure, 'Installed configuration incomplete');
+});
+
+test('explicit Calculated still shows the estimate even when tracker is present', () => {
+  const car = withTracker(giuliaCar(), {displayedSpeed: 194.8});
+  const result = resolve(car, 'Calculated');
+  assert.equal(result.source, 'reference_estimate');
+  assert.equal(result.label, 'Reference-profile estimate');
+  assert.equal(result.stats.top_speed_mph, 191.942);
+  assert.equal(resolve(car, 'Tracker').stats.top_speed_mph, 194.8);
+});
+
+test('explicit Calculated shows exact endpoints and labels unsupported candidates without numbers', () => {
+  const exact = resolve(withTracker(exactCar()), 'Calculated');
+  assert.equal(exact.source, 'reference_endpoint');
+  assert.equal(exact.label, 'Exact reference endpoint');
+
+  const unsupported = exactCar();
+  unsupported.parts = stagedParts(3);
+  const hidden = resolve(unsupported, 'Calculated');
+  assert.equal(hidden.source, 'unavailable');
+  assert.equal(hidden.label, 'Unsupported configuration');
+  assert.equal(hidden.stats, null);
+  assert.ok(hidden.evidence.reasons.includes('package_inconsistent_with_endpoint'));
+});
+
+test('Auto never shows an unsupported candidate and falls to tracker', () => {
+  const car = withTracker(exactCar());
+  car.parts = stagedParts(3);
+  const result = resolve(car, 'Auto');
+  assert.equal(result.source, 'tracker');
+  assert.ok(!Object.values(result.stats).includes(215));
+});
+
+test('exact endpoint discloses pending, operator, or unconfirmed status without changing evidence', () => {
+  const pending = resolve(exactCar('acceptance_tooling_selected_profile_configuration'), 'Auto');
+  assert.equal(pending.source, 'reference_endpoint');
+  assert.equal(pending.confirmation.status, CONFIRMATION_STATUSES.PENDING);
+  assert.equal(pending.confirmation.label, 'Pending confirmation');
+
+  const operator = resolve(exactCar('user_confirmed_selected_profile_configuration'), 'Auto');
+  assert.equal(operator.source, 'reference_endpoint');
+  assert.equal(operator.confirmation.label, 'Operator confirmed');
+
+  const unconfirmed = resolve(exactCar(), 'Auto');
+  assert.equal(unconfirmed.source, 'reference_endpoint');
+  assert.equal(unconfirmed.confirmation.label, 'Unconfirmed');
+  assert.equal(unconfirmed.provenance, pending.provenance);
+});
+
+test('Auto prefers complete verified current over exact endpoint, tracker, and estimate', () => {
+  const car = withTracker(exactCar('acceptance_tooling_selected_profile_configuration'));
+  car.status = 'verified';
+  car.current = {rank: 2500, top_speed_mph: 210, acceleration: 75, handling: 45, nitro: 35};
+  const result = resolve(car, 'Auto');
+  assert.equal(result.source, 'verified');
+  assert.equal(result.label, 'Verified');
+  assert.equal(result.stats.top_speed_mph, 210);
+  assert.equal(result.incomplete, false);
+
+  const incomplete = structuredClone(car);
+  incomplete.current.nitro = null;
+  const fallback = resolve(incomplete, 'Auto');
+  assert.equal(fallback.source, 'reference_endpoint', 'incomplete verified does not hide a better-than-tracker candidate');
+
+  const stale = structuredClone(car);
+  stale.status = 'stale';
+  assert.equal(resolve(stale, 'Auto').source, 'reference_endpoint');
+});
+
+test('Auto prefers an installed-configuration calculation over exact-endpoint, tracker, and estimate evidence', () => {
+  const ref = {
+    car_id: 'car-1',
+    release_id: RELEASE,
+    max_stars: 5,
+    stock_stats: stock,
+    raw: {
+      game_version_compatible: true,
+      upgrade_costs_complete: true,
+      upgrade_costs: [
+        ...schedule(),
+        {metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 5},
+        {metric: 'top_speed', kind: 'epic', slot: 2, required_stars: 5},
+      ],
+      star_profiles: {5: {stats: gold, epic: {top_speed: 2, acceleration: 0, handling: 0, nitro: 0}}},
+      epic_effects: {top_speed: {stat_gain: 0.5, rank_gain: 20, stat_validated: true, rank_validated: true}},
+    },
+  };
+  const car = withTracker(baseCar());
+  car.parts = stagedParts(5);
+  car.parts.top_speed.epic = 1;
+  car.quickCandidate = {
+    revision: car.revision,
+    release: RELEASE,
+    profile: 5,
+    missing: {top_speed: 1},
+    stats: {rank: 3980, top_speed_mph: 229.5, acceleration: 90, handling: 70, nitro: 60},
+    provenance: [{method: 'profile_endpoint_minus_validated_effects', endpoint: 'star_profile_5'}],
+  };
+  const result = resolve(car, 'Auto', {'car-1': ref});
+  assert.equal(result.source, 'installed_calculation');
+  assert.equal(result.label, 'Installed-configuration calculation');
+  assert.equal(result.stats.top_speed_mph, 229.5);
+  assert.equal(result.evidence.installedAuthorized, true);
+  assert.equal(result.provenance, 'installed_configuration_calculation_unverified');
 });
 
 test('Auto ignores revision-stale calculated and uses revision-aligned tracker', () => {
@@ -138,7 +324,7 @@ test('Auto ignores release-mismatched calculated even when revision matches', ()
 test('release check compares quickCandidate.release to catalog release_id or null', () => {
   const car = withCalculated(baseCar(), {release: null});
   const omitted = {'car-1': {car_id: 'car-1', max_stars: 5, stock_stats: stock, raw: catalog['car-1'].raw}};
-  assert.equal(resolve(car, 'Auto', omitted).source, 'calculated');
+  assert.equal(resolve(car, 'Auto', omitted).source, 'reference_estimate');
   assert.equal(resolve(car, 'Calculated').source, 'unavailable');
 });
 
@@ -163,7 +349,7 @@ test('tracker stats require revision alignment from candidateFields', () => {
   assert.equal(stale.stats, null);
   assert.equal(stale.staleTracker, true);
   const auto = resolve(car, 'Auto');
-  assert.equal(auto.source, 'calculated');
+  assert.equal(auto.source, 'reference_estimate');
   assert.equal(auto.stats.top_speed_mph, 215);
   assert.equal(auto.staleTracker, true);
 });
@@ -177,9 +363,8 @@ test('Auto is unavailable when calculated is stale and tracker is not revision-a
   assert.equal(result.label, 'Unavailable');
 });
 
-test('Auto does not fill verified, stock, or gold-max when calculated and tracker are absent', () => {
-  const car = verifiedCar();
-  const result = resolve(car, 'Auto');
+test('Auto does not fill stock or gold-max when no observation or candidate exists', () => {
+  const result = resolve(baseCar(), 'Auto');
   assert.equal(result.source, 'unavailable');
   assert.equal(result.stats, null);
   assert.notEqual(result.label, 'Reference');
@@ -253,11 +438,11 @@ test('calculated rank stays null and raw.manualRank is exposed separately', () =
   });
   car.raw.manualRank = 1777;
   const result = resolve(car, 'Auto');
-  assert.equal(result.source, 'calculated');
+  assert.equal(result.source, 'reference_estimate');
   assert.equal(result.stats.rank, null);
   assert.equal(result.manualRank, 1777);
   assert.equal(result.incomplete, true);
-  assert.equal(result.provenance, 'calculated_candidate_performance_only_manual_rank_preserved');
+  assert.equal(result.provenance, 'reference_profile_estimate_unverified_performance_only_manual_rank_preserved');
   assert.equal(result.stats.top_speed_mph, 215);
   assert.ok(!Object.values(result.stats).includes(1777));
 });

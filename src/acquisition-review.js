@@ -5,6 +5,7 @@
 import {resolveIdentity, suggestIdentities} from './identity-map.js';
 import {suggestConfiguration} from './onboarding.js';
 import {validate} from './model.js';
+import {OBSERVATION_SCHEMA, validateEffectEvidence} from './effect-evidence.js';
 
 export const OBSERVATION_KINDS = [
   'manual_observation',
@@ -216,7 +217,11 @@ export function applyConfirmedReviews(state, items, {asVerified = false} = {}) {
   return next;
 }
 
-/** Optional effect-evidence bridge — never auto-publishes to shared catalog. */
+/**
+ * Optional effect-evidence bridge — never auto-publishes to shared catalog and is never
+ * read by production calculation. Pass `observation` (stage/common/rare/epic record, see
+ * effect-evidence.js) to have it schema-validated into a private, unvalidated payload.
+ */
 export function buildPrivateEffectEvidenceProposal({
   before,
   after,
@@ -225,6 +230,7 @@ export function buildPrivateEffectEvidenceProposal({
   attribute,
   profile,
   missingBefore,
+  observation,
   shareConsent = false,
 } = {}) {
   if (!shareConsent) {
@@ -233,6 +239,25 @@ export function buildPrivateEffectEvidenceProposal({
       publishable: false,
       note: 'Sharing evidence requires separate user consent',
       payload: null,
+    };
+  }
+  if (observation) {
+    let payload;
+    try {
+      [payload] = validateEffectEvidence([{...observation, schema: OBSERVATION_SCHEMA}]);
+    } catch (err) {
+      return {
+        status: 'invalid_observation',
+        publishable: false,
+        note: err.message,
+        payload: null,
+      };
+    }
+    return {
+      status: 'consent_granted_not_published',
+      publishable: false,
+      note: 'Consent recorded locally; shared catalog publish remains a separate reviewed step',
+      payload: {...payload, private: true},
     };
   }
   return {

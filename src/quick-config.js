@@ -32,12 +32,13 @@ function effectsFromReference(reference, profile, carIdHint) {
         slot,
         statContribution: e.stat_gain,
         rankContribution: e.rank_gain,
-        validated: e.stat_validated === true,
+        statValidated: e.stat_validated === true,
+        rankValidated: e.rank_validated === true && int(e.rank_gain),
         evidence: {provenance: 'catalog.epic_effects', method: e.stat_validated === true ? 'validated' : 'published_unvalidated'},
       }));
     }
   }
-  if (!out.some((e) => e.validated)) {
+  if (!out.some((e) => e.statValidated)) {
     const derived = deriveEpicPackageCandidates({...reference, car_id: carId}, {gameVersion});
     out.push(...derived.effects);
   }

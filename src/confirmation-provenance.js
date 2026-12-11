@@ -30,6 +30,27 @@ export function provenanceLabel(kind) {
   return kind;
 }
 
+export const CONFIRMATION_STATUSES = Object.freeze({
+  PENDING: 'pending_acceptance_tooling',
+  OPERATOR: 'operator_confirmed',
+  UNCONFIRMED: 'unconfirmed',
+});
+
+/**
+ * Short, UI-facing confirmation axis. Independent of calculation evidence,
+ * performance verification, and candidate freshness.
+ */
+export function confirmationStatus(kind) {
+  const title = provenanceLabel(kind);
+  if (isAcceptanceToolingProvenance(kind)) {
+    return {kind, status: CONFIRMATION_STATUSES.PENDING, label: 'Pending confirmation', title};
+  }
+  if (isOperatorProvenance(kind)) {
+    return {kind, status: CONFIRMATION_STATUSES.OPERATOR, label: 'Operator confirmed', title};
+  }
+  return {kind: kind ?? null, status: CONFIRMATION_STATUSES.UNCONFIRMED, label: 'Unconfirmed', title};
+}
+
 function clone(x) {
   return JSON.parse(JSON.stringify(x));
 }
