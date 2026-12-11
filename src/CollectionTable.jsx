@@ -39,9 +39,9 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             .map(label => <th key={label} scope="col">{label}</th>)}
         </tr></thead>
         <tbody>
-          {rows.map(({car, resolution, garageRank}) => {
+          {rows.map(({car, displayClass, resolution, garageRank}) => {
             const {carId, car: name, upgStar} = car.raw;
-            const badge = classBadgeProps(car.class);
+            const badge = classBadgeProps(displayClass);
             const ref = catalog?.[carId];
             const p = resolveBlueprintProgression(car, ref?.raw?.blueprint_schedule);
             return (
@@ -50,7 +50,7 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                   <div className="collection-table-vehicle">
                     <VehicleArtwork carId={carId} size="thumb" alt="" registry={registry} />
                     <span>
-                      <span aria-label={`Class ${car.class || 'unknown'}`} className={badge.className}>{badge.letter}</span>
+                      <span aria-label={`Class ${displayClass === 'Unknown' ? 'unknown' : displayClass}`} className={badge.className}>{badge.letter}</span>
                       {' '}{name}
                     </span>
                   </div>

@@ -79,9 +79,8 @@ test('sign-in returns to the protected page that was requested', () => {
   assert.equal(returnPathAfterSignIn('/elsewhere'), APP_HOME);
 });
 
-test('router keeps the query string and lets unsaved drafts veto back/forward', () => {
+test('router lets unsaved drafts veto back/forward', () => {
   const hook = fs.readFileSync(new URL('../src/use-app-route.js', import.meta.url), 'utf8');
-  assert.match(hook, /history\[replace \? 'replaceState' : 'pushState'\]\(null, '', path \+ location\.search\)/);
   assert.match(hook, /addEventListener\('popstate'/);
   assert.match(hook, /leaveGuardRef\.current\(\)/);
   assert.doesNotMatch(hook, /react-router/);

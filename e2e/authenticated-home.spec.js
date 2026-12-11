@@ -91,6 +91,8 @@ async function workspaceSnapshot(page) {
 }
 
 async function expectPerformance(page, {exact, tracker, available}) {
+  const diagnostics = page.locator('details.overview-diagnostics');
+  if (await diagnostics.getAttribute('open') === null) await diagnostics.locator('summary').click();
   const performance = page.locator('article.overview-performance');
   await expect(performance).toContainText(`${available} of 276 cars show stats in Auto`);
   await expect(performance.locator('li').filter({hasText: 'Exact reference endpoint'})).toContainText(`${exact}/276`);
@@ -191,8 +193,10 @@ test.describe('PR #39 authenticated Home acceptance', () => {
         await expect(page.getByRole('heading', {name: 'Garage completion'})).toBeVisible();
       }
       if (card === 'Garage Analytics') {
-        await expect(page.getByRole('heading', {name: 'Ownership by class'})).toBeVisible();
+        await expect(page.getByRole('heading', {name: 'By class'})).toBeVisible();
         await expect(page.getByRole('heading', {name: 'Configuration review'})).toBeVisible();
+        await expect(page.getByRole('heading', {name: 'Performance data'})).toBeHidden();
+        await page.locator('details.overview-diagnostics summary').click();
         await expect(page.getByRole('heading', {name: 'Performance data'})).toBeVisible();
       }
       await nav.getByRole('button', {name: 'Home', exact: true}).click();
