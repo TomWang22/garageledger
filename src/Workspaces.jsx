@@ -8,6 +8,7 @@ import {
   coverage,
 } from './analytics.js';
 import {CATALOG_POLICIES, CATALOG_POLICY_LABELS} from './catalog-policy.js';
+import {CLASS_ORDER, classBadgeProps} from './class-colors.js';
 import {candidateFields} from './display-capture.js';
 
 const number = (v) => (v == null ? '—' : v.toLocaleString());
@@ -20,6 +21,44 @@ function unknownOrPartial(inv) {
     remaining: `≈ ${number(inv.knownRemaining)}*`,
     basis: 'partial_installed_counts',
   };
+}
+
+function basisLabel(basis) {
+  switch (basis) {
+    case 'exact_with_installed_parts':
+      return 'Exact';
+    case 'partial_installed_counts':
+      return 'Partial · lower bound';
+    case 'installed_parts_unknown':
+      return 'Installed parts unknown';
+    default: {
+      const unknown = basis;
+      throw new Error('Unknown investment basis: ' + unknown);
+    }
+  }
+}
+
+function classBasis(cars, priced, exact) {
+  if (!cars) return '—';
+  if (exact === cars) return 'Exact';
+  if (exact > 0) return 'Partly exact';
+  return priced > 0 ? 'Reference only' : 'Not priced';
+}
+
+function InvestStat({label, value, known, total, coverageNote, note}) {
+  return (
+    <article className="invest-stat">
+      <small>{label}</small>
+      <strong className={value == null ? 'unknown' : undefined}>{number(value)}</strong>
+      <div className="track" role="img" aria-label={`${known} of ${total} ${coverageNote}`}><i style={{width: `${(100 * known) / Math.max(1, total)}%`}}/></div>
+      <p>{known}/{total} {coverageNote}{note ? ` · ${note}` : ''}</p>
+    </article>
+  );
+}
+
+function ClassCell({cls}) {
+  const badge = classBadgeProps(cls);
+  return <span className={badge.className}>{badge.letter}</span>;
 }
 
 export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 'merged_strict', onCatalogPolicy}) {
@@ -50,9 +89,10 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
   const [spent, left] = totals(known);
   const knownPartialInstalled = partial.reduce((s, x) => s + (x.knownInstalled || 0), 0);
   const knownPartialRemaining = partial.reduce((s, x) => s + (x.knownRemaining || 0), 0);
+  const pending = cov.acceptance_tooling_configuration_confirmed;
   const policyControl = onCatalogPolicy && (
     <label>
-      Cost / calculation catalog{' '}
+      Price catalog
       <select
         aria-label="Investment catalog policy"
         value={catalogPolicy}
@@ -66,89 +106,52 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
       </select>
     </label>
   );
+  const tally = [
+    ['Reference schedule coverage', `${cov.reference_schedule_complete}/${cov.cars}`],
+    ['Exact remaining coverage', `${cov.exact_installed_remaining_complete}/${cov.cars}`],
+    ['Stock config confirmed', `${cov.stock_configuration_confirmed}/${cov.cars}`],
+    ['Gold-max config confirmed', `${cov.gold_max_configuration_confirmed}/${cov.cars}`],
+    ['No-EIP config confirmed', `${cov.no_eip_configuration_confirmed}/${cov.cars}`],
+    ['Selected-profile confirmed', `${cov.selected_profile_configuration_confirmed}/${cov.cars}`],
+    ['Manual config confirmed', `${cov.manual_configuration_confirmed}/${cov.cars}`],
+    ['Acceptance tooling (not personal)', `${pending}/${cov.cars}`],
+    ['Operator-confirmed', `${cov.operator_configuration_confirmed}/${cov.cars}`],
+    ['Cost conflicts withholding schedules', cov.upgrade_cost_conflicts],
+    ['Stock → selected profile · projection', `${number(cov.stock_to_selected_profile.sum)} (${cov.stock_to_selected_profile.known}/${cov.cars})`],
+    ['Remaining credits · configuration-confirmed', `${number(cov.configuration_confirmed_remaining_credits.sum)} (${cov.configuration_confirmed_remaining_credits.known} cars)`],
+  ];
+  const classes = CLASS_ORDER.filter((k) => k !== 'Unknown' || rows.some((r) => !r.c.class));
 
   return (
-    <>
-      <p className="muted">
-        Standard reference prices, not actual expenditure. Standard upgrades only; EVO costs and unverified EIP effects excluded.
-        Reference schedule totals do not require installed parts. Exact remaining cost requires a complete schedule and known installed
-        slot counts — missing costs are never treated as zero, and gold-max stats are never substituted for missing current performance.
+    <section className="investment">
+      <p className="invest-lead muted">
+        Standard reference prices for standard upgrades — not what you actually spent. EVO costs and unverified EIP effects are excluded.
+        Reference schedule totals do not require installed parts; exact remaining cost needs a complete schedule and every installed slot count.
+        Unknown is never counted as zero.
       </p>
-      {policyControl}
-      <div className="tabs">
-        {['Overview', 'By class', 'By car'].map((t) => (
-          <button key={t} type="button" className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
-        ))}
+      <div className="invest-toolbar">
+        <div className="tabs">
+          {['Overview', 'By class', 'By car'].map((t) => (
+            <button key={t} type="button" className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{t}</button>
+          ))}
+        </div>
+        {policyControl}
       </div>
       {tab === 'Overview' ? (
         <>
-          <div className="kpis">
-            <article>
-              <small>Reference schedule coverage</small>
-              <h2>{cov.reference_schedule_complete}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Stock → max · reference</small>
-              <h2>{number(cov.stock_to_max.sum)}</h2>
-            </article>
-            <article>
-              <small>Selected profile → max · projection</small>
-              <h2>{number(cov.selected_profile_to_max.sum)}</h2>
-            </article>
-            <article>
-              <small>Exact remaining coverage</small>
-              <h2>{cov.exact_installed_remaining_complete}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Stock config confirmed</small>
-              <h2>{cov.stock_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Gold-max config confirmed</small>
-              <h2>{cov.gold_max_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>No-EIP config confirmed</small>
-              <h2>{cov.no_eip_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Selected-profile confirmed</small>
-              <h2>{cov.selected_profile_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Manual config confirmed</small>
-              <h2>{cov.manual_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Acceptance tooling (not personal)</small>
-              <h2>{cov.acceptance_tooling_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Operator-confirmed</small>
-              <h2>{cov.operator_configuration_confirmed}/{cov.cars}</h2>
-            </article>
-            <article>
-              <small>Installed · exact records</small>
-              <h2>{known.length ? number(spent) : '—'}</h2>
-            </article>
-            <article>
-              <small>Remaining · config-confirmed</small>
-              <h2>{known.length ? number(left) : '—'}</h2>
-            </article>
+          <div className="invest-headline">
+            <InvestStat label="Stock → max · reference" value={cov.stock_to_max.sum} known={cov.stock_to_max.known} total={cov.cars} coverageNote="cars priced"/>
+            <InvestStat label="Selected profile → max · projection" value={cov.selected_profile_to_max.sum} known={cov.selected_profile_to_max.known} total={cov.cars} coverageNote="cars priced" note="from imported profile"/>
+            <InvestStat label="Exact remaining · reference" value={known.length ? left : null} known={known.length} total={cov.cars} coverageNote="cars with all slots known"/>
+            <InvestStat label="Installed · reference value" value={known.length ? spent : null} known={known.length} total={cov.cars} coverageNote="cars with all slots known"/>
           </div>
-          <article>
-            <p>
-              Upgrade-cost provider conflicts withholding schedules: {cov.upgrade_cost_conflicts}.
-              Stock→profile projection known for {cov.stock_to_selected_profile.known}/{cov.cars} cars
-              ({number(cov.stock_to_selected_profile.sum)} credits).
-              Configuration-confirmed remaining credits: {number(cov.configuration_confirmed_remaining_credits.sum)}
-              ({cov.configuration_confirmed_remaining_credits.known} cars).
-            </p>
-            <p className="muted">
-              Profile→max is a theoretical endpoint split using imported <code>upgStar</code> — not confirmed remaining cost.
-              Exact remaining uses confirmed installed stage/common/rare/epic counts against the selected reference schedule
-              (credits only; trade-coin not applicable in acquired schedules). Not independently verified spending.
-            </p>
+          <article className="invest-review">
+            <h2>Configuration review</h2>
+            <dl>
+              <div><dt>Confirmed by you</dt><dd>{cov.operator_configuration_confirmed}/{cov.cars}</dd></div>
+              <div><dt>Pending · acceptance tooling</dt><dd>{pending}/{cov.cars}</dd></div>
+              <div><dt>Priced schedules</dt><dd>{cov.reference_schedule_complete}/{cov.cars}</dd></div>
+            </dl>
           </article>
           {partial.length > 0 && (
             <article className="empty-state">
@@ -168,23 +171,36 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
               </p>
             </article>
           )}
+          <details className="invest-details">
+            <summary>Technical tallies</summary>
+            <div className="invest-details-body">
+              <dl className="invest-tally">
+                {tally.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+              <p className="muted">
+                Profile → max is a theoretical endpoint split using imported <code>upgStar</code> — not confirmed remaining cost.
+                Exact remaining uses confirmed installed stage/common/rare/epic counts against the selected reference schedule
+                (credits only; trade-coin not applicable in acquired schedules). Not independently verified spending.
+              </p>
+            </div>
+          </details>
         </>
       ) : (
         <div className="scroll">
-          <table>
+          <table className="invest-table">
             <thead>
               <tr>
                 <th>{tab === 'By class' ? 'Class' : 'Car'}</th>
-                <th>Stock→max</th>
-                <th>Profile→max</th>
-                <th>Installed</th>
-                <th>Remaining</th>
-                <th>Slots known</th>
+                <th className="num">Stock → max</th>
+                <th className="num">Profile → max</th>
+                <th className="num">Installed</th>
+                <th className="num">Remaining</th>
+                <th>{tab === 'By class' ? 'Coverage' : 'Slots known'}</th>
                 <th>Basis</th>
               </tr>
             </thead>
             <tbody>
-              {tab === 'By class' ? ['D', 'C', 'B', 'A', 'S', 'Unknown'].map((k) => {
+              {tab === 'By class' ? classes.map((k) => {
                 const all = rows.filter((r) => (r.c.class ?? 'Unknown') === k);
                 const complete = all.filter((r) => r.installed !== null);
                 const sched = all.filter((r) => r.scheduleComplete);
@@ -192,31 +208,31 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
                 const stock = sched.reduce((sum, r) => sum + (r.stockToMax || 0), 0);
                 return (
                   <tr key={k}>
-                    <td><span className="class-pill">{k}</span></td>
-                    <td>{sched.length ? number(stock) : '—'}</td>
-                    <td>{sched.length ? number(sched.reduce((sum, r) => sum + (r.profileToMax || 0), 0)) : '—'}</td>
-                    <td>{complete.length ? number(s) : '—'}</td>
-                    <td>{complete.length ? number(l) : '—'}</td>
-                    <td>{sched.length}/{all.length} schedules · {complete.length}/{all.length} exact</td>
-                    <td>{complete.length === all.length && all.length ? 'exact' : 'reference and/or parts incomplete'}</td>
+                    <td><ClassCell cls={k}/><small>{all.length} cars</small></td>
+                    <td className="num">{sched.length ? number(stock) : '—'}</td>
+                    <td className="num">{sched.length ? number(sched.reduce((sum, r) => sum + (r.profileToMax || 0), 0)) : '—'}</td>
+                    <td className="num">{complete.length ? number(s) : '—'}</td>
+                    <td className="num">{complete.length ? number(l) : '—'}</td>
+                    <td>{sched.length}/{all.length} priced · {complete.length}/{all.length} exact</td>
+                    <td className="invest-basis">{classBasis(all.length, sched.length, complete.length)}</td>
                   </tr>
                 );
               }) : rows.map((r) => (
                 <tr key={r.c.raw.carId}>
-                  <td>{r.c.raw.car}</td>
-                  <td>{number(r.stockToMax)}</td>
-                  <td>{number(r.profileToMax)}</td>
-                  <td>{r.display.installed}</td>
-                  <td>{r.display.remaining}</td>
+                  <td><ClassCell cls={r.c.class}/>{r.c.raw.car}</td>
+                  <td className="num">{number(r.stockToMax)}</td>
+                  <td className="num">{number(r.profileToMax)}</td>
+                  <td className="num">{r.display.installed}</td>
+                  <td className="num">{r.display.remaining}</td>
                   <td>{r.known}/{r.total}</td>
-                  <td>{r.display.basis}{r.scheduleComplete ? '' : ' · schedule incomplete'}</td>
+                  <td className="invest-basis">{basisLabel(r.display.basis)}{r.scheduleComplete ? '' : ' · schedule incomplete'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-    </>
+    </section>
   );
 }
 export function Quality({cars}){const q=coverage(cars);return <article><h2>Data coverage</h2>{[['Verified current stats',q.verified],['Parsed current candidates',q.captured],['Class known',q.classified],['Maximum stars known',q.starKnown]].map(([label,n])=><div className="barrow" key={label}><span>{label}</span><div className="track"><i style={{width:`${100*n/Math.max(1,q.total)}%`}}/></div><b>{n}/{q.total}</b></div>)}</article>}

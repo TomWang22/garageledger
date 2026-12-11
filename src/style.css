@@ -479,7 +479,87 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cards.collection-grid[data-density="compact"] .vehicle-title{font-size:var(--gl-font-md)}
 .cards.collection-grid[data-density="compact"] .vehicle-stars{gap:4px;font-size:12px}
 .cards.collection-grid[data-density="compact"] .vehicle-card-actions button{padding:6px 8px}
+/* Overview dashboard */
+.overview{display:flex;flex-direction:column;gap:16px}
+.overview article{margin:0}
+.overview-hero{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:24px 26px;
+  background:radial-gradient(640px 240px at 100% 0,rgba(232,187,88,.1),transparent 70%),var(--gl-surface)
+}
+.overview-hero .eyebrow{margin:0 0 6px}
+.overview-hero p{margin:0}
+.overview-count{font-family:var(--gl-font-display);font-stretch:115%;font-size:44px;font-weight:800;line-height:1;margin:0 0 10px;font-variant-numeric:tabular-nums}
+.overview-count span{font-size:18px;font-weight:600;color:var(--gl-muted);letter-spacing:0}
+.overview-actions{display:flex;gap:8px;flex-wrap:wrap}
+.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:16px;align-items:start}
+.overview-card{display:flex;flex-direction:column;gap:12px}
+.overview-card h2{margin:0}
+.overview-card>button{align-self:flex-start}
+.overview-sub,.overview-foot{margin:0;font-size:var(--gl-font-sm)}
+.ownership-rows{display:flex;flex-direction:column;gap:9px}
+.ownership-row{display:grid;grid-template-columns:2rem minmax(0,1fr) 2.6rem 5.6rem;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.ownership-row .class-badge{justify-self:start}
+.ownership-row b{text-align:right}
+.ownership-row .muted{font-size:var(--gl-font-xs)}
+.ownership-track{display:flex;height:12px;border-radius:4px;background:#1c2738;overflow:hidden}
+.ownership-track i{display:block;height:100%}
+.ownership-track i.locked{border:1px dashed;border-left:0;border-radius:0 4px 4px 0;opacity:.75}
+.stack-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#1c2738;gap:2px}
+.stack-bar i{display:block;height:100%;min-width:3px}
+.overview-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.overview-legend li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--gl-border)}
+.overview-legend li:first-child{border-top:0}
+.overview-legend strong{font-weight:600;font-size:var(--gl-font-sm)}
+.overview-legend small{letter-spacing:0;margin-top:2px}
+.overview-legend b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend-swatch{width:10px;height:10px;border-radius:3px;margin-top:4px;background:var(--gl-muted)}
+[data-segment="operator_confirmed"],[data-segment="verified"]{background:var(--gl-positive)}
+[data-segment="pending_acceptance_tooling"]{background:var(--gl-gold)}
+[data-segment="unconfirmed"],[data-segment="unavailable"]{background:#4a566b}
+[data-segment="installed_calculation"]{background:#5ec8e8}
+[data-segment="reference_endpoint"]{background:var(--gl-info)}
+[data-segment="tracker"]{background:#b49cff}
+[data-segment="reference_estimate"]{background:repeating-linear-gradient(135deg,var(--gl-gold) 0 3px,#8a6a2a 3px 6px)}
+.overview-diagnostics,.invest-details{border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);background:var(--gl-surface-2);margin:0}
+.overview-diagnostics>summary,.invest-details>summary{padding:14px 18px;color:var(--gl-muted);font-weight:600}
+.overview-diagnostics>summary:hover,.invest-details>summary:hover{color:var(--gl-text)}
+.overview-diagnostics>article,.invest-details>.invest-details-body{margin:0 12px 12px}
+.overview-diagnostics .barrow span{width:220px}
+
+/* Investment */
+.investment{display:flex;flex-direction:column;gap:16px}
+.investment article{margin:0}
+.invest-lead{margin:0;max-width:62rem;line-height:1.55}
+.invest-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.invest-toolbar .tabs{margin:0}
+.invest-toolbar label{display:inline-flex;align-items:center;gap:8px;color:var(--gl-muted);font-size:var(--gl-font-sm)}
+.invest-toolbar select{padding:6px 10px}
+.invest-headline{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:14px}
+.invest-stat{display:flex;flex-direction:column;gap:6px}
+.invest-stat small{text-transform:uppercase}
+.invest-stat strong{font-family:var(--gl-font-display);font-stretch:110%;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.invest-stat strong.unknown{color:var(--gl-muted)}
+.invest-stat p{margin:0;font-size:var(--gl-font-sm);color:var(--gl-muted)}
+.invest-stat .track{height:6px;margin-top:4px}
+.invest-review{display:flex;gap:24px;flex-wrap:wrap;align-items:center}
+.invest-review h2{margin:0 auto 0 0}
+.invest-review dl{display:flex;gap:24px;margin:0;flex-wrap:wrap}
+.invest-review dt{font-size:var(--gl-font-xs);color:var(--gl-muted);letter-spacing:.04em;text-transform:uppercase}
+.invest-review dd{margin:2px 0 0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.invest-details-body{display:flex;flex-direction:column;gap:12px}
+.invest-tally{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:0 24px;margin:0}
+.invest-tally>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--gl-border)}
+.invest-tally dt{color:var(--gl-muted);font-size:var(--gl-font-sm)}
+.invest-tally dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.invest-table td.num,.invest-table th.num{text-align:right}
+.invest-table td .class-badge{margin-right:8px}
+.invest-table td small{display:inline;margin-left:6px}
+.invest-basis{white-space:nowrap}
+
 @media(max-width:760px){
+  .overview-count{font-size:34px}
+  .ownership-row{grid-template-columns:2rem minmax(0,1fr) 2.4rem}
+  .ownership-row>.muted{display:none}
   aside small.workspace-identity{display:block;margin:0 8px}
   .cards.collection-grid,
   .cards.collection-grid[data-density="compact"]{grid-template-columns:1fr}
