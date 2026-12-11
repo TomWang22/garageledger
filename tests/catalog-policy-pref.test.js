@@ -71,6 +71,19 @@ test('ASEC recovery offer is personal-garage + unset + aligned candidates only',
   }), false);
 });
 
+test('ASEC recovery offer supports account workspaces only when the pref is unset', () => {
+  assert.equal(shouldOfferAsecRecovery({
+    workspaceId: 'account:fdd44f8b-123a-4997-b455-e47e9743ed88',
+    policyUnset: true,
+    hasAsecAlignedCandidates: true,
+  }), true);
+  assert.equal(shouldOfferAsecRecovery({
+    workspaceId: 'account:fdd44f8b-123a-4997-b455-e47e9743ed88',
+    policyUnset: false,
+    hasAsecAlignedCandidates: true,
+  }), false);
+});
+
 test('garageHasAsecAlignedCandidates requires revision match and asec release prefix', () => {
   assert.equal(garageHasAsecAlignedCandidates([
     {revision: 0, quickCandidate: {revision: 0, release: 'asec:live'}},

@@ -42,7 +42,8 @@ export function catalogPolicyPrefUnset(workspaceId, storage) {
 }
 
 /**
- * One-time recovery for personal-garage after ASEC refresh when no pref was stored.
+ * One-time recovery for personal-garage and account workspaces after ASEC refresh
+ * when no pref was stored.
  * Does not mutate workspace data.
  */
 export function shouldOfferAsecRecovery({
@@ -52,7 +53,9 @@ export function shouldOfferAsecRecovery({
 } = {}) {
   const personal = typeof workspaceId === 'string'
     && /^personal-garage(?:-[a-z0-9-]+)?$/.test(workspaceId);
-  return personal
+  const account = typeof workspaceId === 'string'
+    && workspaceId.startsWith('account:');
+  return (personal || account)
     && !!policyUnset
     && !!hasAsecAlignedCandidates;
 }
