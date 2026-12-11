@@ -12,15 +12,6 @@ import {empty, ingest} from '../src/model.js';
 
 test.use({trace: 'off', video: 'off'});
 
-const WEBP = Buffer.from(
-  'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=',
-  'base64',
-);
-const JPEG = Buffer.from(
-  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBxMTEhUTExMWFhUXGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGf/9k=',
-  'base64',
-);
-
 const CARS = [
   {carId: 'bmw-i8-roadster', car: 'BMW i8 Roadster', locked: false, star: 3, upgStar: 0, evo: false, oc: false, class: 'A'},
   {carId: 'ferrari-f80', car: 'Ferrari F80', locked: false, star: 2, upgStar: 0, evo: false, oc: false, class: 'S'},
@@ -37,7 +28,46 @@ async function capture(page, dir, name) {
   await page.screenshot({path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled'});
 }
 
-test('Artwork tab: upload, replace, refresh, logout/login, Collection and Compare', async ({page}, testInfo) => {
+async function syntheticCarImage(page, type, color) {
+  const dataUrl = await page.evaluate(({type, color}) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 270;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#122739';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(65, 182);
+    ctx.lineTo(99, 142);
+    ctx.lineTo(166, 129);
+    ctx.lineTo(212, 90);
+    ctx.lineTo(317, 90);
+    ctx.lineTo(368, 133);
+    ctx.lineTo(412, 151);
+    ctx.lineTo(419, 182);
+    ctx.closePath();
+    ctx.fill();
+    for (const x of [136, 347]) {
+      ctx.fillStyle = '#81dbdf';
+      ctx.beginPath();
+      ctx.arc(x, 183, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#122739';
+      ctx.beginPath();
+      ctx.arc(x, 183, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#d1f6ff';
+    ctx.font = '16px monospace';
+    ctx.fillText('SYNTHETIC ARTWORK FIXTURE', 124, 235);
+    return canvas.toDataURL(type);
+  }, {type, color});
+  expect(dataUrl.startsWith(`data:${type};base64,`)).toBe(true);
+  return Buffer.from(dataUrl.split(',')[1], 'base64');
+}
+
+test('Artwork tab: upload, refresh, logout/login, Collection and Compare', async ({page}, testInfo) => {
   test.skip(!process.env.GL_DB_PASSWORD, 'Requires PostgreSQL for a disposable schema and API');
   page.setDefaultTimeout(15000);
   const screenshotDir = process.env.GL_ARTWORK_SCREENSHOTS
@@ -45,16 +75,17 @@ test('Artwork tab: upload, replace, refresh, logout/login, Collection and Compar
   const db = await createIsolatedSchema();
   let api;
   let vite;
-  const tmpFiles = join(testInfo.outputDir, 'fixtures');
-  await mkdir(tmpFiles, {recursive: true});
-  const fileA = join(tmpFiles, 'bmw.webp');
-  const fileB = join(tmpFiles, 'ferrari.jpg');
-  const fileC = join(tmpFiles, 'apollo.webp');
-  await writeFile(fileA, WEBP);
-  await writeFile(fileB, JPEG);
-  await writeFile(fileC, WEBP);
 
   try {
+    const tmpFiles = join(testInfo.outputDir, 'fixtures');
+    await mkdir(tmpFiles, {recursive: true});
+    const fileA = join(tmpFiles, 'bmw.png');
+    const fileB = join(tmpFiles, 'ferrari.jpg');
+    const fileC = join(tmpFiles, 'apollo.webp');
+    await writeFile(fileA, await syntheticCarImage(page, 'image/png', '#208caa'));
+    await writeFile(fileB, await syntheticCarImage(page, 'image/jpeg', '#c3524a'));
+    await writeFile(fileC, await syntheticCarImage(page, 'image/webp', '#9d71c6'));
+
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     api = await startApi(db.schema, {GL_ALLOWED_ORIGINS: url});
@@ -134,9 +165,30 @@ test('Artwork tab: upload, replace, refresh, logout/login, Collection and Compar
     for (const id of ['bmw-i8-roadster', 'ferrari-f80', 'apollo-ie']) {
       await page.locator(`.vehicle-card[data-car-id="${id}"]`).getByRole('button', {name: 'Compare'}).click();
     }
-    await page.goto(`${url}/app/compare`, {waitUntil: 'domcontentloaded'});
-    await expect(page.locator('[data-vehicles], .compare-cards').first()).toBeVisible();
+    await page.getByRole('button', {name: 'Compare selected (3)', exact: true}).click();
+    await expect(page).toHaveURL(`${url}/app/compare`);
+    await expect(page.locator('.compare-cards article')).toHaveCount(3);
+    const compareImage = (id, name) => page.locator(`.compare-cards article[data-car-id="${id}"]`)
+      .getByRole('img', {name, exact: true});
+    for (const {carId, car} of CARS) {
+      const image = compareImage(carId, car);
+      await image.scrollIntoViewIfNeeded();
+      await expect(image).toHaveAttribute('src', `${api.base}/artwork/${carId}`);
+      await expect.poll(() => image.evaluate(img => img.naturalWidth)).toBe(480);
+    }
     await capture(page, screenshotDir, 'compare-uploaded');
+
+    const compareDir = process.env.GL_COMPARE_SCREENSHOTS;
+    if (compareDir) {
+      await page.setViewportSize({width: 1440, height: 900});
+      await capture(page, compareDir, 'desktop-08-owner-artwork');
+      await page.setViewportSize({width: 390, height: 844});
+      const image = compareImage('bmw-i8-roadster', 'BMW i8 Roadster');
+      await image.scrollIntoViewIfNeeded();
+      await expect(image).toBeInViewport({ratio: 0.1});
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await capture(page, compareDir, 'mobile-08-owner-artwork');
+    }
 
     const blocked = await page.evaluate(async (origin) => {
       const r = await fetch(`${origin}/private/image-registry/registry.json`);
