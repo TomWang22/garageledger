@@ -17,6 +17,30 @@ before(async () => {
 });
 after(() => server?.close());
 
+async function mount(t, Workspace) {
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  t.after(() => {act(() => root.unmount()); el.remove();});
+  await act(async () => root.render(createElement(Workspace)));
+  const button = name => {
+    const node = [...el.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent).trim() === name);
+    assert.ok(node, `missing button ${name}`);
+    return node;
+  };
+  const click = name => act(async () => button(name).click());
+  const change = (label, value) => act(async () => {
+    const field = el.querySelector(`[aria-label="${label}"]`);
+    if (field.tagName === 'INPUT') {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
+      field.dispatchEvent(new window.Event('input', {bubbles: true}));
+    } else {
+      field.value = value;
+      field.dispatchEvent(new window.Event('change', {bubbles: true}));
+    }
+  });
+  return {el, button, click, change};
+}
+
 test('a saved acceleration alias selects the visible acceleration sort option', () => {
   const saved = {sortKey: 'acceleration', direction: 'asc', groupByClass: false};
   assert.deepEqual(readCollectionSortPreference({getItem: () => JSON.stringify(saved)}), {...saved, sortKey: 'accel'});
@@ -36,7 +60,7 @@ test('standard slots require known counts and an undisputed complete schedule; z
   assert.equal(slots({stage: 1, epic: 1}, {conflicts: [{path: 'upgrade_costs'}]}), null);
 });
 
-test('Collection composes views from the same rows; browsing reset never writes the workspace policy', t => {
+test('Collection composes views from the same rows; browsing reset never writes the workspace policy', async t => {
   const state = ingest(empty(), {a9garage_export: 1, cars: [
     {carId: 'one', car: 'Test One', class: 'S', manualRank: 100, evo: true},
     {carId: 'two', car: 'Test Two', class: 'S', manualRank: 800, evo: true},
@@ -57,22 +81,7 @@ test('Collection composes views from the same rows; browsing reset never writes 
       onCatalogPolicy: () => assert.fail('Unexpected policy change'),
       cars: roster.filter(c => (cls === 'All' || cls === c.class) && c.raw.car.includes(search))});
   }
-  const el = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(el);
-  t.after(() => {act(() => root.unmount()); el.remove();});
-  act(() => root.render(createElement(Workspace)));
-  const button = name => [...el.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent) === name);
-  const click = name => act(() => button(name).click());
-  const change = (label, value) => act(() => {
-    const field = el.querySelector(`[aria-label="${label}"]`);
-    if (field.tagName === 'INPUT') {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
-      field.dispatchEvent(new window.Event('input', {bubbles: true}));
-    } else {
-      field.value = value;
-      field.dispatchEvent(new window.Event('change', {bubbles: true}));
-    }
-  });
+  const {el, button, click, change} = await mount(t, Workspace);
   const ids = () => [...el.querySelectorAll('[data-car-id]')].map(n => n.dataset.carId);
   const details = el.querySelector('.collection-advanced');
   assert.equal(details.open, false);
@@ -81,23 +90,23 @@ test('Collection composes views from the same rows; browsing reset never writes 
   }
   assert.match(details.querySelector('summary').textContent, /ASEC-only/);
   assert.deepEqual(collectionClassCounts([...roster, {class: 'unrecognized'}]), {All: 4, D: 1, C: 0, B: 0, A: 0, S: 2, Unknown: 1});
-  click('Class S (2)');
-  change('Search cars', 'Test');
-  click('EVO installed (2)');
-  change('Filter by progression', 'below_maximum');
-  change('Sort collection', 'name');
-  click('Ascending');
+  await click('Class S (2)');
+  await change('Search cars', 'Test');
+  await click('EVO installed (2)');
+  await change('Filter by progression', 'below_maximum');
+  await change('Sort collection', 'name');
+  await click('Ascending');
   assert.deepEqual(ids(), ['one', 'two']);
-  click('Compact cards');
+  await click('Compact cards');
   assert.deepEqual(ids(), ['one', 'two']);
-  click('Table');
+  await click('Table');
   assert.deepEqual(ids(), ['one', 'two']);
   const cells = el.querySelector('tbody tr').cells;
   assert.match(cells[1].textContent, /100Imported/);
   assert.deepEqual([...cells].slice(2, 7).map(c => c.textContent), ['2/5', '—', 'Stock', '—', 'Installed (import)']);
   assert.deepEqual([...cells].slice(8, 12).map(c => c.textContent), ['—', '—', '—', '—']);
   assert.match(el.querySelector('.collection-results').textContent, /Class S.*Test.*EVO installed.*Below maximum/);
-  click('Reset browsing filters');
+  await click('Reset browsing filters');
   assert.equal(el.querySelector('[aria-label="Search cars"]').value, '');
   assert.equal(el.querySelector('[aria-label="Filter by progression"]').value, 'all');
   assert.equal(el.querySelector('[aria-label="Sort collection"]').value, 'garage_rank');
@@ -107,4 +116,67 @@ test('Collection composes views from the same rows; browsing reset never writes 
   assert.deepEqual(ids(), ['three', 'two', 'one']);
   assert.equal(el.querySelector('.collection-page').dataset.catalogPolicy, 'asec_only');
   assert.equal(calls.some(([key]) => key === policyKey), false);
+});
+
+test('Collection selection survives every browsing filter and bulk select adds only visible unlocked IDs', async t => {
+  const state = ingest(empty(), {a9garage_export: 1, cars: [
+    {carId: 'coupe', car: 'Example Coupe', class: 'S', evo: true},
+    {carId: 'gt', car: 'Example GT', class: 'S', star: 4},
+    {carId: 'rally', car: 'Example Rally', class: 'D'},
+    {carId: 'locked', car: 'Locked example', locked: true},
+  ].map(c => ({star: 2, upgStar: 0, locked: false, ...c}))});
+  state.cars.forEach(c => { c.class = c.raw.class; c.maxStars = 4; });
+  const cars = state.cars.filter(c => c.active);
+  const opened = [];
+  function Workspace() {
+    const [cls, setClass] = useState('All'), [search, setSearch] = useState('');
+    const [selection, setSelection] = useState([]);
+    return createElement(CollectionPage, {
+      state, catalog: {}, garage: cars, classFilter: cls, search, onClassFilter: setClass, onSearch: setSearch,
+      cars: cars.filter(c => (cls === 'All' || cls === c.class) && c.raw.car.includes(search)),
+      selection, setSelection, onOpenCompare: () => opened.push(selection),
+      onToggleCompare: ({raw: {carId}}) => setSelection((ids) => ids.includes(carId)
+        ? ids.filter((id) => id !== carId) : [...ids, carId]),
+    });
+  }
+  const {el, button, click, change} = await mount(t, Workspace);
+  const status = () => [...el.querySelectorAll('.collection-toolbar [role="status"]')].map(n => n.textContent).join(' ');
+  const compareToggle = id => el.querySelector(`[data-car-id="${id}"] button[aria-pressed]`);
+  assert.equal(button('Compare selected (0)').disabled, true);
+  assert.equal(button('Clear selection').disabled, true);
+  await act(async () => compareToggle('rally').click());
+  assert.equal(button('Compare selected (1)').disabled, true);
+
+  await click('Class S (2)');
+  assert.match(status(), /1 selected hidden by filters/);
+  await click('Select filtered');
+  assert.equal(button('Select filtered').disabled, true);
+  await click('Select filtered');
+  assert.equal(compareToggle('coupe').getAttribute('aria-pressed'), 'true');
+  assert.equal(compareToggle('gt').getAttribute('aria-pressed'), 'true');
+  assert.match(status(), /3 vehicles selected/);
+  assert.ok(button('Compare selected (3)').classList.contains('primary'));
+  assert.equal(button('Compare selected (3)').disabled, false);
+
+  await click('EVO installed (1)');
+  assert.match(status(), /2 selected hidden by filters/);
+  await click('EVO installed (1)');
+  await change('Filter by progression', 'maximum');
+  assert.match(status(), /2 selected hidden by filters/);
+  await change('Filter by progression', 'all');
+  await change('Search cars', 'No match');
+  assert.match(status(), /3 selected hidden by filters/);
+  assert.equal(button('Select filtered').disabled, true);
+
+  await click('Compare selected (3)');
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].length, 3);
+  assert.deepEqual(new Set(opened[0]), new Set(['rally', 'coupe', 'gt']));
+  await click('Clear selection');
+  assert.equal(button('Compare selected (0)').disabled, true);
+  assert.doesNotMatch(status(), /hidden by filters/);
+  await click('Reset browsing filters');
+  await change('Filter by progression', 'locked_or_key');
+  assert.equal(compareToggle('locked').disabled, true);
+  assert.equal(button('Select filtered').disabled, true);
 });

@@ -61,7 +61,9 @@ export function CollectionPage({
   onCatalogPolicy,
   workspaceId,
   selection = [],
+  setSelection,
   onToggleCompare,
+  onOpenCompare,
   onManualStats,
   onAdvancedParts,
   onCommit,
@@ -109,6 +111,16 @@ export function CollectionPage({
     () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
     [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
   );
+  const selectedIds = new Set(selection);
+  const visibleIds = new Set(evoFilteredCars.map(car => car.raw.carId));
+  const hiddenCount = [...selectedIds].filter(id => !visibleIds.has(id)).length;
+  const selectableIds = evoFilteredCars.filter(car => car.raw.locked !== true).map(car => car.raw.carId);
+  const canSelectFiltered = selectableIds.some(id => !selectedIds.has(id));
+  const canCompare = selectedIds.size >= 2 && !!onOpenCompare;
+
+  function selectFiltered() {
+    setSelection?.(current => [...new Set([...current, ...selectableIds])]);
+  }
 
   function chooseMode(next) {
     setMode(writeCollectionMode(next, prefStorage));
@@ -203,6 +215,20 @@ export function CollectionPage({
             </div>
           </div>
         </div>
+        <div className="collection-compare-actions" role="group" aria-label="Compare selection">
+          <button type="button" className={canCompare ? 'primary' : undefined} disabled={!canCompare}
+            onClick={onOpenCompare}>Compare selected ({selectedIds.size})</button>
+          <button type="button" disabled={!setSelection || !canSelectFiltered} onClick={selectFiltered}>
+            Select filtered
+          </button>
+          <button type="button" disabled={!setSelection || selectedIds.size === 0} onClick={() => setSelection?.([])}>
+            Clear selection
+          </button>
+          <span className="muted" role="status">
+            {selectedIds.size} {selectedIds.size === 1 ? 'vehicle' : 'vehicles'} selected
+            {hiddenCount > 0 && ` · ${hiddenCount} selected hidden by filters`}
+          </span>
+        </div>
         <div className="collection-tools">
           <details className="collection-advanced">
             <summary>Advanced settings <span>· {mode} · {policyLabel}{offerRecovery ? ' · ASEC profiles available' : ''}</span></summary>
@@ -290,7 +316,7 @@ export function CollectionPage({
               artworkMode={artworkMode}
               artworkCsrf={artworkCsrf}
               onArtworkChange={refreshArtwork}
-              selected={selection.includes(car.raw.carId)}
+              selected={selectedIds.has(car.raw.carId)}
               onToggleCompare={onToggleCompare}
               onEdit={editCar}
             />

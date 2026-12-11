@@ -21,18 +21,7 @@ function smallGarage() {
   return state;
 }
 
-test.use({viewport: {width: 1440, height: 900}, trace: 'off'});
-
-test('browse, compare and edit the same sorted roster without writing workspace data', async ({page, baseURL}) => {
-  test.setTimeout(150_000);
-  const fixture = process.env.GL_COLLECTION_WORKSPACE_FIXTURE;
-  const state = fixture ? JSON.parse(readFileSync(fixture, 'utf8')) : smallGarage();
-  const roster = state.cars.filter(c => c.active && !c.raw.locked);
-  const captureDir = process.env.GL_COLLECTION_TOOLBAR_SCREENSHOTS;
-  if (captureDir) mkdirSync(captureDir, {recursive: true, mode: 0o700});
-  const capture = async name => {
-    if (captureDir) await page.screenshot({path: join(captureDir, `${name}.png`), animations: 'disabled'});
-  };
+async function stubGarage(page, baseURL, state) {
   const writes = [];
   // Even when replaying a private snapshot, the browser never contacts an account service.
   await page.route('**/*', route => {
@@ -46,6 +35,22 @@ test('browse, compare and edit the same sorted roster without writing workspace 
     if (url.pathname === '/workspace') return route.fulfill({json: {revision: 3, state}});
     return route.fulfill({status: 404, json: {}});
   });
+  return writes;
+}
+
+test.use({viewport: {width: 1440, height: 900}, trace: 'off'});
+
+test('browse, compare and edit the same sorted roster without writing workspace data', async ({page, baseURL}) => {
+  test.setTimeout(150_000);
+  const fixture = process.env.GL_COLLECTION_WORKSPACE_FIXTURE;
+  const state = fixture ? JSON.parse(readFileSync(fixture, 'utf8')) : smallGarage();
+  const roster = state.cars.filter(c => c.active && !c.raw.locked);
+  const captureDir = process.env.GL_COLLECTION_TOOLBAR_SCREENSHOTS;
+  if (captureDir) mkdirSync(captureDir, {recursive: true, mode: 0o700});
+  const capture = async name => {
+    if (captureDir) await page.screenshot({path: join(captureDir, `${name}.png`), animations: 'disabled'});
+  };
+  const writes = await stubGarage(page, baseURL, state);
   const button = name => page.getByRole('button', {name, exact: true});
   const cards = page.locator('.collection-grid article.vehicle-card');
   const table = page.locator('.collection-table');
@@ -127,5 +132,42 @@ test('browse, compare and edit the same sorted roster without writing workspace 
   const locked = table.locator('tbody tr').filter({has: page.getByRole('button', {name: 'Compare', disabled: true})}).first();
   await locked.getByRole('button', {name: 'Edit'}).click();
   await expect(page.locator('[data-wallet-id] input:focus')).toHaveCount(1);
+  expect(writes).toEqual([]);
+});
+
+test('Compare selected opens Compare with visible and hidden selections from Collection', async ({page, baseURL}) => {
+  const writes = await stubGarage(page, baseURL, smallGarage());
+  const toolbar = page.locator('.collection-toolbar');
+  const button = name => toolbar.getByRole('button', {name, exact: true});
+  const cards = page.locator('.collection-grid article.vehicle-card');
+  await page.goto('/app/garage');
+  await expect(button('Compare selected (0)')).toBeDisabled();
+  await button('Class S (2)').click();
+  const coupe = cards.filter({hasText: 'Example Coupe'}).getByRole('button', {name: 'Compare', exact: true});
+  await coupe.click();
+  await expect(coupe).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Compare selected (1)')).toBeDisabled();
+  await button('Select filtered').click();
+  await expect(button('Select filtered')).toBeDisabled();
+  await toolbar.getByRole('searchbox', {name: 'Search cars'}).fill('Coupe');
+  await expect(cards).toHaveCount(1);
+  await expect(toolbar.getByText('1 selected hidden by filters')).toBeVisible();
+  await page.setViewportSize({width: 320, height: 844});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await button('Compare selected (2)').click();
+  await expect(page).toHaveURL(/\/app\/compare$/);
+  const selected = page.getByRole('list', {name: 'Selected vehicles'}).getByRole('listitem');
+  await expect(selected).toHaveCount(2);
+  await expect(selected.filter({hasText: 'Example Coupe'})).toBeVisible();
+  await expect(selected.filter({hasText: 'Example GT'})).toBeVisible();
+
+  await page.getByRole('button', {name: 'Toggle primary navigation'}).click();
+  await page.getByRole('navigation', {name: 'Garage sections'})
+    .getByRole('button', {name: 'My Garage', exact: true}).click();
+  await expect(toolbar.getByRole('searchbox', {name: 'Search cars'})).toHaveValue('Coupe');
+  await expect(toolbar.getByText('1 selected hidden by filters')).toBeVisible();
+  await button('Clear selection').click();
+  await expect(button('Compare selected (0)')).toBeDisabled();
+  await expect(coupe).toHaveAttribute('aria-pressed', 'false');
   expect(writes).toEqual([]);
 });
