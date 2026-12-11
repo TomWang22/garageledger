@@ -5,7 +5,7 @@ import path from 'node:path';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {evoRecordedInstalled} from '../src/collection-evo.js';
 import {resolveCollectionStats} from '../src/collection-display.js';
-import {sortCollectionCars} from '../src/collection-page.js';
+import {matchesGarageFilters, sortCollectionCars} from '../src/collection-page.js';
 
 const API_URL = process.env.GL_API_URL || 'http://127.0.0.1:8791';
 const CREDENTIALS_FILE = process.env.GL_VISUAL_CREDENTIALS_FILE || '';
@@ -68,7 +68,7 @@ function activeCars(state) {
 }
 
 function expectedOrder(cars, catalog, classFilter = 'All', direction = 'desc', groupByClass = false) {
-  const filtered = classFilter === 'All' ? cars : cars.filter((car) => car.class === classFilter);
+  const filtered = cars.filter((car) => matchesGarageFilters(car, classFilter, '', catalog));
   return sortCollectionCars(filtered, 'Auto', catalog, 'garage_rank', direction, groupByClass)
     .map(({car}) => car.raw.carId);
 }

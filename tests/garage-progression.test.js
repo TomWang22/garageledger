@@ -134,6 +134,7 @@ function fixture() {
     car('unknown-max', {maxStars: 3, upgStar: 0}),
   ];
   const catalog = Object.fromEntries(cars.slice(0, -1).map(({raw}) => [raw.carId, reference()]));
+  catalog['gold-false'] = {...catalog['gold-false'], class: 'S'};
   catalog['gold-unknown'] = reference({withEpics: false});
   catalog['locked'] = reference();
   const locked = recordBlueprintInventory(car('locked', {locked: true, star: 0, evo: true}), {balance: 5}, null);
@@ -159,6 +160,19 @@ test('ownership, stars, EVO and standard completion count independently by class
   assert.equal(t.byClass.D.packages.goldMaxWithEvo, 1);
   assert.equal(t.byClass.S.standard[C.GOLD_MAX], 1);
   assert.equal(t.byClass.Unknown.stars.unknown, 1);
+});
+
+test('Analytics counts and Collection drill-down honor catalog class over conflicting saved class', () => {
+  const {cars, records, catalog} = fixture();
+  catalog['gold-false'] = {...catalog['gold-false'], class: 'D'};
+  const tallies = garageProgressionTallies({cars, records, catalog});
+  const goldInClass = classFilter => filterCollectionCompletion(cars, catalog, {
+    completionFilter: {kind: C.GOLD_MAX, classFilter},
+  });
+  assert.equal(tallies.byClass.D.standard[C.GOLD_MAX], 3);
+  assert.equal(goldInClass('D').length, 3);
+  assert.equal(tallies.byClass.S.standard[C.GOLD_MAX], 0);
+  assert.deepEqual(goldInClass('S'), []);
 });
 
 test('acceptance provenance families and operator confirmation do not control parts categories', () => {

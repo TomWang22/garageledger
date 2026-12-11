@@ -46,7 +46,7 @@ function catalogMaxStars(ref) {
 
 export function progressionClass(car, catalog = {}) {
   const ref = catalog?.[car?.raw?.carId];
-  return classAccent(car?.class ?? ref?.class ?? ref?.raw?.class).label;
+  return classAccent(ref?.class ?? ref?.raw?.class ?? car?.class).label;
 }
 
 function starProgression(car, ref) {
