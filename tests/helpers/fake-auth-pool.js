@@ -38,11 +38,16 @@ export function createFakeAuthPool() {
       const rows = data.accounts.filter((a) => a.id === params[0]).map(({password_hash}) => ({password_hash}));
       return {rows, rowCount: rows.length};
     }
+    if (q === 'SELECT id FROM accounts WHERE id = $1 AND password_hash = $2 FOR SHARE') {
+      const rows = data.accounts.filter(a => a.id === params[0] && a.password_hash === params[1]).map(({id}) => ({id}));
+      return {rows, rowCount: rows.length};
+    }
     if (q.startsWith('UPDATE accounts SET password_hash = $2')) {
-      const account = data.accounts.find((a) => a.id === params[0]);
+      const byName = q.includes('WHERE username = $1 RETURNING id, username::text AS username');
+      const account = data.accounts.find(a => byName ? a.username === params[0] : a.id === params[0] && a.password_hash === params[3]);
       if (!account) return {rows: [], rowCount: 0};
       Object.assign(account, {password_hash: params[1], password_changed_at: params[2], updated_at: params[2]});
-      return {rows: [], rowCount: 1};
+      return {rows: byName ? [{id: account.id, username: account.username}] : [], rowCount: 1};
     }
     if (q.startsWith('INSERT INTO sessions(')) {
       const [accountId, tokenHash, csrfSecret, expiresAt, createdAt, ipHash, userAgentHash] = params;

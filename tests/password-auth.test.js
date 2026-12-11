@@ -7,6 +7,7 @@ import {
   LOGIN_WINDOW_MS,
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  adminResetPassword,
   assertCsrf,
   bootstrapAccount,
   changePassword,
@@ -252,4 +253,48 @@ test('re-authentication is rate limited per account', async () => {
   }
   await rejectsWith(verifyAccountPassword(pool, {accountId, password: PASSWORD}), 429, 'RATE_LIMITED');
   await rejectsWith(verifyAccountPassword(pool, {accountId: 'local', password: PASSWORD}), 401);
+});
+
+test('administrative reset preserves identity, updates timestamps and revokes sessions', async () => {
+  const {pool, result} = await bootstrapped();
+  const second = await login(pool, {username: result.account.username, password: PASSWORD});
+  const now = new Date();
+  const next = 'replacement passphrase';
+  const out = await adminResetPassword(pool, {username: ' TOM_OWNER ', newPassword: next, now});
+  assert.deepEqual(out, {accountId: result.account.id, username: result.account.username, ownerKey: result.ownerKey, revokedSessions: 2});
+  assert.equal(pool.data.accounts[0].updated_at, now);
+  assert.equal(pool.data.accounts[0].password_changed_at, now);
+  assert.equal(await resolveSession(pool, result.sessionToken), null);
+  assert.equal(await resolveSession(pool, second.sessionToken), null);
+  await rejectsWith(login(pool, {username: out.username, password: PASSWORD}), 401, 'INVALID_CREDENTIALS');
+  assert.equal((await login(pool, {username: out.username, password: next})).ownerKey, result.ownerKey);
+});
+
+test('administrative reset rejects invalid input and missing accounts without mutation', async () => {
+  const {pool, result} = await bootstrapped();
+  await rejectsWith(adminResetPassword(pool, {username: 'a', newPassword: PASSWORD}), 400, 'INVALID_USERNAME');
+  await rejectsWith(adminResetPassword(pool, {username: result.account.username, newPassword: 'weak'}), 400, 'WEAK_PASSWORD');
+  await rejectsWith(adminResetPassword(pool, {username: 'missing', newPassword: PASSWORD}), 404, 'ACCOUNT_NOT_FOUND');
+  assert.ok(await resolveSession(pool, result.sessionToken));
+});
+
+test('a concurrent reset invalidates credentials already checked by login or password change', async () => {
+  for (const action of ['login', 'change']) {
+    const {pool, result} = await bootstrapped();
+    const username = result.account.username;
+    const next = 'operator replacement passphrase';
+    const racingPool = {
+      query: pool.query,
+      async connect() {
+        await adminResetPassword(pool, {username, newPassword: next});
+        return pool.connect();
+      },
+    };
+    const pending = action === 'login'
+      ? login(racingPool, {username, password: PASSWORD})
+      : changePassword(racingPool, {accountId: result.account.id, currentPassword: PASSWORD, newPassword: 'concurrent change'});
+    await rejectsWith(pending, 401, 'INVALID_CREDENTIALS');
+    assert.ok(pool.data.sessions.every(session => session.revoked_at));
+    assert.equal((await login(pool, {username, password: next})).ownerKey, result.ownerKey);
+  }
 });

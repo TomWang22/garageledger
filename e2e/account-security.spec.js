@@ -49,6 +49,7 @@ test('disposable owner: setup, Settings, delete reauthentication, password chang
     const replacement = randomBytes(20).toString('hex');
     await test.step('Open first-time setup', () => page.goto(`${url}/setup`, {waitUntil: 'domcontentloaded'}));
     await keyboardToggle(page, 'Password', 'new-password');
+    await expect(page.getByText('Forgot password?')).toHaveCount(0);
     await keyboardToggle(page, 'Bootstrap token', 'off', 'bootstrap token');
     await capture(page, 'setup');
     await page.getByLabel('Username', {exact: true}).fill(username);
@@ -132,6 +133,19 @@ test('disposable owner: setup, Settings, delete reauthentication, password chang
     await page.getByRole('button', {name: 'Change password'}).click();
     await expect(page).toHaveURL(`${url}/login`);
     await keyboardToggle(page, 'Password', 'current-password');
+    await test.step('Forgot password discloses CLI help without a reset form', async () => {
+      const help = page.locator('details').filter({has: page.getByText('Forgot password?', {exact: true})});
+      const instructions = help.getByText(/administrative CLI in docs\/AUTH.md/);
+      await expect(instructions).toBeHidden();
+      await help.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      await expect(instructions).toBeVisible();
+      await expect(help).toContainText('There is no email reset link or online reset form');
+      await expect(help.locator('input, form, button, a')).toHaveCount(0);
+      await expect(page.locator('.auth-card form')).toHaveCount(1);
+      await help.locator('summary').click();
+      await expect(instructions).toBeHidden();
+    });
     await capture(page, 'login');
     await page.getByLabel('Username', {exact: true}).fill(username);
     await page.getByLabel('Password', {exact: true}).fill(replacement);
