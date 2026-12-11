@@ -21,7 +21,7 @@ before(async () => {
 });
 after(() => server?.close());
 
-async function mountCompare(t, size) {
+async function mountCompare(t, size, {catalog = {}, mode = null} = {}) {
   const ids = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
   let state = ingest(empty(), {a9garage_export: 1, cars: ids.map((carId) => ({
     carId, car: carId, locked: false, star: 5, upgStar: 5, manualRank: 1500,
@@ -31,12 +31,15 @@ async function mountCompare(t, size) {
       rank: 2500, top_speed_mph: speed, acceleration: 75, handling: 45, nitro: 35, stars: 5, class: 'B',
     }, true);
   });
-  const storage = {getItem: () => null, setItem: () => {}};
+  const storage = {getItem: () => mode, setItem: () => {}};
   function Workspace() {
     // Start in an order different from garage order and preserve it in the strip.
     const [selection, setSelection] = useState([ids[1], ids[0], ...ids.slice(2)].slice(0, size));
+    const [filtered, setFiltered] = useState(state.cars);
     return createElement(CompareWorkspace, {
-      cars: state.cars, filtered: state.cars, catalog: {}, selection, setSelection, storage,
+      cars: state.cars, filtered, catalog, selection, setSelection, storage,
+      toggle: (car) => setSelection((current) => current.filter((id) => id !== car.raw.carId)),
+      filters: createElement('button', {onClick: () => setFiltered(state.cars.slice(0, 1))}, 'Filter to alpha'),
     });
   }
   const el = document.body.appendChild(document.createElement('div'));
@@ -50,7 +53,12 @@ async function mountCompare(t, size) {
     return node;
   };
   const click = async (name) => act(async () => button(name).click());
-  return {el, button, click};
+  const change = async (label, value) => act(async () => {
+    const select = el.querySelector(`[aria-label="${label}"]`);
+    select.value = value;
+    select.dispatchEvent(new window.Event('change', {bubbles: true}));
+  });
+  return {el, button, click, change};
 }
 
 test('adding a fifth vehicle switches the pressed view from Cards to Table', async (t) => {
@@ -121,6 +129,48 @@ test('baseline hint and markers follow the selected baseline in all views', asyn
   await click('Cards');
   assert.deepEqual([...el.querySelectorAll('article[data-baseline="true"]')]
     .map((card) => card.dataset.carId), ['beta']);
+});
+
+test('opposite-side modes sort the baseline by its displayed value in every view', async (t) => {
+  const catalog = {alpha: {max_stars: 5, raw: {star_profiles: {5: {stats: {top_speed_mph: 240}}}}}};
+  const {el, click, change} = await mountCompare(t, 3, {catalog, mode: 'current_vs_gold_max'});
+  await change('Sort metric', 'top_speed_mph');
+  for (const view of ['Cards', 'Table', 'Heatmap']) {
+    await click(view);
+    const speeds = () => [...el.querySelectorAll(view === 'Cards'
+      ? 'article [data-stat="top_speed_mph"] b'
+      : 'tbody tr td:nth-child(4) b')].map((cell) => Number.parseFloat(cell.textContent));
+    assert.deepEqual(speeds(), [240, 210, 190], `${view} descending`);
+    await click('Descending');
+    assert.deepEqual(speeds(), [190, 210, 240], `${view} ascending`);
+    await click('Ascending');
+  }
+});
+
+test('removing the baseline announces the garage-order replacement, including bulk selection changes', async (t) => {
+  const {el, click, change} = await mountCompare(t, 4);
+  const baseline = () => el.querySelector('[aria-label="Baseline car"]').value;
+  const status = () => [...el.querySelectorAll('[role="status"]')].map((node) => node.textContent).join(' ');
+  assert.equal(baseline(), 'alpha');
+  assert.doesNotMatch(status(), /baseline changed/i);
+
+  await change('Baseline car', 'gamma');
+  await change('Sort metric', 'top_speed_mph');
+  await click('Descending');
+  await click('Filter to alpha');
+  assert.equal(baseline(), 'gamma');
+  assert.doesNotMatch(status(), /baseline changed/i);
+
+  await click('Remove gamma');
+  assert.equal(baseline(), 'alpha');
+  assert.match(status(), /baseline changed to alpha/i);
+  await act(async () => el.querySelector('.pick input').click());
+  assert.equal(baseline(), 'beta');
+  assert.match(status(), /baseline changed to beta/i);
+
+  await change('Baseline car', 'delta');
+  assert.equal(baseline(), 'delta');
+  assert.doesNotMatch(status(), /baseline changed/i);
 });
 
 test('Table and Heatmap disclose imported rank separately without a delta', async (t) => {

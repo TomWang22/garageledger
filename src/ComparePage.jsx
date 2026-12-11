@@ -20,24 +20,31 @@ export function ComparePage({
   const selectionKey = selection.join('\0');
   const [slots, setSlots] = useState(() => reconcileSlots([null, null], selection));
   const [baselineId, setBaselineId] = useState(() => stableBaseline('', selection, cars));
+  const [replacementId, setReplacementId] = useState('');
   const [seenKey, setSeenKey] = useState(selectionKey);
   if (seenKey !== selectionKey) {
     setSeenKey(selectionKey);
     setSlots((current) => reconcileSlots(current, selection));
-    setBaselineId((current) => stableBaseline(current, selection, cars));
   }
 
-  const selectedIds = slots.filter(Boolean);
-  const baseline = stableBaseline(baselineId, selectedIds, cars);
+  const baseline = stableBaseline(baselineId, selection, cars);
+  if (baseline !== baselineId) {
+    setBaselineId(baseline);
+    setReplacementId(baselineId ? baseline : '');
+  }
   const carsById = new Map(cars.map((car) => [car.raw.carId, car]));
+  const replacement = carsById.get(replacementId);
   const selectedCars = selection.map((id) => carsById.get(id)).filter(Boolean);
   const count = selectedCars.length;
 
-  function applySlots(next, nextBaseline) {
-    const ids = next.filter(Boolean);
+  function chooseBaseline(id) {
+    setBaselineId(id);
+    setReplacementId('');
+  }
+
+  function applySlots(next) {
     setSlots(next);
-    setBaselineId(stableBaseline(nextBaseline === undefined ? baselineId : nextBaseline, ids, cars));
-    setSelection?.(ids);
+    setSelection?.(next.filter(Boolean));
   }
 
   function replaceAt(index, id) {
@@ -64,9 +71,10 @@ export function ComparePage({
         <button type="button" className="primary" onClick={() => setSlots((current) => [...current, null])}>
           Add another vehicle
         </button>
-        <button type="button" onClick={() => applySlots([null, null], '')}>Clear</button>
+        <button type="button" onClick={() => applySlots([null, null])}>Clear</button>
         <span className="compare-selected-count" role="status">{count} {count === 1 ? 'vehicle' : 'vehicles'} selected</span>
       </div>
+      <div role="status">{replacement ? `Baseline changed to ${replacement.raw.car} after the previous baseline was removed.` : ''}</div>
       {count > 0 && (
         <ul className="compare-selected-strip" role="list" aria-label="Selected vehicles">
           {selectedCars.map((car) => {
@@ -112,7 +120,7 @@ export function ComparePage({
         ))}
       </div>
       {typeof children === 'function'
-        ? children({baselineId: baseline, setBaselineId, onRemove: removeVehicle})
+        ? children({baselineId: baseline, setBaselineId: chooseBaseline, onRemove: removeVehicle})
         : children}
     </div>
   );
