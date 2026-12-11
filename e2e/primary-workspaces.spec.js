@@ -1,6 +1,11 @@
 import {test, expect} from '@playwright/test';
 
-const NAV = ['Overview', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Settings'];
+const NAV = ['Home', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Analytics', 'Settings'];
+
+function navButton(page, name) {
+  return page.getByRole('navigation', {name: 'Garage sections'})
+    .getByRole('button', {name, exact: true});
+}
 
 test.describe('GarageLedger primary workspaces', () => {
   test.beforeEach(async ({page}) => {
@@ -14,7 +19,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
   });
 
-  test('exposes six primary nav destinations', async ({page}) => {
+  test('exposes app navigation including Settings when no account menu is present', async ({page}) => {
     for (const label of NAV) {
       await expect(page.getByRole('button', {name: label, exact: true}).first()).toBeVisible();
     }
@@ -25,7 +30,7 @@ test.describe('GarageLedger primary workspaces', () => {
 
   test('browser path follows navigation, reload, and back', async ({page}) => {
     await expect(page).toHaveURL(/\/app\/import$/);
-    await page.getByRole('complementary').getByRole('button', {name: 'Compare', exact: true}).click();
+    await navButton(page, 'Compare').click();
     await expect(page).toHaveURL(/\/app\/compare$/);
     await page.reload();
     await expect(page.getByRole('heading', {name: 'Compare', level: 1})).toBeVisible();
@@ -84,8 +89,8 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/Stock config confirmed/i)).toBeVisible();
   });
 
-  test('Overview empty state points to import', async ({page}) => {
-    await page.getByRole('complementary').getByRole('button', {name: 'Overview', exact: true}).click();
+  test('Analytics empty state points to import', async ({page}) => {
+    await navButton(page, 'Analytics').click();
     await expect(page.getByRole('heading', {name: 'No cars yet'})).toBeVisible();
     await page.getByRole('button', {name: /Start import & review/i}).click();
     await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
@@ -146,7 +151,9 @@ test.describe('GarageLedger primary workspaces', () => {
   });
 
   test('Settings exposes personal workspace copy controls', async ({page}) => {
-    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await navButton(page, 'Settings').click();
+    await expect(page).toHaveURL(/\/app\/settings$/);
+    await expect(page.getByRole('heading', {name: 'Settings', level: 1})).toBeVisible();
     await expect(page.getByRole('heading', {name: /Personal workspace copy/i})).toBeVisible();
     await expect(page.getByLabel('Destination workspace id')).toBeVisible();
     await expect(page.getByRole('button', {name: /Preview copy/i})).toBeVisible();
@@ -220,7 +227,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await page.getByRole('button', {name: 'Apply import'}).click();
     await expect(page.getByText(/Saved locally/i)).toBeVisible();
 
-    await page.getByRole('complementary').getByRole('button', {name: 'Overview', exact: true}).click();
+    await navButton(page, 'Analytics').click();
     await expect(page.getByRole('heading', {name: /3 cars unlocked/i})).toBeVisible();
     await expect(page.getByText(/2 of 3 cars show stats in Auto/i)).toBeVisible();
     await expect(page.getByText(/0 of 3 installed configurations confirmed by you/i)).toBeVisible();
@@ -232,7 +239,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/3 cars/i)).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Alpha Test'})).toBeVisible();
 
-    await page.getByRole('complementary').getByRole('button', {name: 'Compare', exact: true}).click();
+    await navButton(page, 'Compare').click();
     await page.locator('summary', {hasText: 'Bulk select'}).click();
     await page.getByRole('button', {name: 'Select filtered'}).click();
     await expect(page.getByText(/Bulk select \(3\)/)).toBeVisible();
@@ -246,9 +253,18 @@ test.describe('GarageLedger primary workspaces', () => {
 
   test('mobile nav remains reachable', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
-    await page.getByRole('button', {name: 'Overview', exact: true}).click();
-    await expect(page.getByRole('heading', {name: 'Overview'})).toBeVisible();
-    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    const topnav = page.locator('.app-topnav');
+    expect(await topnav.evaluate((element) => getComputedStyle(element).position)).toBe('sticky');
+    const menuToggle = page.getByRole('button', {name: 'Toggle primary navigation'});
+    await menuToggle.click();
+    await navButton(page, 'Analytics').click();
+    await expect(page.getByRole('heading', {name: 'Analytics'})).toBeVisible();
+    await page.goto('/app/settings');
     await expect(page.getByRole('heading', {name: 'Settings'})).toBeVisible();
+    await page.evaluate(() => {
+      document.querySelector('.app-main').style.minHeight = '1800px';
+      window.scrollTo(0, 600);
+    });
+    expect(await topnav.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(0);
   });
 });

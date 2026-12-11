@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import * as policyPrefs from '../src/catalog-policy-pref.js';
+
+const {
+  catalogPolicyIdentity,
   catalogPolicyPrefKey,
   readCatalogPolicy,
   writeCatalogPolicy,
   catalogPolicyPrefUnset,
   shouldOfferAsecRecovery,
   garageHasAsecAlignedCandidates,
-} from '../src/catalog-policy-pref.js';
+} = policyPrefs;
 
 function memoryStorage(seed = {}) {
   const map = new Map(Object.entries(seed));
@@ -43,6 +46,24 @@ test('workspace prefs do not leak across ids', () => {
   assert.equal(readCatalogPolicy('validation-rc1', storage), 'a9_only');
 });
 
+test('policy identity uses the stable identity for each workspace mode', () => {
+  assert.equal(typeof catalogPolicyIdentity, 'function');
+  assert.equal(catalogPolicyIdentity({
+    workspaceId: null,
+    accountUserId: 'fdd44f8b-123a-4997-b455-e47e9743ed88',
+  }), 'account:fdd44f8b-123a-4997-b455-e47e9743ed88');
+  assert.equal(catalogPolicyIdentity({
+    workspaceId: null,
+    localOwnerKey: 'account:local-owner',
+  }), 'account:local-owner');
+  assert.equal(catalogPolicyIdentity({
+    workspaceId: 'validation-rc1',
+    accountUserId: 'ignored-while-in-named-workspace',
+    localOwnerKey: 'account:ignored',
+  }), 'validation-rc1');
+  assert.equal(catalogPolicyIdentity(), null);
+});
+
 test('ASEC recovery offer is personal-garage + unset + aligned candidates only', () => {
   assert.equal(shouldOfferAsecRecovery({
     workspaceId: 'personal-garage',
@@ -68,6 +89,19 @@ test('ASEC recovery offer is personal-garage + unset + aligned candidates only',
     workspaceId: 'personal-garage',
     policyUnset: true,
     hasAsecAlignedCandidates: false,
+  }), false);
+});
+
+test('ASEC recovery offer supports account workspaces only when the pref is unset', () => {
+  assert.equal(shouldOfferAsecRecovery({
+    workspaceId: 'account:fdd44f8b-123a-4997-b455-e47e9743ed88',
+    policyUnset: true,
+    hasAsecAlignedCandidates: true,
+  }), true);
+  assert.equal(shouldOfferAsecRecovery({
+    workspaceId: 'account:fdd44f8b-123a-4997-b455-e47e9743ed88',
+    policyUnset: false,
+    hasAsecAlignedCandidates: true,
   }), false);
 });
 

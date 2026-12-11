@@ -5,7 +5,8 @@
  */
 import {LOCAL_ACCOUNT_MODE} from './local-account.js';
 
-export const APP_PAGES = ['Overview', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Settings'];
+export const APP_PAGES = ['Home', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Overview', 'Settings'];
+export const PRIMARY_NAV_PAGES = APP_PAGES.filter((page) => page !== 'Settings');
 export const PUBLIC_PAGES = ['Landing', 'Sign in', 'Setup'];
 export const APP_HOME = '/app';
 
@@ -17,8 +18,10 @@ export function pathForPage(page) {
       return '/login';
     case 'Setup':
       return '/setup';
-    case 'Overview':
+    case 'Home':
       return APP_HOME;
+    case 'Overview':
+      return '/app/overview';
     case 'My Garage':
       return '/app/garage';
     case 'Compare':
@@ -60,11 +63,11 @@ export function isAppPage(page) {
 export function resolveRoute({pathname, authMode = null, authenticated = false, bootstrapRequired = false, workspaceId = null} = {}) {
   const requested = pageForPath(pathname);
   const localAccount = authMode === LOCAL_ACCOUNT_MODE;
-  let page = requested ?? (authenticated ? 'Overview' : 'Landing');
-  if (authenticated && (page === 'Sign in' || page === 'Setup')) page = 'Overview';
+  let page = requested ?? (authenticated ? 'Home' : 'Landing');
+  if (authenticated && (page === 'Sign in' || page === 'Setup')) page = 'Home';
   else if (page === 'Setup' && !(localAccount && bootstrapRequired)) page = 'Sign in';
   else if (localAccount && !authenticated && isAppPage(page)) page = 'Sign in';
-  else if (!localAccount && page === 'Landing' && (workspaceId || authenticated)) page = 'Overview';
+  else if (!localAccount && page === 'Landing' && workspaceId) page = 'Home';
   return {page, path: pathForPage(page)};
 }
 
