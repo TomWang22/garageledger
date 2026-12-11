@@ -43,7 +43,7 @@ async function loginThroughUi(page, requestedPath = '/login') {
   await expect(page).toHaveURL(/\/login$/);
   const form = page.locator('.auth-card');
   await form.getByLabel('Username').fill(credentials.username);
-  await form.getByLabel('Password').fill(credentials.password);
+  await form.getByLabel('Password', {exact: true}).fill(credentials.password);
   await form.getByRole('button', {name: 'Sign in', exact: true}).click();
 }
 
@@ -156,7 +156,7 @@ test.describe('PR #39 authenticated Home acceptance', () => {
     await page.getByRole('menuitem', {name: 'Profile & password'}).click();
     await expect(page).toHaveURL(/\/app\/settings$/);
     await expect(page.getByRole('heading', {name: 'Settings', level: 1})).toBeVisible();
-    await expect(page.getByRole('heading', {name: 'Profile & password'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Security', exact: true})).toBeVisible();
     await openAccountMenu(page);
     await page.getByRole('menuitem', {name: 'Log out'}).click();
     await expect(page).toHaveURL(/\/$/);

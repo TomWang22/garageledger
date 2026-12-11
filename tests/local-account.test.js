@@ -54,6 +54,7 @@ test('app shell routes local_account mode through the login gate and ignores ?wo
   assert.match(main, /if\(apiMode===LOCAL_ACCOUNT_MODE\)/);
   assert.match(main, /<LocalAccountForm /);
   assert.match(main, /localSession=\{local\.session\}[^>]*workspaceId=\{null\}/);
-  assert.match(main, /localAccountRequestInit\(\{\.\.\.options,headers\},localSession\.csrfToken\)/);
+  const panel = fs.readFileSync(new URL('../src/DatabasePanel.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /localAccountRequestInit\(\{\.\.\.options,\s*headers\},\s*localSession\.csrfToken\)/);
   assert.doesNotMatch(main, /localStorage\.setItem\([^)]*csrf/i);
 });

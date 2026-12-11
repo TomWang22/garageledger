@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {createLocalAccountClient, fetchApiHealth, sessionFromAuthBody} from './local-account.js';
+import {PasswordField} from './PasswordField.jsx';
 
 /**
  * API /health: undefined while checking, null when the API is unreachable,
@@ -99,17 +100,16 @@ export function LocalAccountForm({client, setup, bootstrapRequired, onSignedIn, 
         </p>
       )}
       <form onSubmit={submit}>
-        <label>
-          Username
-          <input required autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" aria-describedby={setup ? 'gl-username-hint' : undefined} value={username} onChange={(e) => setUsername(e.target.value)}/>
+        <div className="account-field">
+          <label htmlFor="gl-username">Username</label>
+          <input id="gl-username" required autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" aria-describedby={setup ? 'gl-username-hint' : undefined} value={username} onChange={(e) => setUsername(e.target.value)}/>
           {setup && <small id="gl-username-hint">3–32 letters, numbers, or underscores.</small>}
-        </label>
-        <label>
-          Password
-          <input required type="password" minLength={setup ? 12 : 1} autoComplete={setup ? 'new-password' : 'current-password'} aria-describedby={setup ? 'gl-password-hint' : undefined} value={password} onChange={(e) => setPassword(e.target.value)}/>
-          {setup && <small id="gl-password-hint">At least 12 characters.</small>}
-        </label>
-        {setup && <label>Bootstrap token<input required type="password" autoComplete="off" value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)}/></label>}
+        </div>
+        <PasswordField key={setup ? 'setup' : 'login'} label="Password" minLength={setup ? 12 : 1}
+          autoComplete={setup ? 'new-password' : 'current-password'} hint={setup ? 'At least 12 characters.' : null}
+          value={password} onChange={(e) => setPassword(e.target.value)}/>
+        {setup && <PasswordField label="Bootstrap token" toggleNoun="bootstrap token" autoComplete="off"
+          value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)}/>}
         <button disabled={busy} className="primary" type="submit">{busy ? 'Checking…' : idleLabel}</button>
       </form>
       <p role="status" className={message ? 'auth-error' : 'auth-status'}>{message}</p>
@@ -126,18 +126,27 @@ export function LocalAccountForm({client, setup, bootstrapRequired, onSignedIn, 
 export function LocalAccountSettings({client, session, onSignedOut}) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [attempted, setAttempted] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const mismatch = confirmation !== newPassword;
 
   async function submit(event) {
     event.preventDefault();
-    setBusy(true);
+    setAttempted(true);
     setMessage('');
+    if (mismatch) {
+      event.currentTarget.elements.namedItem('confirmation').focus();
+      return;
+    }
+    setBusy(true);
     try {
       const r = await client.changePassword({currentPassword, newPassword}, session.csrfToken);
       if (!r.ok) throw Error(r.body?.error || 'Password change failed');
       setCurrentPassword('');
       setNewPassword('');
+      setConfirmation('');
       onSignedOut();
     } catch (error) {
       setMessage(error.message);
@@ -147,15 +156,38 @@ export function LocalAccountSettings({client, session, onSignedOut}) {
   }
 
   return (
+    <>
     <article>
-      <h2>Profile &amp; password</h2>
-      <p>Signed in as <code>{session.username}</code>. Your garage is stored under this account only.</p>
-      <form onSubmit={submit}>
-        <label>Current password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}/></label>
-        <label>New password<input required type="password" minLength={12} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}/></label>
-        <button disabled={busy} type="submit">Change password (signs out everywhere)</button>
-      </form>
-      <p role="status">{message}</p>
+      <h2>Account identity</h2>
+      <p>Signed in as <strong>{session.username}</strong>.</p>
+      <small>Garage owner: <code>{session.ownerKey}</code></small>
     </article>
+    <article className="settings-security">
+      <h2>Security</h2>
+      <p>Changing your password signs you out on every device, including this one.</p>
+      <form onSubmit={submit}>
+        <PasswordField
+          label="Current password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+        />
+        <PasswordField
+          label="New password"
+          autoComplete="new-password"
+          minLength={12}
+          hint="Use at least 12 characters."
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+        />
+        <PasswordField label="Confirm new password" name="confirmation" autoComplete="new-password"
+          value={confirmation} onChange={(e) => setConfirmation(e.target.value)}
+          aria-invalid={attempted && mismatch} aria-describedby={attempted && mismatch ? 'confirm-mismatch' : undefined}/>
+        {attempted && mismatch && <span id="confirm-mismatch" role="alert">New passwords do not match.</span>}
+        <button className="primary" disabled={busy} type="submit">Change password</button>
+      </form>
+      {message && <p role="alert">{message}</p>}
+    </article>
+    </>
   );
 }
