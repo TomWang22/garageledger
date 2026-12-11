@@ -161,6 +161,14 @@ async function blockApi(page) {
   await page.route(/127\.0\.0\.1:8787|localhost:8787/, (route) => route.abort());
 }
 
+/** Lab API that only answers /health: named-workspace banners need devTools. */
+async function labApi(page) {
+  await page.route(/127\.0\.0\.1:8787|localhost:8787/, (route) => {
+    if (new URL(route.request().url()).pathname !== '/health') return route.abort();
+    return route.fulfill({json: {ok: true, mode: 'local', devTools: true}, headers: {'Access-Control-Allow-Origin': '*'}});
+  });
+}
+
 async function blockApiWrites(page) {
   await page.route(/127\.0\.0\.1:8787|localhost:8787/, (route) => {
     const method = route.request().method();
@@ -188,7 +196,7 @@ test.beforeEach(async ({page}) => {
 });
 
 test('personal and validation workspaces keep distinct labels', async ({page}) => {
-  await blockApi(page);
+  await labApi(page);
   await page.goto('/?workspace=personal-garage');
   await expect(page.locator('.workspace-identity')).toHaveText('PERSONAL · personal-garage');
   await expect(page.locator('.workspace-note')).toContainText('Personal garage');
@@ -203,6 +211,17 @@ test('personal and validation workspaces keep distinct labels', async ({page}) =
   await expect(page.locator('.workspace-note')).toHaveCount(0);
   await navButton(page, 'Settings').click();
   await expect(page.getByRole('heading', {name: 'Validation workspace', exact: true})).toBeVisible();
+});
+
+test('lab banners stay hidden when the API has developer tools off', async ({page}) => {
+  await blockApi(page);
+  await page.goto('/?workspace=validation-rc1-276');
+  await expect(page.locator('.workspace-identity')).toHaveText('VALIDATION · validation-rc1-276');
+  await expect(page).toHaveURL(/\/app\?workspace=validation-rc1-276$/);
+  await expect(page.locator('.lab-banner')).toHaveCount(0);
+  await page.goto('/?workspace=personal-garage');
+  await expect(page.locator('.workspace-identity')).toHaveText('PERSONAL · personal-garage');
+  await expect(page.locator('.workspace-note')).toHaveCount(0);
 });
 
 test('collection auto labels, placeholders, and keyboard compare deltas', async ({page}) => {
@@ -283,7 +302,7 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
     reasons: [{reason: 'modifier configuration', count: 1}],
   });
 
-  await blockApi(page);
+  await labApi(page);
   await page.addInitScript((payload) => {
     localStorage.setItem(payload.key, payload.json);
   }, {key: `garageledger-v01:ws:${ACCEPT}`, json: JSON.stringify(state)});
