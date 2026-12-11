@@ -40,3 +40,24 @@ npx playwright test e2e/blueprint-progression.spec.js
 ```
 
 The authenticated path verifies the account identity, loads the real workspace, saves only after checking the synthetic backup, reloads through the application, and restores the original state with revision checks. Its screenshots go directly into `star-blueprint-visual-<HEAD>/`, separate from `offline-copy/`.
+
+## Authenticated rerun — PASS, 2026-12-11 09:28 UTC
+
+This run closes the login gate above. At `582e962`, both Chromium tests in `e2e/blueprint-progression.spec.js` passed in 36.7 s (none skipped). The rotated `tw5126` credentials authenticated against API 8791; the browser used UI 5191 and the workspace was backed by the isolated PostgreSQL on 5556. No offline workspace override was set.
+
+- Baseline, checked before edits and after restore: 300 cars; 276 unlocked, 24 locked; 226 unlocked at maximum stars, 50 below maximum; 0 personal BP balances; 13 recorded EVO; 227 pending confirmations; ASEC-only Auto: 227 exact reference endpoints + 49 tracker.
+- Ares Panther showed unknown, explicit zero, partial (29/30), sufficient (30/30), and surplus (37/30) balances without changing its owned star. Ford GT showed maximum stars. Arash Imperium remained locked at 50/50 BP; only recording the key made it ready to unlock. The two edited wallets survived an authenticated save and browser reload. Drafting a second star for Ares Panther made its inventory stale but left 37 BP intact.
+- At the synthetic checkpoint, the test compared the hash of all 300 car records against the pre-test snapshot, excluding only the wallet and its lock-context field on the two edited cars. It also checked the edited backup against the persisted workspace and counted all 227 pending confirmations. No raw fields, candidate evidence, or confirmations changed during the wallet edits.
+- Restoration: isolated workspace revision **1 → 2** (synthetic save) **→ 3** (restore). The original state was restored in full; only the workspace revision advanced. Independent, read-only PostgreSQL checks before and after returned identical `state::text` SHA-256 `37746ac11d7a85aff6af7cc189498f4a59d7ee2153b242f628093c36b77fbd03`, **0 balances**, and **227 pending**.
+- Evidence SHA-256 before = after (PostgreSQL JSONB arrays of `[carId, field]`, sorted by car ID): `raw` = `e4958d40700e3701c1b780f0043dde44a01a392e2d23463f2f1263e2eedc6ff1`; `quickCandidate` = `1eefb742ab1d22671795ba3a82bfe81a09b35d5712fcd779dd4d637772bfa6db`; `displayCapture` = `37b203d36e10220ef4b504ca75b23b3e189951016c6f459df5d22cc914d73e47`; `configurationConfirmation` = `c3dbf4434a092ced0f2ffa0c8af5cc5c8a0b7f011b5432e30a4ad718e0759212`.
+- Live guard: the sealed `pre-auth-cutover-20261210-215818/workspaces/fingerprints.tsv` records `personal-garage=4`, `validation-rc1-276=9`, `local=1`, matching the documented live audit. No live 5545 connection or write was made; this is not a new live revision measurement.
+
+Authenticated screenshots in `/Users/tom/GarageLedger-Backups/star-blueprint-visual-582e962/`:
+
+1. `01-collection-stars-progression.png`
+2. `02-stock-upgrade-reference.png`
+3. `03-locked-progression.png`
+4. `04-editor-inventory.png`
+5. `05-below-max-filter.png`
+
+Only the authenticated Playwright suite was rerun for this gate; unit, build, and PG integration results are recorded above. No code fix was needed, and no credentials or screenshots were added to git.
