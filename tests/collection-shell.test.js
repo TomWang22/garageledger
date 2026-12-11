@@ -359,7 +359,9 @@ test('workspace wires primary pages, Home content, and landing garage actions to
   assert.match(main, /import \{PRIMARY_NAV_PAGES,/);
   assert.match(main, /pages=\{PRIMARY_NAV_PAGES\}/);
   assert.match(main, /page==='Home'/);
-  assert.match(main, /className="home-placeholder"/);
+  assert.match(main, /import \{AuthenticatedHome\}/);
+  assert.match(main, /page==='Home'&&<AuthenticatedHome/);
+  assert.doesNotMatch(main, /home-placeholder/);
   assert.doesNotMatch(main, /go\('Overview'\)/);
   assert.doesNotMatch(main, /openLocal\('Overview'\)/);
 });
