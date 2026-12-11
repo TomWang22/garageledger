@@ -4,10 +4,13 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {empty, ingest} from '../src/model.js';
 import {GOLD_MAX_ACCEPTANCE_PROVENANCE} from '../src/gold-max-config.js';
 import {NO_EIP_ACCEPTANCE_PROVENANCE} from '../src/no-eip-config.js';
+import {EVIDENCE_CLASSES, classifyCandidateEvidence} from '../src/configuration-evidence.js';
 import {
   deriveMissingEpics,
   planCandidateRefresh,
   applyCandidateRefresh,
+  eligibleRefreshIds,
+  summarizeRefreshPlan,
 } from '../src/refresh-candidates.js';
 
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
@@ -29,6 +32,26 @@ function partsFromEpics(epics) {
     rare: 1,
     epic: epics[metric],
   }]));
+}
+
+/** Package schedule: stage 2 / common 1 / rare 1 at 1★, every epic slot at the profile star. */
+function upgradeSchedule(epic, profile) {
+  const rows = [];
+  for (const metric of METRICS) {
+    rows.push({metric, kind: 'stage', slot: 1, required_stars: 1});
+    rows.push({metric, kind: 'stage', slot: 2, required_stars: 1});
+    rows.push({metric, kind: 'common', slot: 1, required_stars: 1});
+    rows.push({metric, kind: 'rare', slot: 1, required_stars: 1});
+    for (let slot = 1; slot <= (epic[metric] ?? 0); slot++) {
+      rows.push({metric, kind: 'epic', slot, required_stars: Math.max(1, profile)});
+    }
+  }
+  return rows;
+}
+
+/** Fully recorded stock package (explicit zeros, not unknown). */
+function stockParts() {
+  return Object.fromEntries(METRICS.map((metric) => [metric, {stage: 0, common: 0, rare: 0, epic: 0}]));
 }
 
 function reference(id, {
@@ -58,6 +81,8 @@ function reference(id, {
     raw: {
       game_version_compatible: true,
       game_version: 'test',
+      upgrade_costs_complete: true,
+      upgrade_costs: upgradeSchedule(slots, profile),
       star_profiles,
       epic_effects: Object.fromEntries(METRICS.map((attribute) => [attribute, {
         stat_gain: 2,
@@ -269,9 +294,9 @@ test('plan uses preview with derived missing maps for stock, gold-max, no-EIP, a
     }),
   };
   const state = garage([
-    {id: 'stock', upgStar: 0, parts: {}},
+    {id: 'stock', upgStar: 0, parts: stockParts()},
     {id: 'gold', parts: goldParts},
-    {id: 'noeip', noEip: true, upgStar: 4, parts: {}},
+    {id: 'noeip', noEip: true, upgStar: 4, parts: partsFromEpics(epicMap())},
     {id: 'selected', star: 4, upgStar: 3, parts: partsFromEpics(selectedInstalled)},
   ], catalog);
 
@@ -447,7 +472,7 @@ test('apply stamps the current revision and does not touch parts, captures, conf
       id: 'noeip',
       noEip: true,
       revision: 6,
-      parts: {},
+      parts: partsFromEpics(epicMap()),
       confirmation: {kind: NO_EIP_ACCEPTANCE_PROVENANCE, revision: 6},
     },
   ], catalog);
@@ -491,7 +516,7 @@ test('apply stamps the current revision and does not touch parts, captures, conf
   assert.deepEqual(noeip.quickCandidate.missing, epicMap(noEipLimits));
   assert.deepEqual(noeip.quickCandidate.stats, NO_EIP_STATS);
   assert.equal(noeip.configurationConfirmation.kind, NO_EIP_ACCEPTANCE_PROVENANCE);
-  assert.deepEqual(noeip.parts, {});
+  assert.deepEqual(noeip.parts, partsFromEpics(epicMap()));
 });
 
 test('apply writes only selected eligible cars and skips unchanged and blocked ids', () => {
@@ -519,7 +544,7 @@ test('apply writes only selected eligible cars and skips unchanged and blocked i
         recorded: 'keep-me',
       },
     },
-    {id: 'stock', upgStar: 0, parts: {}},
+    {id: 'stock', upgStar: 0, parts: stockParts()},
     {id: 'evo', evo: true, parts: goldParts},
     {id: 'unknown', parts: {}},
     {
@@ -592,9 +617,9 @@ test('apply uses the catalog argument and does not switch to an ASEC catalog on 
 
 test('synthetic cohorts plan, apply, and then skip unchanged without a live garage fixture', () => {
   const rows = [
-    {id: 'stock', upgStar: 0, parts: {}},
+    {id: 'stock', upgStar: 0, parts: stockParts()},
     {id: 'gold', parts: goldParts, confirmation: {kind: GOLD_MAX_ACCEPTANCE_PROVENANCE, revision: 0}},
-    {id: 'noeip', noEip: true, parts: {}, confirmation: {kind: NO_EIP_ACCEPTANCE_PROVENANCE, revision: 0}},
+    {id: 'noeip', noEip: true, parts: partsFromEpics(epicMap()), confirmation: {kind: NO_EIP_ACCEPTANCE_PROVENANCE, revision: 0}},
     {id: 'selected', star: 4, upgStar: 3, parts: partsFromEpics(selectedInstalled)},
     {id: 'zero', parts: partsFromEpics({top_speed: 0, acceleration: 0, handling: 0, nitro: 0})},
     {id: 'manual', parts: structuredClone(goldParts), manualRank: 4321},
@@ -741,4 +766,188 @@ test('rank-validated partial EIP subtracts rank without a manual rank', () => {
   const row = byId(plan.eligible, 'partial');
   assert.equal(row.result.stats.rank, GOLD_STATS.rank - 5);
   assert.equal(row.performanceOnly, false);
+});
+
+function estimateScenario() {
+  const catalog = {
+    empty: reference('empty', {epic: goldEpic}),
+    gold: goldRef(),
+    stock: reference('stock'),
+    manual: reference('manual', {epic: goldEpic}),
+    noeip: reference('noeip', {epic: noEipLimits, profileStats: GOLD_STATS}),
+    invalid: reference('invalid', {epic: goldEpic}),
+  };
+  const state = garage([
+    {id: 'empty', name: 'Empty', parts: {}, revision: 3},
+    {id: 'gold', parts: goldParts},
+    {id: 'stock', upgStar: 0, parts: stockParts()},
+    {id: 'manual', parts: {}, manualRank: 4321},
+    {id: 'noeip', noEip: true, parts: {}},
+    {id: 'invalid', parts: partsFromEpics({top_speed: 9, acceleration: 1, handling: 0, nitro: 1})},
+  ], catalog);
+  return {catalog, state};
+}
+
+test('default plan blocks empty parts and stamps installed-path classes', () => {
+  const {catalog, state} = estimateScenario();
+  const plan = planCandidateRefresh(state.cars, catalog);
+  assert.equal(byId(plan.blocked, 'empty').reason, 'Unknown installed configuration');
+  assert.equal(byId(plan.blocked, 'empty').missing, null);
+  assert.equal(byId(plan.blocked, 'manual').reason, 'Unknown installed configuration');
+  assert.equal(byId(plan.blocked, 'noeip').reason, 'Unknown installed configuration');
+  assert.equal(byId(plan.blocked, 'invalid').reason, 'Invalid installed epics');
+  assert.deepEqual(plan.eligible.map((row) => row.id), ['gold', 'stock']);
+  assert.equal(byId(plan.eligible, 'gold').evidenceClass, EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
+  assert.equal(byId(plan.eligible, 'stock').evidenceClass, EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
+  assert.equal(summarizeRefreshPlan(plan).estimates, 0);
+});
+
+test('includeProfileEstimates turns unknown installs into estimate-eligible rows without touching installed rows', () => {
+  const {catalog, state} = estimateScenario();
+  const plan = planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: true});
+  const estimates = plan.eligible.filter((row) => row.evidenceClass === EVIDENCE_CLASSES.REFERENCE_PROFILE_ESTIMATE);
+  assert.deepEqual(estimates.map((row) => row.id).sort(), ['empty', 'manual', 'noeip']);
+  assert.equal(byId(plan.eligible, 'gold').evidenceClass, EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
+  assert.equal(byId(plan.eligible, 'stock').evidenceClass, EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
+  // Known-bad installs are not rescued by the estimate path.
+  assert.equal(byId(plan.blocked, 'invalid').reason, 'Invalid installed epics');
+  assert.equal(summarizeRefreshPlan(plan).estimates, 3);
+
+  const empty = byId(plan.eligible, 'empty');
+  assert.deepEqual(empty.result.stats, GOLD_STATS);
+  assert.deepEqual(empty.missing, {});
+  assert.equal(empty.performanceOnly, false);
+  // Operator noEip flag shapes the estimate stats but never upgrades the class.
+  assert.deepEqual(byId(plan.eligible, 'noeip').result.stats, NO_EIP_STATS);
+  // Manual rank stays performance-only.
+  const manual = byId(plan.eligible, 'manual');
+  assert.equal(manual.performanceOnly, true);
+  assert.equal(manual.result.stats.rank, null);
+});
+
+test('estimate-only plan option never changes the default plan', () => {
+  const {catalog, state} = estimateScenario();
+  const off = planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: false});
+  assert.deepEqual(off, planCandidateRefresh(state.cars, catalog));
+});
+
+test('apply stamps evidenceClass and keeps provenance, parts, revision, confirmations and verified state', () => {
+  const {catalog, state} = estimateScenario();
+  const confirmation = {kind: NO_EIP_ACCEPTANCE_PROVENANCE, revision: 0};
+  state.cars.find((car) => car.raw.carId === 'noeip').configurationConfirmation = confirmation;
+  const current = {rank: 1, top_speed_mph: 1, acceleration: 1, handling: 1, nitro: 1, recorded: 'x', source: 'obs', mode: 'Normal'};
+  const empty = state.cars.find((car) => car.raw.carId === 'empty');
+  empty.current = current;
+  empty.status = 'verified';
+  const snapshot = structuredClone(state);
+  const ids = ['empty', 'gold', 'stock', 'manual', 'noeip', 'invalid'];
+
+  const installed = applyCandidateRefresh(state, {catalog, ids});
+  assert.deepEqual(state, snapshot);
+  assert.equal(installed.cars.find((car) => car.raw.carId === 'empty').quickCandidate, undefined);
+  const gold = installed.cars.find((car) => car.raw.carId === 'gold');
+  assert.equal(gold.quickCandidate.evidenceClass, EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
+  assert.deepEqual(gold.quickCandidate.provenance, [{method: 'direct_endpoint', endpoint: 'star_profile_4'}]);
+  assert.equal(
+    installed.cars.find((car) => car.raw.carId === 'stock').quickCandidate.evidenceClass,
+    EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT,
+  );
+
+  const withEstimates = applyCandidateRefresh(state, {catalog, ids, includeProfileEstimates: true});
+  for (const car of withEstimates.cars) {
+    const original = state.cars.find((item) => item.raw.carId === car.raw.carId);
+    assert.equal(car.revision, original.revision);
+    assert.deepEqual(car.parts, original.parts);
+    assert.deepEqual(car.configurationConfirmation, original.configurationConfirmation);
+    assert.equal(car.raw.manualRank, original.raw.manualRank);
+    assert.deepEqual(car.current, original.current);
+    assert.equal(car.status, original.status);
+  }
+  const written = withEstimates.cars.find((car) => car.raw.carId === 'empty');
+  assert.equal(written.status, 'verified');
+  assert.equal(written.quickCandidate.evidenceClass, EVIDENCE_CLASSES.REFERENCE_PROFILE_ESTIMATE);
+  assert.equal(written.quickCandidate.revision, 3);
+  assert.deepEqual(written.quickCandidate.provenance, [{method: 'direct_endpoint', endpoint: 'star_profile_4'}]);
+  assert.equal(withEstimates.cars.find((car) => car.raw.carId === 'invalid').quickCandidate, undefined);
+
+  // The read-time classifier agrees with every write stamp.
+  for (const car of withEstimates.cars) {
+    if (!car.quickCandidate) continue;
+    const evidence = classifyCandidateEvidence(car, catalog[car.raw.carId]);
+    assert.equal(evidence.calculationEvidence, car.quickCandidate.evidenceClass, car.raw.carId);
+  }
+  assert.deepEqual(
+    eligibleRefreshIds(planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: true})).sort(),
+    ['empty', 'gold', 'manual', 'noeip', 'stock'],
+  );
+});
+
+test('estimate rows are unchanged after write and legacy unstamped estimates get stamped on opt-in', () => {
+  const {catalog, state} = estimateScenario();
+  const applied = applyCandidateRefresh(state, {catalog, ids: ['empty'], includeProfileEstimates: true});
+  const again = planCandidateRefresh(applied.cars, catalog, {includeProfileEstimates: true});
+  assert.ok(byId(again.unchanged, 'empty'));
+
+  const legacy = structuredClone(applied);
+  delete legacy.cars.find((car) => car.raw.carId === 'empty').quickCandidate.evidenceClass;
+  const restamp = planCandidateRefresh(legacy.cars, catalog, {includeProfileEstimates: true});
+  assert.ok(byId(restamp.eligible, 'empty'));
+});
+
+test('installed-path class change rewrites a stamped candidate and unstamped installed candidates stay unchanged', () => {
+  const {catalog, state} = estimateScenario();
+  const applied = applyCandidateRefresh(state, {catalog, ids: ['gold']});
+  const gold = applied.cars.find((car) => car.raw.carId === 'gold');
+  const legacy = structuredClone(applied);
+  delete legacy.cars.find((car) => car.raw.carId === 'gold').quickCandidate.evidenceClass;
+  assert.ok(byId(planCandidateRefresh(legacy.cars, catalog).unchanged, 'gold'));
+  gold.quickCandidate.evidenceClass = EVIDENCE_CLASSES.REFERENCE_PROFILE_ESTIMATE;
+  assert.ok(byId(planCandidateRefresh(applied.cars, catalog).eligible, 'gold'));
+});
+
+test('complete but package-inconsistent parts are blocked, not stamped as exact', () => {
+  const catalog = {gold: goldRef()};
+  const parts = partsFromEpics(goldEpic);
+  parts.top_speed.stage = 1;
+  const state = garage([{id: 'gold', parts}], catalog);
+  const plan = planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: true});
+  assert.equal(byId(plan.blocked, 'gold').reason, 'Installed parts inconsistent with endpoint');
+  assert.equal(plan.eligible.length, 0);
+});
+
+test('partial parts without epics recorded are incomplete and estimate-only', () => {
+  const catalog = {gold: goldRef()};
+  const parts = partsFromEpics(goldEpic);
+  parts.top_speed.stage = null;
+  const state = garage([{id: 'gold', parts}], catalog);
+  assert.equal(byId(planCandidateRefresh(state.cars, catalog).blocked, 'gold').reason, 'Incomplete installed configuration');
+  const estimate = planCandidateRefresh(state.cars, catalog, {includeProfileEstimates: true});
+  assert.equal(byId(estimate.eligible, 'gold').evidenceClass, EVIDENCE_CLASSES.REFERENCE_PROFILE_ESTIMATE);
+});
+
+test('validated partial EIP on a package-consistent install stamps installed_configuration_calculation', () => {
+  const ref = reference('partial', {epic: {top_speed: 2}});
+  const catalog = {partial: ref};
+  const state = garage([{
+    id: 'partial',
+    parts: partsFromEpics({top_speed: 1, acceleration: 0, handling: 0, nitro: 0}),
+  }], catalog);
+  const plan = planCandidateRefresh(state.cars, catalog);
+  assert.equal(byId(plan.eligible, 'partial').evidenceClass, EVIDENCE_CLASSES.INSTALLED_CONFIGURATION_CALCULATION);
+  const next = applyCandidateRefresh(state, {catalog, ids: ['partial']});
+  assert.equal(next.cars[0].quickCandidate.evidenceClass, EVIDENCE_CLASSES.INSTALLED_CONFIGURATION_CALCULATION);
+});
+
+test('unvalidated partial EIP is blocked on the installed path with unsupported fields null', () => {
+  const ref = reference('partial', {epic: {top_speed: 2}});
+  ref.raw.epic_effects.top_speed.stat_validated = false;
+  ref.raw.epic_effects.top_speed.rank_validated = false;
+  const catalog = {partial: ref};
+  const state = garage([{
+    id: 'partial',
+    parts: partsFromEpics({top_speed: 1, acceleration: 0, handling: 0, nitro: 0}),
+  }], catalog);
+  const plan = planCandidateRefresh(state.cars, catalog);
+  assert.equal(plan.eligible.length, 0);
+  assert.equal(byId(plan.blocked, 'partial').result.stats.top_speed_mph, null);
 });
