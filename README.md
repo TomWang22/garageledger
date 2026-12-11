@@ -68,6 +68,9 @@ npm ci
 
 In separate terminals run `npm run api` and `npm run dev`. Open http://localhost:5173. API health: http://127.0.0.1:8787/health. Change `GL_DB_PORT` only if 5545 is occupied. Historical K3s notes: [legacy setup](docs/LEGACY-SETUP.md).
 
+Forgot a `local_account` password? The installation operator can run
+`scripts/gl-admin-reset-password.sh`. See [administrative password recovery](docs/AUTH.md#administrative-password-recovery).
+
 ## Personal extraction workflow (experimental)
 
 1. Export A9Garage JSON and import it into GarageLedger. Apply preview.
