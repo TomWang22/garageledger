@@ -104,3 +104,50 @@ test('an incomplete repeat refresh cannot silently erase previously retained A9 
   partial.cars[0].car_id = 'another-car';
   assert.throws(() => refresh(t, saved, asecDoc, partial), /missing.*a9.*ford-gt/i);
 });
+
+for (const [source, field] of [['asec', 'bp_patterns'], ['a9', 'bp_patterns'], ['a9', 'bp_string']]) {
+  test(`omitting a disputed slot from ${source}.${field} on repeat refresh cannot publish the other value`, t => {
+    const before = workspace();
+    delete before.cars[0].displayCapture;
+    const asec = structuredClone(asecDoc);
+    const a9 = structuredClone(a9Doc);
+    const input = source === 'asec' ? asec.cars[0].raw_provider : a9.cars[0].blueprint_schedule.raw.a9;
+    if (field === 'bp_string') input.bp_string = '30 / 20 / 24 / 36';
+    else input.bp_patterns.star2 = 20;
+    const saved = refresh(t, before, asec, a9);
+    const disputed = saved.catalog[id].raw.blueprint_schedule;
+    assert.deepEqual(disputed.conflicts.map(c => c.path), ['star2']);
+    assert.equal(disputed.totalBp, null);
+
+    if (field === 'bp_string') input.bp_string = '30 / / 24 / 36';
+    else delete input.bp_patterns.star2;
+    assert.throws(() => refresh(t, saved, asec, a9), new RegExp(`missing.*${source}\\.${field}.*star2.*ford-gt`, 'i'));
+
+    // A complete correction supplies the slot rather than erasing it.
+    const corrected = refresh(t, saved);
+    assert.equal(corrected.catalog[id].raw.blueprint_schedule.totalBp, 108);
+  });
+}
+
+test('zero without KEY cannot replace a previously observed unlock cost and resolve its dispute', t => {
+  const before = workspace();
+  delete before.cars[0].displayCapture;
+  const asec = structuredClone(asecDoc);
+  asec.cars[0].raw_provider.bp_patterns.unlock = 35;
+  const saved = refresh(t, before, asec);
+  assert.deepEqual(saved.catalog[id].raw.blueprint_schedule.conflicts.map(c => c.path), ['unlock']);
+  asec.cars[0].raw_provider.bp_patterns.unlock = 0;
+  assert.throws(() => refresh(t, saved, asec), /missing.*asec\.bp_patterns\.unlock.*ford-gt/i);
+});
+
+test('a saved strict max-star conflict still blocks BP overlay when the incoming releases agree', t => {
+  const before = workspace();
+  const savedViews = buildCatalogViews(doc('asec', 'old'), doc('a9garage-details', 'old', {max_stars: 5}));
+  const strict = savedViews.merged[id];
+  assert.equal(strict.max_stars, null);
+  assert.deepEqual(strict.raw.conflicts.map(c => c.path), ['max_stars']);
+  before.catalog = savedViews.merged;
+  delete before.catalogViews;
+  delete before.cars[0].displayCapture;
+  assert.throws(() => refresh(t, before), /max.stars.*ford-gt \(merged\)/i);
+});

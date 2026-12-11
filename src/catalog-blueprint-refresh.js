@@ -1,4 +1,4 @@
-import {reconcileSchedules} from './blueprint-schedule.js';
+import {parseBpString, reconcileSchedules, scheduleFromPatterns} from './blueprint-schedule.js';
 import {buildCatalogViews} from './catalog-policy.js';
 import {parseTrackerCardText} from './tracker-display-parse.js';
 
@@ -16,6 +16,37 @@ function blueprintDoc(doc, providers) {
       raw_provider: {bp_patterns: raw_provider?.bp_patterns},
     })),
   };
+}
+
+// Compare each observation separately: agreement elsewhere must not mask a lost slot.
+function* evidencePaths(fields, prefix, keyUnlock) {
+  for (const [field, value] of Object.entries(fields ?? {})) {
+    if (value == null) continue;
+    const path = `${prefix}.${field}`;
+    yield path;
+    if (field === 'alternates') {
+      for (const [release, alternate] of Object.entries(value)) {
+        yield* evidencePaths(alternate, `${path}.${release}`, keyUnlock);
+      }
+      continue;
+    }
+    let observation;
+    if (field === 'bp_string') observation = parseBpString(value);
+    else if (field === 'bp_patterns') observation = scheduleFromPatterns(value, {keyUnlock});
+    else continue;
+    if (observation.unlock.kind !== 'unknown') yield `${path}.unlock`;
+    for (const [star, cost] of Object.entries(observation.transitions)) {
+      if (cost != null) yield `${path}.star${star}`;
+    }
+  }
+}
+
+function* catalogEvidencePaths(raw) {
+  // A zero in a pattern counts as KEY only when a catalog text observation says so.
+  const a9Inputs = [raw.a9, ...Object.values(raw.a9?.alternates ?? {})];
+  const keyUnlock = a9Inputs.some(input => input?.bp_string && parseBpString(input.bp_string).unlock.kind === 'key');
+  yield* evidencePaths(raw.asec, 'asec', keyUnlock);
+  yield* evidencePaths(raw.a9, 'a9', keyUnlock);
 }
 
 /**
@@ -49,16 +80,16 @@ export function refreshCatalogBlueprints(state, {asecDoc, a9Doc}) {
       if (!schedule) return [id, ref];
       if (ref.car_id != null && ref.car_id !== id) throw new Error(`Mismatched catalog identity: ${id}`);
       const savedMax = ref.max_stars ?? ref.raw?.max_stars;
-      if (incoming.raw.conflicts.some(c => c.path === 'max_stars')
+      if (ref.raw?.conflicts?.some(c => c.path === 'max_stars')
+        || incoming.raw.conflicts.some(c => c.path === 'max_stars')
         || (savedMax != null && schedule.maxStars != null && schedule.maxStars !== savedMax)) {
         throw new Error(`Incompatible max stars for ${id} (${view})`);
       }
       const previous = ref.raw?.blueprint_schedule;
-      for (const source of ['asec', 'a9']) {
-        for (const field of Object.keys(previous?.raw?.[source] ?? {})) {
-          if (previous.raw[source][field] != null && schedule.raw[source]?.[field] == null) {
-            throw new Error(`Missing previous ${source}.${field} evidence for ${id} (${view})`);
-          }
+      if (previous?.raw) {
+        const retained = new Set(catalogEvidencePaths(schedule.raw));
+        for (const path of catalogEvidencePaths(previous.raw)) {
+          if (!retained.has(path)) throw new Error(`Missing previous ${path} evidence for ${id} (${view})`);
         }
       }
       const tracker = view === 'merged' && (captures.get(id) ?? previous?.raw?.tracker);

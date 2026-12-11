@@ -19,3 +19,9 @@ Status: complete. Commit subject: `feat(catalog): retain and refresh blueprint s
 ## Concerns
 
 No Task 2 blockers. This is an explicit reference upgrade, not an automatic database migration. The isolated persisted-workspace acceptance run remains separate; no DB, UI, inventory, password, or DDL work was performed.
+
+## Task 2 review follow-up
+
+- Refresh now rejects an overlay if any previously observed provider slot is missing from its original evidence field. An omitted or unreadable star-2 cost cannot resolve an 18-vs-20 dispute, even when another field in the same release still reports 18. A complete correction can resolve it.
+- An explicit `max_stars` conflict on the saved strict reference blocks the overlay, even if the incoming releases agree and could otherwise publish a BP total.
+- Five new CLI regression tests failed before their respective fixes: ASEC pattern, A9 pattern, A9 string, zero unlock without KEY, and saved max-star conflict. Focused blueprint suite: 26 passed. Full unit suite: 573 passed, 0 failed or skipped.
