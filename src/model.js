@@ -1,4 +1,4 @@
-import {recordBlueprintInventory, replaceOwnershipRaw} from './blueprint-inventory.js';
+import {invalidateBlueprintInventory, recordBlueprintInventory, replaceOwnershipRaw} from './blueprint-inventory.js';
 
 export const metrics=[['rank','Rank',0],['top_speed_mph','Top speed (mph)',1],['acceleration','Acceleration',2],['handling','Handling',2],['nitro','Nitro',2]];
 export const empty=()=>({schema:'garageledger-1',cars:[],imports:[],catalog:{}});
@@ -12,15 +12,33 @@ export function updateBlueprintInventory(state, carId, edits, recordedAt) {
   return {...state, cars};
 }
 
+export function replaceRosterOwnership(car, raw) {
+  // Older backups may still have a current-looking wallet on a removed car.
+  if (car.active === false && !raw.locked) invalidateBlueprintInventory(car);
+  replaceOwnershipRaw(car, raw);
+  car.active = !raw.locked;
+}
+
+export function removeOmittedRosterCars(cars, retainedIds) {
+  for (const car of cars) {
+    if (retainedIds.has(car.raw.carId)) continue;
+    invalidateBlueprintInventory(car); // Locked cars may already be inactive.
+    if (!car.active) continue;
+    car.active = false;
+    car.revision++;
+    if (car.current) car.status = 'stale';
+  }
+}
+
 const clone=x=>JSON.parse(JSON.stringify(x));
 const signature=r=>JSON.stringify(['star','upgStar','manualRank','oc','evo','noEip','locked'].map(k=>r[k]??null));
 export function ingest(state,doc){
  if(doc.schema==='garageledger-1') {if(!Array.isArray(doc.cars)||!Array.isArray(doc.imports)||!doc.catalog||typeof doc.catalog!=='object')throw Error('Invalid backup');let ids=new Set();for(const c of doc.cars){check(c.raw,ids);if(!Array.isArray(c.history)||!Number.isInteger(c.revision)||!['verified','draft','stale','missing'].includes(c.status))throw Error('Invalid backup record');if(c.current)validate(c.current,c.status==='verified');}return clone(doc);}
  if(![1].includes(doc.a9garage_export)&&doc.local_schema!==2)throw Error('Unsupported import format');if(!Array.isArray(doc.cars))throw Error('Missing cars');
  const ids=new Set(), next=clone(state), old=new Map(next.cars.map(c=>[c.raw.carId,c]));
- for(const item of doc.cars){const r=doc.local_schema===2?item.imported:item;check(r,ids);let c=old.get(r.carId);if(!c){c={raw:r,revision:0,current:null,status:'missing',history:[],class:null,maxStars:null,build:'Unknown',parts:{},evoParts:{},active:!r.locked};next.cars.push(c);}else{if(signature(c.raw)!==signature(r)||c.active===r.locked){c.revision++;if(c.current)c.status='stale';}replaceOwnershipRaw(c,r);c.active=!r.locked;}
+ for(const item of doc.cars){const r=doc.local_schema===2?item.imported:item;check(r,ids);let c=old.get(r.carId);if(!c){c={raw:r,revision:0,current:null,status:'missing',history:[],class:null,maxStars:null,build:'Unknown',parts:{},evoParts:{},active:!r.locked};next.cars.push(c);}else{if(signature(c.raw)!==signature(r)||c.active===r.locked){c.revision++;if(c.current)c.status='stale';}replaceRosterOwnership(c,r);}
  if(doc.local_schema===2){c.legacyModes=clone(item.modes??{});const mode=r.evo?'EVO':r.oc?'Overclock':'Normal';const observation=item.modes?.[mode];if(!c.current&&observation?.data){const v=validate(observation.data,false);c.current={...v,mode,recorded:observation.recorded??null};c.status='draft';c.class=observation.data.car_class??null;c.build=observation.data.build??'Unknown';}}}
- for(const c of next.cars)if(!ids.has(c.raw.carId)&&c.active){c.active=false;c.revision++;if(c.current)c.status='stale';}
+ removeOmittedRosterCars(next.cars,ids);
  next.imports.push({at:new Date().toISOString(),source:clone(doc)});return next;
 }
 function check(r,ids){if(!r||typeof r.carId!=='string'||!r.carId||ids.has(r.carId)||typeof r.car!=='string'||typeof r.locked!=='boolean'||!Number.isInteger(r.star)||r.star<0)throw Error('Invalid or duplicate car record');ids.add(r.carId);}

@@ -20,12 +20,14 @@ export function inventoryCompatible(car) {
     && typeof car.raw.locked === 'boolean' && car.raw.locked === car.blueprintInventoryObservedLocked;
 }
 
-/** Replace raw on a writable car draft. A null lock snapshot keeps the wallet
- * stale across later ownership changes without discarding the operator's entry.
- */
+/** Keep the operator's entry, but require a new observation before using its balance. */
+export function invalidateBlueprintInventory(car) {
+  if (car.blueprintInventory) car.blueprintInventoryObservedLocked = null;
+}
+
 export function replaceOwnershipRaw(car, nextRaw) {
-  if (car.blueprintInventory && (car.raw.star !== nextRaw.star || car.raw.locked !== nextRaw.locked)) {
-    car.blueprintInventoryObservedLocked = null;
+  if (car.raw.star !== nextRaw.star || car.raw.locked !== nextRaw.locked) {
+    invalidateBlueprintInventory(car);
   }
   car.raw = nextRaw;
 }

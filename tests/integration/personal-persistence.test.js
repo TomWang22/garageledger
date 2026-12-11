@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {before} from 'node:test';
 import pg from 'pg';
 import {inventoryCompatible, recordBlueprintInventory} from '../../src/blueprint-inventory.js';
 import {compatibleQuickCandidate} from '../../src/collection-display.js';
@@ -41,6 +41,15 @@ async function applyMigrations(client) {
   await client.query(readFileSync(join(root, 'db/002_personal_normalized.sql'), 'utf8'));
   await client.query(readFileSync(join(root, 'db/003_persistence_hardening.sql'), 'utf8'));
 }
+
+before(async () => {
+  const p = pool();
+  try {
+    await applyMigrations(p);
+  } finally {
+    await p.end();
+  }
+});
 
 function richState() {
   let state = ingest(empty(), {
@@ -203,7 +212,6 @@ test('workspace backfill is idempotent and preserves observations', async () => 
   const client = await p.connect();
   const owner = 'integration-backfill';
   try {
-    await applyMigrations(client);
     const state = richState();
     await client.query(`DELETE FROM workspaces WHERE id=$1`, [owner]);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
@@ -246,7 +254,6 @@ test('atomic dual-write rolls back normalized changes on revision conflict', asy
   try {
     const client = await p.connect();
     try {
-      await applyMigrations(client);
       await client.query(`DELETE FROM workspaces WHERE id=$1`, [owner]);
       await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     } finally {
@@ -282,7 +289,6 @@ test('referential integrity and stale candidate revision fields', async () => {
   const client = await p.connect();
   const owner = 'integration-integrity';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = richState();
     await upsertNormalizedGarage(client, owner, state, 5);
@@ -312,7 +318,6 @@ test('unresolved identities and unknown slot states persist', async () => {
   const client = await p.connect();
   const owner = 'integration-unresolved';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = empty();
     state.cars.push({
@@ -344,7 +349,6 @@ test('incremental sync preserves stable vehicle UUIDs and soft-removes', async (
   const client = await p.connect();
   const owner = 'integration-stable-ids';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     const state = richState();
     const first = await upsertNormalizedGarage(client, owner, state, 1);
@@ -381,7 +385,6 @@ test('mixed metric provenance is stored independently', async () => {
   const client = await p.connect();
   const owner = 'integration-mixed-provenance';
   try {
-    await applyMigrations(client);
     await client.query(`DELETE FROM personal_garages WHERE owner_key=$1`, [owner]);
     let state = ingest(empty(), {
       a9garage_export: 1,
