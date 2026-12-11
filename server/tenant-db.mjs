@@ -4,22 +4,49 @@
  */
 import pg from 'pg';
 
+export const AUTH_MODES = ['local', 'local_account', 'account'];
+const LOOPBACK_BINDS = new Set(['127.0.0.1', 'localhost']);
+
+/** `local` and `local_account` are personal/lab deployments: loopback only, never production. */
+function loopbackOnly(mode) {
+  switch (mode) {
+    case 'local':
+    case 'local_account':
+      return true;
+    case 'account':
+      return false;
+    default: {
+      const unknown = mode;
+      throw new Error('Invalid GL_AUTH_MODE: ' + String(unknown));
+    }
+  }
+}
+
 export function assertSafeRuntime(env = process.env) {
   const mode = env.GL_AUTH_MODE || 'local';
+  if (!AUTH_MODES.includes(mode)) throw new Error('Invalid GL_AUTH_MODE: ' + mode);
   const profile = (env.GL_ENV || env.NODE_ENV || 'development').toLowerCase();
   const bind = env.GL_API_BIND || '127.0.0.1';
   const allowPublic = env.GL_ALLOW_PUBLIC_BIND === 'true';
+  const restricted = loopbackOnly(mode);
 
-  if (mode === 'local' && (profile === 'production' || env.GL_PRODUCTION === 'true')) {
-    throw new Error('Local auth bypass is rejected in production configuration');
+  if (restricted && (profile === 'production' || env.GL_PRODUCTION === 'true')) {
+    throw new Error(`${mode} auth mode is rejected in production configuration`);
   }
-  if (mode === 'local' && bind !== '127.0.0.1' && bind !== 'localhost' && !allowPublic) {
-    throw new Error('Local mode refuses non-loopback bind; set GL_ALLOW_PUBLIC_BIND=true only for reviewed lab use');
+  if (restricted && !LOOPBACK_BINDS.has(bind) && !allowPublic) {
+    throw new Error(`${mode} mode refuses non-loopback bind; set GL_ALLOW_PUBLIC_BIND=true only for reviewed lab use`);
   }
-  if (allowPublic && mode === 'local') {
-    console.warn('WARNING: GL_ALLOW_PUBLIC_BIND with local mode — never use on the public internet');
+  if (allowPublic && restricted) {
+    console.warn(`WARNING: GL_ALLOW_PUBLIC_BIND with ${mode} mode — never use on the public internet`);
   }
   return {mode, profile, bind};
+}
+
+/** Named `/dev/*` workspaces and dev artwork: anonymous local mode + GL_DEV_TOOLS=true + loopback bind. */
+export function devToolsEnabled(env = process.env) {
+  const mode = env.GL_AUTH_MODE || 'local';
+  const bind = env.GL_API_BIND || '127.0.0.1';
+  return mode === 'local' && env.GL_DEV_TOOLS === 'true' && LOOPBACK_BINDS.has(bind);
 }
 
 export function createPools(env = process.env) {
