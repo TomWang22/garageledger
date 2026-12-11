@@ -143,6 +143,7 @@ function ArtworkControls({carId, apiBase, mode = 'dev', csrfToken = null, hasLoc
 
 export function VehicleCard({
   car,
+  displayClass,
   blueprintSchedule,
   resolution,
   rankDisclosure,
@@ -163,7 +164,7 @@ export function VehicleCard({
   return (
     <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={carId || undefined}>
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
-      <VehicleIdentity car={car} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
+      <VehicleIdentity car={car} displayClass={displayClass} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
       <div className="vehicle-card-meta">
         {evoRecordedInstalled(car) ? (
           <span className="vehicle-evo" title="EVO installation recorded by import">Installed (import)</span>

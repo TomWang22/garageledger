@@ -4,9 +4,12 @@ import {after, before, test} from 'node:test';
 import {act, createElement, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createServer} from 'vite';
+import {pathForPage} from '../src/app-routes.js';
 import {catalogPolicyPrefKey} from '../src/catalog-policy-pref.js';
 import {collectionClassCounts, readCollectionSortPreference} from '../src/collection-page.js';
 import {empty, ingest} from '../src/model.js';
+import {useAnalyticsCollectionScope} from '../src/use-analytics-collection-scope.js';
+import {useAppRoute} from '../src/use-app-route.js';
 
 let server, CollectionPage, standardCompletion;
 before(async () => {
@@ -179,4 +182,83 @@ test('Collection selection survives every browsing filter and bulk select adds o
   await change('Filter by progression', 'locked_or_key');
   assert.equal(compareToggle('locked').disabled, true);
   assert.equal(button('Select filtered').disabled, true);
+});
+
+test('Analytics drill-downs show the resolved catalog class in cards and the table', async t => {
+  const state = ingest(empty(), {a9garage_export: 1, cars: [
+    {carId: 'catalog-only', car: 'Catalog Only', star: 2, upgStar: 0, locked: false},
+  ]});
+  const catalog = {'catalog-only': {class: 'D'}};
+  const before = structuredClone(state);
+  const {el, click} = await mount(t, () => createElement(CollectionPage, {
+    state, catalog, garage: state.cars, completionFilter: {kind: 'unlocked', classFilter: 'D'},
+  }));
+  const badge = () => el.querySelector('[data-car-id="catalog-only"] .class-badge');
+  assert.equal(badge().textContent, 'D');
+  await click('Compact cards');
+  assert.equal(badge().textContent, 'D');
+  await click('Table');
+  assert.equal(badge().textContent, 'D');
+  assert.equal(badge().getAttribute('aria-label'), 'Class D');
+  assert.deepEqual(state, before);
+});
+
+test('Analytics Collection scopes restore from history and on a fresh mount', async t => {
+  const {history, location} = window;
+  const originalUrl = location.href;
+  history.replaceState(null, '', '/app/overview?workspace=fixture');
+  t.after(() => history.replaceState(null, '', originalUrl));
+  const state = ingest(empty(), {a9garage_export: 1, cars: [
+    {carId: 'one', car: 'Test D', star: 2, upgStar: 0, locked: false, class: 'D'},
+    {carId: 'two', car: 'Test B', star: 2, upgStar: 0, locked: false, class: 'B'},
+  ]});
+  const catalog = {one: {class: 'D'}, two: {class: 'B'}};
+  const before = structuredClone(state);
+  function Workspace() {
+    const router = useAppRoute({ready: true, workspaceId: 'fixture'});
+    const [, setTab] = useState('Collection');
+    const [cls, setCls] = useState('All'), [search, setSearch] = useState('');
+    const {openCollectionFromAnalytics, collectionScopeProps} = useAnalyticsCollectionScope({
+      router, setTab, setCls, setSearch,
+      nav: (page, options) => {router.navigate(pathForPage(page), options); return true;},
+    });
+    return createElement('div', null,
+      ...['D', 'B'].map(classFilter => createElement('button', {
+        key: classFilter, onClick: () => openCollectionFromAnalytics({kind: 'unlocked', classFilter}),
+      }, `Open Class ${classFilter}`)),
+      router.page === 'My Garage' && createElement(CollectionPage, {
+        state, catalog, garage: state.cars, cars: state.cars, classFilter: cls, search,
+        onClassFilter: setCls, onSearch: setSearch, ...collectionScopeProps,
+      }),
+    );
+  }
+  const first = await mount(t, Workspace);
+  const chip = ({el}) => el.querySelector('.collection-scope-chip')?.getAttribute('aria-label');
+  const ids = ({el}) => [...el.querySelectorAll('[data-car-id]')].map(n => n.dataset.carId);
+  await first.click('Open Class D');
+  const classDUrl = location.href;
+  assert.equal(chip(first), 'Clear Analytics filter: Class D · Unlocked');
+  assert.deepEqual(ids(first), ['one']);
+  await first.click('Open Class B');
+  assert.equal(chip(first), 'Clear Analytics filter: Class B · Unlocked');
+  assert.deepEqual(ids(first), ['two']);
+  assert.notEqual(location.href, classDUrl, 'different scopes need distinct history URLs');
+
+  await act(async () => {
+    const done = new Promise(resolve => window.addEventListener('popstate', resolve, {once: true}));
+    history.back();
+    await done;
+  });
+  assert.equal(location.href, classDUrl);
+  assert.equal(location.search, '?workspace=fixture');
+  assert.equal(chip(first), 'Clear Analytics filter: Class D · Unlocked');
+  assert.deepEqual(ids(first), ['one']);
+
+  const reloaded = await mount(t, Workspace);
+  assert.equal(chip(reloaded), 'Clear Analytics filter: Class D · Unlocked');
+  assert.deepEqual(ids(reloaded), ['one']);
+  await reloaded.click('Clear Analytics filter: Class D · Unlocked');
+  assert.equal(location.hash, '');
+  assert.equal(chip(reloaded), undefined);
+  assert.deepEqual(state, before);
 });

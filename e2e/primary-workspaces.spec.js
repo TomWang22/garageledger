@@ -9,11 +9,8 @@ function navButton(page, name) {
 
 test.describe('GarageLedger primary workspaces', () => {
   test.beforeEach(async ({page}) => {
-    await page.addInitScript(() => {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('garageledger')) localStorage.removeItem(key);
-      }
-    });
+    // Playwright gives each test a fresh browser context. Leave its storage
+    // intact across reloads so persistence is exercised.
     await page.goto('/');
     await page.getByRole('button', {name: /Open local workspace/i}).click();
     await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
@@ -204,7 +201,7 @@ test.describe('GarageLedger primary workspaces', () => {
           raw: {carId: 'car-c', car: 'Gamma Test', star: 1, locked: false},
           active: true,
           status: 'draft',
-          class: 'C',
+          class: 'D',
           maxStars: 3,
           revision: 1,
           current: {rank: 1200, top_speed_mph: null, acceleration: 50, handling: 40, nitro: null},
@@ -262,11 +259,25 @@ test.describe('GarageLedger primary workspaces', () => {
     await page.getByLabel('Search cars').fill('');
 
     await navButton(page, 'Analytics').click();
+    await page.getByRole('button', {name: 'Class D · Not recorded gold-max: 1 car', exact: true}).click();
+    const classDChip = page.getByRole('button', {name: 'Clear Analytics filter: Class D · Not recorded gold-max'});
+    await expect(classDChip).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeVisible();
+    await navButton(page, 'Analytics').click();
     await page.getByRole('button', {name: 'Class B · Not recorded gold-max: 2 cars', exact: true}).click();
     await expect(page.locator('.collection-results strong')).toHaveText('2 cars');
     await expect(page.getByRole('heading', {name: 'Beta Test'})).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeHidden();
-    await page.getByRole('button', {name: 'Clear Analytics filter: Class B · Not recorded gold-max'}).click();
+    await page.goBack();
+    await expect(page.getByRole('heading', {name: 'Garage progression'})).toBeVisible();
+    await page.goBack();
+    await expect(classDChip).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeVisible();
+    await page.reload();
+    await expect(classDChip).toBeVisible();
+    await expect(page.locator('.collection-results strong')).toHaveText('1 car');
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeVisible();
+    await classDChip.click();
     await expect(page.locator('.collection-results strong')).toHaveText('3 cars');
 
     await navButton(page, 'Compare').click();

@@ -294,9 +294,19 @@ export function garageResourceSummary({cars = [], records = [], catalog = {}} = 
   const remainingCredits = emptyResource();
   function countBlueprints(car, ref) {
     const bp = blueprintProgression(car, ref);
-    if (isLocked(car) ? bp.unlock.kind === 'key' : bp.ownedStars !== null && bp.ownedStars === bp.maxStars) return;
-    addResource(blueprintShortfall, compatibleReference(ref)
-      ? (isLocked(car) ? bp.unlockShortfall : bp.nextShortfall) : null);
+    const compatible = compatibleReference(ref);
+    if (isLocked(car)) {
+      if (bp.unlock.kind !== 'key') addResource(blueprintShortfall, compatible ? bp.unlockShortfall : null);
+      return;
+    }
+
+    // The policy-selected catalog determines whether an unlocked car needs BP.
+    // A conflicting manual maximum cannot remove it from coverage.
+    const max = catalogMaxStars(ref);
+    const stars = starProgression(car, ref);
+    const agreed = compatible && (car.maxStars ?? max) === max;
+    if (agreed && stars === 'atMax') return;
+    addResource(blueprintShortfall, agreed && stars === 'belowMax' && bp.maxStars === max ? bp.nextShortfall : null);
   }
   for (const car of cars) {
     if (!isUnlocked(car)) continue;
