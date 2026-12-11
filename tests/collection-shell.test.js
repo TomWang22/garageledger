@@ -156,6 +156,12 @@ describe('Collection card progression', () => {
     assert.doesNotMatch(text, /Next|short|Ready|Gold-max|fully upgraded|Installed \(import\)/i);
   });
 
+  test('owned stars above the stated maximum need review, not a maxed label', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: 5}});
+    assert.match(text, /Check maximum stars/);
+    assert.doesNotMatch(text, /Maximum stars reached|Next|Ready to star up/);
+  });
+
   test('locked key cars disclose key ownership separately from the next star cost', () => {
     const locked = {...owner, raw: {...owner.raw, locked: true}};
     for (const keyOwned of [false, null]) {
