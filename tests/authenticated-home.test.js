@@ -23,8 +23,8 @@ test('home model exposes six distinct feature destinations', () => {
     [
       ['My Garage', 'My Garage', null],
       ['Car Compare', 'Compare', null],
-      ['Investment', 'Investment', null],
-      ['Configuration', 'My Garage', 'Completion'],
+      ['Investment Planner', 'Investment', null],
+      ['Configuration Center', 'My Garage', 'Completion'],
       ['Garage Analytics', 'Overview', null],
       ['Import & Review', 'Import & Review', null],
     ],

@@ -61,7 +61,7 @@ export function buildHomeCards({cars = [], talliesSlice = {}} = {}) {
     },
     {
       id: 'investment',
-      title: 'Investment',
+      title: 'Investment Planner',
       description: 'Plan parts and upgrades without filling unknown costs.',
       hrefPage: 'Investment',
       accent: 'gold',
@@ -70,7 +70,7 @@ export function buildHomeCards({cars = [], talliesSlice = {}} = {}) {
     },
     {
       id: 'configuration',
-      title: 'Configuration',
+      title: 'Configuration Center',
       description: 'Review installed-upgrade records in Garage Completion.',
       hrefPage: 'My Garage',
       hrefTab: 'Completion',
