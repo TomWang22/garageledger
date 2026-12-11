@@ -366,6 +366,14 @@ test('workspace wires primary pages, Home content, and landing garage actions to
   assert.doesNotMatch(main, /openLocal\('Overview'\)/);
 });
 
+test('local-account landing offers Sign in when signed out and Open Home when signed in', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /local\.session\?\{label:'Open Home',onClick:\(\)=>go\('Home'\)\}:\{label:'Sign in'/);
+  assert.match(main, /local\.session\?\[\{label:'Open Home',primary:true,onClick:\(\)=>go\('Home'\)\}\]:\[\{label:'Sign in',primary:true/);
+  assert.match(main, /label:'First-time setup',onClick:\(\)=>go\('Setup'\)/);
+  assert.doesNotMatch(main, /Open garage|Open your garage/);
+});
+
 test('landing shows marketing previews only, with original artwork and no remote images', () => {
   const landing = fs.readFileSync(new URL('../src/LandingPage.jsx', import.meta.url), 'utf8');
   assert.match(landing, /Collection/);
