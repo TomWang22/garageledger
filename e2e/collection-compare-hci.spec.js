@@ -241,7 +241,7 @@ test('collection auto labels, placeholders, and keyboard compare deltas', async 
   await expect(page.getByText(/Saved locally/i)).toBeVisible();
 
   await navButton(page, 'My Garage').click();
-  await expect(page.getByRole('button', {name: 'Auto', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.collection-advanced summary')).toContainText('Auto');
   await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
   await expect(page.locator('.vehicle-artwork-placeholder').first()).toBeVisible();
   // Auto order: verified current first; Alpha's empty-parts candidate is only an estimate.
@@ -317,6 +317,7 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
   await expect(page.locator('.refresh-note')).toHaveCount(0);
   await expect(page.getByLabel('Search cars')).toBeVisible();
   await expect(page.locator('.vehicle-config', {hasText: 'Unconfirmed'})).toHaveCount(3);
+  await page.locator('.collection-advanced summary').click();
   await page.getByRole('button', {name: 'Refresh…', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: 'Refresh calculated candidates'});
   await expect(dialog).toBeVisible();
@@ -384,7 +385,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   }
 
   async function calculatedName(classLetter) {
-    await page.getByRole('button', {name: classLetter, exact: true}).click();
+    await page.getByRole('button', {name: new RegExp(`^Class ${classLetter} \\(`)}).click();
     const card = page.locator('article.vehicle-card', {
       has: page.locator('.vehicle-source', {hasText: CANDIDATE_SOURCE_LABEL}),
     }).first();
@@ -408,9 +409,11 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
 
   await openWorkspace(ACCEPT);
   await openCollection();
+  await page.locator('.collection-advanced summary').click();
   await page.getByLabel('Collection reference catalog policy').selectOption({label: 'ASEC-only profiles'});
+  await page.locator('.collection-advanced summary').click();
   await expect(page.locator('.vehicle-source', {hasText: CANDIDATE_SOURCE_LABEL}).first()).toBeVisible();
-  await page.getByRole('button', {name: 'All', exact: true}).click();
+  await page.getByRole('button', {name: /^All classes \(/}).click();
   await page.screenshot({path: path.join(SHOT_DIR, '02-collection-accept-multiclass.png')});
 
   const picked = [];
