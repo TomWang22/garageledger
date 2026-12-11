@@ -1,6 +1,11 @@
-import test from 'node:test';
+import test, {after, before, describe} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createServer} from 'vite';
+import {recordBlueprintInventory} from '../src/blueprint-inventory.js';
+import {parseBpString} from '../src/blueprint-schedule.js';
 import {
   COLLECTION_MODE_PREF_KEY,
   readCollectionMode,
@@ -80,6 +85,110 @@ function goldReference(id, rank) {
     },
   };
 }
+
+describe('Collection card progression', () => {
+  let vite, CollectionPage, VehicleCard;
+  before(async () => {
+    vite = await createServer({configFile: false, server: {middlewareMode: true, hmr: false, watch: null, ws: false}});
+    ({CollectionPage} = await vite.ssrLoadModule('/src/CollectionPage.jsx'));
+    ({VehicleCard} = await vite.ssrLoadModule('/src/VehicleCard.jsx'));
+  });
+  after(async () => { await vite?.close(); });
+
+  const owner = {
+    ...car('example', 'Example', 'B', null),
+    raw: {carId: 'example', car: 'Example', star: 2, upgStar: 0, locked: false, manualRank: 1234},
+    maxStars: 4,
+  };
+  const schedule = parseBpString('KEY / 30 / 60 / 75');
+  const wallet = (balance, record = owner, keyOwned = null) =>
+    recordBlueprintInventory(record, {balance, keyOwned}, '2026-12-11T00:00:00Z');
+  function content(element) {
+    const markup = renderToStaticMarkup(element).match(/<article\b[^>]*>[\s\S]*?<\/article>/)[0];
+    return {markup, text: markup.replace(/<[^>]*>/g, '')};
+  }
+  function pageCard(record, selectedSchedule = schedule) {
+    const catalog = {example: {max_stars: 4, raw: {blueprint_schedule: selectedSchedule}}};
+    return content(createElement(CollectionPage, {cars: [record], catalog}));
+  }
+  const render = (record, blueprintSchedule = schedule) =>
+    content(createElement(VehicleCard, {car: record, blueprintSchedule}));
+
+  test('shows owned stars, incremental cost, shortfall and a secondary Stock reference', () => {
+    const {text, markup} = pageCard(wallet(23, {...owner, raw: {...owner.raw, evo: true}}));
+    assert.match(text, /★★☆☆\s*2\/4/);
+    assert.match(markup, /aria-label="2 of 4 stars owned"/);
+    assert.match(text, /Next 3★.*23\/60 BP.*37 short/);
+    assert.match(text, /Upgrade reference · Stock/);
+    assert.doesNotMatch(text, /Profile 0|Owned2|Ready/);
+    assert.match(markup, /var\(--gl-class-b\)/);
+    assert.match(text, /Rank 1234 · Imported/);
+    assert.match(text, /Installed \(import\)/);
+  });
+
+  test('zeros, unknown and stale inventory give different reports for the same cost', () => {
+    const zero = render(wallet(0)).text;
+    assert.match(zero, /0\/60 BP.*60 short/);
+    const missing = render(owner).text;
+    assert.match(missing, /60 BP/);
+    assert.match(missing, /BP balance unknown/);
+    assert.doesNotMatch(missing, /0\/60|short|Ready/);
+    const stale = render({...wallet(99), blueprintInventoryObservedLocked: null}).text;
+    assert.match(stale, /re-record inventory/i);
+    assert.doesNotMatch(stale, /99\/60|short|Ready/);
+  });
+
+  test('uses the selected schedule and withholds readiness for missing or disputed costs', () => {
+    assert.match(pageCard(wallet(50), parseBpString('KEY / 30 / 50 / 75')).text, /50\/50 BP.*Ready to star up/);
+    for (const reference of [null, {...schedule, conflicts: [{path: 'star3'}]}]) {
+      const {text} = pageCard(wallet(99), reference);
+      assert.match(text, /99 BP/);
+      assert.match(text, /BP requirement review/);
+      assert.doesNotMatch(text, /Ready|short|\/60 BP/);
+    }
+  });
+
+  test('maximum stars is not evidence of full upgrades, gold-max or EVO', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: 4, upgStar: 1}});
+    assert.match(text, /★★★★\s*4\/4/);
+    assert.match(text, /Maximum stars reached/);
+    assert.match(text, /Upgrade reference · Profile 1/);
+    assert.doesNotMatch(text, /Next|short|Ready|Gold-max|fully upgraded|Installed \(import\)/i);
+  });
+
+  test('locked key cars disclose key ownership separately from the next star cost', () => {
+    const locked = {...owner, raw: {...owner.raw, locked: true}};
+    for (const keyOwned of [false, null]) {
+      const {text} = render(wallet(60, locked, keyOwned));
+      assert.match(text, /60\/60 BP/);
+      assert.match(text, /Locked/);
+      assert.match(text, keyOwned === false ? /key not owned/i : /key ownership unknown/i);
+      assert.doesNotMatch(text, /Ready to star up|Ready to unlock/);
+    }
+    const zeroStars = {...owner, raw: {...locked.raw, star: 0}};
+    const {text} = render(wallet(null, zeroStars, true));
+    assert.match(text, /Ready to unlock/);
+    assert.doesNotMatch(text, /BP requirement review|Ready to star up/);
+  });
+
+  test('a locked car can still need unlock blueprints at maximum stars', () => {
+    const locked = {...owner, raw: {...owner.raw, locked: true, star: 4}};
+    const reference = parseBpString('15 / 30 / 60 / 75');
+    const {text} = render(wallet(5, locked), reference);
+    assert.match(text, /Maximum stars reached/);
+    assert.match(text, /Locked.*unlock.*10 short/i);
+    assert.doesNotMatch(text, /Next|Ready to star up|Ready to unlock/);
+  });
+
+  test('missing owned or maximum stars are not rendered as zero', () => {
+    const {text} = render({...owner, raw: {...owner.raw, star: null}});
+    assert.match(text, /—\/4/);
+    assert.doesNotMatch(text, /[★☆]|Next 1|Maximum stars reached/);
+    const unknownMax = render({...owner, maxStars: null}, null).text;
+    assert.match(unknownMax, /2\/—/);
+    assert.doesNotMatch(unknownMax, /☆|Maximum stars reached/);
+  });
+});
 
 test('workspace identity labels lab slots; signed-in accounts carry no lab label', () => {
   assert.equal(workspaceIdentityLabel({session: {user: {id: 'u'}}, workspaceId: 'personal-garage'}), null);

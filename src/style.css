@@ -323,6 +323,13 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   font-variant-numeric:tabular-nums
 }
 .vehicle-stars small{display:block;font-weight:500;letter-spacing:.04em;text-transform:uppercase}
+.vehicle-progression{display:grid;gap:2px;font-size:var(--gl-font-sm);line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.progression-stars{display:flex;align-items:baseline;gap:var(--gl-space-2);font-size:var(--gl-font-lg)}
+.progression-stars b{color:var(--gl-text);font-size:var(--gl-font-sm)}
+.progression-ready{
+  display:inline-block;padding:0 6px;border:1px solid currentColor;border-radius:999px;
+  color:var(--gl-positive);font-size:var(--gl-font-xs);font-weight:700
+}
 .vehicle-card-meta{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:4px;min-height:0}
 .vehicle-source,.vehicle-source-note,.vehicle-config{
   display:inline-flex;align-items:center;max-width:100%;
@@ -517,7 +524,7 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cards.collection-grid[data-density="compact"] .vehicle-stat{min-height:1.75rem;padding:2px 0}
 .cards.collection-grid[data-density="compact"] .vehicle-card-meta{gap:3px}
 .cards.collection-grid[data-density="compact"] .vehicle-title{font-size:var(--gl-font-md)}
-.cards.collection-grid[data-density="compact"] .vehicle-stars{gap:4px;font-size:12px}
+.cards.collection-grid[data-density="compact"] .vehicle-progression{gap:1px;font-size:12px}
 .cards.collection-grid[data-density="compact"] .vehicle-card-actions button{padding:6px 8px}
 
 /* Authenticated Home */

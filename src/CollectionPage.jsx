@@ -231,6 +231,7 @@ export function CollectionPage({
             <VehicleCard
               key={car.raw.carId}
               car={car}
+              blueprintSchedule={catalog?.[car.raw.carId]?.raw?.blueprint_schedule}
               resolution={resolution}
               rankDisclosure={garageRank}
               registry={registry}
