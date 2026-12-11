@@ -3,7 +3,7 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {resolveBlueprintProgression} from '../src/blueprint-progression.js';
 import {evoRecordedInstalled} from '../src/collection-evo.js';
-import {sortCollectionCars} from '../src/collection-page.js';
+import {matchesGarageFilters, sortCollectionCars} from '../src/collection-page.js';
 import {empty, ingest} from '../src/model.js';
 
 function smallGarage() {
@@ -73,7 +73,7 @@ test('browse, compare and edit the same sorted roster without writing workspace 
   await capture('02-advanced-panel');
   await page.getByLabel('Collection reference catalog policy').selectOption('asec_only');
   await summary.click();
-  const sClass = roster.filter(c => c.class === 'S');
+  const sClass = roster.filter(c => matchesGarageFilters(c, 'S', '', state.catalogViews.asec));
   await button(`Class S (${sClass.length})`).click();
   const expected = sortCollectionCars(sClass, 'Auto', state.catalogViews.asec, 'garage_rank', 'desc').map(({car}) => car.raw.carId);
   expect(await ids(cards)).toEqual(expected);

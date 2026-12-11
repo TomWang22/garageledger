@@ -109,33 +109,36 @@ export function CollectionPage({
   );
   const scope = inventoryView || (scopedRoster ? 'Analytics results' : lockedView ? 'locked / key' : 'unlocked');
   const counts = useMemo(() => {
-    if (scope === 'locked') return collectionClassCounts(currentLockedCars(state));
+    if (scope === 'locked') return collectionClassCounts(currentLockedCars(state), catalog);
     if (scope === 'Analytics results') return collectionClassCounts(scopedRoster, catalog);
     if (scope === 'locked / key') {
-      return collectionClassCounts(filterCollectionProgression(roster, catalog, {filter: 'locked_or_key', state}));
+      return collectionClassCounts(filterCollectionProgression(roster, catalog, {filter: 'locked_or_key', state}), catalog);
     }
-    return collectionClassCounts(roster);
+    return collectionClassCounts(roster, catalog);
   }, [roster, scopedRoster, catalog, scope, state]);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi, {mode: artworkMode});
   const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const filteredRoster = useMemo(
+    () => roster.filter(car => matchesGarageFilters(car, classFilter, search, catalog)),
+    [roster, classFilter, search, catalog],
+  );
   const cars = useMemo(() => {
     if (scopedRoster) {
       const refined = scopedRoster.filter(car => matchesGarageFilters(car, classFilter, search, catalog));
       return filterCollectionProgression(refined, catalog, {filter: progressionFilter});
     }
-    return filterCollectionProgression(activeCars, catalog, {filter: progressionFilter, state, classFilter, search});
-  }, [scopedRoster, activeCars, catalog, progressionFilter, state, classFilter, search]);
+    return filterCollectionProgression(filteredRoster, catalog, {filter: progressionFilter, state, classFilter, search});
+  }, [scopedRoster, filteredRoster, catalog, progressionFilter, state, classFilter, search]);
   const evoCount = useMemo(() => cars.filter(evoRecordedInstalled).length, [cars]);
   const evoFilteredCars = useMemo(
     () => evoOnly ? cars.filter(evoRecordedInstalled) : cars,
     [cars, evoOnly],
   );
-  const classCatalog = completionFilter ? catalog : undefined;
   const rows = useMemo(
-    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, classCatalog),
-    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, classCatalog],
+    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
+    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
   );
   const selectedIds = new Set(selection);
   const visibleIds = new Set(evoFilteredCars.map(car => car.raw.carId));
@@ -191,7 +194,7 @@ export function CollectionPage({
 
   const facets = <CollectionFilters counts={counts} scope={scope}
     classFilter={classFilter} onClassFilter={onClassFilter} search={search} onSearch={onSearch} />;
-  if (inventoryView) return <>{facets}<BlueprintInventoryQueue cars={activeCars} state={state} catalog={catalog}
+  if (inventoryView) return <>{facets}<BlueprintInventoryQueue cars={filteredRoster} state={state} catalog={catalog}
     classFilter={classFilter} search={search} draftState={inventoryDrafts} onCommit={onCommit} locked={inventoryView === 'locked'}
     onLocked={locked => setInventoryView(locked ? 'locked' : 'unlocked')} onClose={() => setInventoryView(null)} /></>;
 
