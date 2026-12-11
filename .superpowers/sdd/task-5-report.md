@@ -1,35 +1,32 @@
-# Task 5 Report: Public Landing CTA (Option A)
+# Task 5 report — Compare Auto best-available default
 
 ## Status
 
-Implemented Option A for the `local_account` public landing page:
+Complete. Compare now defaults universally to `auto_vs_auto` when no saved preference
+exists and persists every explicit valid mode in localStorage. Each Auto side delegates to
+Collection's `resolveCollectionStats(..., {mode: 'Auto'})`, preserving one coherent source
+per vehicle, null unknowns, and manual rank as a separate imported value.
 
-- Signed-out visitors see **Sign in** as the header and primary hero CTA.
-- **First-time setup** remains available when `bootstrapRequired` is true.
-- Signed-in visitors remain on `/` and see **Open Home** in both CTA locations.
-- Both **Open Home** actions call `go('Home')`, which routes to `/app`.
-- The existing branded feature-discovery landing remains unchanged and receives no garage state, counts, catalog, or authenticated API payloads.
-- Existing login return-path behavior was not changed.
-
-No `LandingPage.jsx` polish was needed after adopting the locked **Open Home** copy.
-
-## Tests
-
-- Added a focused collection-shell assertion for signed-out and signed-in CTA labels/actions.
-- Confirmed the new assertion failed against the old **Open garage** / **Open your garage →** copy before implementation.
-- `node --test tests/collection-shell.test.js tests/app-routes.test.js`: 27 passed, 0 failed.
-- `npm run build`: passed (existing Vite chunk-size warning only).
-- `git diff --check`: passed.
-
-## Concerns
-
-The full baseline `npm test` run has two pre-existing, unrelated compare-layout failures:
-
-- `compare rows share one value edge when any delta is shown`
-- `two- and four-vehicle compare rows line up`
-
-Baseline result was 507 passed and 2 failed before Task 5 changes. The focused landing/routing suite is green.
+Cards, tables, and heatmaps disclose the friendly evidence source, in-game verification
+status, and configuration-confirmation status as separate axes. Numeric deltas remain
+available across different Auto sources with an explicit warning that they are not
+independently verified in-game differences. All prior modes remain available.
 
 ## Commit
 
-`fix(landing): Open Home CTA for signed-in visitors on public /`
+- `bdf6abb feat(compare): default to best available evidence`
+
+## TDD and verification
+
+- RED: focused tests failed for the missing Auto mode, preference helpers, evidence axes,
+  and mixed-source disclosure.
+- GREEN: focused Compare suite — 21 passed, 0 failed.
+- Full sequential unit suite — 541 passed, 0 failed.
+- Production build — passed; existing >500 kB chunk advisory only.
+- `git diff --check` — passed before commit.
+
+## Concerns
+
+The default parallel `npm test` run intermittently crashed two concurrent headless Chromium
+processes with `SIGSEGV`; both browser tests passed focused, and the complete suite passed
+with `--test-concurrency=1`. No product-code failure remains.
