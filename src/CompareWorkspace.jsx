@@ -71,9 +71,12 @@ function CompareResults({
   }
 
   function sorted() {
+    const sortValue = (car) => compareValue(car, catalog, mode, sortKey, {
+      asBaseline: opposite && car.raw.carId === baseline?.raw.carId,
+    }).value;
     return [...selected].sort((a, b) => {
-      const av = compareValue(a, catalog, mode, sortKey).value;
-      const bv = compareValue(b, catalog, mode, sortKey).value;
+      const av = sortValue(a);
+      const bv = sortValue(b);
       if (av == null && bv == null) return a.raw.car.localeCompare(b.raw.car);
       if (av == null) return 1;
       if (bv == null) return -1;
