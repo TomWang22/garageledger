@@ -29,7 +29,7 @@ function currentVerifiedRank(car) {
 }
 
 function calculatedRank(car, catalog, displayMode) {
-  const resolution = resolveCollectionStats(car, {catalog, mode: displayMode});
+  const resolution = resolveCollectionStats(car, {catalog, mode: 'Calculated'});
   const rank = resolution?.stats?.rank;
   if (!finite(rank)) return null;
   switch (resolution.source) {
@@ -37,8 +37,12 @@ function calculatedRank(car, catalog, displayMode) {
       return result(rank, 'installed_calculation');
     case 'reference_endpoint':
       return result(rank, 'exact_reference_endpoint');
-    case 'reference_estimate':
-      return result(rank, 'reference_estimate');
+    case 'reference_estimate': {
+      const estimateVisible = displayMode === 'Calculated'
+        || (displayMode === 'Auto'
+          && resolveCollectionStats(car, {catalog, mode: 'Auto'}).source === 'reference_estimate');
+      return estimateVisible ? result(rank, 'reference_estimate') : null;
+    }
     case 'verified':
     case 'tracker':
     case 'reference_stock':

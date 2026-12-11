@@ -122,17 +122,24 @@ test('finite imported manual rank wins over supported calculated evidence', () =
   });
 });
 
-test('supported exact endpoint rank is used when verified and manual ranks are absent', () => {
-  const result = resolveGarageRank(car({candidateRank: 2000}), {catalog, displayMode: 'Auto'});
-
-  assert.deepEqual(result, {
+test('supported exact endpoint rank is independent of Collection display mode', () => {
+  const subject = car({candidateRank: 2000});
+  const expected = {
     rank: 2000,
     source: 'exact_reference_endpoint',
     label: 'Exact reference',
-  });
+  };
+
+  for (const displayMode of ['Auto', 'Tracker', 'Verified', 'Stock', 'Gold-max']) {
+    assert.deepEqual(
+      resolveGarageRank(subject, {catalog, displayMode}),
+      expected,
+      displayMode,
+    );
+  }
 });
 
-test('supported installed-configuration calculation keeps its distinct source', () => {
+test('supported installed-configuration rank is independent of Collection display mode', () => {
   const ref = reference();
   ref.raw.upgrade_costs.push(
     {metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 2},
@@ -150,14 +157,17 @@ test('supported installed-configuration calculation keeps its distinct source', 
     endpoint: 'star_profile_2',
   }];
 
-  assert.deepEqual(resolveGarageRank(subject, {
-    catalog: {'car-1': ref},
-    displayMode: 'Auto',
-  }), {
+  const expected = {
     rank: 1980,
     source: 'installed_calculation',
     label: 'Installed calc',
-  });
+  };
+  for (const displayMode of ['Auto', 'Tracker', 'Verified', 'Stock', 'Gold-max']) {
+    assert.deepEqual(resolveGarageRank(subject, {
+      catalog: {'car-1': ref},
+      displayMode,
+    }), expected, displayMode);
+  }
 });
 
 test('reference estimate is used only when the active display mode exposes it', () => {
