@@ -60,3 +60,41 @@ That tarball includes `owners/account-<uuid>/` trees and the shared lab assets d
 - Configuration / blueprint edits do not touch the image registry.
 - Cross-account isolation: account B receives `404`/`empty` for account A’s car ids; never a foreign file body.
 - Vite denies `/private/*` (see `vite.config.js`).
+
+## Isolated end-to-end recovery rehearsal
+
+Run the HTTP rehearsal with the isolated stack’s database environment. To keep the
+synthetic archive and extracted copy, set `GL_ARTWORK_REHEARSAL_DIR` to an
+existing parent directory; each run makes a new `gl-artwork-recovery-*`
+subdirectory. Without the variable all files are temporary.
+
+```sh
+GL_DB_PORT=5556 GL_ARTWORK_REHEARSAL_DIR="$HOME/GarageLedger-Backups" \
+  node --env-file="$HOME/GarageLedger-Backups/ops/isolated-accept-stack.env" \
+  --test tests/integration/owner-artwork.test.js
+```
+
+The test bootstraps a disposable owner, uploads a synthetic WebP with authenticated
+`PUT /artwork/bmw-i8-roadster`, and stops the source API. It archives only that
+owner’s `private/image-registry/owners/account-<uuid>/` tree, including
+`registry.json` and `assets/local/bmw-i8-roadster.webp`. It starts a second API
+with a fresh working directory and the same disposable database schema. After a
+fresh login confirms the original account UUID, GET must return `404` before
+extraction and `200` with the original bytes and `image/webp` after extraction.
+A second authenticated account must still get `404` and an empty manifest.
+
+Verified on 2026-12-11, PG **5556** only:
+
+- Disposable schema: `gl_account_test_62da8db391ff` (dropped after verification).
+- Owner tree: `private/image-registry/owners/account-651922e6-c7e4-4dd3-a0e7-f74225d2ec5a/`.
+- Archive: `~/GarageLedger-Backups/gl-artwork-recovery-jNI4Np/owner-artwork.tar.gz`.
+- Extracted copy: `~/GarageLedger-Backups/gl-artwork-recovery-jNI4Np/restore/`.
+- Owner GET: `404` → `200`; manifest: `bmw-i8-roadster`. Other-account GET: `404`; manifest: empty.
+- Restored WebP SHA-256: `bd25bde9fc4427cd6f3babcb8f888fe6174ca48881c103e243d4c6f83f30aab6`.
+
+This rehearses filesystem recovery, not database recovery. For a full recovery,
+restore the matching PostgreSQL dump into an isolated database so the original
+account UUID is available before restoring its registry. An account re-created
+with the same username but a different UUID will not see the restored files.
+No sealed backup sets, live PostgreSQL ports, or operator credentials were used
+in this rehearsal.

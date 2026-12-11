@@ -3,10 +3,15 @@
  * Never touches live personal-garage / tw5126.
  */
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join, relative} from 'node:path';
 import test from 'node:test';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, startApi} from '../helpers/local-account-fixture.js';
 import {hashPassword} from '../../server/password-auth.mjs';
-import {MAX_ARTWORK_BYTES} from '../../src/artwork-import.js';
+import {MAX_ARTWORK_BYTES, ownerArtworkDirectory} from '../../src/artwork-import.js';
 
 const OWNER_PASSWORD = 'artwork owner passphrase 2026';
 const OTHER_PASSWORD = 'artwork other passphrase 2026';
@@ -49,9 +54,9 @@ function client(base) {
   };
 }
 
-test('owner artwork upload, replace, remove, isolation, and validation', async () => {
+test('owner artwork upload, replace, remove, isolation, and validation', async (t) => {
   if (!process.env.GL_DB_PASSWORD) {
-    test.skip('Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
+    t.skip('Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
     return;
   }
   const db = await createIsolatedSchema();
@@ -151,5 +156,90 @@ test('owner artwork upload, replace, remove, isolation, and validation', async (
   } finally {
     await api.stop();
     await db.drop();
+  }
+});
+
+test('owner artwork archive restores only to the same authenticated account', async (t) => {
+  if (!process.env.GL_DB_PASSWORD) {
+    t.skip('Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
+    return;
+  }
+  const db = await createIsolatedSchema();
+  t.after(() => db.drop());
+  const source = await mkdtemp(join(tmpdir(), 'gl-artwork-source-'));
+  t.after(() => rm(source, {recursive: true, force: true}));
+  const retainIn = process.env.GL_ARTWORK_REHEARSAL_DIR;
+  const rehearsal = await mkdtemp(join(retainIn || tmpdir(), 'gl-artwork-recovery-'));
+  if (!retainIn) t.after(() => rm(rehearsal, {recursive: true, force: true}));
+  const archive = join(rehearsal, 'owner-artwork.tar.gz');
+  const restore = join(rehearsal, 'restore');
+  const carId = 'bmw-i8-roadster';
+  const route = `/artwork/${carId}`;
+  const ownerLogin = {username: 'rehearsal_owner', password: OWNER_PASSWORD};
+  const otherLogin = {username: 'rehearsal_other', password: OTHER_PASSWORD};
+
+  let ownerKey;
+  const originalApi = await startApi(db.schema, {}, {cwd: source});
+  try {
+    const owner = client(originalApi.base);
+    const boot = await owner.call('/auth/bootstrap', {
+      method: 'POST',
+      body: {...ownerLogin, bootstrapToken: BOOTSTRAP_TOKEN},
+    });
+    assert.equal(boot.status, 201);
+    ownerKey = boot.body.ownerKey;
+    owner.adopt(boot);
+    const put = await owner.call(route, {
+      method: 'PUT',
+      body: WEBP_A,
+      raw: true,
+      contentType: 'image/webp',
+      headers: {'X-Artwork-Rights': 'affirmed'},
+    });
+    assert.equal(put.status, 200);
+    assert.deepEqual((await owner.call(route)).bytes, WEBP_A);
+    await db.pool.query('INSERT INTO accounts(username, password_hash) VALUES ($1, $2)', [
+      otherLogin.username, await hashPassword(otherLogin.password),
+    ]);
+  } finally {
+    await originalApi.stop();
+  }
+
+  const ownerPath = relative(source, ownerArtworkDirectory(ownerKey, source));
+  execFileSync('tar', ['-czf', archive, '-C', source, ownerPath]);
+  const entries = execFileSync('tar', ['-tzf', archive], {encoding: 'utf8'}).trim().split('\n');
+  assert.ok(entries.includes(`${ownerPath}/registry.json`));
+  assert.ok(entries.includes(`${ownerPath}/assets/local/${carId}.webp`));
+  assert.ok(entries.every((entry) => entry.startsWith(`${ownerPath}/`)));
+
+  await mkdir(restore);
+  const restoredApi = await startApi(db.schema, {}, {cwd: restore});
+  try {
+    const owner = client(restoredApi.base);
+    const login = await owner.call('/auth/login', {method: 'POST', body: ownerLogin});
+    assert.equal(login.status, 200);
+    assert.equal(login.body.ownerKey, ownerKey);
+    owner.adopt(login);
+    assert.equal((await owner.call(route)).status, 404);
+
+    execFileSync('tar', ['-xzf', archive, '-C', restore]);
+    const restored = await owner.call(route);
+    assert.equal(restored.status, 200);
+    assert.equal(restored.headers.get('content-type'), 'image/webp');
+    assert.deepEqual(restored.bytes, WEBP_A);
+    assert.deepEqual((await owner.call('/artwork-manifest')).body.carIds, [carId]);
+
+    const other = client(restoredApi.base);
+    const otherSession = await other.call('/auth/login', {method: 'POST', body: otherLogin});
+    assert.equal(otherSession.status, 200);
+    assert.notEqual(otherSession.body.ownerKey, ownerKey);
+    other.adopt(otherSession);
+    assert.equal((await other.call(route)).status, 404);
+    assert.deepEqual((await other.call('/artwork-manifest')).body.carIds, []);
+    t.diagnostic(`PG 5556 schema ${db.schema}; owner path ${ownerPath}`);
+    t.diagnostic(`Archive ${archive}; extracted at ${restore}`);
+    t.diagnostic(`Owner GET 404 → 200; other GET 404; WebP SHA-256 ${createHash('sha256').update(restored.bytes).digest('hex')}`);
+  } finally {
+    await restoredApi.stop();
   }
 });
