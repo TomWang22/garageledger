@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty, ingest, save} from '../src/model.js';
-import {compareValue, resolveCompareSide, COMPARE_MODES} from '../src/compare-modes.js';
+import {
+  COMPARE_MODE_PREF_KEY,
+  COMPARE_MODES,
+  compareValue,
+  readCompareMode,
+  resolveCompareSide,
+  writeCompareMode,
+} from '../src/compare-modes.js';
 
 const stock = {rank: 1000, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30};
 const gold = {rank: 4000, top_speed_mph: 230, acceleration: 90, handling: 70, nitro: 60};
@@ -31,6 +38,7 @@ function carWithCurrent() {
 
 test('compare modes are exhaustive list', () => {
   assert.deepEqual(COMPARE_MODES, [
+    'auto_vs_auto',
     'current_vs_current',
     'current_vs_stock',
     'current_vs_gold_max',
@@ -41,6 +49,63 @@ test('compare modes are exhaustive list', () => {
     'current_vs_tracker',
     'current_vs_calculated',
   ]);
+});
+
+test('compare mode defaults to Auto and persists an explicit valid preference', () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  assert.equal(COMPARE_MODE_PREF_KEY, 'garageledger.ui.compareMode.v1');
+  assert.equal(readCompareMode(storage), 'auto_vs_auto');
+  assert.equal(writeCompareMode('tracker_vs_tracker', storage), 'tracker_vs_tracker');
+  assert.equal(readCompareMode(storage), 'tracker_vs_tracker');
+  values.set(COMPARE_MODE_PREF_KEY, 'invalid');
+  assert.equal(readCompareMode(storage), 'auto_vs_auto');
+  assert.equal(writeCompareMode('invalid', storage), 'auto_vs_auto');
+});
+
+test('compare mode preference ignores unavailable storage', () => {
+  const storage = {
+    getItem() {
+      throw new Error('denied');
+    },
+    setItem() {
+      throw new Error('denied');
+    },
+  };
+  assert.equal(readCompareMode(storage), 'auto_vs_auto');
+  assert.equal(writeCompareMode('current_vs_current', storage), 'current_vs_current');
+});
+
+test('Auto compare resolves each vehicle through the Collection Auto path', () => {
+  const verified = carWithCurrent();
+  const imported = ingest(empty(), {
+    a9garage_export: 1,
+    cars: [{carId: 'car-1', car: 'Car', locked: false, star: 5, upgStar: 5, evo: false, oc: false}],
+  }).cars[0];
+  imported.displayCapture = {
+    revision: imported.revision,
+    parsed: {
+      speed_unit: 'mph',
+      metrics: {
+        top_speed: {stock: 200, displayed: 205, additional: null, ambiguous: false, extras: []},
+        acceleration: {stock: 70, displayed: 72, additional: null, ambiguous: false, extras: []},
+        handling: {stock: 40, displayed: 42, additional: null, ambiguous: false, extras: []},
+        nitro: {stock: 30, displayed: 32, additional: null, ambiguous: false, extras: []},
+      },
+      field_issues: {},
+    },
+  };
+
+  const verifiedSide = resolveCompareSide(verified, catalog, 'subject', 'auto_vs_auto');
+  assert.equal(verifiedSide.source, 'verified');
+  assert.equal(verifiedSide.stats.top_speed_mph, 210);
+  const trackerSide = resolveCompareSide(imported, catalog, 'subject', 'auto_vs_auto');
+  assert.equal(trackerSide.source, 'tracker');
+  assert.equal(trackerSide.stats.top_speed_mph, 205);
+  assert.equal(trackerSide.stats.rank, null);
 });
 
 test('tracker and calculated modes do not claim verified current', () => {

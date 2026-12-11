@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty, ingest, save} from '../src/model.js';
 import {compareDelta, compareValue} from '../src/compare-modes.js';
-import {compareCardResolution, compareLayoutRow} from '../src/compare-resolution.js';
+import {
+  MIXED_SOURCE_DELTA_DISCLOSURE,
+  compareCardResolution,
+  compareLayoutRow,
+} from '../src/compare-resolution.js';
 
 const stock = {rank: 1000, top_speed_mph: 200, acceleration: 70, handling: 40, nitro: 30};
 const gold = {rank: 4000, top_speed_mph: 230, acceleration: 90, handling: 70, nitro: 60};
@@ -132,6 +136,50 @@ function twoCars() {
   beta.displayCapture = capture(beta.revision, {top_speed: 200, acceleration: 70, handling: 40, nitro: 30});
   return {alpha, beta};
 }
+
+test('Auto compare exposes source, verification, and configuration confirmation as separate axes', () => {
+  const {alpha, beta} = twoCars();
+  alpha.configurationConfirmation = {
+    kind: 'acceptance_tooling_selected_profile_configuration',
+    revision: alpha.revision,
+  };
+  beta.status = 'missing';
+  beta.current = null;
+  beta.configurationConfirmation = {
+    kind: 'user_confirmed_selected_profile_configuration',
+    revision: beta.revision,
+  };
+
+  const verified = compareCardResolution(alpha, {}, 'auto_vs_auto');
+  assert.equal(verified.source, 'verified');
+  assert.equal(verified.label, 'Verified');
+  assert.equal(verified.verification.label, 'Verified in-game');
+  assert.equal(verified.confirmation.label, 'Pending confirmation');
+
+  const tracker = compareCardResolution(beta, {}, 'auto_vs_auto');
+  assert.equal(tracker.source, 'tracker');
+  assert.equal(tracker.label, 'Tracker');
+  assert.equal(tracker.verification.label, 'Not independently verified in-game');
+  assert.equal(tracker.confirmation.label, 'Operator confirmed');
+  assert.equal(tracker.stats.rank, null);
+  assert.equal(tracker.manualRank, 1200);
+});
+
+test('Auto compare allows numeric mixed-source deltas with disclosure and keeps unknown rank null', () => {
+  const {alpha, beta} = twoCars();
+  beta.status = 'missing';
+  beta.current = null;
+
+  const row = compareLayoutRow(beta, alpha, {}, 'auto_vs_auto');
+  assert.equal(row.source, 'tracker');
+  assert.equal(row.cells.top_speed_mph.delta, -10);
+  assert.equal(row.cells.rank.value, null);
+  assert.equal(row.cells.rank.delta, null);
+  assert.equal(row.deltaDisclosure, MIXED_SOURCE_DELTA_DISCLOSURE);
+
+  const sameSource = compareLayoutRow(alpha, alpha, {}, 'auto_vs_auto');
+  assert.equal(sameSource.deltaDisclosure, null);
+});
 
 test('compareLayoutRow withholds imported tracker rank deltas and still differences performance', () => {
   const {alpha, beta} = twoCars();

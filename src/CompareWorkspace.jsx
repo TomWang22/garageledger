@@ -1,12 +1,18 @@
 import React, {useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
-import {compareCardResolution, compareLayoutRow} from './compare-resolution.js';
+import {
+  compareCardResolution,
+  compareLayoutRow,
+  mixedSourceDeltaDisclosure,
+} from './compare-resolution.js';
 import {
   COMPARE_MODES,
   COMPARE_MODE_LABELS,
   compareValue,
   modeUsesOppositeBaseline,
+  readCompareMode,
+  writeCompareMode,
 } from './compare-modes.js';
 import {metrics} from './model.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
@@ -41,8 +47,10 @@ function CompareResults({
   setBaselineId,
   onRemove,
   registry,
+  storage,
 }) {
-  const [mode, setMode] = useState('current_vs_current');
+  const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
+  const [mode, setMode] = useState(() => readCompareMode(prefStorage));
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
   const [tab, setTab] = useState(selection.length > 4 ? 'Table' : 'Cards');
@@ -52,6 +60,10 @@ function CompareResults({
   const baselineResolution = baseline
     ? compareCardResolution(baseline, catalog, mode, {asBaseline: opposite})
     : null;
+
+  function chooseMode(next) {
+    setMode(writeCompareMode(next, prefStorage));
+  }
 
   function sorted() {
     return [...selected].sort((a, b) => {
@@ -90,7 +102,7 @@ function CompareResults({
       <div className="toolbar">
         <label>
           Mode{' '}
-          <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Compare mode">
+          <select value={mode} onChange={(e) => chooseMode(e.target.value)} aria-label="Compare mode">
             {COMPARE_MODES.map((m) => <option key={m} value={m}>{COMPARE_MODE_LABELS[m]}</option>)}
           </select>
         </label>
@@ -121,6 +133,9 @@ function CompareResults({
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
             const asBaseline = isBaseline && opposite;
             const resolution = compareCardResolution(c, catalog, mode, {asBaseline});
+            const deltaDisclosure = mode === 'auto_vs_auto' && !isBaseline
+              ? mixedSourceDeltaDisclosure(resolution, baselineResolution)
+              : null;
             return (
               <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId}>
                 <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} registry={registry} />
@@ -133,8 +148,12 @@ function CompareResults({
                     </p>
                   ) : null}
                   <p className="muted compare-card-note">
-                    {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
+                    Source: {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
                   </p>
+                  <p className="muted compare-card-note">Verification: {resolution.verification.label}</p>
+                  <p className="muted compare-card-note">Configuration: {resolution.confirmation.label}</p>
+                  {resolution.disclosure ? <p className="muted compare-card-note">{resolution.disclosure}</p> : null}
+                  {deltaDisclosure ? <p className="vehicle-delta-warning">{deltaDisclosure}</p> : null}
                 </div>
                 <StatDisplay
                   resolution={resolution}
@@ -164,7 +183,12 @@ function CompareResults({
                   <tr key={c.raw.carId}>
                     <td>
                       {c.raw.car}
+                      <div className="muted">Source: {layout.label}</div>
+                      <div className="muted">Verification: {layout.verification.label}</div>
+                      <div className="muted">Configuration: {layout.confirmation.label}</div>
+                      {layout.disclosure ? <div className="muted">{layout.disclosure}</div> : null}
                       {layout.warning ? <div className="vehicle-delta-warning">{layout.warning}</div> : null}
+                      {layout.deltaDisclosure ? <div className="vehicle-delta-warning">{layout.deltaDisclosure}</div> : null}
                     </td>
                     <td>{c.raw.star}/{c.maxStars ?? '?'}</td>
                     {metrics.map(([k]) => {
@@ -213,6 +237,7 @@ export function CompareWorkspace(props) {
           setBaselineId={slot.setBaselineId}
           onRemove={slot.onRemove}
           registry={registry}
+          storage={props.storage}
         />
       )}
     </ComparePage>
