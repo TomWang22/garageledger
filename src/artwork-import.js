@@ -69,8 +69,21 @@ export function artworkAssetUrl(apiBase, carId) {
   return `${base}/dev/artwork/${id}`;
 }
 
-function devArtworkPrefix(apiBase) {
-  return `${String(apiBase || '').replace(/\/$/, '')}/dev/artwork/`;
+/** Authenticated owner-scoped asset URL (`GET/PUT/DELETE /artwork/:carId`). */
+export function ownerArtworkAssetUrl(apiBase, carId) {
+  const id = canonicalCarId(carId);
+  if (!id) throw new ArtworkImportError('Invalid car id');
+  const base = String(apiBase || '').replace(/\/$/, '');
+  return `${base}/artwork/${id}`;
+}
+
+function artworkUrlBuilder(mode) {
+  return mode === 'owner' ? ownerArtworkAssetUrl : artworkAssetUrl;
+}
+
+function artworkPathPrefix(apiBase, mode) {
+  const base = `${String(apiBase || '').replace(/\/$/, '')}`;
+  return mode === 'owner' ? `${base}/artwork/` : `${base}/dev/artwork/`;
 }
 
 function extensionFor(mediaType) {
@@ -382,8 +395,14 @@ export function listManagedArtworkIds(directory) {
   return [...ids].sort();
 }
 
-export function applyArtworkManifest(registry, manifest, apiBase) {
-  const prefix = devArtworkPrefix(apiBase);
+/**
+ * Overlay managed car IDs onto a collection registry.
+ * @param {'dev'|'owner'} [options.mode='dev'] URL namespace for localOverride values
+ */
+export function applyArtworkManifest(registry, manifest, apiBase, options = {}) {
+  const mode = options.mode === 'owner' ? 'owner' : 'dev';
+  const prefix = artworkPathPrefix(apiBase, mode);
+  const urlFor = artworkUrlBuilder(mode);
   const byCarId = {};
   const source = registry?.byCarId;
   if (source && typeof source === 'object' && !Array.isArray(source)) {
@@ -403,7 +422,7 @@ export function applyArtworkManifest(registry, manifest, apiBase) {
       ...prev,
       source: 'operator_local',
       authorized: true,
-      localOverride: artworkAssetUrl(apiBase, id),
+      localOverride: urlFor(apiBase, id),
     };
   }
   return {

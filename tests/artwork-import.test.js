@@ -14,6 +14,7 @@ import {
   dispatchArtworkDevRequest,
   dispatchOwnerArtworkRequest,
   importOperatorArtwork,
+  ownerArtworkAssetUrl,
   ownerArtworkDirectory,
   listManagedArtworkIds,
   readManagedArtwork,
@@ -592,6 +593,9 @@ test('client manifest overlay points at the dev asset and does not invent remote
   assert.equal(next.byCarId['bmw-i8-roadster'].authorized, true);
   assert.equal(next.byCarId['../evil'], undefined);
   assert.equal(artworkAssetUrl('http://127.0.0.1:8787/', 'ferrari-f80'), 'http://127.0.0.1:8787/dev/artwork/ferrari-f80');
+  assert.equal(ownerArtworkAssetUrl('http://127.0.0.1:8791/', 'ferrari-f80'), 'http://127.0.0.1:8791/artwork/ferrari-f80');
+  const ownerOverlay = applyArtworkManifest(base, {carIds: ['bmw-i8-roadster']}, 'http://127.0.0.1:8791', {mode: 'owner'});
+  assert.equal(ownerOverlay.byCarId['bmw-i8-roadster'].localOverride, 'http://127.0.0.1:8791/artwork/bmw-i8-roadster');
   const cleared = applyArtworkManifest(next, {carIds: []}, 'http://127.0.0.1:8787');
   assert.equal(cleared.byCarId['bmw-i8-roadster'].localOverride, undefined);
   assert.equal(cleared.byCarId['bmw-i8-roadster'].remoteUrl, 'https://example.invalid/bmw.webp');
@@ -600,20 +604,32 @@ test('client manifest overlay points at the dev asset and does not invent remote
 test('collection cards expose artwork import, change, remove, and a rights declaration', () => {
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   const page = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  const editor = fs.readFileSync(new URL('../src/ConfigurationEditor.jsx', import.meta.url), 'utf8');
+  const panel = fs.readFileSync(new URL('../src/ArtworkEditorPanel.jsx', import.meta.url), 'utf8');
   const hook = fs.readFileSync(new URL('../src/use-operator-artwork.js', import.meta.url), 'utf8');
   const server = fs.readFileSync(new URL('../server/local.mjs', import.meta.url), 'utf8');
   const artwork = fs.readFileSync(new URL('../src/VehicleArtwork.jsx', import.meta.url), 'utf8');
+  const vite = fs.readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
   assert.match(card, /Artwork…/);
   assert.match(card, /I have the rights to use this image/);
   assert.match(card, /X-Artwork-Rights/);
+  assert.match(card, /ownerArtworkAssetUrl/);
   assert.match(card, /artworkApi/);
   assert.match(page, /artworkApi/);
   assert.match(page, /useOperatorArtwork/);
+  assert.match(page, /artworkRegistry/);
+  assert.match(editor, />Artwork</);
+  assert.match(panel, /Drag and drop/);
+  assert.match(panel, /Replace artwork|Save artwork/);
+  assert.match(panel, /Remove artwork/);
   assert.match(hook, /dev\/artwork-manifest/);
+  assert.match(hook, /\/artwork-manifest/);
   assert.match(hook, /applyArtworkManifest/);
   assert.match(server, /dispatchArtworkDevRequest/);
+  assert.match(server, /dispatchOwnerArtworkRequest/);
   assert.doesNotMatch(server, /express\.static|serve-static/);
   assert.match(artwork, /loading="lazy"/);
+  assert.match(vite, /garageledger-deny-private/);
   assert.equal(card.includes('personal-garage.json'), false);
 });
 
@@ -655,6 +671,33 @@ test('owner artwork route is session-scoped and isolated per account', async () 
   }
   assert.equal(await dispatchOwnerArtworkRequest(mockReq({method: 'GET', url: '/dev/artwork/acura-2017-nsx'}), {identity: ownerA}), null);
   assert.equal(await dispatchArtworkDevRequest(mockReq({method: 'GET', url: '/artwork/acura-2017-nsx'}), {mode: 'local', identity: 'local'}), null);
+});
+
+test('failed owner upload preserves the previous managed artwork', async () => {
+  const owner = 'account:cccccccc-cccc-cccc-cccc-cccccccccccc';
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gl-owner-preserve-'));
+  const directory = ownerArtworkDirectory(owner, root);
+  const putOk = await dispatchOwnerArtworkRequest(mockReq({
+    method: 'PUT',
+    url: '/artwork/bmw-i8-roadster',
+    headers: {'content-type': 'image/webp', 'x-artwork-rights': 'affirmed'},
+    body: TINY_WEBP,
+  }), {identity: owner, directory});
+  assert.equal(putOk.status, 200);
+  const before = readManagedArtwork(directory, 'bmw-i8-roadster');
+  assert.ok(before);
+
+  const rejected = await dispatchOwnerArtworkRequest(mockReq({
+    method: 'PUT',
+    url: '/artwork/bmw-i8-roadster',
+    headers: {'content-type': 'text/plain', 'x-artwork-rights': 'affirmed'},
+    body: Buffer.from('not-an-image'),
+  }), {identity: owner, directory});
+  assert.equal(rejected.status, 400);
+
+  const after = readManagedArtwork(directory, 'bmw-i8-roadster');
+  assert.deepEqual(after.bytes, before.bytes);
+  assert.equal(after.mediaType, before.mediaType);
 });
 
 function mockReq({method, url, headers = {}, body = Buffer.alloc(0)}) {

@@ -215,7 +215,7 @@ function CompareResults({
 }
 
 export function CompareWorkspace(props) {
-  const {registry} = useOperatorArtwork(props.artworkApi);
+  const {registry} = useOperatorArtwork(props.artworkApi, {mode: props.artworkMode === 'owner' ? 'owner' : 'dev'});
   return (
     <ComparePage
       cars={props.cars}
