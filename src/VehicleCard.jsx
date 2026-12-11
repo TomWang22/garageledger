@@ -153,7 +153,7 @@ export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit,
       <StatDisplay resolution={resolution} />
       <div className="vehicle-card-actions">
         <button type="button" aria-pressed={!!selected} onClick={() => onToggleCompare?.(car)}>Compare</button>
-        <button type="button" onClick={() => onEdit?.(car)}>Edit</button>
+        <button type="button" aria-haspopup="dialog" title="Edit installed configuration" onClick={() => onEdit?.(car)}>Edit</button>
       </div>
       {artworkApi ? (
         <ArtworkControls carId={carId} apiBase={artworkApi} hasLocal={hasLocal} onChanged={onArtworkChange} />
