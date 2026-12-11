@@ -324,15 +324,15 @@ EOF
 
 - [ ] **Step 1: E2E cases (local_account isolated stack)**
 
-1. Signed-out `/` → Landing, Sign in visible, no personal tallies.  
-2. Signed-in `/` → Landing, Open Home → `/app` Home.  
-3. Login without return → `/app` Home (six cards).  
-4. Visit `/app/compare` while signed out → login → lands Compare.  
-5. Each card navigates to correct destination (Configuration Center opens garage tools tab).  
-6. Global nav active states; Analytics → `/app/overview` still shows evidence sections.  
-7. Account menu → Settings; Logout → public.  
-8. Catalog policy: set ASEC-only, reload, still ASEC-only; Collection/Investment match; switch back to Strict merged.  
-9. Refresh on `/app/garage` stays garage; back/forward between Home and Compare.  
+1. Signed-out `/` → Landing, Sign in visible, no personal tallies.
+2. Signed-in `/` → Landing, Open Home → `/app` Home.
+3. Login without return → `/app` Home (six cards).
+4. Visit `/app/compare` while signed out → login → lands Compare.
+5. Each card navigates to correct destination (Configuration Center opens garage tools tab).
+6. Global nav active states; Analytics → `/app/overview` still shows evidence sections.
+7. Account menu → Settings; Logout → public.
+8. Catalog policy: set ASEC-only, reload, still ASEC-only; Collection/Investment match; switch back to Strict merged.
+9. Refresh on `/app/garage` stays garage; back/forward between Home and Compare.
 10. Keyboard: tab to a card, Enter activates.
 
 - [ ] **Step 2: Isolated policy verification (`tw5126` on 5556)**
@@ -408,13 +408,13 @@ docker compose -p garageledger exec -T db psql -U garageledger -d garageledger -
 
 ## Done when
 
-- [ ] `/app` is Home feature hub; `/app/overview` is evidence-aware Analytics  
-- [ ] Horizontal nav + mobile menu; Settings via account menu  
-- [ ] Option A Landing CTAs; no signed-in redirect off `/`  
-- [ ] Policy chooser/recovery for `account:*`; Strict merged ↔ ASEC-only numbers verified on `tw5126`  
-- [ ] Unit + build + Playwright green; visual screenshots captured  
-- [ ] Live 5545 untouched; GitGuardian status reported separately in PR notes  
-- [ ] No PR #38 recovery code mixed into this branch  
+- [ ] `/app` is Home feature hub; `/app/overview` is evidence-aware Analytics
+- [ ] Horizontal nav + mobile menu; Settings via account menu
+- [ ] Option A Landing CTAs; no signed-in redirect off `/`
+- [ ] Policy chooser/recovery for `account:*`; Strict merged ↔ ASEC-only numbers verified on `tw5126`
+- [ ] Unit + build + Playwright green; visual screenshots captured
+- [ ] Live 5545 untouched; GitGuardian status reported separately in PR notes
+- [ ] No PR #38 recovery code mixed into this branch
 
 ---
 
