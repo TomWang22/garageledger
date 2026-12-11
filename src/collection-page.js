@@ -2,6 +2,7 @@
  * Collection page helpers. Display mode is a UI preference.
  * Artwork lookup never writes the registry into workspace state.
  */
+import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CLASS_ORDER} from './class-colors.js';
 import {resolveCollectionStats} from './collection-display.js';
 import {
@@ -10,6 +11,7 @@ import {
   resolveGoldMaxReferenceRank,
 } from './collection-rank.js';
 import {loadImageRegistry} from './image-registry.js';
+import {currentLockedCars} from './model.js';
 
 const EPIC_ATTRIBUTES = ['top_speed', 'acceleration', 'handling', 'nitro'];
 export const COLLECTION_SORT_PREF_KEY = 'garageledger.ui.collectionSort.v1';
@@ -24,6 +26,8 @@ export const COLLECTION_SORT_KEYS = Object.freeze([
   'handling',
   'nitro',
   'owned_stars',
+  'next_star_shortfall',
+  'closest_to_next_star',
 ]);
 const SORT_DIRECTIONS = new Set(['asc', 'desc']);
 const DEFAULT_SORT_PREFERENCE = Object.freeze({
@@ -111,15 +115,44 @@ function metricValue(item, sortKey) {
   return finite(value) ? value : null;
 }
 
+function progressionFor(car, catalog) {
+  return resolveBlueprintProgression(car, catalog?.[car.raw.carId]?.raw?.blueprint_schedule);
+}
+
+/** `cars` is the active class/search slice. Only the locked/key view extends that roster. */
+export function filterCollectionProgression(cars, catalog, {filter = 'all', state, classFilter = 'All', search = ''} = {}) {
+  if (filter === 'all') return cars;
+  const matches = cars.filter(car => {
+    const p = progressionFor(car, catalog);
+    switch (filter) {
+      case 'maximum': return p.atMax;
+      case 'below_maximum': return p.locked === false && p.ownedStars !== null && p.maxStars !== null && p.ownedStars < p.maxStars;
+      case 'bp_ready': return p.readyToStarUp;
+      case 'unknown_inventory': return p.balance === null;
+      case 'locked_or_key': return p.locked === true || p.unlock.kind === 'key';
+      default: throw new Error('Unknown progression filter: ' + filter);
+    }
+  });
+  if (filter !== 'locked_or_key' || !state) return matches;
+  const query = search.toLowerCase();
+  const ids = new Set(matches.map(car => car.raw.carId));
+  return matches.concat(currentLockedCars(state).filter(car =>
+    !ids.has(car.raw.carId) && (classFilter === 'All' || (car.class || 'Unknown') === classFilter)
+    && car.raw.car.toLowerCase().includes(query)));
+}
+
 /**
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
 export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
+  const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
+    : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
   const decorated = (cars || []).map((car, index) => ({
     car,
     index,
+    progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
     resolution: resolveCollectionStats(car, {mode, catalog}),
     garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
     goldMaxRank: sortKey === 'gold_max_rank'
@@ -131,6 +164,10 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
     && new Set(decorated.map((item) => classRank(item.car?.class))).size > 1;
   decorated.sort((a, b) => {
     if (grouped) {
+      // Class groups apply within known results and again within the unknown tail.
+      if (progressionKey && (a.progressionValue === null) !== (b.progressionValue === null)) {
+        return a.progressionValue === null ? 1 : -1;
+      }
       const classDelta = classRank(a.car?.class) - classRank(b.car?.class);
       if (classDelta) return classDelta;
     }
@@ -150,6 +187,10 @@ export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'as
         break;
       case 'gold_max_rank':
         delta = compareNullableNumber(a.goldMaxRank?.rank, b.goldMaxRank?.rank, direction);
+        break;
+      case 'next_star_shortfall':
+      case 'closest_to_next_star':
+        delta = compareNullableNumber(a.progressionValue, b.progressionValue, direction);
         break;
       case 'top_speed':
       case 'accel':

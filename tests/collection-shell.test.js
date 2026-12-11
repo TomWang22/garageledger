@@ -14,6 +14,7 @@ import {
 import {
   COLLECTION_SORT_PREF_KEY,
   collectionImageRegistry,
+  filterCollectionProgression,
   readCollectionSortPreference,
   refreshPlanStamp,
   sortCollectionCars,
@@ -113,6 +114,19 @@ describe('Collection card progression', () => {
   }
   const render = (record, blueprintSchedule = schedule) =>
     content(createElement(VehicleCard, {car: record, blueprintSchedule}));
+
+  test('toolbar distinguishes BP star-ups from locks and discloses unsupported to-max sorting', () => {
+    const markup = renderToStaticMarkup(createElement(CollectionPage, {cars: [], catalog: {}}));
+    const options = label => markup.match(new RegExp(`<select aria-label="${label}"[^>]*>(.*?)</select>`))?.[1] ?? '';
+    const filters = options('Filter by progression');
+    for (const label of ['Maximum stars', 'Below maximum stars', 'Ready to star up (BP)', 'Unknown inventory', 'Locked / key-required progression']) {
+      assert.ok(filters.includes(`>${label}</option>`), `missing progression filter: ${label}`);
+    }
+    const sorts = options('Sort collection');
+    assert.match(sorts, />Next-star shortfall</);
+    assert.match(sorts, />Closest to next star</);
+    assert.match(sorts, /<option[^>]*disabled[^>]*>Total-to-max shortfall \(unavailable\)</);
+  });
 
   test('shows owned stars, incremental cost, shortfall and a secondary Stock reference', () => {
     const {text, markup} = pageCard(wallet(23, {...owner, raw: {...owner.raw, evo: true}}));
@@ -327,6 +341,85 @@ test('gold-max sorting is separate from garage rank and name ties use canonical 
   assert.deepEqual(ids('gold_max_rank', 'desc'), ['a-id', 'z-id', 'missing']);
   assert.deepEqual(ids('name', 'asc'), ['missing', 'a-id', 'z-id']);
   assert.deepEqual(ids('name', 'desc'), ['a-id', 'z-id', 'missing']);
+});
+
+function progressionCar(id, {star = 1, locked = false, balance, keyOwned, cls = 'D', rank = 100, evo = false} = {}) {
+  const record = car(id, id, cls, null, {star, manualRank: rank});
+  record.raw = {...record.raw, locked, evo};
+  record.active = !locked;
+  record.maxStars = 3;
+  return balance === undefined && keyOwned === undefined ? record
+    : recordBlueprintInventory(record, {balance: balance ?? null, keyOwned: keyOwned ?? null}, '2026-12-11');
+}
+
+function progressionCatalog(cars, overrides = {}) {
+  return Object.fromEntries(cars.map(({raw: {carId}}) => [carId, {
+    raw: {blueprint_schedule: parseBpString(overrides[carId] ?? '5 / 10 / 25')},
+  }]));
+}
+
+test('progression filters distinguish star count, wallet knowledge, BP readiness and unlock readiness', () => {
+  const stale = {...progressionCar('stale', {balance: 100}), blueprintInventoryObservedLocked: null};
+  const cars = [
+    progressionCar('ready', {balance: 10}), progressionCar('zero', {balance: 0}), stale,
+    progressionCar('absent'), progressionCar('max', {star: 3, balance: 99}),
+    progressionCar('no-stars', {star: null}), progressionCar('review', {balance: 99}),
+    progressionCar('key-model', {balance: 0}), progressionCar('key-ready', {star: 0, locked: true, keyOwned: true}),
+    progressionCar('locked-bp', {locked: true, balance: 99}), progressionCar('archived', {locked: true}),
+  ];
+  const catalog = progressionCatalog(cars, {'key-model': 'KEY / 10 / 25', 'key-ready': 'KEY / 10 / 25', review: '5 / ? / 25'});
+  const active = cars.filter(c => c.active);
+  const roster = cars.filter(c => c.raw.carId !== 'archived').map(c => c.raw);
+  const state = {cars, imports: [{source: {a9garage_export: 1, cars: roster}}]};
+  const ids = filter => filterCollectionProgression(active, catalog, {filter, state}).map(c => c.raw.carId);
+  assert.deepEqual(ids('maximum'), ['max']);
+  assert.deepEqual(ids('below_maximum'), ['ready', 'zero', 'stale', 'absent', 'review', 'key-model']);
+  assert.deepEqual(ids('bp_ready'), ['ready']);
+  assert.deepEqual(ids('unknown_inventory'), ['stale', 'absent', 'no-stars']);
+  assert.deepEqual(ids('locked_or_key'), ['key-model', 'key-ready', 'locked-bp']);
+  assert.deepEqual(ids('all'), active.map(c => c.raw.carId));
+});
+
+test('locked progression extends the class/search slice without adding active or historical cars to it', () => {
+  const cars = [
+    progressionCar('alpha-unlocked-key'), progressionCar('alpha-locked', {locked: true, rank: 300}),
+    progressionCar('beta-locked', {locked: true}), progressionCar('alpha-other-class', {locked: true, cls: 'S'}),
+  ];
+  const catalog = progressionCatalog(cars, {'alpha-unlocked-key': 'KEY / 10 / 25'});
+  const state = {cars, imports: []};
+  const slice = [cars[0]];
+  const filtered = filterCollectionProgression(slice, catalog, {filter: 'locked_or_key', state, classFilter: 'D', search: 'ALPHA'});
+  assert.deepEqual(sortCollectionCars(filtered, 'Auto', catalog, 'garage_rank', 'desc').map(row => row.car.raw.carId),
+    ['alpha-locked', 'alpha-unlocked-key']);
+  assert.deepEqual(slice, [cars[0]]);
+  assert.equal(cars[1].active, false);
+});
+
+test('progression sorts separate BP distance from fractional progress, with unknown always last', () => {
+  const cars = [
+    progressionCar('absent'),
+    progressionCar('five-short', {balance: 5}),
+    progressionCar('ten-short', {balance: 90, cls: 'S'}),
+    progressionCar('ready', {balance: 99}),
+    progressionCar('zero', {balance: 0}),
+    progressionCar('max', {star: 3, balance: 99}),
+  ];
+  const catalog = progressionCatalog(cars, {'ten-short': '5 / 100 / 25'});
+  const order = (key, direction, group = false) => sortCollectionCars(cars, 'Auto', catalog, key, direction, group)
+    .map(row => row.car.raw.carId);
+  assert.deepEqual(order('next_star_shortfall', 'asc'), ['ready', 'five-short', 'ten-short', 'zero', 'absent', 'max']);
+  assert.deepEqual(order('next_star_shortfall', 'desc'), ['ten-short', 'zero', 'five-short', 'ready', 'absent', 'max']);
+  assert.deepEqual(order('closest_to_next_star', 'desc'), ['ready', 'ten-short', 'five-short', 'zero', 'absent', 'max']);
+  assert.deepEqual(order('closest_to_next_star', 'asc'), ['zero', 'five-short', 'ten-short', 'ready', 'absent', 'max']);
+  for (const key of ['next_star_shortfall', 'closest_to_next_star']) {
+    for (const direction of ['asc', 'desc']) {
+      assert.deepEqual(order(key, direction, true).slice(-2), ['absent', 'max']);
+      const storage = memoryStorage();
+      const preference = {sortKey: key, direction, groupByClass: true};
+      writeCollectionSortPreference(preference, storage);
+      assert.deepEqual(readCollectionSortPreference(storage), preference);
+    }
+  }
 });
 
 test('collection rows retain garage-rank disclosure when sorted by another field', () => {
