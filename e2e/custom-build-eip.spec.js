@@ -51,13 +51,28 @@ function customBuildGarage() {
   state.catalog = {[KIMERA]: reference()};
   for (const car of state.cars) {
     const identity = state.catalog[car.raw.carId];
-    car.class = identity?.class ?? 'D';
+    car.class = car.raw.carId === KIMERA ? 'S' : 'D'; // Intentionally stale saved metadata.
     car.maxStars = identity?.max_stars ?? 4;
   }
   return state;
 }
 
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
+
+async function expectPinnedFooter(dialog) {
+  const footer = dialog.locator('footer');
+  const body = dialog.locator('.cb-editor-body');
+  const cancel = footer.getByRole('button', {name: 'Cancel'});
+  await expect(cancel).toBeInViewport({ratio: 1});
+  const initialFooter = await footer.boundingBox();
+  await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(cancel).toBeInViewport({ratio: 1});
+  await expect(footer.getByText(/confirmation:/i)).toBeInViewport({ratio: 1});
+  expect(await footer.boundingBox()).toEqual(initialFooter);
+  const [bodyBounds, footerBounds] = await Promise.all([body.boundingBox(), footer.boundingBox()]);
+  expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(footerBounds.y + 1);
+}
 
 test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel without mutation', async ({page, baseURL}) => {
   test.setTimeout(120_000);
@@ -78,6 +93,7 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await page.goto('/app/garage');
   const card = page.locator('article.vehicle-card', {hasText: 'Kimera EVO37'});
   await expect(card).toBeVisible();
+  await page.getByRole('button', {name: 'Class D (2)', exact: true}).click();
   await expect(card.getByLabel('Class D')).toBeVisible();
   await card.getByRole('button', {name: 'Edit', exact: true}).click();
 
@@ -85,19 +101,25 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', {name: /Kimera EVO37/})).toBeVisible();
   await expect(dialog.locator('.cb-subtitle')).toContainText('Class D');
-  await expect(dialog.getByRole('button', {name: 'Blueprint progression', exact: true})).toBeVisible();
+  const editorTab = (name) => dialog.getByRole('button', {name, exact: true});
+  await editorTab('Artwork').click();
+  await expect(dialog.getByRole('region', {name: 'Vehicle artwork'})).toBeVisible();
+  await editorTab('Blueprint progression').click();
+  await expect(dialog.getByLabel('Kimera EVO37 (synthetic) blueprint balance')).toBeVisible();
+  await editorTab('Advanced configuration').click();
+  await expect(dialog.getByLabel('Top speed stage')).toBeVisible();
+  await expect(dialog.locator('footer').getByRole('button', {name: 'Cancel'})).toBeInViewport({ratio: 1});
+  await editorTab('Custom Build').click();
 
-  // Player presets from playerPresetOptions.
-  const presets = dialog.getByRole('group', {name: 'Player presets'});
+  const presets = dialog.getByRole('combobox', {name: 'Apply build preset'});
   for (const name of [
     'Stock',
     'Regular upgrades maxed at current stars',
     'Maxed with custom EIPs',
     'Fully upgraded at current stars',
     'Full gold-max',
-    'Advanced configuration',
   ]) {
-    await expect(presets.getByRole('button', {name, exact: true})).toBeVisible();
+    await expect(presets.getByRole('option', {name, exact: true})).toHaveCount(1);
   }
 
   // Observed performance prefilled from the import rank, with a disclosed source.
@@ -113,7 +135,7 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await expect(dialog.locator('.cb-estimate-note')).toHaveCount(0);
 
   // Maxed with custom EIPs: independent EIP editors; unknown is not zero.
-  await presets.getByRole('button', {name: 'Maxed with custom EIPs', exact: true}).click();
+  await presets.selectOption('maxed_custom_eip');
   await expect(dialog.getByLabel('Top speed EIP count')).toHaveValue('');
   await dialog.getByLabel('Top speed EIP count').fill('1');
   await expect(dialog.getByLabel('Top speed EIP slot 1: installed')).toBeVisible();
@@ -131,6 +153,7 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await dialog.getByLabel('I confirm these values were freshly observed in-game for this configuration.').check();
   await expect(saveBoth).toBeEnabled();
   await expect(dialog.getByRole('button', {name: 'Save parts only', exact: true})).toBeEnabled();
+  await expectPinnedFooter(dialog);
 
   // Cancel writes nothing.
   await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
@@ -145,6 +168,14 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
   await expect(mobileSpeed.getByLabel('Observed top speed (mph)')).toHaveValue('');
   await expect(mobileSpeed.getByLabel('Top speed EIP count')).toHaveValue('');
   expect(await mobileSpeed.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  const footer = again.locator('footer');
+  const candidate = footer.getByRole('checkbox', {name: /Also write a fresh candidate/});
+  await again.getByRole('combobox', {name: 'Apply build preset'}).selectOption('stock');
+  await expect(candidate).toBeChecked();
+  await candidate.uncheck();
+  await expect(again.locator('details.cb-reference')).not.toHaveAttribute('open', '');
+  await expectPinnedFooter(again);
+  await expect(footer.getByText(/reconfirm/i)).toBeInViewport({ratio: 1});
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
@@ -166,9 +197,8 @@ test('a car without a catalog reference disables reference-gated presets with a 
   await page.goto('/app/garage');
   await page.locator('article.vehicle-card', {hasText: 'Plain Example'}).getByRole('button', {name: 'Edit', exact: true}).click();
   const dialog = page.getByRole('dialog');
-  const presets = dialog.getByRole('group', {name: 'Player presets'});
-  await expect(presets.getByRole('button', {name: 'Maxed with custom EIPs', exact: true})).toBeDisabled();
-  await expect(presets.getByRole('button', {name: 'Full gold-max', exact: true})).toBeDisabled();
-  await expect(dialog.locator('.cb-preset-reasons')).toContainText('Reference missing');
+  const presets = dialog.getByRole('combobox', {name: 'Apply build preset'});
+  await expect(presets).toBeDisabled();
+  await expect(dialog.getByText('Presets unavailable: Reference missing.', {exact: true})).toBeVisible();
   await expect(dialog.getByLabel('Observed rank')).toHaveValue('900');
 });

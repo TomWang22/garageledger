@@ -3,7 +3,7 @@
  * Artwork lookup never writes the registry into workspace state.
  */
 import {resolveBlueprintProgression} from './blueprint-progression.js';
-import {CLASS_ORDER, classAccent} from './class-colors.js';
+import {CLASS_ORDER} from './class-colors.js';
 import {resolveCollectionStats} from './collection-display.js';
 import {
   compareNullableNumber,
@@ -110,16 +110,12 @@ export function writeCollectionSortPreference(preference, storage) {
 /** Counts describe the chosen roster before class, search, EVO or star filters. */
 export function collectionClassCounts(roster, catalog) {
   const counts = Object.fromEntries(CLASS_ORDER.map(cls => [cls, 0]));
-  for (const car of roster) counts[collectionClass(car, catalog)]++;
+  for (const car of roster) counts[progressionClass(car, catalog)]++;
   return {All: roster.length, ...counts};
 }
 
-function collectionClass(car, catalog) {
-  return catalog ? progressionClass(car, catalog) : classAccent(car.class).label;
-}
-
 export function matchesGarageFilters(car, classFilter, search, catalog) {
-  return (classFilter === 'All' || collectionClass(car, catalog) === classFilter)
+  return (classFilter === 'All' || progressionClass(car, catalog) === classFilter)
     && car.raw.car.toLowerCase().includes(search.toLowerCase());
 }
 
@@ -170,7 +166,7 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
   if (filter !== 'locked_or_key' || !state) return matches;
   const ids = new Set(matches.map(car => car.raw.carId));
   for (const car of currentLockedCars(state)) {
-    if (matchesGarageFilters(car, classFilter, search)) ids.add(car.raw.carId);
+    if (matchesGarageFilters(car, classFilter, search, catalog)) ids.add(car.raw.carId);
   }
   return state.cars.filter(car => ids.has(car.raw.carId));
 }
@@ -179,14 +175,14 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
-export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false, classCatalog) {
+export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
     : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
   const decorated = (cars || []).map((car, index) => ({
     car,
     index,
-    displayClass: collectionClass(car, classCatalog),
+    displayClass: progressionClass(car, catalog),
     progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
     resolution: resolveCollectionStats(car, {mode, catalog}),
     garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),

@@ -153,7 +153,7 @@ export function BlueprintInventoryQueue({cars, state, catalog, classFilter, sear
     return car.active && car.raw.locked === false && ownedStars !== null && maxStars !== null && ownedStars < maxStars;
   });
   // Locked imports are deliberately inactive. Never add them to the normal Collection/Compare roster.
-  const lockedCars = currentLockedCars(state).filter(car => matchesGarageFilters(car, classFilter, search));
+  const lockedCars = currentLockedCars(state).filter(car => matchesGarageFilters(car, classFilter, search, catalog));
   return (
     <section aria-label="Blueprint inventory">
       <div className="toolbar">

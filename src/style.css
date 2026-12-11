@@ -614,13 +614,21 @@ dialog.refresh-dialog::backdrop{background:rgba(8,12,20,.72)}
 .refresh-help{margin-top:12px}
 .refresh-summary{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-variant-numeric:tabular-nums}
 .refresh-summary details{flex-basis:100%}
-dialog.config-editor{width:min(72rem,calc(100vw - 2rem));max-width:none;max-height:calc(100vh - 2rem);overflow:auto}
+dialog.config-editor{
+  box-sizing:border-box;width:min(72rem,calc(100% - 2rem));max-width:none;
+  max-height:calc(100dvh - 2rem);padding:0;overflow:hidden
+}
+dialog.config-editor[open]{display:flex;flex-direction:column}
 dialog.config-editor::backdrop{background:rgba(8,12,20,.72)}
 dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
-.config-facts{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px}
-.config-facts dt{font-size:var(--gl-font-xs);letter-spacing:.04em;text-transform:uppercase;color:var(--gl-muted)}
-.config-facts dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
-.config-facts select{padding:4px 8px}
+.cb-editor-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--gl-space-4)}
+.cb-editor-body:focus-visible{outline-offset:-3px}
+.cb-editor-body>.tabs{margin-bottom:var(--gl-space-3)}
+.cb-build-controls{display:flex;align-items:end;flex-wrap:wrap;gap:8px 16px}
+.cb-build-controls label{display:grid;min-width:0;max-width:100%;gap:3px;font-size:var(--gl-font-sm)}
+.cb-build-controls select{min-width:0;max-width:100%;padding:5px 8px}
+.cb-profile{color:var(--gl-muted)}
+.cb-preset-note{margin:4px 0;font-size:var(--gl-font-sm)}
 .config-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .config-presets button{padding:4px 8px}
 .config-parts th,.config-parts td,.config-diff th,.config-diff td,.config-compare th,.config-compare td{padding:6px 8px}
@@ -638,10 +646,19 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .config-diff tr[data-change="value_to_unknown"] td:last-child{color:var(--gl-gold-soft)}
 .config-write{display:flex;align-items:center;gap:6px;margin:8px 0}
 .config-error{color:var(--gl-negative);margin:4px 0}
-.config-actions{margin:12px 0 0}
+.config-actions{
+  flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:6px 12px;padding:8px var(--gl-space-4);
+  border-top:1px solid var(--gl-border);background:var(--gl-surface-2)
+}
+.config-actions>.config-error,.cb-save-notes{grid-column:1/-1}
+.cb-save-notes{font-size:var(--gl-font-sm)}
+.cb-save-notes p,.cb-candidate-choice{margin:0}
+.cb-candidate-choice{align-items:flex-start;font-size:var(--gl-font-sm)}
+.cb-candidate-choice input{flex:none}
+.cb-save-buttons{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .config-advanced{display:flex;gap:8px;flex-wrap:wrap}
 .cb-subtitle{margin:2px 0 0;font-size:var(--gl-font-sm)}
-.cb-preset-reasons{margin:0;padding-left:18px;font-size:var(--gl-font-xs)}
 .cb-attribute-toolbar{display:flex;justify-content:space-between;align-items:end;gap:var(--gl-space-2);flex-wrap:wrap}
 .cb-attribute-toolbar>label{width:7rem}
 .cb-attribute-list{
@@ -675,10 +692,11 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cb-legend{margin:var(--gl-space-2) 0 0;line-height:1.5}
 .cb-source{margin:4px 0 var(--gl-space-2)}
 .cb-observation-note{margin:0}
-.cb-stale{border-left:3px solid var(--gl-gold);padding-left:8px;margin:8px 0}
+.cb-stale{color:var(--gl-gold-soft)}
 .cb-freshness{align-items:flex-start}
 .cb-advanced,.cb-reference,.cb-cost{margin:var(--gl-space-3) 0;border:1px solid var(--gl-border);border-radius:var(--gl-radius);padding:var(--gl-space-3);background:var(--gl-surface-2)}
-.cb-reference summary,.cb-cost-details summary{cursor:pointer;font-weight:600}
+.cb-reference summary,.cb-cost-details summary,.config-review summary{cursor:pointer;font-weight:600}
+.config-review{margin:var(--gl-space-3) 0}
 .cb-reference-table td,.cb-reference-table th{white-space:nowrap}
 .cb-estimate-note{border-left:3px solid var(--gl-gold);padding:4px 8px;margin:6px 0;font-size:var(--gl-font-sm)}
 dialog.config-editor .cb-cost h3{margin:0 0 4px}
@@ -692,9 +710,11 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 @media(max-width:860px){
   .cb-attribute-row{grid-template-columns:repeat(4,minmax(0,1fr))}
   .cb-attribute-row>:nth-child(2){grid-column:span 2}
+  .config-actions{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:500px){
-  dialog.config-editor{box-sizing:border-box;padding:12px}
+  .cb-editor-body,.config-actions{padding-inline:var(--gl-space-3)}
+  .cb-save-buttons button{padding:6px 8px}
   .cb-attribute-row{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cb-attribute-row h4{grid-column:1/-1}
   .cb-cost-totals>div{grid-template-columns:1fr;gap:0}
