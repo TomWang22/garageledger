@@ -1,48 +1,38 @@
 import React, {useState} from 'react';
 import {MAX_ARTWORK_BYTES, artworkAssetUrl, canonicalCarId} from './artwork-import.js';
-import {
-  isAcceptanceToolingProvenance,
-  isOperatorProvenance,
-  provenanceIncludes,
-  provenanceLabel,
-} from './confirmation-provenance.js';
+import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
 
 function configurationStatus(car) {
-  const kind = car?.configurationConfirmation?.kind;
-  if (isAcceptanceToolingProvenance(kind)) {
-    return {
-      label: 'Pending confirmation',
-      className: 'vehicle-config config-pending',
-      title: provenanceLabel(kind),
-    };
+  const status = confirmationStatus(car?.configurationConfirmation?.kind);
+  switch (status.status) {
+    case CONFIRMATION_STATUSES.PENDING:
+      return {label: status.label, className: 'vehicle-config config-pending', title: status.title};
+    case CONFIRMATION_STATUSES.OPERATOR:
+      return {label: status.label, className: 'vehicle-config config-confirmed', title: status.title};
+    case CONFIRMATION_STATUSES.UNCONFIRMED:
+      return {label: status.label, className: 'vehicle-config config-unconfirmed', title: status.title};
+    default: {
+      const unknown = status.status;
+      throw new Error('Unknown confirmation status: ' + unknown);
+    }
   }
-  if (isOperatorProvenance(kind)) {
-    return {
-      label: 'Operator confirmed',
-      className: 'vehicle-config config-confirmed',
-      title: provenanceLabel(kind),
-    };
-  }
-  return {
-    label: 'Unconfirmed',
-    className: 'vehicle-config config-unconfirmed',
-    title: provenanceLabel(kind),
-  };
 }
 
+/** Every candidate- and tracker-derived source is unverified; Verified and explicit Reference are not. */
+const UNVERIFIED_SOURCES = new Set(['installed_calculation', 'reference_endpoint', 'reference_estimate', 'tracker']);
+
 function sourceStatus(resolution) {
-  const source = resolution?.source;
   const provenance = typeof resolution?.provenance === 'string' ? resolution.provenance : '';
-  const unverified = source === 'calculated'
-    || source === 'tracker'
+  const unverified = UNVERIFIED_SOURCES.has(resolution?.source)
     || provenanceIncludes(resolution?.provenance, 'unverified');
   return {
     label: resolution?.label || 'Unavailable',
     unverified,
     stale: Boolean(resolution?.staleTracker),
+    disclosure: resolution?.disclosure || null,
     title: provenance || undefined,
   };
 }
@@ -149,6 +139,7 @@ export function VehicleCard({car, resolution, selected, onToggleCompare, onEdit,
       <div className="vehicle-card-meta">
         <span className="vehicle-source" title={source.title}>{source.label}</span>
         {source.unverified ? <span className="vehicle-source-note">Unverified</span> : null}
+        {source.disclosure ? <span className="vehicle-source-note">{source.disclosure}</span> : null}
         {source.stale ? (
           <span
             className="vehicle-source-note"

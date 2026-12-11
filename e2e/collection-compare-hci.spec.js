@@ -12,6 +12,7 @@ import {
 const API = 'http://127.0.0.1:8787';
 const ACCEPT = 'personal-garage-hci-accept';
 const SHOT_DIR = path.join(process.cwd(), 'private/hci-audit-2026-12-10');
+const CANDIDATE_SOURCE_LABEL = /Exact reference endpoint|Installed-configuration calculation|Reference-profile estimate/;
 
 function stockReference(id) {
   return {
@@ -223,11 +224,14 @@ test('collection auto labels, placeholders, and keyboard compare deltas', async 
   await expect(page.getByRole('button', {name: 'Auto', exact: true})).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
   await expect(page.locator('.vehicle-artwork-placeholder').first()).toBeVisible();
-  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  // Auto order: verified current first; Alpha's empty-parts candidate is only an estimate.
+  await expect(page.locator('.vehicle-source', {hasText: 'Verified'})).toHaveCount(3);
   await expect(page.locator('.vehicle-source', {hasText: 'Tracker'})).toHaveCount(1);
-  await expect(page.locator('.vehicle-source', {hasText: 'Unavailable'})).toHaveCount(3);
+  await expect(page.locator('.vehicle-source', {hasText: 'Unavailable'})).toHaveCount(1);
   const epsilon = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Epsilon Test'})});
-  await expect(epsilon.locator('.vehicle-source')).toHaveText('Unavailable');
+  await expect(epsilon.locator('.vehicle-source')).toHaveText('Verified');
+  const delta = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Delta Test'})});
+  await expect(delta.locator('.vehicle-source')).toHaveText('Unavailable');
   await expect(page.locator('.class-badge.class-b').first()).toHaveText('B');
   await expect(page.locator('.class-badge.class-a').first()).toHaveText('A');
   await expect(page.locator('.class-badge.class-c').first()).toHaveText('C');
@@ -293,8 +297,9 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
   const dialog = page.getByRole('dialog', {name: 'Refresh calculated candidates'});
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
-  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source', {hasText: 'Reference-profile estimate'})).toHaveCount(1);
   await expect(page.locator('.vehicle-source-note', {hasText: 'Unverified'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source-note', {hasText: 'Installed configuration unknown'})).toHaveCount(1);
   await dialog.getByText('How refresh works').click();
   await expect(dialog.locator('.refresh-note')).toContainText('ASEC-only profiles');
   await expect(dialog.locator('.refresh-note')).toContainText('never refreshed automatically');
@@ -307,13 +312,13 @@ test('refresh preview numbers stay on the isolated accept workspace', async ({pa
   await dialog.getByText('Blocked reasons').click();
   await expect(dialog.getByText('modifier configuration: 1')).toBeVisible();
   await expect(dialog.getByRole('button', {name: 'Apply eligible'})).toBeEnabled();
-  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(1);
+  await expect(page.locator('.vehicle-source', {hasText: 'Reference-profile estimate'})).toHaveCount(1);
   const gate = {message: ''};
   acceptNextDialog = gate;
   await dialog.getByRole('button', {name: 'Apply eligible'}).click();
   expect(gate.message).toMatch(/personal-garage-hci-accept/);
   expect(gate.message).toMatch(/never refreshed automatically/i);
-  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'})).toHaveCount(2);
+  await expect(page.locator('.vehicle-source', {hasText: 'Reference-profile estimate'})).toHaveCount(2);
   await expect(page.locator('.vehicle-source-note', {hasText: 'Unverified'})).toHaveCount(2);
   await expect(page.locator('.vehicle-config', {hasText: 'Unconfirmed'})).toHaveCount(3);
   await expect(dialog.getByRole('button', {name: 'Apply eligible'})).toBeDisabled();
@@ -348,7 +353,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   async function calculatedName(classLetter) {
     await page.getByRole('button', {name: classLetter, exact: true}).click();
     const card = page.locator('article.vehicle-card', {
-      has: page.locator('.vehicle-source', {hasText: 'Calculated'}),
+      has: page.locator('.vehicle-source', {hasText: CANDIDATE_SOURCE_LABEL}),
     }).first();
     await expect(card).toBeVisible({timeout: 20_000});
     return (await card.locator('h2').textContent()).trim();
@@ -371,7 +376,7 @@ test('hci audit screenshots of the isolated garage', async ({page}) => {
   await openWorkspace(ACCEPT);
   await openCollection();
   await page.getByLabel('Collection catalog policy').selectOption({label: 'ASEC-only profiles'});
-  await expect(page.locator('.vehicle-source', {hasText: 'Calculated'}).first()).toBeVisible();
+  await expect(page.locator('.vehicle-source', {hasText: CANDIDATE_SOURCE_LABEL}).first()).toBeVisible();
   await page.getByRole('button', {name: 'All', exact: true}).click();
   await page.screenshot({path: path.join(SHOT_DIR, '02-collection-accept-multiclass.png')});
 
