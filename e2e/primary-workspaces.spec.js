@@ -23,6 +23,19 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('button', {name: 'Data sources', exact: true})).toHaveCount(0);
   });
 
+  test('browser path follows navigation, reload, and back', async ({page}) => {
+    await expect(page).toHaveURL(/\/app\/import$/);
+    await page.getByRole('complementary').getByRole('button', {name: 'Compare', exact: true}).click();
+    await expect(page).toHaveURL(/\/app\/compare$/);
+    await page.reload();
+    await expect(page.getByRole('heading', {name: 'Compare', level: 1})).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/import$/);
+    await page.goBack();
+    await expect(page.getByRole('button', {name: /Open local workspace/i})).toBeVisible();
+  });
+
   test('My Garage hosts collection, quick config and parts', async ({page}) => {
     await page.getByRole('button', {name: 'My Garage', exact: true}).click();
     await expect(page.getByRole('heading', {name: 'My Garage'})).toBeVisible();

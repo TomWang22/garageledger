@@ -9,7 +9,9 @@ import {
 import {collectionImageRegistry, refreshPlanStamp, sortCollectionCars} from '../src/collection-page.js';
 import {eligibleRefreshIds, summarizeRefreshPlan} from '../src/refresh-candidates.js';
 import {
+  accountInitials,
   confirmCandidateApply,
+  saveStatusChip,
   saveStatusLabel,
   saveStatusState,
   saveStatusTitle,
@@ -45,22 +47,29 @@ function car(id, name, cls, rank) {
   };
 }
 
-test('workspace identity distinguishes personal, validation, named, local, and account', () => {
-  assert.equal(workspaceIdentityLabel({session: {user: {id: 'u'}}, workspaceId: 'personal-garage'}), 'ACCOUNT DEVELOPMENT');
+test('workspace identity labels lab slots; signed-in accounts carry no lab label', () => {
+  assert.equal(workspaceIdentityLabel({session: {user: {id: 'u'}}, workspaceId: 'personal-garage'}), null);
   assert.equal(workspaceIdentityLabel({workspaceId: 'personal-garage'}), 'PERSONAL · personal-garage');
   assert.equal(workspaceIdentityLabel({workspaceId: 'personal-garage-hci-accept'}), 'PERSONAL · personal-garage-hci-accept');
   assert.equal(workspaceIdentityLabel({workspaceId: 'validation-rc1-276'}), 'VALIDATION · validation-rc1-276');
   assert.equal(workspaceIdentityLabel({workspaceId: 'other-slot'}), 'NAMED · other-slot');
-  assert.equal(workspaceIdentityLabel({}), 'LOCAL DEVELOPMENT');
-  assert.equal(workspaceIdentityLabel({localUsername: 'garage_owner', workspaceId: 'personal-garage'}), 'ACCOUNT · garage_owner');
+  assert.equal(workspaceIdentityLabel({}), 'Local workspace');
+  assert.equal(workspaceIdentityLabel({localUsername: 'garage_owner', workspaceId: 'personal-garage'}), null);
+  for (const label of [workspaceIdentityLabel({}), workspaceIdentityLabel({localUsername: 'garage_owner'})]) {
+    assert.doesNotMatch(String(label), /DEVELOPMENT/);
+  }
 });
 
-test('personal workspace banner is soft and settings title is not validation', () => {
-  assert.equal(workspaceBannerKind('personal-garage'), 'personal');
-  assert.equal(workspaceBannerKind('validation-rc1-276'), 'validation');
-  assert.equal(workspaceBannerKind('other-slot'), 'named');
-  assert.equal(workspaceBannerKind(null), 'none');
-  assert.equal(workspaceBannerKind(''), 'none');
+test('lab banners need developer tools and a named workspace; settings title is not validation', () => {
+  const devTools = {devTools: true};
+  assert.equal(workspaceBannerKind('personal-garage', devTools), 'personal');
+  assert.equal(workspaceBannerKind('validation-rc1-276', devTools), 'validation');
+  assert.equal(workspaceBannerKind('other-slot', devTools), 'named');
+  assert.equal(workspaceBannerKind(null, devTools), 'none');
+  assert.equal(workspaceBannerKind('', devTools), 'none');
+  assert.equal(workspaceBannerKind('validation-rc1-276'), 'none');
+  assert.equal(workspaceBannerKind('personal-garage', {devTools: false}), 'none');
+  assert.equal(workspaceBannerKind('personal-garage', {devTools: 'true'}), 'none');
   assert.equal(workspaceSettingsTitle('personal-garage'), 'Personal workspace');
   assert.equal(workspaceSettingsTitle('validation-rc1'), 'Validation workspace');
   assert.equal(workspaceSettingsTitle(null), 'Local workspace');
@@ -78,6 +87,21 @@ test('save chip is Saving, Save failed, Unsaved, then Saved', () => {
   assert.match(saveStatusTitle({label: 'Saved', dbRevision: '4'}), /PostgreSQL · revision 4/);
   assert.match(saveStatusTitle({label: 'Unsaved', dbRevision: null}), /not saved to PostgreSQL/);
   assert.equal(saveStatusTitle({label: 'Save failed', saveError: 'quota'}), 'quota');
+  assert.deepEqual(saveStatusChip({dirty: false, dbRevision: '4'}), {label: 'Saved', state: 'saved', title: 'Saved to PostgreSQL · revision 4'});
+  assert.deepEqual(saveStatusChip({saving: true}), {label: 'Saving', state: 'saving', title: 'Saving to PostgreSQL'});
+  assert.equal(saveStatusChip().state, 'unsaved');
+});
+
+test('account initials come from username words or the first two characters', () => {
+  assert.equal(accountInitials('garage_owner'), 'GO');
+  assert.equal(accountInitials('tom'), 'TO');
+  assert.equal(accountInitials('T'), 'T');
+  assert.equal(accountInitials('garageOwner'), 'GO');
+  assert.equal(accountInitials('jane.doe@example.com'), 'JD');
+  assert.equal(accountInitials('racer42'), 'RA');
+  assert.equal(accountInitials(''), '?');
+  assert.equal(accountInitials(null), '?');
+  assert.equal(accountInitials('___'), '?');
 });
 
 test('stable stringify ignores key order and undefined fields', () => {
@@ -286,8 +310,33 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);
-  assert.match(main, /save-chip/);
-  assert.match(main, /workspaceBannerKind/);
+  assert.match(main, /<AppShell /);
+  assert.match(main, /workspaceBannerKind\(workspaceId,\{devTools\}\)/);
   assert.equal(main.includes('className="cards">{filtered.map'), false);
   assert.equal(main.includes('VALIDATION · ${workspaceId}'), false);
+});
+
+test('app shell hosts the save chip and account menu without development labels', () => {
+  const shell = fs.readFileSync(new URL('../src/AppShell.jsx', import.meta.url), 'utf8');
+  const menu = fs.readFileSync(new URL('../src/AccountMenu.jsx', import.meta.url), 'utf8');
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(shell, /className="save-chip"/);
+  assert.match(shell, /<AccountMenu /);
+  assert.match(shell, /const unknown = kind;/);
+  assert.match(menu, /aria-haspopup="menu"/);
+  assert.match(menu, /Profile &amp; password/);
+  assert.match(menu, /Log out/);
+  assert.match(main, /onProfile:\(\)=>nav\('Settings'\)/);
+  for (const src of [shell, menu, main]) {
+    assert.doesNotMatch(src, /ACCOUNT DEVELOPMENT|LOCAL DEVELOPMENT|WORKSPACE \//);
+  }
+});
+
+test('landing shows marketing previews only, with original artwork and no remote images', () => {
+  const landing = fs.readFileSync(new URL('../src/LandingPage.jsx', import.meta.url), 'utf8');
+  assert.match(landing, /Collection/);
+  assert.match(landing, /Compare/);
+  assert.match(landing, /Investment/);
+  assert.doesNotMatch(landing, /<img|https?:\/\//);
+  assert.doesNotMatch(landing, /state|cars\b|catalog/);
 });
