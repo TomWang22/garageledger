@@ -8,10 +8,11 @@ import pg from 'pg';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const password = process.env.GL_DB_PASSWORD;
-const port = Number(process.env.GL_DB_PORT || 5545);
+const port = Number(process.env.GL_DB_PORT);
 export const BOOTSTRAP_TOKEN = randomBytes(24).toString('hex');
 
 export function schemaPool(schema) {
+  if (port !== 5556) throw Error('Disposable account tests require GL_DB_PORT=5556');
   if (!password) throw Error('GL_DB_PASSWORD required');
   return new pg.Pool({host: '127.0.0.1', port, database: 'garageledger', user: 'garageledger', password,
     options: `-c search_path=${schema},public`});

@@ -255,9 +255,15 @@ export async function login(pool, {username, password, ip = null, userAgent = nu
     await recordFailure(pool, keys, now);
     throw new AuthError(INVALID_CREDENTIALS, 401, 'INVALID_CREDENTIALS');
   }
-  await clearFailures(pool, [keys[0]]);
-  const session = await createSession(pool, account.id, {ip, userAgent, now});
-  return signedInResult(account, session);
+  return inTransaction(pool, async (client) => {
+    // Order session creation against a concurrent reset, without holding a lock during Argon2.
+    const {rowCount} = await client.query(
+      `SELECT id FROM accounts WHERE id = $1 AND password_hash = $2 FOR SHARE`, [account.id, account.password_hash],
+    );
+    if (!rowCount) throw new AuthError(INVALID_CREDENTIALS, 401, 'INVALID_CREDENTIALS');
+    await clearFailures(client, [keys[0]]);
+    return signedInResult(account, await createSession(client, account.id, {ip, userAgent, now}));
+  });
 }
 
 export async function logout(pool, sessionToken, {now = new Date()} = {}) {
@@ -270,7 +276,7 @@ export async function logout(pool, sessionToken, {now = new Date()} = {}) {
 }
 
 /** Re-authenticate a signed-in account (password change, claim). Rate limited per account. */
-export async function verifyAccountPassword(pool, {accountId, password, now = new Date()} = {}) {
+async function verifiedPasswordHash(pool, {accountId, password, now = new Date()}) {
   if (typeof accountId !== 'string' || !UUID_RE.test(accountId)) throw new AuthError('Authentication required', 401, 'UNAUTHENTICATED');
   const keys = [`reauth:${accountId.toLowerCase()}`];
   await assertNotRateLimited(pool, keys, now);
@@ -280,29 +286,55 @@ export async function verifyAccountPassword(pool, {accountId, password, now = ne
     throw new AuthError('Current password is incorrect', 401, 'INVALID_CREDENTIALS');
   }
   await clearFailures(pool, keys);
+  return rows[0].password_hash;
+}
+
+export async function verifyAccountPassword(pool, options = {}) {
+  await verifiedPasswordHash(pool, options);
   return true;
+}
+
+async function revokeAccountSessions(client, accountId, now) {
+  const {rowCount} = await client.query(
+    `UPDATE sessions SET revoked_at = $2 WHERE account_id = $1 AND revoked_at IS NULL`,
+    [accountId, now],
+  );
+  return rowCount;
 }
 
 /** Changing the password revokes every session for the account, including the caller's. */
 export async function changePassword(pool, {accountId, currentPassword, newPassword, now = new Date()} = {}) {
   assertNewPassword(newPassword);
-  await verifyAccountPassword(pool, {accountId, password: currentPassword, now});
+  const verifiedHash = await verifiedPasswordHash(pool, {accountId, password: currentPassword, now});
   if (currentPassword === newPassword) {
     throw new AuthError('New password must differ from the current password', 400, 'WEAK_PASSWORD');
   }
   const passwordHash = await hashPassword(newPassword);
   const revokedSessions = await inTransaction(pool, async (client) => {
-    await client.query(
-      `UPDATE accounts SET password_hash = $2, password_changed_at = $3, updated_at = $3 WHERE id = $1`,
-      [accountId, passwordHash, now],
-    );
     const {rowCount} = await client.query(
-      `UPDATE sessions SET revoked_at = $2 WHERE account_id = $1 AND revoked_at IS NULL`,
-      [accountId, now],
+      `UPDATE accounts SET password_hash = $2, password_changed_at = $3, updated_at = $3 WHERE id = $1 AND password_hash = $4`,
+      [accountId, passwordHash, now, verifiedHash],
     );
-    return rowCount;
+    if (!rowCount) throw new AuthError('Current password is incorrect', 401, 'INVALID_CREDENTIALS');
+    return revokeAccountSessions(client, accountId, now);
   });
   return {changed: true, revokedSessions};
+}
+
+/** Trusted database operator only; intentionally not exposed by the HTTP API. */
+export async function adminResetPassword(pool, {username, newPassword, now = new Date()} = {}) {
+  const name = normalizeUsername(username);
+  assertNewPassword(newPassword);
+  const passwordHash = await hashPassword(newPassword);
+  return inTransaction(pool, async (client) => {
+    const {rows: [account]} = await client.query(
+      `UPDATE accounts SET password_hash = $2, password_changed_at = $3, updated_at = $3
+       WHERE username = $1 RETURNING id, username::text AS username`, [name, passwordHash, now],
+    );
+    if (!account) throw new AuthError('Account not found', 404, 'ACCOUNT_NOT_FOUND');
+    const revokedSessions = await revokeAccountSessions(client, account.id, now);
+    return {accountId: account.id, username: account.username, ownerKey: ownerKeyForAccountId(account.id), revokedSessions};
+  });
 }
 
 export async function resolveSession(pool, sessionToken, {now = new Date()} = {}) {
