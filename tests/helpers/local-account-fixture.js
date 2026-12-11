@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {mkdtemp, rm} from 'node:fs/promises';
 import net from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
+const apiScript = fileURLToPath(new URL('../../server/local.mjs', import.meta.url));
 const password = process.env.GL_DB_PASSWORD;
 const port = Number(process.env.GL_DB_PORT);
 export const BOOTSTRAP_TOKEN = randomBytes(24).toString('hex');
@@ -50,17 +53,26 @@ export function freePort() {
   });
 }
 
-export async function startApi(schema, extraEnv = {}) {
+export async function startApi(schema, extraEnv = {}, {cwd} = {}) {
+  if (port !== 5556) throw Error('Disposable account API requires GL_DB_PORT=5556');
   const apiPort = await freePort();
+  const tmpRoot = cwd ? null : await mkdtemp(join(tmpdir(), 'gl-account-api-'));
   const env = {
     PATH: process.env.PATH, HOME: process.env.HOME, GL_DB_PASSWORD: password, GL_DB_PORT: String(port),
     GL_API_PORT: String(apiPort), GL_API_BIND: '127.0.0.1', GL_ENV: 'development',
     GL_PERSONAL_STORE: 'dual', GL_AUTH_MODE: 'local_account', GL_BOOTSTRAP_TOKEN: BOOTSTRAP_TOKEN,
     PGOPTIONS: `-c search_path=${schema},public`, ...extraEnv,
   };
-  const child = spawn(process.execPath, ['server/local.mjs'], {cwd: root, env, stdio: 'ignore'});
-  const exited = new Promise((resolve) => child.once('exit', resolve));
-  const stop = async () => { child.kill(); await exited; };
+  const child = spawn(process.execPath, [apiScript], {cwd: cwd ?? tmpRoot, env, stdio: 'ignore'});
+  const exited = new Promise((resolve) => {
+    child.once('exit', resolve);
+    child.once('error', resolve);
+  });
+  const stop = async () => {
+    child.kill();
+    await exited;
+    if (tmpRoot) await rm(tmpRoot, {recursive: true, force: true});
+  };
   const base = `http://127.0.0.1:${apiPort}`;
   for (let i = 0; i < 80 && child.exitCode === null; i++) {
     try { if ((await fetch(`${base}/health`)).ok) return {base, stop}; } catch { /* not listening yet */ }
