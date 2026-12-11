@@ -87,7 +87,7 @@ async function screenshot(page, filename) {
 }
 
 async function chooseClass(page, name) {
-  await page.getByRole('button', {name, exact: true}).first().click();
+  await page.getByRole('button', {name: new RegExp(`^${name === 'All' ? 'All classes' : `Class ${name}`} \\(`)}).click();
 }
 
 const credentials = CREDENTIALS_FILE ? readCredentials(CREDENTIALS_FILE) : null;
@@ -215,10 +215,10 @@ test.describe('Collection usability acceptance on populated tw5126', () => {
     await expect(page.locator('article.vehicle-card')).toHaveCount(13);
     expect((await cardIds(page)).sort()).toEqual([...EXPECTED_EVO_IDS].sort());
     await expect(page.locator('.vehicle-evo')).toHaveCount(13);
-    await page.getByRole('button', {name: 'Compact', exact: true}).click();
+    await page.getByRole('button', {name: 'Compact cards', exact: true}).click();
     await expect(page.locator('article.vehicle-card h2')).toHaveCount(13);
     await screenshot(page, '04-evo-installed-desktop.png');
-    await page.getByRole('button', {name: 'Comfortable', exact: true}).click();
+    await page.getByRole('button', {name: 'Comfortable cards', exact: true}).click();
 
     await chooseClass(page, 'D');
     await expect(page.locator('article.vehicle-card')).toHaveCount(3);

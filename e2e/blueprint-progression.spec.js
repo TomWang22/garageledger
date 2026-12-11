@@ -191,6 +191,7 @@ test.describe(`Star and blueprint progression: ${offlineBackup ? 'offline backup
     const car = card(page, 'ares-panther'), lockedName = 'Arash Imperium';
     const cost = refreshed.catalog['ares-panther'].raw.blueprint_schedule.transitions[2];
     expect(cost).toBeGreaterThan(1);
+    await page.locator('.collection-advanced summary').click();
     await policy.selectOption('asec_only');
 
     await test.step('Identify max stars, the 50 below maximum, Stock and unknown wallets', async () => {
@@ -250,6 +251,7 @@ test.describe(`Star and blueprint progression: ${offlineBackup ? 'offline backup
       await button(page, 'Back to collection').click();
       await filter.selectOption('locked_or_key');
       await search.fill(lockedName);
+      await page.getByText('Edit locked / key blueprint inventories', {exact: true}).click();
       const row = page.getByRole('group', {name: lockedName, exact: true});
       const key = row.getByLabel(`${lockedName} key owned`);
       const keyCost = refreshed.catalog['arash-imperium'].raw.blueprint_schedule.transitions[3];
