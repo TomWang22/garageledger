@@ -1,3 +1,4 @@
+import {referenceSchedule} from './analytics.js';
 import {ownedStarCount} from './blueprint-inventory.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CLASS_ORDER, classAccent} from './class-colors.js';
@@ -6,6 +7,7 @@ import {COMPLETENESS, partsCompleteness} from './configuration-evidence.js';
 import {
   CONFIRMATION_STATUSES, confirmationStatus, isAcceptanceToolingProvenance,
 } from './confirmation-provenance.js';
+import {customBuildRemaining} from './custom-build-costs.js';
 import {
   GOLD_MAX_ACCEPTANCE_PROVENANCE, goldMaxConfigurationEligibility, isGoldMaxPartsMatch,
 } from './gold-max-config.js';
@@ -42,6 +44,11 @@ function catalogMaxStars(ref) {
   return Number.isInteger(max) && max > 0 && max <= 6 ? max : null;
 }
 
+export function progressionClass(car, catalog = {}) {
+  const ref = catalog?.[car?.raw?.carId];
+  return classAccent(car?.class ?? ref?.class ?? ref?.raw?.class).label;
+}
+
 function starProgression(car, ref) {
   const owned = ownedStarCount(car);
   const max = catalogMaxStars(ref);
@@ -52,6 +59,10 @@ function starProgression(car, ref) {
 function evoStatus(car) {
   if (evoRecordedInstalled(car)) return 'installed';
   return car?.raw?.evo === false ? 'notInstalled' : 'unknown';
+}
+
+function validPartCount(installed, cap) {
+  return installed == null || (Number.isInteger(installed) && installed >= 0 && installed <= cap);
 }
 
 /**
@@ -76,7 +87,7 @@ export function classifyStandardCompletion(car, catalogEntry) {
   const withinCaps = STOCK_PART_METRICS.every(metric => STOCK_PART_KINDS.every(kind => {
     const installed = parts[metric]?.[kind];
     const cap = kind === 'epic' ? epicCaps[metric] : regularCaps[metric][kind];
-    return installed == null || (Number.isInteger(installed) && installed >= 0 && installed <= cap);
+    return validPartCount(installed, cap);
   }));
   if (!withinCaps) return C.UNKNOWN_UNSUPPORTED;
 
@@ -156,7 +167,7 @@ function countOwnershipAndBlueprints(t, locked, bp) {
 export function garageProgressionTallies({cars = [], records = [], catalog = {}} = {}) {
   const totals = emptyTallies();
   const byClass = Object.fromEntries(CLASS_ORDER.map(cls => [cls, emptyTallies()]));
-  const bucketsFor = (car, ref) => [totals, byClass[classAccent(car.class ?? ref?.class ?? ref?.raw?.class).label]];
+  const bucketsFor = car => [totals, byClass[progressionClass(car, catalog)]];
 
   for (const car of cars) {
     if (!isUnlocked(car)) continue;
@@ -173,7 +184,7 @@ export function garageProgressionTallies({cars = [], records = [], catalog = {}}
     const eligible = Object.entries(PRESET_ELIGIBILITY)
       .filter(([, eligibility]) => eligibility(car, catalog).ok)
       .map(([preset]) => preset);
-    for (const t of bucketsFor(car, ref)) {
+    for (const t of bucketsFor(car)) {
       countOwnershipAndBlueprints(t, false, bp);
       t.stars[stars]++;
       t.standard[standard]++;
@@ -190,7 +201,7 @@ export function garageProgressionTallies({cars = [], records = [], catalog = {}}
     if (!isLocked(car)) continue;
     const ref = catalog[car.raw?.carId];
     const bp = blueprintProgression(car, ref);
-    for (const t of bucketsFor(car, ref)) countOwnershipAndBlueprints(t, true, bp);
+    for (const t of bucketsFor(car)) countOwnershipAndBlueprints(t, true, bp);
   }
   return {...totals, byClass};
 }
@@ -205,6 +216,7 @@ const PROGRESSION_PREDICATES = {
   ...Object.fromEntries(Object.values(C).map(kind => [
     kind, (car, ref) => isUnlocked(car) && classifyStandardCompletion(car, ref) === kind,
   ])),
+  not_gold_max: (car, ref) => isUnlocked(car) && classifyStandardCompletion(car, ref) !== C.GOLD_MAX,
   ...Object.fromEntries(Object.values(CONFIRMATION_STATUSES).map(status => [
     status, car => isUnlocked(car) && confirmationStatus(car.configurationConfirmation?.kind).status === status,
   ])),
@@ -217,6 +229,7 @@ const PROGRESSION_PREDICATES = {
   no_eip_max_parts: (car, ref) => matchesNoEipMax(car, ref, classifyStandardCompletion(car, ref)),
   bp_ready: (car, ref) => isUnlocked(car) && blueprintProgression(car, ref).readyToStarUp,
   bp_ready_to_unlock: (car, ref) => isLocked(car) && blueprintProgression(car, ref).readyToUnlock,
+  known_inventory: (car, ref) => isTracked(car) && blueprintProgression(car, ref).balance !== null,
   unknown_inventory: (car, ref) => isTracked(car) && blueprintProgression(car, ref).balance === null,
 };
 
@@ -225,6 +238,79 @@ export function progressionPredicate(kind) {
   if (!Object.hasOwn(PROGRESSION_PREDICATES, kind)) throw new Error(`Unknown garage progression kind: ${kind}`);
   const matches = PROGRESSION_PREDICATES[kind];
   return (car, catalog = {}) => matches(car, catalog?.[car?.raw?.carId]);
+}
+
+function compatibleReference(ref) {
+  return ref != null && ref.game_version_compatible !== false && ref.raw?.game_version_compatible !== false;
+}
+
+function upgradeResources(car, ref) {
+  if (!compatibleReference(ref) || referenceSchedule(ref).conflicts) return null;
+  const owned = ownedStarCount(car);
+  const max = catalogMaxStars(ref);
+  if (!owned || max === null || owned > max) return null;
+  const currentEips = applicableEipSlotsThroughProfile(ref, owned);
+  const maxEips = applicableEipSlotsThroughProfile(ref, max);
+  const regularCaps = partsThroughProfile(ref, owned, 'none_installed');
+  if (!currentEips || !maxEips || !regularCaps) return null;
+  if (STOCK_PART_METRICS.some(metric => !validPartCount(car.parts?.[metric]?.epic, currentEips[metric]))) return null;
+
+  let installableEips = 0;
+  let futureEips = 0;
+  for (const metric of STOCK_PART_METRICS) {
+    const installed = car.parts?.[metric]?.epic;
+    const cap = currentEips[metric];
+    if (cap > 0) {
+      if (installed == null) installableEips = null;
+      else if (installableEips !== null) installableEips += cap - installed;
+    }
+    // Future slots cannot be installed at the owned stars; their count is a
+    // schedule requirement, independent of unknown installations at current stars.
+    futureEips += maxEips[metric] - cap;
+  }
+  const regularCountsValid = STOCK_PART_METRICS.every(metric => REGULAR_KINDS.every(
+    kind => validPartCount(car.parts?.[metric]?.[kind], regularCaps[metric][kind]),
+  ));
+  const remainingCredits = regularCountsValid
+    ? customBuildRemaining(car.parts, ref, {target: 'gold_max', ownedStars: owned}).credits
+    : null;
+  return {installableEips, futureEips, remainingCredits};
+}
+
+const emptyResource = () => ({sum: null, known: 0, total: 0});
+
+function addResource(resource, value) {
+  resource.total++;
+  if (!Number.isSafeInteger(value)) return;
+  resource.known++;
+  resource.sum = (resource.sum ?? 0) + value;
+}
+
+/** Partial totals with their own denominators. BP is for the next step only. */
+export function garageResourceSummary({cars = [], records = [], catalog = {}} = {}) {
+  const blueprintShortfall = emptyResource();
+  const installableEips = emptyResource();
+  const futureEips = emptyResource();
+  const remainingCredits = emptyResource();
+  function countBlueprints(car, ref) {
+    const bp = blueprintProgression(car, ref);
+    if (isLocked(car) ? bp.unlock.kind === 'key' : bp.ownedStars !== null && bp.ownedStars === bp.maxStars) return;
+    addResource(blueprintShortfall, compatibleReference(ref)
+      ? (isLocked(car) ? bp.unlockShortfall : bp.nextShortfall) : null);
+  }
+  for (const car of cars) {
+    if (!isUnlocked(car)) continue;
+    const ref = catalog[car.raw?.carId];
+    countBlueprints(car, ref);
+    const upgrades = upgradeResources(car, ref);
+    addResource(installableEips, upgrades?.installableEips);
+    addResource(futureEips, upgrades?.futureEips);
+    addResource(remainingCredits, upgrades?.remainingCredits);
+  }
+  for (const car of records) {
+    if (isLocked(car)) countBlueprints(car, catalog[car.raw?.carId]);
+  }
+  return {blueprintShortfall, installableEips, futureEips, remainingCredits};
 }
 
 /**

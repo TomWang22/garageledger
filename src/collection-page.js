@@ -10,6 +10,7 @@ import {
   resolveGarageRank,
   resolveGoldMaxReferenceRank,
 } from './collection-rank.js';
+import {progressionClass, progressionPredicate} from './garage-progression.js';
 import {loadImageRegistry} from './image-registry.js';
 import {currentLockedCars} from './model.js';
 
@@ -107,14 +108,18 @@ export function writeCollectionSortPreference(preference, storage) {
 }
 
 /** Counts describe the chosen roster before class, search, EVO or star filters. */
-export function collectionClassCounts(roster) {
+export function collectionClassCounts(roster, catalog) {
   const counts = Object.fromEntries(CLASS_ORDER.map(cls => [cls, 0]));
-  for (const car of roster) counts[classAccent(car.class).label]++;
+  for (const car of roster) counts[collectionClass(car, catalog)]++;
   return {All: roster.length, ...counts};
 }
 
-export function matchesGarageFilters(car, classFilter, search) {
-  return (classFilter === 'All' || classAccent(car.class).label === classFilter)
+function collectionClass(car, catalog) {
+  return catalog ? progressionClass(car, catalog) : classAccent(car.class).label;
+}
+
+export function matchesGarageFilters(car, classFilter, search, catalog) {
+  return (classFilter === 'All' || collectionClass(car, catalog) === classFilter)
     && car.raw.car.toLowerCase().includes(search.toLowerCase());
 }
 
@@ -129,6 +134,18 @@ function metricValue(item, sortKey) {
 
 function progressionFor(car, catalog) {
   return resolveBlueprintProgression(car, catalog?.[car.raw.carId]?.raw?.blueprint_schedule);
+}
+
+/** An Analytics scope starts with the same unlocked and current locked roster as its count. */
+export function filterCollectionCompletion(cars, catalog, {completionFilter, state} = {}) {
+  if (!completionFilter) return cars;
+  const {kind, classFilter} = completionFilter;
+  const matches = progressionPredicate(kind);
+  const locked = state ? currentLockedCars(state) : [];
+  return [...cars, ...locked].filter(car =>
+    (!classFilter || classFilter === 'All' || progressionClass(car, catalog) === classFilter)
+    && matches(car, catalog),
+  );
 }
 
 /** `cars` is the active class/search slice. Only the locked/key view extends that roster. */

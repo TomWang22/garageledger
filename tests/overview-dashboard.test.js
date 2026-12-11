@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {empty, ingest} from '../src/model.js';
 import {
   CANDIDATE_CATEGORIES,
@@ -188,4 +189,23 @@ test('labels use PR #31 evidence names and reject unknown categories', () => {
   assert.throws(() => performanceCategory('reference_stock'));
   assert.throws(() => performanceCategory('calculated'));
   assert.throws(() => performanceLabel('calculated'));
+});
+
+test('Analytics presents progression first and keeps performance evidence in collapsed diagnostics', () => {
+  const dashboard = readFileSync(new URL('../src/OverviewDashboard.jsx', import.meta.url), 'utf8');
+  assert.match(dashboard, /garageProgressionTallies\(/);
+  for (const section of ['Star progression', 'Standard upgrade completion', 'EVO status', 'By class', 'Blueprint progression', 'Configuration review', 'Resources remaining']) {
+    assert.ok(dashboard.includes(section), section);
+  }
+  assert.match(dashboard, /<details className="overview-diagnostics"[\s\S]*?<Performance[\s\S]*?<Quality[\s\S]*?<\/details>/);
+  assert.match(dashboard, /onOpenCollection/);
+});
+
+test('Analytics routes to Collection with a distinct clearable completion scope', () => {
+  const main = readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const collection = readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  assert.match(main, /<OverviewDashboard[^>]+onOpenCollection=\{openCollectionFromAnalytics\}/);
+  assert.match(main, /<CollectionPage[\s\S]+?\{\.\.\.collectionScopeProps\}\/>/);
+  assert.match(collection, /filterCollectionCompletion\(/);
+  assert.match(collection, /onClick=\{onClearCompletionFilter\}/);
 });

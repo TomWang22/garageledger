@@ -2,7 +2,9 @@ import React, {useMemo, useRef, useState} from 'react';
 import {
   DEFAULT_SORT_PREFERENCE,
   collectionClassCounts,
+  filterCollectionCompletion,
   filterCollectionProgression,
+  matchesGarageFilters,
   readCollectionSortPreference,
   sortCollectionCars,
   writeCollectionSortPreference,
@@ -11,6 +13,7 @@ import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from 
 import {evoRecordedInstalled} from './collection-evo.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {currentLockedCars} from './model.js';
+import {completionFilterLabel} from './progression-metrics.js';
 import {
   catalogPolicyPrefUnset,
   garageHasAsecAlignedCandidates,
@@ -54,6 +57,8 @@ export function CollectionPage({
   onClassFilter,
   search = '',
   onSearch,
+  completionFilter = null,
+  onClearCompletionFilter,
   state,
   catalog,
   catalogPolicy,
@@ -86,22 +91,30 @@ export function CollectionPage({
   const lockedView = progressionFilter === 'locked_or_key';
   const wallets = useRef(null);
   const roster = garage ?? activeCars;
-  const scope = inventoryView || (lockedView ? 'locked / key' : 'unlocked');
+  const scopedRoster = useMemo(
+    () => completionFilter ? filterCollectionCompletion(roster, catalog, {completionFilter, state}) : null,
+    [completionFilter, roster, catalog, state],
+  );
+  const scope = inventoryView || (scopedRoster ? 'Analytics results' : lockedView ? 'locked / key' : 'unlocked');
   const counts = useMemo(() => {
     if (scope === 'locked') return collectionClassCounts(currentLockedCars(state));
+    if (scope === 'Analytics results') return collectionClassCounts(scopedRoster, catalog);
     if (scope === 'locked / key') {
       return collectionClassCounts(filterCollectionProgression(roster, catalog, {filter: 'locked_or_key', state}));
     }
     return collectionClassCounts(roster);
-  }, [roster, catalog, scope, state]);
+  }, [roster, scopedRoster, catalog, scope, state]);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi, {mode: artworkMode});
   const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
-  const cars = useMemo(
-    () => filterCollectionProgression(activeCars, catalog, {filter: progressionFilter, state, classFilter, search}),
-    [activeCars, catalog, progressionFilter, state, classFilter, search],
-  );
+  const cars = useMemo(() => {
+    if (scopedRoster) {
+      const refined = scopedRoster.filter(car => matchesGarageFilters(car, classFilter, search, catalog));
+      return filterCollectionProgression(refined, catalog, {filter: progressionFilter});
+    }
+    return filterCollectionProgression(activeCars, catalog, {filter: progressionFilter, state, classFilter, search});
+  }, [scopedRoster, activeCars, catalog, progressionFilter, state, classFilter, search]);
   const evoCount = useMemo(() => cars.filter(evoRecordedInstalled).length, [cars]);
   const evoFilteredCars = useMemo(
     () => evoOnly ? cars.filter(evoRecordedInstalled) : cars,
@@ -141,6 +154,7 @@ export function CollectionPage({
     onSearch('');
     setEvoOnly(false);
     setProgressionFilter('all');
+    onClearCompletionFilter?.();
     setView('comfortable');
     setSortPreference(writeCollectionSortPreference(DEFAULT_SORT_PREFERENCE, prefStorage));
   }
@@ -177,6 +191,12 @@ export function CollectionPage({
     >
       <div className="collection-toolbar">
         {facets}
+        {completionFilter && <div className="collection-scope">
+          <button type="button" className="collection-scope-chip" onClick={onClearCompletionFilter}
+            aria-label={`Clear Analytics filter: ${completionFilterLabel(completionFilter)}`}>
+            {completionFilterLabel(completionFilter)} <span aria-hidden="true">×</span>
+          </button>
+        </div>}
         <div className="collection-controls">
           <label className="collection-field">Progression
             <select aria-label="Filter by progression" value={progressionFilter}
@@ -271,7 +291,7 @@ export function CollectionPage({
       </div>
       <div className="collection-results">
         <p aria-live="polite">
-          <strong>{rows.length} cars</strong> · {mode}
+          <strong>{rows.length} {rows.length === 1 ? 'car' : 'cars'}</strong> · {mode}
           {classFilter !== 'All' ? ` · Class ${classFilter}` : ''}
           {search ? ` · Search: “${search}”` : ''}
           {evoOnly ? ' · EVO installed' : ''}
@@ -288,10 +308,11 @@ export function CollectionPage({
           {' '}Unknown or inapplicable values stay last.
         </p>
       )}
-      {lockedView && <details ref={wallets}>
+      {(lockedView || (scopedRoster && rows.some(({car}) => car.raw.locked === true))) && <details ref={wallets}>
         <summary>Edit locked / key blueprint inventories</summary>
         <p>Ready to unlock means the key or unlock BP requirement is met. It is separate from being ready to star up with BP.</p>
-        <BlueprintInventoryForm cars={rows.map(row => row.car)} state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
+        <BlueprintInventoryForm cars={rows.filter(({car}) => lockedView || car.raw.locked === true).map(row => row.car)}
+          state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
       </details>}
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : view === 'table' ? (
         <CollectionTable

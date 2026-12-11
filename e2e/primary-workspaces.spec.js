@@ -177,7 +177,7 @@ test.describe('GarageLedger primary workspaces', () => {
       schema: 'garageledger-1',
       cars: [
         {
-          raw: {carId: 'car-a', car: 'Alpha Test', star: 3, locked: false},
+          raw: {carId: 'car-a', car: 'Alpha Test', star: 3, locked: false, evo: true},
           active: true,
           status: 'verified',
           class: 'B',
@@ -228,17 +228,46 @@ test.describe('GarageLedger primary workspaces', () => {
     await page.getByRole('button', {name: 'Apply import'}).click();
     await expect(page.getByText(/Saved locally/i)).toBeVisible();
 
+    await navButton(page, 'My Garage').click();
+    await page.getByLabel('Search cars').fill('Gamma');
+    await page.getByLabel('Sort collection').selectOption('name');
+
     await navButton(page, 'Analytics').click();
-    await expect(page.getByRole('heading', {name: /3 cars unlocked/i})).toBeVisible();
-    await expect(page.getByText(/2 of 3 cars show stats in Auto/i)).toBeVisible();
-    await expect(page.getByText(/0 of 3 installed configurations confirmed by you/i)).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Garage progression'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Unlocked: 3 cars', exact: true})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Operator confirmed: 0 cars', exact: true})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Resources remaining'})).toBeVisible();
+    const desktop = page.viewportSize();
+    for (const width of [768, 390]) {
+      await page.setViewportSize({width, height: 844});
+      const {clientWidth, scrollWidth} = await page.locator('html').evaluate(({clientWidth, scrollWidth}) => ({clientWidth, scrollWidth}));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
+      await expect(page.getByRole('table', {name: 'Garage progression by class'})).toBeVisible();
+    }
+    await page.setViewportSize(desktop);
+    await expect(page.getByText(/2 of 3 cars show stats in Auto/i)).toBeHidden();
     await expect(page.getByRole('heading', {name: 'Data coverage'})).toBeHidden();
     await page.locator('summary', {hasText: 'Technical coverage diagnostics'}).click();
+    await expect(page.getByText(/2 of 3 cars show stats in Auto/i)).toBeVisible();
     await expect(page.getByRole('heading', {name: 'Data coverage'})).toBeVisible();
 
-    await page.getByRole('button', {name: 'My Garage', exact: true}).click();
-    await expect(page.getByText(/3 cars/i)).toBeVisible();
+    await page.getByRole('button', {name: 'EVO installed: 1 car', exact: true}).click();
+    await expect(page.locator('.collection-results strong')).toHaveText('1 car');
     await expect(page.getByRole('heading', {name: 'Alpha Test'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeHidden();
+    await expect(page.getByLabel('Sort collection')).toHaveValue('name');
+    await page.getByRole('button', {name: 'Clear Analytics filter: EVO installed'}).click();
+    await expect(page.getByLabel('Search cars')).toHaveValue('Gamma');
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeVisible();
+    await page.getByLabel('Search cars').fill('');
+
+    await navButton(page, 'Analytics').click();
+    await page.getByRole('button', {name: 'Class B · Not recorded gold-max: 2 cars', exact: true}).click();
+    await expect(page.locator('.collection-results strong')).toHaveText('2 cars');
+    await expect(page.getByRole('heading', {name: 'Beta Test'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Gamma Test'})).toBeHidden();
+    await page.getByRole('button', {name: 'Clear Analytics filter: Class B · Not recorded gold-max'}).click();
+    await expect(page.locator('.collection-results strong')).toHaveText('3 cars');
 
     await navButton(page, 'Compare').click();
     await expect(page.getByLabel('Compare mode')).toHaveValue('auto_vs_auto');
