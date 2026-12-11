@@ -15,6 +15,9 @@ Extend the existing normalized catalog car record with `star_profiles` and optio
 - Garage completion (My Garage → Completion) consumes the same `preview` / candidate contract for stock and standard upgrade confirmations.
 - Field-level blockers continue to surface from `upgrade-effects` without fabricating missing gains.
 
+## Experimental effect evidence (private)
+Before/after stage, common, rare and epic observations (`src/effect-evidence.js`, schema `garageledger-effect-observation-1`) are private research records. They always carry `validated: false` and `productionUse: false`, are never read by `upgrade-effects`, `quick-config` or refresh, and **never auto-promote** to catalog effects; promotion is a separate reviewed acquisition step. No solver or coefficient is derived from them.
+
 ## Next gates
 1. Independently validate per-slot EIP gains (stat and rank) against in-game evidence; do not promote derived averages.
 2. Persist configurations separately from candidates; add profile-derived comparison mode with source labels. Current comparison intentionally remains observed-only.
