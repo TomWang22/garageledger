@@ -59,6 +59,42 @@ test('a profile-only reimport preserves the observation', () => {
   assert.equal(resolveBlueprintProgression(saved, schedule).readyToStarUp, true);
 });
 
+const rosterWriters = {
+  import: (state, cars) => ingest(state, {a9garage_export: 1, cars}),
+  catalog: (state, cars) => applyCatalogSelections(state, cars, {replaceRoster: true}),
+};
+
+for (const [path, replace] of Object.entries(rosterWriters)) {
+  for (const locked of [false, true]) {
+    test(`${path}: an omitted ${locked ? 'locked' : 'unlocked'} car needs a new balance observation after re-add`, () => {
+      const raw = {...original, locked};
+      const other = {...original, carId: 'other', car: 'Other'};
+      const state = recordedGarage(raw);
+      const wallet = state.cars[0].blueprintInventory;
+      assert.equal(inventoryCompatible(replace(state, [raw, other]).cars[0]), true);
+      const removed = replace(state, [other]);
+      assert.equal(removed.cars[0].active, false);
+      assert.equal(removed.cars[0].blueprintInventoryObservedLocked, null);
+      const restored = replace(ingest(empty(), removed), [raw, other]).cars[0];
+      assert.deepEqual(restored.blueprintInventory, wallet);
+      assert.equal(inventoryCompatible(restored), false);
+      assert.equal(inventoryCompatible(recordBlueprintInventory(restored, {keyOwned: true})), false);
+      assert.equal(inventoryCompatible(recordBlueprintInventory(restored, {balance: wallet.balance})), true);
+    });
+  }
+}
+
+for (const path of ['reimport', 'catalog', 'review']) {
+  test(`${path}: reactivating an unlocked car from an older backup invalidates its saved balance`, () => {
+    const state = recordedGarage(original);
+    state.cars[0].active = false; // Pre-fix omission left the lock snapshot intact.
+    const restored = writers[path](state, original).cars[0];
+    assert.equal(restored.active, true);
+    assert.deepEqual(restored.blueprintInventory, state.cars[0].blueprintInventory);
+    assert.equal(inventoryCompatible(restored), false);
+  });
+}
+
 test('an already divergent legacy record stays stale when reimport returns to its observed stars', () => {
   const legacy = recordedGarage(original);
   legacy.cars[0].raw = {...original, star: 2};

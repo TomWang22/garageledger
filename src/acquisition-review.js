@@ -3,9 +3,8 @@
  * Distinguishes observation kinds; never auto-promotes tracker/reference values to verified.
  */
 import {resolveIdentity, suggestIdentities} from './identity-map.js';
-import {replaceOwnershipRaw} from './blueprint-inventory.js';
 import {suggestConfiguration} from './onboarding.js';
-import {validate} from './model.js';
+import {replaceRosterOwnership, validate} from './model.js';
 import {OBSERVATION_SCHEMA, validateEffectEvidence} from './effect-evidence.js';
 
 export const OBSERVATION_KINDS = [
@@ -168,8 +167,7 @@ export function applyConfirmedReviews(state, items, {asVerified = false} = {}) {
         c.revision++;
         if (c.status === 'verified' && c.current) c.status = 'stale';
       }
-      replaceOwnershipRaw(c, {...c.raw, ...raw});
-      c.active = !raw.locked;
+      replaceRosterOwnership(c, {...c.raw, ...raw});
     }
     c.acquisition = {
       kind: item.kind,
