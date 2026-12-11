@@ -408,7 +408,8 @@ test('Collection Edit opens the configuration editor; main.jsx stays within budg
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   assert.match(page, /<ConfigurationEditor/);
-  assert.match(page, /onEdit=\{\(item\) => setEditingId\(item\.raw\.carId\)\}/);
+  assert.match(page, /onEdit=\{editCar\}/);
+  assert.match(page, /setEditingId\(car\.raw\.carId\)/);
   assert.match(card, /onEdit\?\.\(car\)/);
   assert.equal(/onEdit=\{c=>\{setSearch/.test(main), false, 'Edit no longer jumps to Bulk edit');
   assert.match(main, /onManualStats=/);

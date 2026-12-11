@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {isBlueprintCount} from './blueprint-inventory.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
+import {matchesGarageFilters} from './collection-page.js';
 import {currentLockedCars, updateBlueprintInventory} from './model.js';
 import {StarProgression} from './VehicleIdentity.jsx';
 
@@ -120,7 +121,7 @@ export function BlueprintInventoryForm({cars, state, catalog, onCommit, draftSta
         const progression = resolveBlueprintProgression(car, schedule);
         const fields = {...savedFields(car), ...drafts.get(carId)};
         return (
-          <fieldset className="bp-row" key={carId}>
+          <fieldset className="bp-row" key={carId} data-wallet-id={carId}>
             <legend>{name}</legend>
             <div className="bp-row-body">
               <StarProgression progression={progression} profile={car.raw.upgStar} />
@@ -146,16 +147,13 @@ export function BlueprintInventoryForm({cars, state, catalog, onCommit, draftSta
   );
 }
 
-export function BlueprintInventoryQueue({cars, state, catalog, classFilter, search, onCommit, onClose, draftState}) {
-  const [locked, setLocked] = useState(false);
+export function BlueprintInventoryQueue({cars, state, catalog, classFilter, search, onCommit, onClose, draftState, locked, onLocked}) {
   const belowMax = cars.filter(car => {
     const {ownedStars, maxStars} = resolveBlueprintProgression(car, catalog?.[car.raw.carId]?.raw?.blueprint_schedule);
     return car.active && car.raw.locked === false && ownedStars !== null && maxStars !== null && ownedStars < maxStars;
   });
   // Locked imports are deliberately inactive. Never add them to the normal Collection/Compare roster.
-  const lockedCars = currentLockedCars(state).filter(car =>
-    (classFilter === 'All' || (car.class || 'Unknown') === classFilter)
-    && car.raw.car.toLowerCase().includes(search.toLowerCase()));
+  const lockedCars = currentLockedCars(state).filter(car => matchesGarageFilters(car, classFilter, search));
   return (
     <section aria-label="Blueprint inventory">
       <div className="toolbar">
@@ -163,8 +161,8 @@ export function BlueprintInventoryQueue({cars, state, catalog, classFilter, sear
         <button type="button" onClick={onClose}>Back to collection</button>
       </div>
       <div className="tabs" role="group" aria-label="Inventory vehicles">
-        <button type="button" aria-pressed={!locked} className={!locked ? 'active' : ''} onClick={() => setLocked(false)}>Below maximum stars ({belowMax.length})</button>
-        <button type="button" aria-pressed={locked} className={locked ? 'active' : ''} onClick={() => setLocked(true)}>Locked cars ({lockedCars.length})</button>
+        <button type="button" aria-pressed={!locked} className={!locked ? 'active' : ''} onClick={() => onLocked(false)}>Below maximum stars ({belowMax.length})</button>
+        <button type="button" aria-pressed={locked} className={locked ? 'active' : ''} onClick={() => onLocked(true)}>Locked cars ({lockedCars.length})</button>
       </div>
       <BlueprintInventoryForm cars={locked ? lockedCars : belowMax} state={state} catalog={catalog} onCommit={onCommit} draftState={draftState} />
     </section>

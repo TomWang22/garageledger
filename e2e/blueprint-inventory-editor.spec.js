@@ -119,6 +119,7 @@ test('a second import removes omitted locked cars from the inventory queue, not 
 
 test('collection and blueprint inventory share unsaved drafts and save only visible wallets', async ({page}) => {
   await page.getByLabel('Filter by progression').selectOption('locked_or_key');
+  await page.getByText('Edit locked / key blueprint inventories', {exact: true}).click();
   await balance(page, 'Test Coupe').fill('13');
   await balance(page, 'Test Ford').fill('27');
   await page.getByRole('button', {name: 'Blueprint inventory', exact: true}).click();
@@ -135,6 +136,7 @@ test('collection and blueprint inventory share unsaved drafts and save only visi
   await expect(balance(page, 'Test Ford')).toHaveValue('27');
   await balance(page, 'Test Ford').fill('28');
   await page.getByRole('button', {name: 'Back to collection'}).click();
+  await page.getByText('Edit locked / key blueprint inventories', {exact: true}).click();
   await expect(balance(page, 'Test Ford')).toHaveValue('28');
   expect(await stored(page)).toEqual(saved);
   await page.getByRole('button', {name: 'Save inventory (1)'}).click();
@@ -180,6 +182,10 @@ test('all 50 below-max and 24 locked entries are reachable even before a catalog
   await page.getByRole('button', {name: 'Locked cars (24)'}).click();
   await expect(page.getByLabel(/ blueprint balance$/)).toHaveCount(24);
   await balance(page, 'Car 299').fill('32');
+  await expect.poll(() => save(page).evaluate(button => {
+    const header = document.querySelector('.app-topnav').getBoundingClientRect();
+    return button.getBoundingClientRect().top >= header.bottom;
+  })).toBe(true);
   await save(page).click();
   const restored = await stored(page);
   expect(restored.cars.slice(0, -1)).toEqual(garage.cars.slice(0, -1));
