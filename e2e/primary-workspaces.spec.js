@@ -167,7 +167,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/No-EIP config confirmed/i)).toBeVisible();
     await expect(page.getByText(/Selected-profile confirmed/i)).toBeVisible();
     await expect(page.getByText(/Manual config confirmed/i)).toBeVisible();
-    await expect(page.getByText(/Acceptance tooling \(not personal\)/i)).toBeVisible();
+    await expect(page.getByText(/Acceptance-prepared \(tooling\)/i).last()).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
   });
 
