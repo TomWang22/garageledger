@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {APP_HOME, isAppPage, pageForPath, resolveRoute, returnPathAfterSignIn} from './app-routes.js';
+import {isAppPage, pageForPath, resolveRoute, returnPathAfterSignIn} from './app-routes.js';
 
 function currentEntry() {
   const {pathname = '/', search = '', hash = ''} = globalThis.window?.location ?? {};
@@ -18,13 +18,19 @@ export function useAppRoute({ready, authMode, authenticated, bootstrapRequired, 
   const {pathname, hash} = entry;
   const acceptedRef = useRef(entry);
   const leaveGuardRef = useRef(null);
-  const returnPathRef = useRef(null);
 
-  const navigate = useCallback((path, {replace = false, hash = ''} = {}) => {
+  const navigate = useCallback((path, {replace = false, search, hash = '', signInReturn} = {}) => {
     const current = currentEntry();
-    const next = {pathname: path, search: current.search, hash};
+    const next = {pathname: path, search: search ?? current.search, hash};
     const url = entryUrl(next);
-    if (url !== entryUrl(current)) window.history[replace ? 'replaceState' : 'pushState'](null, '', url);
+    if (url !== entryUrl(current)) {
+      // Keep the deep link with the auth entry, including across a login reload.
+      const {history} = window;
+      const destination = path === '/login' || path === '/setup'
+        ? signInReturn ?? history.state?.signInReturn
+        : null;
+      history[replace ? 'replaceState' : 'pushState'](destination ? {signInReturn: destination} : null, '', url);
+    }
     acceptedRef.current = next;
     setEntry(next);
   }, []);
@@ -55,17 +61,20 @@ export function useAppRoute({ready, authMode, authenticated, bootstrapRequired, 
 
   useEffect(() => {
     if (!target || target === pathname) return;
-    if (!authenticated && target === '/login' && isAppPage(pageForPath(pathname))) {
-      returnPathRef.current = returnPathAfterSignIn(pathname);
-    }
-    navigate(target, {replace: true, hash: pageForPath(target) === pageForPath(pathname) ? hash : ''});
-  }, [target, pathname, hash, authenticated, navigate]);
+    const requestedPage = pageForPath(pathname);
+    navigate(target, {
+      replace: true,
+      hash: pageForPath(target) === requestedPage ? hash : '',
+      signInReturn: !authenticated && target === '/login' && isAppPage(requestedPage) ? entry : undefined,
+    });
+  }, [target, entry, pathname, hash, authenticated, navigate]);
 
-  const takeReturnPath = useCallback(() => {
-    const path = returnPathRef.current ?? APP_HOME;
-    returnPathRef.current = null;
-    return path;
-  }, []);
+  const resumeAfterSignIn = useCallback(() => {
+    const destination = window.history.state?.signInReturn;
+    navigate(returnPathAfterSignIn(destination?.pathname), {
+      replace: true, search: destination?.search, hash: destination?.hash,
+    });
+  }, [navigate]);
 
-  return {page: route?.page ?? null, hash, navigate, leaveGuardRef, takeReturnPath};
+  return {page: route?.page ?? null, hash, navigate, leaveGuardRef, resumeAfterSignIn};
 }

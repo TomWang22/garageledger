@@ -88,6 +88,18 @@ export function CollectionPage({
   const [editingId, setEditingId] = useState(null);
   const [inventoryView, setInventoryView] = useState(null);
   const inventoryDrafts = useState(() => new Map());
+  const scopeKey = completionFilter ? `${completionFilter.kind}:${completionFilter.classFilter ?? ''}` : null;
+  const [previousScopeKey, setPreviousScopeKey] = useState(scopeKey);
+  if (scopeKey !== previousScopeKey) {
+    setPreviousScopeKey(scopeKey);
+    // Entering an Analytics metric restores its population, even if Collection
+    // stayed mounted. Class and search refinements do not change the metric.
+    if (scopeKey !== null) {
+      setEvoOnly(false);
+      setProgressionFilter('all');
+      setInventoryView(null);
+    }
+  }
   const lockedView = progressionFilter === 'locked_or_key';
   const wallets = useRef(null);
   const roster = garage ?? activeCars;
