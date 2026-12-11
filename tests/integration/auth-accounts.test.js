@@ -324,6 +324,24 @@ test('local_account HTTP API: bootstrap, CSRF, isolation, claim, logout, passwor
     const blocked = await owner.call('/workspace/claim', {method: 'POST', body: {...claimBody, sourceWorkspaceId: `${FIXTURE}-2`, expectedRevision: '1', password: OWNER_PASSWORD}});
     assert.equal(blocked.status, 409);
 
+    // Both garages belong to disposable fixture accounts in this test's schema.
+    const remove = {method: 'DELETE', body: {confirm: true, currentPassword: OTHER_PASSWORD}};
+    assert.equal((await anon.call('/workspace', remove)).status, 401);
+    assert.equal((await other.call('/workspace', {...remove, withCsrf: false})).status, 403);
+    assert.equal((await other.call('/workspace', {method: 'DELETE', headers: {'X-Confirm-Delete': 'DELETE-MY-GARAGE'}})).status, 415);
+    for (const body of [null, {}, {confirm: true}, {...remove.body, confirm: false}, {...remove.body, ownerKey: boot.body.ownerKey}]) {
+      assert.equal((await other.call('/workspace', {...remove, body})).status, 400);
+    }
+    const rejected = await other.call('/workspace', {...remove, body: {...remove.body, currentPassword: OWNER_PASSWORD}});
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.body.code, 'INVALID_CREDENTIALS');
+    assert.equal((await other.call('/workspace')).body.revision, '4');
+    assert.equal((await other.call(`/workspace?workspace=${encodeURIComponent(boot.body.ownerKey)}`, remove)).body.deleted, true);
+    assert.equal((await other.call('/workspace')).body.state, null);
+    const preserved = await owner.call('/workspace');
+    assert.equal(preserved.body.revision, '1');
+    assert.equal(preserved.body.state.cars.length, 2);
+
     // Logout revokes the server session even if the cookie is replayed.
     const oldCookie = owner.cookie;
     const out = await owner.call('/auth/logout', {method: 'POST', body: {}});
@@ -367,6 +385,7 @@ test('local mode without GL_DEV_TOOLS refuses /dev routes and auth routes', asyn
     assert.equal((await anon.call('/auth/me')).status, 404);
     assert.equal((await anon.call('/workspace/claim-preview', {method: 'POST', body: {}})).status, 404);
     assert.equal((await anon.call('/workspace')).status, 200);
+    assert.equal((await anon.call('/workspace', {method: 'DELETE', headers: {'X-Confirm-Delete': 'DELETE-MY-GARAGE'}})).status, 403);
   } finally {
     await api.stop();
   }
