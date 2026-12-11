@@ -366,13 +366,21 @@ export function confirmConfiguration(state, carId, draft, {catalog = {}, writeCa
   const validation = validateDraft(draft, {car, reference: catalog?.[carId]});
   if (!validation.ok) throw new Error(validation.errors[0].message);
   if (!diffConfiguration(car, validation).changed) throw new Error('No configuration changes to record');
-  let next = recordConfiguration(state, carId, validation);
-  const plan = candidatePlan(next, carId, catalog);
+  const saved = recordConfiguration(state, carId, validation);
+  return writeCandidateAfterSave(saved, carId, {catalog, writeCandidate});
+}
+
+/**
+ * Optional single-car candidate write after parts were saved. Candidate-only: it never touches
+ * observed performance and is skipped unless the plan is writable.
+ */
+export function writeCandidateAfterSave(state, carId, {catalog = {}, writeCandidate = false} = {}) {
+  const plan = candidatePlan(state, carId, catalog);
   const candidateWritten = !!(writeCandidate && plan.writable);
-  if (candidateWritten) {
-    next = applyCandidateRefresh(next, {catalog, ids: [carId], includeProfileEstimates: plan.includeProfileEstimates});
-  }
-  return {state: next, plan, candidateWritten, revision: findCar(next, carId).revision};
+  const next = candidateWritten
+    ? applyCandidateRefresh(state, {catalog, ids: [carId], includeProfileEstimates: plan.includeProfileEstimates})
+    : state;
+  return {state: next, plan, candidateWritten, revision: findCar(next, carId)?.revision ?? null};
 }
 
 function presetParts(kind, reference, profile) {
