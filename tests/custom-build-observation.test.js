@@ -266,12 +266,13 @@ test('prefill uses current, then tracker, then manualRank, and discloses the sou
   });
   const fromTracker = prefillObservationDraft(savedCar(trackerState));
   assert.equal(fromTracker.source, 'tracker');
-  assert.equal(fromTracker.rank, null);
+  assert.equal(fromTracker.rank, 3064, 'rank falls back to preserved manualRank when tracker has none');
   assert.equal(fromTracker.top_speed_mph, 188.6);
   assert.equal(fromTracker.acceleration, 61.2);
   assert.equal(fromTracker.handling, 52.5);
   assert.equal(fromTracker.nitro, 44.1);
   assert.match(observationSourceLabel(savedCar(trackerState)), /[Tt]racker/);
+  assert.match(fromTracker.sourceLabel, /manualRank/);
   assert.equal(savedCar(trackerState).raw.manualRank, 3064);
 
   const rankOnly = workspace({

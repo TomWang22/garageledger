@@ -93,17 +93,22 @@ export function prefillObservationDraft(car, {catalog} = {}) {
     });
   }
   const tracker = candidateFields(car, {catalog});
+  const manualRank = positiveRank(car.raw?.manualRank);
   if (tracker && hasRecordedStats(tracker)) {
+    const fromTracker = statsFrom(tracker);
+    // Rank falls back to preserved manualRank when tracker has no rank — never invent rank.
+    const rank = positiveRank(fromTracker.rank) ?? manualRank ?? null;
     return draftBase(car, {
-      ...statsFrom(tracker),
-      rank: null,
+      ...fromTracker,
+      rank,
       source: 'tracker',
-      sourceLabel: 'Tracker capture (unverified)',
+      sourceLabel: rank != null && positiveRank(fromTracker.rank) == null && manualRank != null
+        ? 'Tracker capture (unverified) · rank from import (manualRank)'
+        : 'Tracker capture (unverified)',
       observationStatus: null,
       freshnessRequired: false,
     });
   }
-  const manualRank = positiveRank(car.raw?.manualRank);
   if (manualRank != null) {
     return draftBase(car, {
       rank: manualRank,
