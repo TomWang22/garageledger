@@ -332,6 +332,37 @@ test('app shell hosts the save chip and account menu without development labels'
   }
 });
 
+test('authenticated shell uses horizontal primary navigation with an accessible mobile menu', () => {
+  const shell = fs.readFileSync(new URL('../src/AppShell.jsx', import.meta.url), 'utf8');
+  const menu = fs.readFileSync(new URL('../src/AccountMenu.jsx', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(shell, /className="app-topnav"/);
+  assert.match(shell, /aria-label="GarageLedger home"/);
+  assert.match(shell, /navigate\('Home'\)/);
+  assert.doesNotMatch(shell, /<aside/);
+  assert.match(shell, /p === 'Overview' \? 'Analytics' : p/);
+  assert.match(shell, /aria-controls="primary-navigation"/);
+  assert.match(shell, /aria-expanded=\{mobileOpen\}/);
+  assert.match(shell, /event\.key === 'Escape'/);
+  assert.match(shell, /menuButtonRef\.current\?\.focus\(\)/);
+  assert.match(shell, /setMobileOpen\(false\)/);
+  assert.match(menu, /className="account-separator"/);
+  assert.match(css, /\.shell\{display:flex;flex-direction:column/);
+  assert.match(css, /\.mobile-nav-toggle\{display:none/);
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /\.app-nav\[data-open=false\]\{display:none\}/);
+});
+
+test('workspace wires primary pages, Home content, and landing garage actions to Home', () => {
+  const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  assert.match(main, /import \{PRIMARY_NAV_PAGES,/);
+  assert.match(main, /pages=\{PRIMARY_NAV_PAGES\}/);
+  assert.match(main, /page==='Home'/);
+  assert.match(main, /className="home-placeholder"/);
+  assert.doesNotMatch(main, /go\('Overview'\)/);
+  assert.doesNotMatch(main, /openLocal\('Overview'\)/);
+});
+
 test('landing shows marketing previews only, with original artwork and no remote images', () => {
   const landing = fs.readFileSync(new URL('../src/LandingPage.jsx', import.meta.url), 'utf8');
   assert.match(landing, /Collection/);

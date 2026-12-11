@@ -53,6 +53,7 @@ export function AccountMenu({name, onProfile, onLogout}) {
         onClick={() => setOpen((o) => !o)}
       >
         <span className="avatar" aria-hidden="true">{initials}</span>
+        <span className="account-separator" aria-hidden="true">·</span>
         <span className="account-name">{name}</span>
       </button>
       {open && (
