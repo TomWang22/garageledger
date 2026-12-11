@@ -256,19 +256,24 @@ function ReferenceDetails({targets, observed, plan, estimate, onEstimateToggle, 
 function CostPanel({parts, reference, ownedStars}) {
   const current = customBuildRemaining(parts, reference, {target: 'current_stars', ownedStars});
   const gold = customBuildRemaining(parts, reference, {target: 'gold_max', ownedStars});
-  const targets = [
-    {label: 'Finish current owned stars', result: current},
-    {label: 'Reach full gold-max', result: gold},
-  ];
   const future = gold.futureParts;
+  const goldImports = gold.complete ? {
+    common: gold.parts.common + future.common,
+    rare: gold.parts.rare + future.rare,
+    epic: gold.parts.epic + future.epic,
+  } : null;
+  const targets = [
+    {label: 'Finish current owned stars', result: current, imports: current.parts},
+    {label: 'Reach full gold-max', result: gold, imports: goldImports},
+  ];
   return (
     <section className="cb-cost" aria-label="Cost targets">
       <h3>Cost</h3>
       <dl className="cb-cost-totals">
-        {targets.map(({label, result}) => (
+        {targets.map(({label, result, imports}) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{credits(result.credits)} credits · {importParts(result.parts)} imports</dd>
+            <dd>{credits(result.credits)} credits · Imports remaining: {importParts(imports)}</dd>
           </div>
         ))}
       </dl>

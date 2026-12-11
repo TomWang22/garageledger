@@ -323,5 +323,21 @@ test('cost panel keeps current-star and gold-max targets separate and unknown st
   assert.match(panel.textContent, /Reach full gold-max/);
   assert.equal(panel.querySelector('details').open, false);
   assert.match(panel.querySelector('details').textContent, /Future slots/);
-  assert.match(panel.textContent, /unknown/, 'unknown installs do not produce exact credits');
+  for (const summary of panel.querySelectorAll('dl dd')) {
+    assert.equal(summary.textContent, 'unknown credits · Imports remaining: unknown');
+  }
+});
+
+test('collapsed gold-max costs include imports gated by future stars', (t) => {
+  const ui = mount(t, {vehicle: car({star: 2})});
+  ui.preset('fully_upgraded_current');
+  const panel = ui.find('[aria-label="Cost targets"]');
+  const [current, gold] = panel.querySelectorAll('dl dd');
+  assert.equal(panel.querySelector('details').open, false);
+  assert.equal(gold.textContent, '61,800 credits · Imports remaining: 4 common · 0 rare · 2 epic');
+  assert.equal(current.textContent, '0 credits · Imports remaining: 0 common · 0 rare · 0 epic');
+
+  ui.preset('stock');
+  assert.equal(current.textContent, '17,600 credits · Imports remaining: 4 common · 4 rare · 0 epic');
+  assert.equal(gold.textContent, '79,400 credits · Imports remaining: 8 common · 4 rare · 2 epic');
 });
