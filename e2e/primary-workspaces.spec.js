@@ -76,9 +76,19 @@ test.describe('GarageLedger primary workspaces', () => {
   test('Investment never invents exact remaining cost without coverage', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
     await expect(page.getByText(/Reference schedule totals do not require installed parts/i)).toBeVisible();
+    await expect(page.getByText(/Exact remaining · reference/i)).toBeVisible();
+    await expect(page.getByText(/Reference schedule coverage/i)).toBeHidden();
+    await page.locator('summary', {hasText: 'Technical tallies'}).click();
     await expect(page.getByText(/Reference schedule coverage/i)).toBeVisible();
     await expect(page.getByText(/Exact remaining coverage/i)).toBeVisible();
     await expect(page.getByText(/Stock config confirmed/i)).toBeVisible();
+  });
+
+  test('Overview empty state points to import', async ({page}) => {
+    await page.getByRole('complementary').getByRole('button', {name: 'Overview', exact: true}).click();
+    await expect(page.getByRole('heading', {name: 'No cars yet'})).toBeVisible();
+    await page.getByRole('button', {name: /Start import & review/i}).click();
+    await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
   });
 
   test('Garage Completion exposes stock installed-configuration confirmation controls', async ({page}) => {
@@ -145,6 +155,7 @@ test.describe('GarageLedger primary workspaces', () => {
 
   test('Investment shows gold-max configuration confirmed coverage', async ({page}) => {
     await page.getByRole('button', {name: 'Investment', exact: true}).click();
+    await page.locator('summary', {hasText: 'Technical tallies'}).click();
     await expect(page.getByText(/Gold-max config confirmed/i)).toBeVisible();
     await expect(page.getByText(/No-EIP config confirmed/i)).toBeVisible();
     await expect(page.getByText(/Selected-profile confirmed/i)).toBeVisible();
@@ -208,6 +219,14 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByText(/Preview: 3 active cars/i)).toBeVisible();
     await page.getByRole('button', {name: 'Apply import'}).click();
     await expect(page.getByText(/Saved locally/i)).toBeVisible();
+
+    await page.getByRole('complementary').getByRole('button', {name: 'Overview', exact: true}).click();
+    await expect(page.getByRole('heading', {name: /3 cars unlocked/i})).toBeVisible();
+    await expect(page.getByText(/2 of 3 cars show stats in Auto/i)).toBeVisible();
+    await expect(page.getByText(/0 of 3 installed configurations confirmed by you/i)).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Data coverage'})).toBeHidden();
+    await page.locator('summary', {hasText: 'Technical coverage diagnostics'}).click();
+    await expect(page.getByRole('heading', {name: 'Data coverage'})).toBeVisible();
 
     await page.getByRole('button', {name: 'My Garage', exact: true}).click();
     await expect(page.getByText(/3 cars/i)).toBeVisible();
