@@ -5,8 +5,9 @@
  */
 import {isPersonalWorkspaceId, isValidationWorkspaceId} from './workspace-slot.js';
 
-export function workspaceIdentityLabel({session = null, workspaceId = null} = {}) {
+export function workspaceIdentityLabel({session = null, workspaceId = null, localUsername = null} = {}) {
   if (session) return 'ACCOUNT DEVELOPMENT';
+  if (localUsername) return `ACCOUNT · ${localUsername}`;
   if (isPersonalWorkspaceId(workspaceId)) return `PERSONAL · ${workspaceId}`;
   if (isValidationWorkspaceId(workspaceId)) return `VALIDATION · ${workspaceId}`;
   if (workspaceId) return `NAMED · ${workspaceId}`;
