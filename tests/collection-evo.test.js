@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const moduleUrl = new URL('../src/collection-evo.js', import.meta.url);
+
+async function loadEvoModule() {
+  return import(moduleUrl).catch(() => ({}));
+}
+
+test('recorded EVO requires the strict imported boolean', async () => {
+  const {evoRecordedInstalled} = await loadEvoModule();
+  assert.equal(typeof evoRecordedInstalled, 'function');
+  assert.equal(evoRecordedInstalled({raw: {evo: true}}), true);
+  for (const car of [
+    {raw: {evo: false}},
+    {raw: {evo: null}},
+    {raw: {evo: 1}},
+    {raw: {evo: 'true'}},
+    {raw: {evo_supported: true}},
+    {raw: {manualRank: 5000}},
+    {raw: {goldMax: {rank: 5000}}},
+    {raw: {}},
+    {},
+    null,
+  ]) {
+    assert.equal(evoRecordedInstalled(car), false);
+  }
+});
+
+test('Collection page composes the EVO toggle after incoming filters and before sorting', () => {
+  const page = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /evoRecordedInstalled/);
+  assert.match(page, /EVO installed \(\{evoCount\}\)/);
+  assert.match(page, /aria-pressed=\{evoOnly\}/);
+  assert.match(page, /evoOnly \? cars\.filter\(evoRecordedInstalled\) : cars/);
+  assert.match(page, /sortCollectionCars\(evoFilteredCars,/);
+});
+
+test('vehicle cards disclose recorded EVO as imported, not confirmed', () => {
+  const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
+  assert.match(card, /evoRecordedInstalled\(car\)/);
+  assert.match(card, /Installed \(import\)/);
+  assert.doesNotMatch(card, /EVO operator-confirmed/);
+});

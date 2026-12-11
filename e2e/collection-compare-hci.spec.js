@@ -245,13 +245,14 @@ test('collection auto labels, placeholders, and keyboard compare deltas', async 
   await expect(page.locator('.collection-page')).toHaveAttribute('data-image-registry', 'placeholder');
   await expect(page.locator('.vehicle-artwork-placeholder').first()).toBeVisible();
   // Auto order: verified current first; Alpha's empty-parts candidate is only an estimate.
-  await expect(page.locator('.vehicle-source', {hasText: 'Verified'})).toHaveCount(3);
-  await expect(page.locator('.vehicle-source', {hasText: 'Tracker'})).toHaveCount(1);
-  await expect(page.locator('.vehicle-source', {hasText: 'Unavailable'})).toHaveCount(1);
+  const evidenceSources = page.locator('.vehicle-source:not([title="Garage-rank sort source"])');
+  await expect(evidenceSources.filter({hasText: /^Verified$/})).toHaveCount(3);
+  await expect(evidenceSources.filter({hasText: /^Tracker$/})).toHaveCount(1);
+  await expect(evidenceSources.filter({hasText: /^Unavailable$/})).toHaveCount(1);
   const epsilon = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Epsilon Test'})});
-  await expect(epsilon.locator('.vehicle-source')).toHaveText('Verified');
+  await expect(epsilon.locator('.vehicle-source:not([title="Garage-rank sort source"])')).toHaveText('Verified');
   const delta = page.locator('article.vehicle-card', {has: page.getByRole('heading', {name: 'Delta Test'})});
-  await expect(delta.locator('.vehicle-source')).toHaveText('Unavailable');
+  await expect(delta.locator('.vehicle-source:not([title="Garage-rank sort source"])')).toHaveText('Unavailable');
   await expect(page.locator('.class-badge.class-b').first()).toHaveText('B');
   await expect(page.locator('.class-badge.class-a').first()).toHaveText('A');
   await expect(page.locator('.class-badge.class-c').first()).toHaveText('C');

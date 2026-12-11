@@ -1,0 +1,234 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GARAGE_RANK_SOURCE_LABELS,
+  compareNullableNumber,
+  resolveGarageRank,
+  resolveGoldMaxReferenceRank,
+} from '../src/collection-rank.js';
+
+const RELEASE = 'asec:test';
+const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const fullStats = (rank) => ({
+  rank,
+  top_speed_mph: 200,
+  acceleration: 70,
+  handling: 50,
+  nitro: 40,
+});
+
+function schedule() {
+  return METRICS.flatMap((metric) => [
+    {metric, kind: 'stage', slot: 1, required_stars: 1},
+    {metric, kind: 'stage', slot: 2, required_stars: 2},
+  ]);
+}
+
+function parts(stage) {
+  return Object.fromEntries(METRICS.map((metric) => [
+    metric,
+    {stage, common: 0, rare: 0, epic: 0},
+  ]));
+}
+
+function reference() {
+  return {
+    car_id: 'car-1',
+    release_id: RELEASE,
+    max_stars: 2,
+    stock_stats: fullStats(1000),
+    raw: {
+      game_version_compatible: true,
+      upgrade_costs_complete: true,
+      upgrade_costs: schedule(),
+      star_profiles: {
+        1: {stats: fullStats(1400), epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0}},
+        2: {stats: fullStats(2000), epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0}},
+      },
+    },
+  };
+}
+
+function car({
+  manualRank = null,
+  status = 'missing',
+  current = null,
+  candidateRank = null,
+  candidateRevision = 1,
+  endpoint = 'star_profile_2',
+  installedParts = parts(2),
+  performanceOnly = false,
+} = {}) {
+  return {
+    raw: {
+      carId: 'car-1',
+      car: 'Car',
+      star: 2,
+      upgStar: 2,
+      locked: false,
+      manualRank,
+    },
+    revision: 1,
+    status,
+    current,
+    parts: installedParts,
+    quickCandidate: candidateRank == null ? null : {
+      revision: candidateRevision,
+      release: RELEASE,
+      profile: endpoint === 'star_profile_1' ? 1 : 2,
+      missing: {},
+      performanceOnly,
+      stats: fullStats(candidateRank),
+      provenance: [{method: 'direct_endpoint', endpoint}],
+    },
+  };
+}
+
+const catalog = {'car-1': reference()};
+
+test('complete verified current rank wins over imported and calculated ranks', () => {
+  const subject = car({
+    manualRank: 1800,
+    status: 'verified',
+    current: {...fullStats(1900), recorded: '2026-12-11T01:00:00.000Z'},
+    candidateRank: 2000,
+  });
+
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), {
+    rank: 1900,
+    source: 'verified_current',
+    label: 'Verified',
+  });
+});
+
+test('incomplete verified current does not qualify as compatible verified rank', () => {
+  const subject = car({
+    manualRank: 1800,
+    status: 'verified',
+    current: {...fullStats(1900), nitro: null},
+    candidateRank: 2000,
+  });
+
+  assert.equal(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}).source, 'imported_manual_rank');
+});
+
+test('finite imported manual rank wins over supported calculated evidence', () => {
+  const subject = car({manualRank: 1800, candidateRank: 2000});
+
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), {
+    rank: 1800,
+    source: 'imported_manual_rank',
+    label: 'Imported',
+  });
+});
+
+test('supported exact endpoint rank is independent of Collection display mode', () => {
+  const subject = car({candidateRank: 2000});
+  const expected = {
+    rank: 2000,
+    source: 'exact_reference_endpoint',
+    label: 'Exact reference',
+  };
+
+  for (const displayMode of ['Auto', 'Tracker', 'Verified', 'Stock', 'Gold-max']) {
+    assert.deepEqual(
+      resolveGarageRank(subject, {catalog, displayMode}),
+      expected,
+      displayMode,
+    );
+  }
+});
+
+test('supported installed-configuration rank is independent of Collection display mode', () => {
+  const ref = reference();
+  ref.raw.upgrade_costs.push(
+    {metric: 'top_speed', kind: 'epic', slot: 1, required_stars: 2},
+    {metric: 'top_speed', kind: 'epic', slot: 2, required_stars: 2},
+  );
+  ref.raw.star_profiles[2].epic.top_speed = 2;
+  ref.raw.epic_effects = {
+    top_speed: {stat_gain: 1, rank_gain: 20, stat_validated: true, rank_validated: true},
+  };
+  const subject = car({candidateRank: 1980});
+  subject.parts.top_speed.epic = 1;
+  subject.quickCandidate.missing = {top_speed: 1};
+  subject.quickCandidate.provenance = [{
+    method: 'profile_endpoint_minus_validated_effects',
+    endpoint: 'star_profile_2',
+  }];
+
+  const expected = {
+    rank: 1980,
+    source: 'installed_calculation',
+    label: 'Installed calc',
+  };
+  for (const displayMode of ['Auto', 'Tracker', 'Verified', 'Stock', 'Gold-max']) {
+    assert.deepEqual(resolveGarageRank(subject, {
+      catalog: {'car-1': ref},
+      displayMode,
+    }), expected, displayMode);
+  }
+});
+
+test('reference estimate is used only when the active display mode exposes it', () => {
+  const subject = car({
+    candidateRank: 1400,
+    endpoint: 'star_profile_1',
+    installedParts: {},
+  });
+
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Calculated'}), {
+    rank: 1400,
+    source: 'reference_estimate',
+    label: 'Estimate',
+  });
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Tracker'}), {
+    rank: null,
+    source: 'unknown',
+    label: 'Unknown',
+  });
+});
+
+test('stale or non-finite evidence is missing rather than promoted', () => {
+  const stale = car({manualRank: Number.NaN, candidateRank: 2000, candidateRevision: 0});
+  const infinite = car({manualRank: Number.POSITIVE_INFINITY});
+
+  assert.equal(resolveGarageRank(stale, {catalog, displayMode: 'Auto'}).source, 'unknown');
+  assert.equal(resolveGarageRank(infinite, {catalog, displayMode: 'Auto'}).source, 'unknown');
+});
+
+test('gold-max reference rank stays a separate key and never fills garage rank', () => {
+  const subject = car();
+
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Gold-max'}), {
+    rank: null,
+    source: 'unknown',
+    label: 'Unknown',
+  });
+  assert.deepEqual(resolveGoldMaxReferenceRank(subject, {catalog}), {
+    rank: 2000,
+    source: 'gold_max_reference',
+    label: 'Gold-max reference',
+  });
+});
+
+test('rank source labels remain stable and explicit', () => {
+  assert.deepEqual(GARAGE_RANK_SOURCE_LABELS, {
+    verified_current: 'Verified',
+    imported_manual_rank: 'Imported',
+    installed_calculation: 'Installed calc',
+    exact_reference_endpoint: 'Exact reference',
+    reference_estimate: 'Estimate',
+    gold_max_reference: 'Gold-max reference',
+    unknown: 'Unknown',
+  });
+});
+
+test('nullable numbers sort missing last in ascending and descending directions', () => {
+  const values = [null, 20, Number.NaN, 10, undefined];
+
+  assert.deepEqual([...values].sort((a, b) => compareNullableNumber(a, b, 'asc')), [10, 20, null, Number.NaN, undefined]);
+  assert.deepEqual([...values].sort((a, b) => compareNullableNumber(a, b, 'desc')), [20, 10, null, Number.NaN, undefined]);
+  assert.equal(compareNullableNumber(null, undefined, 'asc'), 0);
+  assert.throws(() => compareNullableNumber(1, 2, 'sideways'), /Unknown sort direction/);
+});

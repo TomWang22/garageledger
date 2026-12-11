@@ -1,5 +1,6 @@
 import {metrics} from './model.js';
 import {compareValue, modeUsesOppositeBaseline, resolveCompareSide} from './compare-modes.js';
+import {confirmationStatus} from './confirmation-provenance.js';
 import {deltaPlan, formatDelta, statRows} from './stat-display.js';
 
 function subjectMustBeVerified(mode) {
@@ -9,6 +10,7 @@ function subjectMustBeVerified(mode) {
     case 'current_vs_tracker':
     case 'current_vs_calculated':
       return true;
+    case 'auto_vs_auto':
     case 'current_vs_current':
     case 'reference_vs_reference':
     case 'tracker_vs_tracker':
@@ -59,15 +61,29 @@ function labelFor(source) {
   }
 }
 
-function unavailable(manualRank, basis) {
+function verificationStatus(source) {
+  if (source === 'verified') return {status: 'verified', label: 'Verified in-game'};
+  if (source === 'unavailable') return {status: 'unavailable', label: 'Verification unavailable'};
+  return {status: 'unverified', label: 'Not independently verified in-game'};
+}
+
+function configurationStatus(car, side) {
+  return side?.confirmation || confirmationStatus(car?.configurationConfirmation?.kind);
+}
+
+function unavailable(car, side, manualRank, basis) {
+  const source = side?.source || 'unavailable';
   return {
-    source: 'unavailable',
+    source,
     stats: null,
-    label: 'Unavailable',
+    label: side?.label || 'Unavailable',
     manualRank,
     provenance: basis ?? null,
     basis: basis ?? null,
-    note: null,
+    note: side?.note ?? null,
+    disclosure: side?.disclosure ?? null,
+    confirmation: configurationStatus(car, side),
+    verification: verificationStatus(source),
   };
 }
 
@@ -97,7 +113,9 @@ export function compareCardResolution(car, catalog, mode, {asBaseline = false} =
   const side = resolveCompareSide(car, catalog, asBaseline ? 'baseline' : 'subject', mode);
   const manualRank = side.manualRank ?? car?.raw?.manualRank ?? null;
   const withheld = !asBaseline && subjectMustBeVerified(mode) && side.basis !== 'verified_current';
-  if (withheld || !side.stats) return unavailable(manualRank, withheld ? 'missing_verified_current' : side.basis);
+  if (withheld || !side.stats) {
+    return unavailable(car, side, manualRank, withheld ? 'missing_verified_current' : side.basis);
+  }
 
   const stats = Object.fromEntries(metrics.map(([key]) => {
     const cell = compareValue(car, catalog, mode, key, {asBaseline});
@@ -105,16 +123,30 @@ export function compareCardResolution(car, catalog, mode, {asBaseline = false} =
   }));
   if (typeof side.basis === 'string' && side.basis.startsWith('tracker_')) stats.rank = null;
 
-  const source = sourceForBasis(side.basis);
+  const source = side.source || sourceForBasis(side.basis);
   return {
     source,
     stats,
-    label: labelFor(source),
+    label: side.label || labelFor(source),
     manualRank,
     provenance: side.provenance || side.basis || null,
     basis: side.basis ?? null,
     note: side.note ?? null,
+    disclosure: side.disclosure ?? null,
+    confirmation: configurationStatus(car, side),
+    verification: verificationStatus(source),
   };
+}
+
+export const MIXED_SOURCE_DELTA_DISCLOSURE =
+  'Mixed-source deltas are numeric comparisons only — not independently verified in-game differences.';
+
+export function mixedSourceDeltaDisclosure(subject, baseline) {
+  if (!subject || !baseline || subject.source === baseline.source) return null;
+  const hasComparableMetric = metrics.some(([key]) => (
+    Number.isFinite(subject.stats?.[key]) && Number.isFinite(baseline.stats?.[key])
+  ));
+  return hasComparableMetric ? MIXED_SOURCE_DELTA_DISCLOSURE : null;
 }
 
 /**
@@ -129,6 +161,9 @@ export function compareLayoutRow(car, baseline, catalog, mode) {
     ? null
     : compareCardResolution(baseline, catalog, mode, {asBaseline: opposite});
   const plan = deltaPlan(subject, baseResolution);
+  const deltaDisclosure = mode === 'auto_vs_auto'
+    ? mixedSourceDeltaDisclosure(subject, baseResolution)
+    : null;
   const rows = statRows(subject);
   const cells = {};
   for (const [key] of metrics) {
@@ -145,8 +180,14 @@ export function compareLayoutRow(car, baseline, catalog, mode) {
   }
   return {
     warning: plan.warning,
+    deltaDisclosure,
+    source: subject.source,
+    label: subject.label,
+    confirmation: subject.confirmation,
+    verification: subject.verification,
     basis: subject.basis ?? null,
     note: subject.note ?? null,
+    disclosure: subject.disclosure ?? null,
     cells,
   };
 }

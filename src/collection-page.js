@@ -4,49 +4,160 @@
  */
 import {CLASS_ORDER} from './class-colors.js';
 import {resolveCollectionStats} from './collection-display.js';
+import {
+  compareNullableNumber,
+  resolveGarageRank,
+  resolveGoldMaxReferenceRank,
+} from './collection-rank.js';
 import {loadImageRegistry} from './image-registry.js';
 
 const EPIC_ATTRIBUTES = ['top_speed', 'acceleration', 'handling', 'nitro'];
+export const COLLECTION_SORT_PREF_KEY = 'garageledger.ui.collectionSort.v1';
+export const COLLECTION_SORT_KEYS = Object.freeze([
+  'garage',
+  'garage_rank',
+  'gold_max_rank',
+  'name',
+  'top_speed',
+  'accel',
+  'acceleration',
+  'handling',
+  'nitro',
+  'owned_stars',
+]);
+const SORT_DIRECTIONS = new Set(['asc', 'desc']);
+const DEFAULT_SORT_PREFERENCE = Object.freeze({
+  sortKey: 'garage_rank',
+  direction: 'desc',
+  groupByClass: true,
+});
+const STAT_KEYS = Object.freeze({
+  top_speed: 'top_speed_mph',
+  accel: 'acceleration',
+  acceleration: 'acceleration',
+  handling: 'handling',
+  nitro: 'nitro',
+});
 
 function classRank(cls) {
   const key = CLASS_ORDER.includes(cls) ? cls : 'Unknown';
   return CLASS_ORDER.indexOf(key);
 }
 
-function byName(a, b) {
-  return String(a.car?.raw?.car || '').localeCompare(String(b.car?.raw?.car || ''));
+function finite(value) {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
-function rankValue(resolution) {
-  const rank = resolution?.stats?.rank;
-  return typeof rank === 'number' ? rank : Number.POSITIVE_INFINITY;
+function compareNullableString(a, b, direction) {
+  const aKnown = typeof a === 'string' && a.length > 0;
+  const bKnown = typeof b === 'string' && b.length > 0;
+  if (!aKnown || !bKnown) {
+    if (aKnown) return -1;
+    if (bKnown) return 1;
+    return 0;
+  }
+  const delta = a.localeCompare(b);
+  return direction === 'desc' ? -delta : delta;
+}
+
+function compareName(a, b, direction = 'asc') {
+  return compareNullableString(a.car?.raw?.car, b.car?.raw?.car, direction);
+}
+
+function compareCarId(a, b) {
+  return String(a.car?.raw?.carId || '').localeCompare(String(b.car?.raw?.carId || ''));
+}
+
+function normalizedPreference(value) {
+  if (
+    value
+    && COLLECTION_SORT_KEYS.includes(value.sortKey)
+    && SORT_DIRECTIONS.has(value.direction)
+    && typeof value.groupByClass === 'boolean'
+  ) {
+    return {
+      sortKey: value.sortKey,
+      direction: value.direction,
+      groupByClass: value.groupByClass,
+    };
+  }
+  return {...DEFAULT_SORT_PREFERENCE};
+}
+
+export function readCollectionSortPreference(storage) {
+  try {
+    return normalizedPreference(JSON.parse(storage?.getItem(COLLECTION_SORT_PREF_KEY)));
+  } catch {
+    return {...DEFAULT_SORT_PREFERENCE};
+  }
+}
+
+export function writeCollectionSortPreference(preference, storage) {
+  const next = normalizedPreference(preference);
+  try {
+    storage?.setItem(COLLECTION_SORT_PREF_KEY, JSON.stringify(next));
+  } catch {
+    /* UI preferences fail open when browser storage is unavailable. */
+  }
+  return next;
+}
+
+function metricValue(item, sortKey) {
+  if (sortKey === 'owned_stars') {
+    return finite(item.car?.raw?.star) ? item.car.raw.star : null;
+  }
+  const statKey = STAT_KEYS[sortKey];
+  const value = item.resolution?.stats?.[statKey];
+  return finite(value) ? value : null;
 }
 
 /**
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
-export function sortCollectionCars(cars, mode, catalog, sortKey) {
+export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
+  if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const decorated = (cars || []).map((car, index) => ({
     car,
     index,
     resolution: resolveCollectionStats(car, {mode, catalog}),
+    garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
+    goldMaxRank: sortKey === 'gold_max_rank'
+      ? resolveGoldMaxReferenceRank(car, {catalog})
+      : null,
   }));
+  const grouped = sortKey !== 'garage'
+    && groupByClass
+    && new Set(decorated.map((item) => classRank(item.car?.class))).size > 1;
   decorated.sort((a, b) => {
+    if (grouped) {
+      const classDelta = classRank(a.car?.class) - classRank(b.car?.class);
+      if (classDelta) return classDelta;
+    }
     let delta = 0;
     switch (sortKey) {
       case 'garage':
-        break;
+        return a.index - b.index;
       case 'class':
         delta = classRank(a.car?.class) - classRank(b.car?.class);
-        if (!delta) delta = byName(a, b);
         break;
+      case 'garage_rank':
       case 'rank':
-        delta = rankValue(a.resolution) - rankValue(b.resolution);
-        if (!delta) delta = byName(a, b);
+        delta = compareNullableNumber(a.garageRank?.rank, b.garageRank?.rank, direction);
         break;
       case 'name':
-        delta = byName(a, b);
+        delta = compareName(a, b, direction);
+        break;
+      case 'gold_max_rank':
+        delta = compareNullableNumber(a.goldMaxRank?.rank, b.goldMaxRank?.rank, direction);
+        break;
+      case 'top_speed':
+      case 'accel':
+      case 'acceleration':
+      case 'handling':
+      case 'nitro':
+      case 'owned_stars':
+        delta = compareNullableNumber(metricValue(a, sortKey), metricValue(b, sortKey), direction);
         break;
       default: {
         const unknown = sortKey;
@@ -54,7 +165,9 @@ export function sortCollectionCars(cars, mode, catalog, sortKey) {
       }
     }
     if (delta) return delta;
-    return a.index - b.index;
+    const nameDelta = compareName(a, b);
+    if (nameDelta) return nameDelta;
+    return compareCarId(a, b);
   });
   return decorated;
 }

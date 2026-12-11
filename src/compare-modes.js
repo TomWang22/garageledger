@@ -8,11 +8,13 @@ import {candidateFields} from './display-capture.js';
 import {
   calculatedStatFields,
   referenceSide,
+  resolveCollectionStats,
   revisionAlignedQuickCandidate,
   verifiedObservationSide,
 } from './collection-display.js';
 
 export const COMPARE_MODES = [
+  'auto_vs_auto',
   'current_vs_current',
   'current_vs_stock',
   'current_vs_gold_max',
@@ -25,6 +27,7 @@ export const COMPARE_MODES = [
 ];
 
 export const COMPARE_MODE_LABELS = {
+  auto_vs_auto: 'Auto best-available evidence',
   current_vs_current: 'Current vs current (verified only)',
   current_vs_stock: 'Current vs stock reference',
   current_vs_gold_max: 'Current vs gold-max reference',
@@ -35,6 +38,38 @@ export const COMPARE_MODE_LABELS = {
   current_vs_tracker: 'Current vs tracker-displayed',
   current_vs_calculated: 'Current vs calculated candidate',
 };
+
+export const COMPARE_MODE_PREF_KEY = 'garageledger.ui.compareMode.v1';
+
+/** UI preference only. Never written into a workspace snapshot. */
+export function readCompareMode(storage) {
+  try {
+    const value = storage?.getItem?.(COMPARE_MODE_PREF_KEY);
+    if (COMPARE_MODES.includes(value)) return value;
+  } catch {
+    /* preference is optional */
+  }
+  return 'auto_vs_auto';
+}
+
+export function writeCompareMode(mode, storage) {
+  const next = COMPARE_MODES.includes(mode) ? mode : 'auto_vs_auto';
+  try {
+    storage?.setItem?.(COMPARE_MODE_PREF_KEY, next);
+  } catch {
+    /* preference is optional */
+  }
+  return next;
+}
+
+function autoStats(car, catalog) {
+  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog});
+  return {
+    ...resolution,
+    basis: `auto_${resolution.source}`,
+    complete: !resolution.incomplete,
+  };
+}
 
 function stockStats(car, catalog) {
   return referenceSide(car, catalog, 'stock');
@@ -114,6 +149,8 @@ function calculatedStats(car) {
 /** Resolve left/right (or row) values for a compare mode. */
 export function resolveCompareSide(car, catalog, role, mode) {
   switch (mode) {
+    case 'auto_vs_auto':
+      return autoStats(car, catalog);
     case 'current_vs_current':
       return currentStats(car);
     case 'current_vs_stock':
@@ -166,6 +203,10 @@ export function compareValue(car, catalog, mode, metric, {asBaseline = false} = 
     field_ambiguity: side.field_ambiguity,
     performanceOnly: side.performanceOnly,
     manualRank: side.manualRank,
+    source: side.source,
+    label: side.label,
+    confirmation: side.confirmation,
+    disclosure: side.disclosure,
   };
 }
 

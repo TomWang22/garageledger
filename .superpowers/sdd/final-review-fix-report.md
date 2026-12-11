@@ -20,3 +20,22 @@
 ### Safety
 
 - Verification used an isolated Vite server on port 5189. No service or database operation targeted live port 5545.
+
+## 2026-12-11 — Collection disclosure and provenance wording
+
+### Fixes
+
+- Collection rows now resolve garage rank regardless of the active sort, and every card with a resolved rank/source receives the rank disclosure chip.
+- Mixed-provenance Stock, Gold-max, No-EIP, selected-profile, and manual configuration tallies now say `recorded`; the separate `Operator-confirmed` and `Acceptance-prepared (tooling)` lines remain explicit. Analytics counters and math are unchanged.
+- Collection acceptance screenshots retain the environment override and otherwise use the repository-private `private/hci-audit-2026-12-11/pr39-collection-usability` path instead of an operator-specific absolute path.
+
+### Test evidence
+
+- Red/green regression run: `node --test tests/collection-shell.test.js tests/investment-presentation.test.js` — 31 passed after initially failing on conditional rank disclosure, mixed-provenance wording, and the absolute screenshot default.
+- `npm test` — 547 passed.
+- `npm run build` — passed (existing Vite chunk-size warning only).
+- `GL_APP_URL=http://127.0.0.1:5189 GL_E2E_EXTERNAL_SERVER=1 npx playwright test e2e/primary-workspaces.spec.js --reporter=line --workers=1` — 16 passed.
+
+### Safety
+
+- Browser verification used the isolated Vite server on port 5189. The credential-gated Collection acceptance suite was not run against an account or database.

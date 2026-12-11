@@ -26,6 +26,15 @@ test('compare keeps searchable selectors and the table and heatmap', () => {
   assert.match(workspace, /'Cards', 'Table', 'Heatmap'/);
 });
 
+test('compare workspace restores mode preference and labels Auto evidence axes', () => {
+  assert.match(workspace, /readCompareMode\(prefStorage\)/);
+  assert.match(workspace, /writeCompareMode\(next, prefStorage\)/);
+  assert.match(workspace, /Source:/);
+  assert.match(workspace, /Verification:/);
+  assert.match(workspace, /Configuration:/);
+  assert.match(workspace, /deltaDisclosure/);
+});
+
 test('compare cards share artwork, name, and metric tracks', () => {
   const card = block('.cards.compare-cards>.vehicle-card{');
   assert.match(card, /grid-template-rows:subgrid/);

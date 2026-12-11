@@ -107,7 +107,7 @@ export function VehicleArtwork({carId, size = 'card', alt = '', className = '', 
   return (
     <div
       className={['vehicle-artwork', SIZE_CLASS[safeSize], className].filter(Boolean).join(' ')}
-      style={{aspectRatio: '16 / 9'}}
+      style={{aspectRatio: 'var(--vehicle-artwork-ratio, 16 / 9)'}}
       data-artwork-status={artworkDisplayStatus({
         showing: showImage,
         waiting: mayRequest && !showImage,

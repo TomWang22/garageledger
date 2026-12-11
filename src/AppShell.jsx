@@ -30,6 +30,10 @@ export function AppShell({page, pages, onNav, identity, account, saveChip, onBac
   }, [page]);
 
   useEffect(() => {
+    window.scrollTo({top:0,left:0,behavior:'auto'});
+  }, [page]);
+
+  useEffect(() => {
     if (!mobileOpen) return undefined;
     navRef.current?.querySelector('button')?.focus();
     function onKeyDown(event) {
