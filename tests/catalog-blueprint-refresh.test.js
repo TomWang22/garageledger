@@ -6,6 +6,7 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {buildCatalogViews, selectCatalog} from '../src/catalog-policy.js';
+import {recordBlueprintInventory} from '../src/blueprint-inventory.js';
 import {parseTrackerCardText} from '../src/tracker-display-parse.js';
 import {empty, ingest} from '../src/model.js';
 
@@ -52,6 +53,7 @@ test('tracker BPS parser accepts next-line observations but never consumes the n
 
 test('saved catalog and views gain only BP fields: release and revision on candidates and references are unchanged', t => {
   const before = workspace();
+  before.cars[0] = recordBlueprintInventory(before.cars[0], {balance: 0, keyOwned: false});
   const saved = refresh(t, before);
   for (const [view, map] of Object.entries({default: saved.catalog, ...saved.catalogViews})) {
     const ref = map[id];

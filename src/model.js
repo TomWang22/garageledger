@@ -1,7 +1,17 @@
-import {replaceOwnershipRaw} from './blueprint-inventory.js';
+import {recordBlueprintInventory, replaceOwnershipRaw} from './blueprint-inventory.js';
 
 export const metrics=[['rank','Rank',0],['top_speed_mph','Top speed (mph)',1],['acceleration','Acceleration',2],['handling','Handling',2],['nitro','Nitro',2]];
 export const empty=()=>({schema:'garageledger-1',cars:[],imports:[],catalog:{}});
+
+/** Inventory is personal wallet data, not a new performance/configuration revision. */
+export function updateBlueprintInventory(state, carId, edits, recordedAt) {
+  const index = state.cars.findIndex(car => car.raw.carId === carId);
+  if (index < 0) throw new Error('Car unavailable');
+  const cars = state.cars.slice();
+  cars[index] = recordBlueprintInventory(cars[index], edits, recordedAt);
+  return {...state, cars};
+}
+
 const clone=x=>JSON.parse(JSON.stringify(x));
 const signature=r=>JSON.stringify(['star','upgStar','manualRank','oc','evo','noEip','locked'].map(k=>r[k]??null));
 export function ingest(state,doc){
