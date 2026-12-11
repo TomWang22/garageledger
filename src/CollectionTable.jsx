@@ -1,0 +1,75 @@
+import React from 'react';
+import {referenceSchedule} from './analytics.js';
+import {resolveBlueprintProgression} from './blueprint-progression.js';
+import {classBadgeProps} from './class-colors.js';
+import {evoRecordedInstalled} from './collection-evo.js';
+import {provenanceIncludes} from './confirmation-provenance.js';
+import {maxPartsFromReference} from './gold-max-config.js';
+import {statRows} from './stat-display.js';
+import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
+
+/** Standard (non-EVO) slots, including applicable EIPs. Stars and profile aren't installed counts. */
+export function standardCompletion(parts, ref) {
+  const schedule = referenceSchedule(ref);
+  if (!schedule.complete || schedule.conflicts || !parts) return null;
+  const maxima = maxPartsFromReference(ref);
+  let owned = 0, total = 0;
+  for (const metric of STOCK_PART_METRICS) {
+    for (const kind of STOCK_PART_KINDS) {
+      const max = maxima[metric][kind];
+      const value = parts[metric]?.[kind];
+      if (!max && value == null) continue;
+      if (!Number.isInteger(value) || value < 0 || value > max) return null;
+      owned += value;
+      total += max;
+    }
+  }
+  return total && total === schedule.slots ? `${owned}/${total}` : null;
+}
+
+export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompare}) {
+  return (
+    <div className="collection-table-scroll" role="region" aria-label="Collection table, horizontally scrollable" tabIndex={0}>
+      <table className="collection-table">
+        <caption>Collection · <span className="collection-scroll-hint">Scroll for more columns. </span>— means unknown or unavailable. Standard slots exclude EVO.</caption>
+        <thead><tr>
+          {['Vehicle / class', 'Garage rank / source', 'Stars / max', 'Next-star BP shortfall', 'Upgrade reference',
+            'Standard slots', 'EVO', 'Stat source', 'Top speed', 'Accel', 'Handling', 'Nitro', 'Actions']
+            .map(label => <th key={label} scope="col">{label}</th>)}
+        </tr></thead>
+        <tbody>
+          {rows.map(({car, resolution, garageRank}) => {
+            const {carId, car: name, upgStar} = car.raw;
+            const badge = classBadgeProps(car.class);
+            const ref = catalog?.[carId];
+            const p = resolveBlueprintProgression(car, ref?.raw?.blueprint_schedule);
+            return (
+              <tr key={carId} data-car-id={carId}>
+                <th scope="row"><span aria-label={`Class ${car.class || 'unknown'}`} className={badge.className}>{badge.letter}</span> {name}</th>
+                <td>{garageRank.rank ?? '—'}<small>{garageRank.label}</small></td>
+                <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
+                <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
+                <td>{upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—'}</td>
+                <td>{standardCompletion(car.parts, ref) ?? '—'}</td>
+                <td>{evoRecordedInstalled(car) ? 'Installed (import)' : car.raw.evo === false ? 'Not installed (import)' : '—'}</td>
+                <td>{resolution.label}
+                  {provenanceIncludes(resolution.provenance, 'unverified') && <small>Unverified</small>}
+                  {resolution.source === 'tracker' && resolution.staleTracker && <small>Stale tracker</small>}
+                  {resolution.disclosure && <small>{resolution.disclosure}</small>}
+                </td>
+                {statRows(resolution).filter(({key}) => key !== 'rank' && key !== 'manualRank')
+                  .map(stat => <td key={stat.key}>{stat.display}</td>)}
+                <td><div className="collection-table-actions">
+                  <button type="button" onClick={() => onEdit(car)}>Edit</button>
+                  <button type="button" aria-pressed={selection.includes(carId)} disabled={p.locked === true}
+                    title={p.locked ? 'Compare is available for unlocked vehicles' : undefined}
+                    onClick={() => onToggleCompare?.(car)}>Compare</button>
+                </div></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

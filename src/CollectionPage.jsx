@@ -1,5 +1,7 @@
-import React, {useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {
+  DEFAULT_SORT_PREFERENCE,
+  collectionClassCounts,
   filterCollectionProgression,
   readCollectionSortPreference,
   sortCollectionCars,
@@ -8,12 +10,15 @@ import {
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
 import {evoRecordedInstalled} from './collection-evo.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
+import {currentLockedCars} from './model.js';
 import {
   catalogPolicyPrefUnset,
   garageHasAsecAlignedCandidates,
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
+import {CollectionFilters} from './CollectionFilters.jsx';
+import {CollectionTable} from './CollectionTable.jsx';
 import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
@@ -46,7 +51,9 @@ export function CollectionPage({
   cars: activeCars = [],
   garage,
   classFilter = 'All',
+  onClassFilter,
   search = '',
+  onSearch,
   state,
   catalog,
   catalogPolicy,
@@ -66,13 +73,23 @@ export function CollectionPage({
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
   const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
-  const [density, setDensity] = useState('comfortable');
+  const [view, setView] = useState('comfortable');
   const [evoOnly, setEvoOnly] = useState(false);
   const [progressionFilter, setProgressionFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
-  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [inventoryView, setInventoryView] = useState(null);
   const inventoryDrafts = useState(() => new Map());
   const lockedView = progressionFilter === 'locked_or_key';
+  const wallets = useRef(null);
+  const roster = garage ?? activeCars;
+  const scope = inventoryView || (lockedView ? 'locked / key' : 'unlocked');
+  const counts = useMemo(() => {
+    if (scope === 'locked') return collectionClassCounts(currentLockedCars(state));
+    if (scope === 'locked / key') {
+      return collectionClassCounts(filterCollectionProgression(roster, catalog, {filter: 'locked_or_key', state}));
+    }
+    return collectionClassCounts(roster);
+  }, [roster, catalog, scope, state]);
   const {sortKey, direction, groupByClass} = sortPreference;
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
@@ -105,6 +122,24 @@ export function CollectionPage({
     else updateSortPreference({sortKey});
   }
 
+  function resetBrowsing() {
+    onClassFilter('All');
+    onSearch('');
+    setEvoOnly(false);
+    setProgressionFilter('all');
+    setView('comfortable');
+    setSortPreference(writeCollectionSortPreference(DEFAULT_SORT_PREFERENCE, prefStorage));
+  }
+
+  function editCar(car) {
+    if (!car.raw.locked) {
+      setEditingId(car.raw.carId);
+    } else if (wallets.current) {
+      wallets.current.open = true;
+      wallets.current.querySelector(`[data-wallet-id="${CSS.escape(car.raw.carId)}"] input`)?.focus();
+    }
+  }
+
   const offerRecovery = !policyRecoveryDismissed && shouldOfferAsecRecovery({
     workspaceId,
     policyUnset: catalogPolicyPrefUnset(workspaceId, prefStorage),
@@ -113,10 +148,11 @@ export function CollectionPage({
 
   const policyLabel = CATALOG_POLICY_LABELS[catalogPolicy] || catalogPolicy || 'selected catalog';
 
-  if (inventoryOpen) {
-    return <BlueprintInventoryQueue cars={activeCars} state={state} catalog={catalog} classFilter={classFilter} search={search}
-      draftState={inventoryDrafts} onCommit={onCommit} onClose={() => setInventoryOpen(false)} />;
-  }
+  const facets = <CollectionFilters counts={counts} scope={scope}
+    classFilter={classFilter} onClassFilter={onClassFilter} search={search} onSearch={onSearch} />;
+  if (inventoryView) return <>{facets}<BlueprintInventoryQueue cars={activeCars} state={state} catalog={catalog}
+    classFilter={classFilter} search={search} draftState={inventoryDrafts} onCommit={onCommit} locked={inventoryView === 'locked'}
+    onLocked={locked => setInventoryView(locked ? 'locked' : 'unlocked')} onClose={() => setInventoryView(null)} /></>;
 
   return (
     <section
@@ -126,159 +162,113 @@ export function CollectionPage({
       data-image-registry={registry.authorized ? 'authorized' : 'placeholder'}
     >
       <div className="collection-toolbar">
-        <div className="tabs" role="group" aria-label="Collection display mode">
-          {COLLECTION_DISPLAY_MODES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={mode === item ? 'active' : ''}
-              aria-pressed={mode === item}
-              onClick={() => chooseMode(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-        <label>
-          Reference catalog{' '}
-          <select
-            aria-label="Collection reference catalog policy"
-            value={catalogPolicy}
-            onChange={(event) => onCatalogPolicy?.(event.target.value)}
-          >
-            {(catalogPolicyOptions || []).map((option) => (
-              <option key={option.value} value={option.value} disabled={option.disabled}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Progression{' '}
-          <select aria-label="Filter by progression" value={progressionFilter}
-            onChange={(event) => setProgressionFilter(event.target.value)}>
-            {PROGRESSION_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label>
-          Sort{' '}
-          <select
-            aria-label="Sort collection"
-            value={sortKey}
-            onChange={(event) => chooseSort(event.target.value)}
-          >
-            {SORTS.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-            <option value="to_max_shortfall" disabled>Total-to-max shortfall (unavailable)</option>
-          </select>
-        </label>
-        <div className="tabs" role="group" aria-label="Sort direction">
-          <button
-            type="button"
-            className={direction === 'asc' ? 'active' : ''}
-            aria-pressed={direction === 'asc'}
-            disabled={sortKey === 'garage'}
-            onClick={() => updateSortPreference({direction: 'asc'})}
-          >
-            Ascending
+        {facets}
+        <div className="collection-controls">
+          <label className="collection-field">Progression
+            <select aria-label="Filter by progression" value={progressionFilter}
+              onChange={event => setProgressionFilter(event.target.value)}>
+              {PROGRESSION_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <button type="button" className={evoOnly ? 'evo-toggle active' : 'evo-toggle'}
+            aria-pressed={evoOnly} onClick={() => setEvoOnly(value => !value)}>
+            EVO installed ({evoCount})
           </button>
-          <button
-            type="button"
-            className={direction === 'desc' ? 'active' : ''}
-            aria-pressed={direction === 'desc'}
-            disabled={sortKey === 'garage'}
-            onClick={() => updateSortPreference({direction: 'desc'})}
-          >
-            Descending
-          </button>
-        </div>
-        <label title={classFilter === 'All' ? undefined : 'Grouping is a no-op when one class is selected.'}>
-          <input
-            type="checkbox"
-            checked={groupByClass}
-            disabled={classFilter !== 'All' || sortKey === 'garage'}
-            onChange={(event) => updateSortPreference({groupByClass: event.target.checked})}
-          />
-          {' '}Group by class
-        </label>
-        <div className="tabs" role="group" aria-label="Collection density">
-          <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
-          <button type="button" className={density === 'compact' ? 'active' : ''} aria-pressed={density === 'compact'} onClick={() => setDensity('compact')}>Compact</button>
-        </div>
-        <button
-          type="button"
-          className={evoOnly ? 'evo-toggle active' : 'evo-toggle'}
-          aria-pressed={evoOnly}
-          onClick={() => setEvoOnly((value) => !value)}
-        >
-          EVO installed ({evoCount})
-        </button>
-        <button type="button" onClick={() => setInventoryOpen(true)}>Blueprint inventory</button>
-        <RefreshCandidatesPanel
-          cars={garage ?? activeCars}
-          state={state}
-          catalog={catalog}
-          catalogPolicy={catalogPolicy}
-          catalogPolicyOptions={catalogPolicyOptions}
-          onCatalogPolicy={onCatalogPolicy}
-          workspaceId={workspaceId}
-          onCommit={onCommit}
-        />
-      </div>
-      {offerRecovery ? (
-        <div className="notice policy-recovery" role="status" data-policy-recovery="asec">
-          <p>
-            This garage has ASEC-stamped calculated candidates, but no saved Collection reference policy was found.
-            Reloading previously reset the UI to Strict merged, which hides those candidates. Choose a policy once —
-            it will persist for this workspace.
-          </p>
-          <div className="toolbar">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                onCatalogPolicy?.('asec_only');
-                onPolicyRecoveryDismissed?.();
-              }}
-            >
-              Use ASEC-only profiles
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onCatalogPolicy?.('merged_strict');
-                onPolicyRecoveryDismissed?.();
-              }}
-            >
-              Keep Strict merged
-            </button>
+          <label className="collection-field">Sort
+            <select aria-label="Sort collection" value={sortKey} onChange={event => chooseSort(event.target.value)}>
+              {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <option value="to_max_shortfall" disabled>Total-to-max shortfall (unavailable)</option>
+            </select>
+          </label>
+          <div>
+            <span className="collection-caption">Direction</span>
+            <div className="tabs" role="group" aria-label="Sort direction">
+              {[['asc', 'Ascending'], ['desc', 'Descending']].map(([value, label]) =>
+                <button key={value} type="button" aria-label={label} className={direction === value ? 'active' : ''}
+                  aria-pressed={direction === value} disabled={sortKey === 'garage'}
+                  onClick={() => updateSortPreference({direction: value})}>
+                  <span className="direction-full">{label}</span>
+                  <span className="direction-short" aria-hidden="true">{value === 'asc' ? '↑ Asc' : '↓ Desc'}</span>
+                </button>)}
+            </div>
+          </div>
+          <div>
+            <span className="collection-caption">View</span>
+            <div className="tabs" role="group" aria-label="Collection view">
+              {[['comfortable', 'Comfortable cards'], ['compact', 'Compact cards'], ['table', 'Table']].map(([value, label]) =>
+                <button key={value} type="button" className={view === value ? 'active' : ''}
+                  aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}
+            </div>
           </div>
         </div>
-      ) : null}
-      <p className="muted">
-        {rows.length} cars · {mode} · {policyLabel} · {SORTS.find(([key]) => key === sortKey)?.[1]}
-        {sortKey === 'garage' ? '' : ` ${direction === 'desc' ? '↓' : '↑'}`}
-        {groupingApplies ? ' · grouped D/C/B/A/S/Unknown' : ''}
-      </p>
-      {sortKey === 'garage_rank' ? (
-        <p className="muted">
-          Rank source: Verified → Imported → Installed calc / Exact reference → Estimate. Missing ranks stay last.
+        <div className="collection-tools">
+          <details className="collection-advanced">
+            <summary>Advanced settings <span>· {mode} · {policyLabel}{offerRecovery ? ' · ASEC profiles available' : ''}</span></summary>
+            <div className="collection-advanced-body">
+              <label className="collection-field">Evidence display
+                <select aria-label="Collection display mode" value={mode} onChange={event => chooseMode(event.target.value)}>
+                  {COLLECTION_DISPLAY_MODES.map(item => <option key={item}>{item}</option>)}
+                </select>
+              </label>
+              <label className="collection-field">Reference catalog
+                <select aria-label="Collection reference catalog policy" value={catalogPolicy}
+                  onChange={event => onCatalogPolicy?.(event.target.value)}>
+                  {(catalogPolicyOptions || []).map(option =>
+                    <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+                </select>
+              </label>
+              <label title="Applies to all classes except when preserving Garage order">
+                <input type="checkbox" checked={groupByClass} disabled={classFilter !== 'All' || sortKey === 'garage'}
+                  onChange={event => updateSortPreference({groupByClass: event.target.checked})} /> Group by class
+              </label>
+              <RefreshCandidatesPanel cars={roster} state={state} catalog={catalog} catalogPolicy={catalogPolicy}
+                catalogPolicyOptions={catalogPolicyOptions} onCatalogPolicy={onCatalogPolicy} workspaceId={workspaceId}
+                onCommit={onCommit} />
+            </div>
+            <p className="muted">Catalog policy is saved for this workspace in this browser. A new browser starts with Strict merged.</p>
+            {sortKey === 'garage_rank' && <p className="muted">Garage rank uses Verified, then Imported, then installed calculation or exact reference, then an estimate. Missing ranks stay last within each class.</p>}
+            {offerRecovery && (
+              <div className="collection-recovery" data-policy-recovery="asec">
+                <span>No saved policy. Show ASEC-stamped candidates?</span>
+                {[['asec_only', 'Use ASEC-only profiles'], ['merged_strict', 'Keep Strict merged']].map(([value, label]) =>
+                  <button type="button" key={value} onClick={() => {
+                    onCatalogPolicy?.(value);
+                    onPolicyRecoveryDismissed?.();
+                  }}>{label}</button>)}
+              </div>
+            )}
+          </details>
+          <button type="button" onClick={() => setInventoryView('unlocked')}>Blueprint inventory</button>
+        </div>
+      </div>
+      <div className="collection-results">
+        <p aria-live="polite">
+          <strong>{rows.length} cars</strong> · {mode}
+          {classFilter !== 'All' ? ` · Class ${classFilter}` : ''}
+          {search ? ` · Search: “${search}”` : ''}
+          {evoOnly ? ' · EVO installed' : ''}
+          {progressionFilter !== 'all' ? ` · ${PROGRESSION_FILTERS.find(([key]) => key === progressionFilter)[1]}` : ''}
+          {' · '}{SORTS.find(([key]) => key === sortKey)?.[1]}
+          {sortKey === 'garage' ? '' : ` ${direction === 'desc' ? '↓' : '↑'}`}
+          {groupingApplies ? ' · grouped by class' : ''}
         </p>
-      ) : null}
+        <button type="button" onClick={resetBrowsing}>Reset browsing filters</button>
+      </div>
       {(sortKey === 'next_star_shortfall' || sortKey === 'closest_to_next_star') && (
         <p className="muted">
           {sortKey === 'next_star_shortfall' ? 'BP still needed for the next star.' : 'Share of the next star’s BP cost already held.'}
           {' '}Unknown or inapplicable values stay last.
         </p>
       )}
-      {classFilter !== 'All' ? <p className="muted">Class grouping is a no-op when one class is selected.</p> : null}
-      {lockedView && <section aria-label="Locked and key-required progression">
+      {lockedView && <details ref={wallets}>
+        <summary>Edit locked / key blueprint inventories</summary>
         <p>Ready to unlock means the key or unlock BP requirement is met. It is separate from being ready to star up with BP.</p>
         <BlueprintInventoryForm cars={rows.map(row => row.car)} state={state} catalog={catalog} onCommit={onCommit} draftState={inventoryDrafts} />
-      </section>}
-      {!lockedView && (rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
-        <div className="cards collection-grid" data-density={density}>
+      </details>}
+      {rows.length === 0 ? <p className="muted">No cars in this view.</p> : view === 'table' ? (
+        <CollectionTable rows={rows} catalog={catalog} selection={selection} onEdit={editCar} onToggleCompare={onToggleCompare} />
+      ) : (
+        <div className="cards collection-grid" data-density={view}>
           {rows.map(({car, resolution, garageRank}) => (
             <VehicleCard
               key={car.raw.carId}
@@ -291,11 +281,11 @@ export function CollectionPage({
               onArtworkChange={refreshArtwork}
               selected={selection.includes(car.raw.carId)}
               onToggleCompare={onToggleCompare}
-              onEdit={(item) => setEditingId(item.raw.carId)}
+              onEdit={editCar}
             />
           ))}
         </div>
-      ))}
+      )}
       {editing ? (
         <ConfigurationEditor
           key={editing.raw.carId}
