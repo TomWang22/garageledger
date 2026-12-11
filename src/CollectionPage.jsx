@@ -1,5 +1,9 @@
 import React, {useMemo, useState} from 'react';
-import {sortCollectionCars} from './collection-page.js';
+import {
+  readCollectionSortPreference,
+  sortCollectionCars,
+  writeCollectionSortPreference,
+} from './collection-page.js';
 import {COLLECTION_DISPLAY_MODES, readCollectionMode, writeCollectionMode} from './collection-display.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {
@@ -13,15 +17,21 @@ import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
 
 const SORTS = [
-  ['garage', 'Garage order'],
+  ['garage_rank', 'Garage rank'],
+  ['gold_max_rank', 'Gold-max reference rank'],
   ['name', 'Name'],
-  ['class', 'Class'],
-  ['rank', 'Rank'],
+  ['top_speed', 'Top speed'],
+  ['accel', 'Acceleration'],
+  ['handling', 'Handling'],
+  ['nitro', 'Nitro'],
+  ['owned_stars', 'Owned stars'],
+  ['garage', 'Preserve Garage order'],
 ];
 
 export function CollectionPage({
   cars = [],
   garage,
+  classFilter = 'All',
   state,
   catalog,
   catalogPolicy,
@@ -40,18 +50,24 @@ export function CollectionPage({
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
-  const [sortKey, setSortKey] = useState('garage');
+  const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
   const [density, setDensity] = useState('comfortable');
   const [editingId, setEditingId] = useState(null);
+  const {sortKey, direction, groupByClass} = sortPreference;
+  const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi);
   const editing = editingId ? (garage ?? cars).find((car) => car.active && car.raw.carId === editingId) : null;
   const rows = useMemo(
-    () => sortCollectionCars(cars, mode, catalog, sortKey),
-    [cars, mode, catalog, sortKey],
+    () => sortCollectionCars(cars, mode, catalog, sortKey, direction, groupingApplies),
+    [cars, mode, catalog, sortKey, direction, groupingApplies],
   );
 
   function chooseMode(next) {
     setMode(writeCollectionMode(next, prefStorage));
+  }
+
+  function updateSortPreference(patch) {
+    setSortPreference((current) => writeCollectionSortPreference({...current, ...patch}, prefStorage));
   }
 
   const offerRecovery = !policyRecoveryDismissed && shouldOfferAsecRecovery({
@@ -99,11 +115,44 @@ export function CollectionPage({
         </label>
         <label>
           Sort{' '}
-          <select aria-label="Sort collection" value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
+          <select
+            aria-label="Sort collection"
+            value={sortKey}
+            onChange={(event) => updateSortPreference({sortKey: event.target.value})}
+          >
             {SORTS.map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+        </label>
+        <div className="tabs" role="group" aria-label="Sort direction">
+          <button
+            type="button"
+            className={direction === 'asc' ? 'active' : ''}
+            aria-pressed={direction === 'asc'}
+            disabled={sortKey === 'garage'}
+            onClick={() => updateSortPreference({direction: 'asc'})}
+          >
+            Ascending
+          </button>
+          <button
+            type="button"
+            className={direction === 'desc' ? 'active' : ''}
+            aria-pressed={direction === 'desc'}
+            disabled={sortKey === 'garage'}
+            onClick={() => updateSortPreference({direction: 'desc'})}
+          >
+            Descending
+          </button>
+        </div>
+        <label title={classFilter === 'All' ? undefined : 'Grouping is a no-op when one class is selected.'}>
+          <input
+            type="checkbox"
+            checked={groupByClass}
+            disabled={classFilter !== 'All' || sortKey === 'garage'}
+            onChange={(event) => updateSortPreference({groupByClass: event.target.checked})}
+          />
+          {' '}Group by class
         </label>
         <div className="tabs" role="group" aria-label="Collection density">
           <button type="button" className={density === 'comfortable' ? 'active' : ''} aria-pressed={density === 'comfortable'} onClick={() => setDensity('comfortable')}>Comfortable</button>
@@ -150,14 +199,25 @@ export function CollectionPage({
           </div>
         </div>
       ) : null}
-      <p className="muted">{rows.length} cars · {mode} · {policyLabel}</p>
+      <p className="muted">
+        {rows.length} cars · {mode} · {policyLabel} · {SORTS.find(([key]) => key === sortKey)?.[1]}
+        {sortKey === 'garage' ? '' : ` ${direction === 'desc' ? '↓' : '↑'}`}
+        {groupingApplies ? ' · grouped D/C/B/A/S/Unknown' : ''}
+      </p>
+      {sortKey === 'garage_rank' ? (
+        <p className="muted">
+          Rank source: Verified → Imported → Installed calc / Exact reference → Estimate. Missing ranks stay last.
+        </p>
+      ) : null}
+      {classFilter !== 'All' ? <p className="muted">Class grouping is a no-op when one class is selected.</p> : null}
       {rows.length === 0 ? <p className="muted">No cars in this view.</p> : (
         <div className="cards collection-grid" data-density={density}>
-          {rows.map(({car, resolution}) => (
+          {rows.map(({car, resolution, garageRank}) => (
             <VehicleCard
               key={car.raw.carId}
               car={car}
               resolution={resolution}
+              rankDisclosure={sortKey === 'garage_rank' ? garageRank : null}
               registry={registry}
               artworkApi={artworkApi}
               onArtworkChange={refreshArtwork}

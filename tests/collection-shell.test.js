@@ -6,7 +6,14 @@ import {
   readCollectionMode,
   writeCollectionMode,
 } from '../src/collection-display.js';
-import {collectionImageRegistry, refreshPlanStamp, sortCollectionCars} from '../src/collection-page.js';
+import {
+  COLLECTION_SORT_PREF_KEY,
+  collectionImageRegistry,
+  readCollectionSortPreference,
+  refreshPlanStamp,
+  sortCollectionCars,
+  writeCollectionSortPreference,
+} from '../src/collection-page.js';
 import {eligibleRefreshIds, summarizeRefreshPlan} from '../src/refresh-candidates.js';
 import {
   accountInitials,
@@ -34,15 +41,42 @@ function memoryStorage(seed = {}) {
   };
 }
 
-function car(id, name, cls, rank) {
+function car(id, name, cls, rank, {
+  star = null,
+  topSpeed = 1,
+  acceleration = 1,
+  handling = 1,
+  nitro = 1,
+  manualRank = null,
+} = {}) {
   return {
-    raw: {carId: id, car: name, upgStar: 1, manualRank: null},
+    raw: {carId: id, car: name, star, upgStar: 1, manualRank},
     class: cls,
     revision: 1,
     quickCandidate: rank == null ? null : {
       revision: 1,
       release: null,
-      stats: {rank, top_speed_mph: 1, acceleration: 1, handling: 1, nitro: 1},
+      stats: {rank, top_speed_mph: topSpeed, acceleration, handling, nitro},
+    },
+  };
+}
+
+function goldReference(id, rank) {
+  const stats = {rank, top_speed_mph: 200, acceleration: 70, handling: 50, nitro: 40};
+  return {
+    car_id: id,
+    max_stars: 1,
+    stock_stats: stats,
+    raw: {
+      game_version_compatible: true,
+      upgrade_costs_complete: true,
+      upgrade_costs: [],
+      star_profiles: {
+        1: {
+          stats,
+          epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+        },
+      },
     },
   };
 }
@@ -139,22 +173,111 @@ test('collection mode ignores storage failures', () => {
   assert.equal(writeCollectionMode('Tracker', storage), 'Tracker');
 });
 
-test('collection sort keeps garage order and orders class and rank', () => {
+test('collection sort supports every numeric key in both directions with missing values last', () => {
   const cars = [
-    car('b', 'Bravo', 'S', 50),
+    car('b', 'Bravo', 'S', 50, {star: 2, topSpeed: 120, acceleration: 4, handling: 30, nitro: 20, manualRank: 500}),
     car('a', 'Alpine', 'D', null),
-    car('c', 'Alpha', 'D', 10),
+    car('c', 'Alpha', 'D', 10, {star: 4, topSpeed: 100, acceleration: 8, handling: 20, nitro: 40, manualRank: 300}),
   ];
-  const catalog = {};
-  const garage = sortCollectionCars(cars, 'Auto', catalog, 'garage').map((row) => row.car.raw.carId);
-  assert.deepEqual(garage, ['b', 'a', 'c']);
-  const byClass = sortCollectionCars(cars, 'Auto', catalog, 'class').map((row) => row.car.raw.carId);
-  assert.deepEqual(byClass, ['c', 'a', 'b']);
-  const byRank = sortCollectionCars(cars, 'Auto', catalog, 'rank').map((row) => row.car.raw.carId);
-  assert.deepEqual(byRank, ['c', 'b', 'a']);
+  const ids = (key, direction) => sortCollectionCars(cars, 'Auto', {}, key, direction).map((row) => row.car.raw.carId);
+
+  assert.deepEqual(ids('garage_rank', 'asc'), ['c', 'b', 'a']);
+  assert.deepEqual(ids('garage_rank', 'desc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('top_speed', 'asc'), ['c', 'b', 'a']);
+  assert.deepEqual(ids('top_speed', 'desc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('accel', 'asc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('accel', 'desc'), ['c', 'b', 'a']);
+  assert.deepEqual(ids('handling', 'asc'), ['c', 'b', 'a']);
+  assert.deepEqual(ids('handling', 'desc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('nitro', 'asc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('nitro', 'desc'), ['c', 'b', 'a']);
+  assert.deepEqual(ids('owned_stars', 'asc'), ['b', 'c', 'a']);
+  assert.deepEqual(ids('owned_stars', 'desc'), ['c', 'b', 'a']);
   assert.deepEqual(cars.map((item) => item.raw.carId), ['b', 'a', 'c']);
-  assert.equal(sortCollectionCars(cars, 'Auto', catalog, 'rank')[0].resolution.source, 'reference_estimate');
-  assert.throws(() => sortCollectionCars(cars, 'Auto', catalog, 'price'), /Unknown collection sort/);
+});
+
+test('gold-max sorting is separate from garage rank and name ties use canonical id', () => {
+  const cars = [
+    car('z-id', 'Same', 'A', null, {manualRank: 900, star: 1}),
+    car('a-id', 'Same', 'A', null, {manualRank: 100, star: 1}),
+    car('missing', 'Missing', 'A', null),
+  ];
+  const catalog = {
+    'z-id': goldReference('z-id', 2000),
+    'a-id': goldReference('a-id', 3000),
+  };
+  const ids = (key, direction) => sortCollectionCars(cars, 'Auto', catalog, key, direction).map((row) => row.car.raw.carId);
+
+  assert.deepEqual(ids('garage_rank', 'asc'), ['a-id', 'z-id', 'missing']);
+  assert.deepEqual(ids('gold_max_rank', 'desc'), ['a-id', 'z-id', 'missing']);
+  assert.deepEqual(ids('name', 'asc'), ['missing', 'a-id', 'z-id']);
+  assert.deepEqual(ids('name', 'desc'), ['a-id', 'z-id', 'missing']);
+});
+
+test('class grouping uses D through Unknown and is a no-op for one selected class', () => {
+  const cars = [
+    car('s', 'S car', 'S', null, {manualRank: 900}),
+    car('d-low', 'D low', 'D', null, {manualRank: 100}),
+    car('d-high', 'D high', 'D', null, {manualRank: 500}),
+    car('unknown', 'Unknown car', 'X', null, {manualRank: 1000}),
+  ];
+  const grouped = sortCollectionCars(cars, 'Auto', {}, 'garage_rank', 'desc', true)
+    .map((row) => row.car.raw.carId);
+  assert.deepEqual(grouped, ['d-high', 'd-low', 's', 'unknown']);
+
+  const selectedClass = cars.filter((item) => item.class === 'D');
+  const groupedSelected = sortCollectionCars(selectedClass, 'Auto', {}, 'garage_rank', 'desc', true)
+    .map((row) => row.car.raw.carId);
+  const ungroupedSelected = sortCollectionCars(selectedClass, 'Auto', {}, 'garage_rank', 'desc', false)
+    .map((row) => row.car.raw.carId);
+  assert.deepEqual(groupedSelected, ungroupedSelected);
+});
+
+test('garage order remains stable and invalid sort options fail closed', () => {
+  const cars = [car('b', 'Bravo', 'S', 50), car('a', 'Alpine', 'D', null), car('c', 'Alpha', 'D', 10)];
+  assert.deepEqual(
+    sortCollectionCars(cars, 'Auto', {}, 'garage', 'desc', false).map((row) => row.car.raw.carId),
+    ['b', 'a', 'c'],
+  );
+  assert.deepEqual(
+    sortCollectionCars(cars, 'Auto', {}, 'garage', 'desc', true).map((row) => row.car.raw.carId),
+    ['b', 'a', 'c'],
+  );
+  assert.throws(() => sortCollectionCars(cars, 'Auto', {}, 'price', 'asc'), /Unknown collection sort/);
+  assert.throws(() => sortCollectionCars(cars, 'Auto', {}, 'name', 'sideways'), /Unknown sort direction/);
+});
+
+test('collection sort preferences default, persist, validate, and ignore storage failures', () => {
+  const storage = memoryStorage();
+  const defaults = {sortKey: 'garage_rank', direction: 'desc', groupByClass: true};
+  assert.equal(COLLECTION_SORT_PREF_KEY, 'garageledger.ui.collectionSort.v1');
+  assert.deepEqual(readCollectionSortPreference(storage), defaults);
+  assert.deepEqual(
+    writeCollectionSortPreference({sortKey: 'handling', direction: 'asc', groupByClass: false}, storage),
+    {sortKey: 'handling', direction: 'asc', groupByClass: false},
+  );
+  assert.deepEqual(JSON.parse(storage.mem.get(COLLECTION_SORT_PREF_KEY)), {
+    sortKey: 'handling',
+    direction: 'asc',
+    groupByClass: false,
+  });
+  storage.mem.set(COLLECTION_SORT_PREF_KEY, JSON.stringify({
+    sortKey: 'nope',
+    direction: 'sideways',
+    groupByClass: 'yes',
+  }));
+  assert.deepEqual(readCollectionSortPreference(storage), defaults);
+
+  const broken = {
+    getItem() {
+      throw new Error('denied');
+    },
+    setItem() {
+      throw new Error('denied');
+    },
+  };
+  assert.deepEqual(readCollectionSortPreference(broken), defaults);
+  assert.deepEqual(writeCollectionSortPreference(defaults, broken), defaults);
 });
 
 test('refresh preview summary and eligible ids skip blocked and unchanged', () => {
@@ -286,6 +409,8 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   const toolbar = page.slice(page.indexOf('className="collection-toolbar"'), page.indexOf('rows.length'));
   assert.match(toolbar, /Collection display mode/);
   assert.match(toolbar, /Sort collection/);
+  assert.match(toolbar, /Sort direction/);
+  assert.match(toolbar, /Group by class/);
   assert.match(toolbar, /Collection density/);
   assert.match(toolbar, /<RefreshCandidatesPanel/);
   assert.match(dialog, /planCandidateRefresh/);
@@ -307,6 +432,7 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.match(card, /confirmationStatus\(car\?\.configurationConfirmation\?\.kind\)/);
   assert.match(card, /CONFIRMATION_STATUSES\.PENDING/);
   assert.match(card, /source\.disclosure/);
+  assert.match(card, /rankDisclosure/);
   assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);
