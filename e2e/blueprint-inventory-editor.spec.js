@@ -182,6 +182,10 @@ test('all 50 below-max and 24 locked entries are reachable even before a catalog
   await page.getByRole('button', {name: 'Locked cars (24)'}).click();
   await expect(page.getByLabel(/ blueprint balance$/)).toHaveCount(24);
   await balance(page, 'Car 299').fill('32');
+  await expect.poll(() => save(page).evaluate(button => {
+    const header = document.querySelector('.app-topnav').getBoundingClientRect();
+    return button.getBoundingClientRect().top >= header.bottom;
+  })).toBe(true);
   await save(page).click();
   const restored = await stored(page);
   expect(restored.cars.slice(0, -1)).toEqual(garage.cars.slice(0, -1));
