@@ -1,6 +1,6 @@
 import {test, expect} from '@playwright/test';
 
-const NAV = ['Home', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Analytics'];
+const NAV = ['Home', 'My Garage', 'Compare', 'Investment', 'Import & Review', 'Analytics', 'Settings'];
 
 function navButton(page, name) {
   return page.getByRole('navigation', {name: 'Garage sections'})
@@ -19,7 +19,7 @@ test.describe('GarageLedger primary workspaces', () => {
     await expect(page.getByRole('heading', {name: 'Import & Review', level: 1})).toBeVisible();
   });
 
-  test('exposes six primary nav destinations', async ({page}) => {
+  test('exposes app navigation including Settings when no account menu is present', async ({page}) => {
     for (const label of NAV) {
       await expect(page.getByRole('button', {name: label, exact: true}).first()).toBeVisible();
     }
@@ -151,7 +151,9 @@ test.describe('GarageLedger primary workspaces', () => {
   });
 
   test('Settings exposes personal workspace copy controls', async ({page}) => {
-    await page.goto('/app/settings');
+    await navButton(page, 'Settings').click();
+    await expect(page).toHaveURL(/\/app\/settings$/);
+    await expect(page.getByRole('heading', {name: 'Settings', level: 1})).toBeVisible();
     await expect(page.getByRole('heading', {name: /Personal workspace copy/i})).toBeVisible();
     await expect(page.getByLabel('Destination workspace id')).toBeVisible();
     await expect(page.getByRole('button', {name: /Preview copy/i})).toBeVisible();
@@ -251,11 +253,18 @@ test.describe('GarageLedger primary workspaces', () => {
 
   test('mobile nav remains reachable', async ({page}) => {
     await page.setViewportSize({width: 390, height: 844});
+    const topnav = page.locator('.app-topnav');
+    expect(await topnav.evaluate((element) => getComputedStyle(element).position)).toBe('sticky');
     const menuToggle = page.getByRole('button', {name: 'Toggle primary navigation'});
     await menuToggle.click();
     await navButton(page, 'Analytics').click();
     await expect(page.getByRole('heading', {name: 'Analytics'})).toBeVisible();
     await page.goto('/app/settings');
     await expect(page.getByRole('heading', {name: 'Settings'})).toBeVisible();
+    await page.evaluate(() => {
+      document.querySelector('.app-main').style.minHeight = '1800px';
+      window.scrollTo(0, 600);
+    });
+    expect(await topnav.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(0);
   });
 });

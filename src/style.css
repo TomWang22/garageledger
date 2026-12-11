@@ -353,7 +353,7 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .artwork-controls p{margin:0;color:var(--gl-gold-soft);font-size:var(--gl-font-xs)}
 
 @media(max-width:980px){
-  .app-topnav{position:relative;flex-wrap:wrap;padding:9px 16px}
+  .app-topnav{flex-wrap:wrap;padding:9px 16px}
   .app-topnav .brand{margin-right:auto}
   .mobile-nav-toggle{display:inline-flex}
   .app-nav{

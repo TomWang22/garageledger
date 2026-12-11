@@ -83,7 +83,8 @@ test('workspace replaces the placeholder and shares the account policy identity'
   assert.match(main, /import \{AuthenticatedHome\}/);
   assert.match(main, /page==='Home'&&<AuthenticatedHome/);
   assert.doesNotMatch(main, /home-placeholder/);
-  assert.match(main, /policyWorkspaceId=workspaceId\?\?localSession\?\.ownerKey/);
+  assert.match(main, /catalogPolicyIdentity\(\{workspaceId,accountUserId:session\?\.user\.id,localOwnerKey:localSession\?\.ownerKey\}\)/);
   assert.match(main, /readCatalogPolicy\(policyWorkspaceId,prefStorage\)/);
   assert.match(main, /workspaceId=\{policyWorkspaceId\}/);
+  assert.match(main, /<CollectionPage [^>]*workspaceId=\{policyWorkspaceId\}/);
 });
