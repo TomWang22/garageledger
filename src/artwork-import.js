@@ -46,8 +46,20 @@ export function canonicalCarId(value) {
   return value;
 }
 
+export const DEV_ARTWORK_PREFIX = '/dev/artwork';
+export const OWNER_ARTWORK_PREFIX = '/artwork';
+const OWNER_KEY = /^account:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
 export function artworkRouteAllowed({mode, identity} = {}) {
   return mode === 'local' && identity === 'local';
+}
+
+/** Per-account registry root: private/image-registry/owners/account-<uuid>. */
+export function ownerArtworkDirectory(ownerKey, root = globalThis.process?.cwd?.()) {
+  const match = typeof ownerKey === 'string' ? OWNER_KEY.exec(ownerKey) : null;
+  if (!match) throw new ArtworkImportError('Artwork owner is not allowed', 403);
+  const {path} = requireFs();
+  return path.join(root, 'private', 'image-registry', 'owners', `account-${match[1]}`);
 }
 
 export function artworkAssetUrl(apiBase, carId) {
@@ -224,6 +236,7 @@ export async function importOperatorArtwork({
   mediaType,
   rightsAffirmed,
   affirmedAt,
+  routePrefix = DEV_ARTWORK_PREFIX,
 } = {}) {
   const id = requireCarId(carId);
   if (rightsAffirmed !== true) throw new ArtworkImportError('Operator rights declaration is required');
@@ -237,7 +250,7 @@ export async function importOperatorArtwork({
   const next = {
     source: 'operator_local',
     authorized: true,
-    localOverride: `/dev/artwork/${id}`,
+    localOverride: `${routePrefix}/${id}`,
     mediaType: image.mediaType,
     rights: {
       declaration: RIGHTS_DECLARATION,
@@ -400,9 +413,9 @@ export function applyArtworkManifest(registry, manifest, apiBase) {
   };
 }
 
-export function parseArtworkDevUrl(url) {
+function parseArtworkUrl(url, prefix) {
   const raw = String(url ?? '').split('?')[0];
-  if (!raw.startsWith('/dev/artwork')) return null;
+  if (!raw.startsWith(prefix)) return null;
   if (raw.includes('\\') || raw.includes('\0')) return {error: true};
   let decoded;
   try {
@@ -411,10 +424,18 @@ export function parseArtworkDevUrl(url) {
     return {error: true};
   }
   if (decoded.includes('..') || decoded.includes('\\') || decoded.includes('\0')) return {error: true};
-  if (decoded === '/dev/artwork-manifest') return {kind: 'manifest'};
-  const match = /^\/dev\/artwork\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(decoded);
-  if (match && canonicalCarId(match[1]) === match[1]) return {kind: 'asset', carId: match[1]};
+  if (decoded === `${prefix}-manifest`) return {kind: 'manifest'};
+  const id = decoded.startsWith(`${prefix}/`) ? decoded.slice(prefix.length + 1) : null;
+  if (id && CAR_ID.test(id) && canonicalCarId(id) === id) return {kind: 'asset', carId: id};
   return {error: true};
+}
+
+export function parseArtworkDevUrl(url) {
+  return parseArtworkUrl(url, DEV_ARTWORK_PREFIX);
+}
+
+export function parseOwnerArtworkUrl(url) {
+  return parseArtworkUrl(url, OWNER_ARTWORK_PREFIX);
 }
 
 function jsonResult(status, payload) {
@@ -443,18 +464,13 @@ async function readLimitedBody(req) {
   return Buffer.concat(chunks);
 }
 
-export async function dispatchArtworkDevRequest(req, options = {}) {
-  const route = parseArtworkDevUrl(req?.url);
-  if (!route) return null;
-  if (route.error) return jsonResult(400, {error: 'Artwork path is not allowed'});
-  if (!artworkRouteAllowed(options)) return jsonResult(403, {error: 'Local artwork is local-development only'});
-  const directory = options.directory || defaultArtworkDirectory();
+async function dispatchArtworkRoute(req, route, directory, routePrefix) {
   switch (route.kind) {
     case 'manifest':
       if (req.method !== 'GET') return jsonResult(405, {error: 'Method not allowed'});
       return jsonResult(200, {carIds: listManagedArtworkIds(directory)});
     case 'asset':
-      return dispatchAsset(req, directory, route.carId);
+      return dispatchAsset(req, directory, route.carId, routePrefix);
     default: {
       const unexpected = route.kind;
       throw new Error(`Unexpected artwork route: ${String(unexpected)}`);
@@ -462,7 +478,27 @@ export async function dispatchArtworkDevRequest(req, options = {}) {
   }
 }
 
-async function dispatchAsset(req, directory, carId) {
+export async function dispatchArtworkDevRequest(req, options = {}) {
+  const route = parseArtworkDevUrl(req?.url);
+  if (!route) return null;
+  if (route.error) return jsonResult(400, {error: 'Artwork path is not allowed'});
+  if (!artworkRouteAllowed(options)) return jsonResult(403, {error: 'Local artwork is local-development only'});
+  return dispatchArtworkRoute(req, route, options.directory || defaultArtworkDirectory(), DEV_ARTWORK_PREFIX);
+}
+
+/**
+ * Session-scoped artwork under `/artwork/*`. Files live in the signed-in owner's
+ * registry directory; the caller never chooses the directory or owner.
+ */
+export async function dispatchOwnerArtworkRequest(req, {identity, directory} = {}) {
+  const route = parseOwnerArtworkUrl(req?.url);
+  if (!route) return null;
+  if (route.error) return jsonResult(400, {error: 'Artwork path is not allowed'});
+  if (typeof identity !== 'string' || !OWNER_KEY.test(identity)) return jsonResult(401, {error: 'Authentication required'});
+  return dispatchArtworkRoute(req, route, directory || ownerArtworkDirectory(identity), OWNER_ARTWORK_PREFIX);
+}
+
+async function dispatchAsset(req, directory, carId, routePrefix) {
   switch (req.method) {
     case 'GET': {
       const found = readManagedArtwork(directory, carId);
@@ -489,6 +525,7 @@ async function dispatchAsset(req, directory, carId) {
           bytes: await readLimitedBody(req),
           mediaType: req.headers?.['content-type'],
           rightsAffirmed: true,
+          routePrefix,
         });
         return jsonResult(200, {
           carId: saved.carId,
