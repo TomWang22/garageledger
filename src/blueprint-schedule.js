@@ -127,7 +127,7 @@ export function scheduleFromPatterns(patterns, {maxStars, keyUnlock = false} = {
 }
 
 /** Complete = catalog evidence on every applicable slot (even disputed); conflictFree
- * counts catalog schedules without disputes, including incomplete ones. Unresolved
+ * counts catalog schedules without applicable slot disputes, including incomplete ones. Unresolved
  * counts both disputed and missing slots, never above-max stars.
  */
 export function summarizeScheduleCoverage(schedules) {
@@ -138,16 +138,18 @@ export function summarizeScheduleCoverage(schedules) {
     for (const source of sources) counts.sourceAvailability[source]++;
     const hasCatalog = sources.includes('asec') || sources.includes('a9');
     const disputes = new Set(schedule?.conflicts.map(c => c.path));
-    if (hasCatalog && disputes.size === 0) counts.conflictFree++;
+    let conflictFree = hasCatalog;
     let complete = hasCatalog && stars.includes(schedule?.maxStars);
     for (const star of stars.filter(n => n <= schedule?.maxStars)) {
       const path = slotPath(star);
+      if (disputes.has(path)) conflictFree = false;
       if (star === 1 ? schedule.unlock.kind === 'unknown' : schedule.transitions[star] == null) {
         counts.unresolved[path] = (counts.unresolved[path] ?? 0) + 1;
         if (!disputes.has(path)) complete = false;
       }
     }
     if (complete) counts.complete++;
+    if (conflictFree) counts.conflictFree++;
   }
   return counts;
 }

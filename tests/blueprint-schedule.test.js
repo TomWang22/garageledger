@@ -98,6 +98,7 @@ test('a reported total inconsistent with known slots is retained for review', ()
   assert.equal(schedule.totalBp, null);
   assert.equal(schedule.transitions[3], 30);
   assert.deepEqual(schedule.conflicts.map(c => c.path), ['totalBp']);
+  assert.equal(summarizeScheduleCoverage([schedule]).conflictFree, 1);
 });
 
 test('coverage separates source presence, complete evidence, conflict freedom and unknown paths', () => {
