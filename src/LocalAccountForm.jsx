@@ -100,11 +100,11 @@ export function LocalAccountForm({client, setup, bootstrapRequired, onSignedIn, 
         </p>
       )}
       <form onSubmit={submit}>
-        <label>
-          Username
-          <input required autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" aria-describedby={setup ? 'gl-username-hint' : undefined} value={username} onChange={(e) => setUsername(e.target.value)}/>
+        <div className="account-field">
+          <label htmlFor="gl-username">Username</label>
+          <input id="gl-username" required autoComplete="username" pattern="[A-Za-z0-9_]{3,32}" aria-describedby={setup ? 'gl-username-hint' : undefined} value={username} onChange={(e) => setUsername(e.target.value)}/>
           {setup && <small id="gl-username-hint">3–32 letters, numbers, or underscores.</small>}
-        </label>
+        </div>
         <PasswordField key={setup ? 'setup' : 'login'} label="Password" minLength={setup ? 12 : 1}
           autoComplete={setup ? 'new-password' : 'current-password'} hint={setup ? 'At least 12 characters.' : null}
           value={password} onChange={(e) => setPassword(e.target.value)}/>
