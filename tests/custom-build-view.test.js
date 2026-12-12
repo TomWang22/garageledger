@@ -157,10 +157,36 @@ test('build stat is unknown for partial EIP when no validated effects and estima
   assert.equal(acc.installedMax.text, 'unknown/2');
   assert.equal(acc.build.state, 'unknown');
   assert.equal(hand.installedMax.text, 'N/A');
-  assert.equal(hand.build.state, 'na');
+  assert.equal(hand.perEip.state, 'na');
+  assert.equal(hand.build.state, 'unknown', 'zero EIP slots do not suppress vehicle performance as N/A');
   assert.equal(nitro.build.state, 'unknown', 'full installed count alone does not validate a build stat');
   assert.equal(buildStatText(ts.build), 'Unknown');
-  assert.equal(buildStatText(hand.build), 'N/A');
+  assert.equal(buildStatText(hand.build), 'Unknown');
+});
+
+test('zero EIP slots: installed N/A but validated build stat still shows', () => {
+  const rows = buildPerformanceRows(buildFixture({
+    limits: limits({top_speed: 0, acceleration: 0, handling: 0, nitro: 0}),
+    draft: draft({}),
+    validatedStats: {top_speed: 185, acceleration: 80, handling: 70, nitro: 50},
+  }));
+  for (const row of rows) {
+    assert.equal(row.installedMax.text, 'N/A');
+    assert.equal(row.perEip.state, 'na');
+    assert.equal(row.build.state, 'validated');
+    assert.ok(row.build.value != null);
+  }
+  assert.equal(buildStatText(rows[0].build), '185');
+});
+
+test('zero EIP slots without validated stats: build is Unknown, not N/A', () => {
+  const rows = buildPerformanceRows(buildFixture({
+    limits: limits({top_speed: 0, acceleration: 0, handling: 0, nitro: 0}),
+    draft: draft({}),
+  }));
+  assert.ok(rows.every((row) => row.build.state === 'unknown'));
+  assert.ok(rows.every((row) => row.perEip.state === 'na'));
+  assert.ok(rows.every((row) => row.installedMax.text === 'N/A'));
 });
 
 test('full-EIP targets are labeled endpoints, never the current build', () => {
@@ -200,7 +226,8 @@ test('interpolation is off by default and labeled when explicitly enabled', () =
   assert.equal(ts.perEip.value, 5);
   assert.match(buildStatText(ts.build), /^~185 \(equal-increment assumption \(unvalidated\)\)$/);
   assert.equal(acc.build.state, 'unknown', 'unknown installed stays unknown even with estimate on');
-  assert.equal(hand.build.state, 'na');
+  assert.equal(hand.build.state, 'unknown', 'zero-slot attribute stays Unknown without validated stats');
+  assert.equal(hand.perEip.state, 'na');
 });
 
 test('enabled estimate that is withheld reports why and still shows unknown', () => {
