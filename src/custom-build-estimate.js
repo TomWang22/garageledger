@@ -9,7 +9,10 @@
  * `modifiers.evo`, `modifiers.oc`, or `modifiers.overclock` withhold the
  * estimate. `modifiers.regularsComplete === false` withholds it. Source and
  * release must agree when any endpoint, reference, or modifier provides them.
+ * Applicable slots come from the shared owned-star resolver; an attribute whose
+ * cap is unknown or in conflict is never estimated.
  */
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 
 const LABEL = 'equal-increment assumption (unvalidated)';
 const ATTRIBUTES = ['top_speed', 'acceleration', 'handling', 'nitro'];
@@ -129,14 +132,14 @@ function finiteStat(node, attribute) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-function slotCount(epicMap, attribute) {
-  if (!isObject(epicMap) || !Object.hasOwn(epicMap, attribute)) return null;
-  const slots = epicMap[attribute];
-  if (slots === 0) return 0;
-  return Number.isInteger(slots) && slots > 0 ? slots : null;
+/** Applicable slots from the shared resolver. Unknown or conflicting caps are null and never estimated. */
+function slotCount(resolved, attribute) {
+  const state = resolved.epicMeta[attribute]?.state;
+  if (state !== 'zero' && state !== 'positive') return null;
+  return resolved.limits[attribute].epic;
 }
 
-function attributeEstimates(profile, noEip, installedEpics) {
+function attributeEstimates(profile, noEip, installedEpics, resolved) {
   const attributes = {};
   let zeroSlots = 0;
   let unknownSlots = 0;
@@ -145,7 +148,7 @@ function attributeEstimates(profile, noEip, installedEpics) {
   let invalidInstalled = 0;
 
   for (const attribute of ATTRIBUTES) {
-    const slots = slotCount(profile.epic, attribute);
+    const slots = slotCount(resolved, attribute);
     if (slots == null) {
       unknownSlots += 1;
       continue;
@@ -251,5 +254,5 @@ export function estimateCustomBuildStats({reference, ownedStars, installedEpics,
   const endpointReason = endpointGate(used);
   if (endpointReason) return withheld(endpointReason);
 
-  return attributeEstimates(profile, noEip, installedEpics);
+  return attributeEstimates(profile, noEip, installedEpics, resolveOwnedStarSlotLimits(reference, ownedStars));
 }
