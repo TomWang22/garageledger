@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {formatStat} from './asphalt-format.js';
 import {attributes, preview, coverage} from './quick-config.js';
 import {metrics} from './model.js';
 
@@ -83,10 +84,10 @@ function Editor({car, reference, onSave}) {
           )}
         </label>
       ))}
-      {metrics.map(([k, l, d]) => (
+      {metrics.map(([k, l]) => (
         <div className="stat" key={k}>
           <span>{l}</span>
-          <b>{p.stats[k] == null ? '—' : p.stats[k].toFixed(d)}</b>
+          <b>{formatStat(k, p.stats[k], {unit: true}) ?? '—'}</b>
           <small className="muted"> {p.fieldStatus?.[k] || 'unknown'}</small>
         </div>
       ))}

@@ -169,7 +169,7 @@ export function compareLayoutRow(car, baseline, catalog, mode) {
   for (const [key] of metrics) {
     const row = rows.find((item) => item.key === key);
     const delta = Object.hasOwn(plan.deltas, key) ? plan.deltas[key] : null;
-    const formatted = formatDelta(delta);
+    const formatted = formatDelta(delta, key);
     cells[key] = {
       value: row?.value ?? null,
       display: row?.display ?? '—',

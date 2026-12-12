@@ -1,4 +1,5 @@
 import React from 'react';
+import {formatCredits, formatRank, formatStat, formatStatDelta, statPresentation} from './asphalt-format.js';
 import {customBuildRemaining} from './custom-build-costs.js';
 import {
   ATTRIBUTE_LABELS,
@@ -9,27 +10,25 @@ import {
   installedMaxDisplay,
   observedGap,
 } from './custom-build-view.js';
-import {metrics} from './model.js';
 import {PERFORMANCE_MODES} from './performance-source.js';
 import {referenceRankReasonText} from './reference-rank.js';
 
-const PRECISION = Object.fromEntries(metrics.map(([key, , precision]) => [key, precision]));
 const ATTRIBUTES = Object.keys(STAT_KEY_BY_ATTRIBUTE);
 const OBSERVATION_BY_KEY = Object.fromEntries(OBSERVATION_FIELDS.map((field) => [field.key, field]));
 
 function fmt(value, key) {
-  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(PRECISION[key] ?? 2) : '—';
+  return formatStat(key, value, {unit: false}) ?? '—';
 }
 
 function fmtGap(value, key) {
-  if (value == null) return '—';
-  const text = Math.abs(value).toFixed(PRECISION[key] ?? 2);
-  if (Number(text) === 0) return text;
-  return `${value > 0 ? '+' : '−'}${text}`;
+  const delta = formatStatDelta(key, value);
+  if (!delta) return '—';
+  return delta.text.replace('-', '−');
 }
 
 function credits(value) {
-  return value == null ? 'unknown' : value.toLocaleString('en-US');
+  if (value == null) return 'unknown';
+  return formatCredits(value, {style: 'full'})?.text ?? 'unknown';
 }
 
 function importParts(parts) {
@@ -212,14 +211,15 @@ function buildCell(build, key) {
     );
   }
   if (build.state === 'estimate') {
+    const presented = statPresentation(key, build.value, {estimated: true, unit: false});
     return (
       <>
-        <span title={build.label}>{buildStatText(build)}</span>{' '}
-        <small className="muted">approx</small>
+        <span title={build.label} aria-label={presented.ariaLabel}>{presented.text ?? buildStatText(build, key)}</span>{' '}
+        <small className="muted">Estimated</small>
       </>
     );
   }
-  return buildStatText(build);
+  return buildStatText(build, key);
 }
 
 /** Live Calculated-mode summary. Updates with the draft. */
@@ -247,9 +247,9 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
         </p>
       ) : (
         <dl className="cb-build-summary-totals">
-          <div><dt>Rank</dt><dd data-summary="rank">{summary.rank ?? '—'}</dd></div>
-          <div><dt>Gold-max</dt><dd data-summary="target">{summary.targetRank ?? '—'}</dd></div>
-          <div><dt>Remaining rank</dt><dd data-summary="remaining-rank">{summary.remainingRankGain ?? '—'}</dd></div>
+          <div><dt>Rank</dt><dd data-summary="rank">{formatRank(summary.rank) ?? '—'}</dd></div>
+          <div><dt>Gold-max</dt><dd data-summary="target">{formatRank(summary.targetRank) ?? '—'}</dd></div>
+          <div><dt>Remaining rank</dt><dd data-summary="remaining-rank">{formatRank(summary.remainingRankGain) ?? '—'}</dd></div>
           <div><dt>Missing EIPs</dt><dd data-summary="missing-eips">{summary.missingEips ?? '—'}</dd></div>
           <div>
             <dt>Remaining credits</dt>

@@ -1,3 +1,4 @@
+import {formatRank, formatStat, formatStatDelta} from './asphalt-format.js';
 import {metrics} from './model.js';
 
 const ROW_ORDER = ['top_speed_mph', 'acceleration', 'handling', 'nitro', 'rank'];
@@ -22,21 +23,25 @@ function knownNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function formatMagnitude(abs) {
-  const rounded = Math.round(abs * 100) / 100;
-  if (rounded === 0) return '0';
-  if (Number.isInteger(rounded)) return String(rounded);
-  return String(rounded);
-}
-
-/** Signed compare delta. Null when the difference is not a finite number. */
-export function formatDelta(n) {
+/**
+ * Signed compare delta. When `key` is a known metric, use Asphalt per-metric
+ * rules. Without a key, round to hundredths and strip trailing zeros.
+ */
+export function formatDelta(n, key = null) {
   if (!knownNumber(n)) return null;
-  const magnitude = formatMagnitude(Math.abs(n));
-  if (magnitude === '0') return {text: '0', tone: 'neutral'};
-  const tone = n > 0 ? 'positive' : 'negative';
-  const text = n > 0 ? `+${magnitude}` : `-${magnitude}`;
-  return {text, tone};
+  if (key === 'manualRank') return formatStatDelta('rank', n);
+  if (key === 'rank' || key === 'top_speed_mph' || key === 'acceleration' || key === 'handling' || key === 'nitro') {
+    return formatStatDelta(key, n);
+  }
+  const rounded = Math.round(n * 100) / 100;
+  if (rounded === 0) return {text: '0', tone: 'neutral'};
+  const mag = Number.isInteger(Math.abs(rounded))
+    ? String(Math.abs(rounded))
+    : String(Math.abs(rounded));
+  return {
+    text: rounded > 0 ? `+${mag}` : `-${mag}`,
+    tone: rounded > 0 ? 'positive' : 'negative',
+  };
 }
 
 const BASELINE_RELATION = {
@@ -57,27 +62,27 @@ export function deltaAriaLabel({text, tone}) {
 export function statRows(resolution) {
   const stats = resolution?.stats;
   const rows = ROW_ORDER.map((key) => {
-    const {label, precision} = METRIC[key];
+    const {label} = METRIC[key];
     const value = stats?.[key];
     const known = knownNumber(value);
-    const numeric = known ? value.toFixed(precision) : '—';
+    const display = known ? (formatStat(key, value, {unit: true}) ?? '—') : '—';
     return {
       key,
       label: collectionMetricLabel(key, label),
       value: known ? value : null,
-      display: formatMetricDisplay(key, numeric),
+      display,
       unknown: !known,
     };
   });
   const rank = rows.find((row) => row.key === 'rank');
   const manualRank = resolution?.manualRank;
   if (manualRank != null && rank?.unknown) {
-    const known = knownNumber(manualRank);
+    const known = Number.isInteger(manualRank);
     rows.push({
       key: 'manualRank',
       label: 'Imported rank',
       value: known ? manualRank : null,
-      display: known ? manualRank.toFixed(0) : '—',
+      display: known ? (formatRank(manualRank) ?? '—') : '—',
       unknown: !known,
       imported: true,
     });
