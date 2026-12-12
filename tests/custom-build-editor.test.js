@@ -45,7 +45,7 @@ function reference() {
   };
 }
 
-function car({star = 5} = {}) {
+function car({star = 5, upgStar = Math.min(star, 4), locked = false} = {}) {
   return {
     active: true,
     revision: 3,
@@ -56,7 +56,7 @@ function car({star = 5} = {}) {
     maxStars: 5,
     build: 'Unknown',
     evoParts: {},
-    raw: {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked: false, star, upgStar: 4, manualRank: 2844},
+    raw: {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked, star, upgStar, manualRank: 2844},
     parts: {},
   };
 }
@@ -104,84 +104,195 @@ function mount(t, {vehicle = car(), catalog = {[ID]: reference()}, commits = [],
     field.value = value;
     field.dispatchEvent(new window.Event('change', {bubbles: true}));
   });
-  const preset = (kind) => select('Apply build preset', kind);
+  const statusOptions = () => [...find('[aria-label="Upgrade status options"]').querySelectorAll('button')];
+  const status = (label) => act(() => statusOptions().find((b) => b.textContent === label).click());
   const type = (label, value) => act(() => {
     const field = byLabel(label);
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
     field.dispatchEvent(new window.Event('input', {bubbles: true}));
   });
-  const tick = (label) => act(() => byLabel(label).click());
-  return {state, before, el, dialog, find, byLabel, button, click, select, preset, type, tick, commits, closes};
+  return {state, before, el, dialog, find, byLabel, button, click, select, statusOptions, status, type, commits, closes};
 }
 
-const FRESH = 'I confirm these values were freshly observed in-game for this configuration.';
-const freshness = (ui) => [...ui.dialog().querySelectorAll('label')].find((l) => l.textContent.includes('freshly observed')).querySelector('input');
+const ownedStars = (ui) => ui.find('[aria-label="Owned stars"] output').textContent;
+const installedMax = (ui, attribute) => ui.find(`li[data-attribute="${attribute}"] .cb-installed-max`).textContent;
+const recordBox = (ui) => [...ui.find('.cb-confirm').querySelectorAll('label')]
+  .find((label) => label.textContent.includes('freshly observed'))?.querySelector('input');
 
-test('Custom Build is the primary sheet: presets, tabs and collapsed reference details', (t) => {
-  const ui = mount(t);
+test('primary Custom Build follows the configuration-first hierarchy', (t) => {
+  const ui = mount(t, {vehicle: car({star: 4})});
   assert.equal(ui.find('small').textContent, 'CUSTOM BUILD');
-  const presets = [...ui.byLabel('Apply build preset').options].slice(1).map((option) => option.textContent);
-  assert.deepEqual(presets, [
-    'Stock',
-    'Regular upgrades maxed at current stars',
-    'Maxed with custom EIPs',
-    'Fully upgraded at current stars',
-    'Full gold-max',
-  ]);
+  const primary = ui.find('.cb-primary');
+  const sections = ['Owned stars', 'Upgrade status', 'Epic imports', 'Build performance', 'Cost targets', 'Performance observations']
+    .map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)]);
+  for (const [label, node] of sections) assert.ok(node, `${label} section present`);
+  for (let i = 1; i < sections.length; i++) {
+    const [prev, node] = [sections[i - 1][1], sections[i][1]];
+    assert.ok(prev.compareDocumentPosition(node) & window.Node.DOCUMENT_POSITION_FOLLOWING, `${sections[i][0]} after ${sections[i - 1][0]}`);
+  }
+  const observations = ui.find('details[aria-label="Performance observations"]');
+  assert.equal(observations.open, false, 'observations collapsed by default');
+  assert.doesNotMatch(primary.textContent, /candidate/i);
+  assert.doesNotMatch(primary.textContent, /reference profile/i);
+  assert.equal(ui.byLabel('Selected reference profile'), null, 'reference profile lives in Advanced only');
+
+  const footer = ui.find('footer');
+  assert.doesNotMatch(footer.textContent, /candidate/i);
+  assert.deepEqual([...footer.querySelectorAll('button')].map((b) => b.textContent), ['Cancel', 'Save configuration']);
+
   const tabs = [...ui.find('[aria-label="Vehicle editor"]').querySelectorAll('button')].map((b) => b.textContent);
   assert.deepEqual(tabs, ['Custom Build', 'Advanced configuration', 'Blueprint progression', 'Artwork']);
-  assert.equal(ui.find('details.cb-reference').open, false, 'Reference details collapsed by default');
-  assert.ok(ui.find('details.cb-reference [aria-label="Calculated candidate (supported only)"]'));
-  assert.equal(ui.find('.cb-advanced'), null, 'Advanced grid hidden until disclosed');
   ui.click('Advanced configuration');
+  const advanced = ui.find('.cb-advanced');
+  assert.ok(ui.byLabel('Selected reference profile'));
+  assert.ok([...advanced.querySelectorAll('label')].some((label) => label.textContent.includes('Also write a fresh candidate')));
+  assert.ok(advanced.querySelector('[aria-label="Calculated candidate (supported only)"]'));
   assert.ok(ui.byLabel('Top speed stage'), 'existing 4x4 grid is preserved');
   assert.ok(ui.byLabel('Top speed epic'));
   assert.equal(ui.byLabel('Nitro epic'), null, 'zero-slot cells stay N/A');
-  assert.ok(ui.button('Cancel').closest('footer'));
   ui.click('Custom Build');
   assert.equal(ui.find('.cb-advanced'), null);
 });
 
-test('attribute rows pair owned-star EIP slots with their own observation, references and gap', (t) => {
+const statusLabels = (ui) => ui.statusOptions().map((b) => b.textContent);
+
+test('upgrade status shows one full-max option when owned stars equal max', (t) => {
+  const atMax = mount(t, {vehicle: car({star: 5})});
+  assert.deepEqual(statusLabels(atMax), ['Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded (gold-max)']);
+});
+
+test('upgrade status keeps both full-max options below max stars', (t) => {
+  const labels = statusLabels;
+  const below = mount(t, {vehicle: car({star: 4})});
+  assert.deepEqual(labels(below), [
+    'Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded at current stars', 'Full gold-max',
+  ]);
+  const gold = below.statusOptions().find((b) => b.textContent === 'Full gold-max');
+  assert.equal(gold.disabled, true);
+  assert.equal(gold.title, 'Requires owning max stars');
+});
+
+test('owned stars stepper is a draft: bounds, retargeted caps, nothing saved', (t) => {
+  const commits = [];
+  const ui = mount(t, {vehicle: car({star: 4}), commits});
+  assert.equal(ownedStars(ui), '4★ / 5★');
+  assert.equal(installedMax(ui, 'top_speed'), 'unknown/1');
+  ui.click('Increase owned stars');
+  assert.equal(ownedStars(ui), '5★ / 5★');
+  assert.equal(ui.button('Increase owned stars').disabled, true);
+  assert.match(ui.find('[aria-label="Owned stars"]').textContent, /Saved 4★/);
+  assert.equal(installedMax(ui, 'top_speed'), 'unknown/2', 'EIP caps follow the draft stars');
+  assert.ok(ui.statusOptions().some((b) => b.textContent === 'Fully upgraded (gold-max)'), 'presets follow the draft stars');
+  assert.match(ui.find('[aria-label="Build performance"]').textContent, /Full-EIP endpoint at 5★ \(gold max\)/);
+  for (let i = 0; i < 4; i++) ui.click('Decrease owned stars');
+  assert.equal(ownedStars(ui), '1★ / 5★');
+  assert.equal(ui.button('Decrease owned stars').disabled, true);
+  assert.equal(commits.length, 0);
+  assert.deepEqual(ui.state, ui.before);
+  ui.click('Advanced configuration');
+  assert.equal(ui.byLabel('Selected reference profile').value, '4', 'stars never rewrite the reference profile');
+});
+
+test('reducing owned stars keeps parts, lists conflicts, and blocks save until resolved', (t) => {
+  const commits = [];
+  const ui = mount(t, {vehicle: car({star: 4}), commits});
+  ui.status('Fully upgraded at current stars');
+  assert.equal(installedMax(ui, 'top_speed'), '1/1');
+  ui.click('Decrease owned stars');
+  const conflicts = ui.find('.cb-conflicts');
+  assert.ok(conflicts, 'conflicts are shown');
+  assert.match(conflicts.textContent, /Top speed stage: 4 recorded · 3 max/);
+  assert.match(conflicts.textContent, /Top speed epic: 1 recorded · 0 max/);
+  assert.match(conflicts.textContent, /Reference profile 4★ is above 3★ owned/);
+  ui.click('Advanced configuration');
+  assert.equal(ui.byLabel('Top speed stage').value, '4', 'parts are not silently discarded');
+  ui.click('Custom Build');
+  ui.click('Save configuration');
+  assert.match(ui.find('footer [role="alert"]').textContent, /Resolve the 3★ conflicts/);
+  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(commits.length, 0);
+
+  ui.click('Fit parts to 3★ caps');
+  assert.equal(ui.find('.cb-conflicts'), null);
+  ui.click('Advanced configuration');
+  assert.equal(ui.byLabel('Top speed stage').value, '3');
+  assert.equal(ui.byLabel('Selected reference profile').value, '3');
+  ui.click('Custom Build');
+  ui.click('Save configuration');
+  assert.match(ui.find('.cb-confirm').textContent, /Owned stars: 4★ → 3★/);
+  ui.click('Confirm save');
+  const saved = commits[0].cars[0];
+  assert.equal(saved.raw.star, 3);
+  assert.equal(saved.parts.top_speed.stage, 3);
+  assert.equal(saved.parts.top_speed.epic, 0);
+  assert.equal(saved.revision, 4);
+});
+
+test('EIP rows show installed/max, ± steppers, missing, and N/A for zero slots', (t) => {
   const ui = mount(t, {vehicle: car({star: 4})});
-  const rows = [...ui.dialog().querySelectorAll('[data-attribute]')];
-  assert.deepEqual(rows.map((row) => row.dataset.attribute), METRICS);
-  const [speed, acceleration, handling, nitro] = rows;
-  for (const [row, label] of [[speed, 'top speed (mph)'], [acceleration, 'acceleration'], [handling, 'handling'], [nitro, 'nitro']]) {
-    assert.ok(row.querySelector(`[aria-label="Observed ${label}"]`));
-  }
-  assert.ok(speed.querySelector('[aria-label="Top speed EIP count"]'));
-  assert.match(speed.textContent, /1 available · missing unknown/);
-  assert.match(speed.textContent, /Current-star\s*191\.9/);
-  assert.match(speed.textContent, /Gold-max\s*195\.1/);
-  assert.match(speed.textContent, /Observed gap\s*—/);
+  const speed = ui.find('li[data-attribute="top_speed"]');
+  assert.equal(installedMax(ui, 'top_speed'), 'unknown/1');
+  assert.match(speed.textContent, /missing unknown/);
+  assert.equal(ui.button('Decrease Top speed EIPs').disabled, true, 'unknown cannot be decremented into a number');
+  ui.click('Increase Top speed EIPs');
+  assert.equal(installedMax(ui, 'top_speed'), '1/1');
+  assert.equal(ui.button('Increase Top speed EIPs').disabled, true);
+  ui.click('Decrease Top speed EIPs');
+  assert.equal(installedMax(ui, 'top_speed'), '0/1');
+  assert.match(speed.textContent, /missing 1/);
+  const acceleration = ui.find('li[data-attribute="acceleration"]');
+  assert.equal(installedMax(ui, 'acceleration'), 'N/A');
   assert.match(acceleration.textContent, /N\/A · no EIP slots/);
+  assert.equal(ui.button('Increase Acceleration EIPs'), undefined);
   assert.equal(acceleration.querySelector('[aria-label="Acceleration EIP count"]'), null);
-  ui.type('Top speed EIP count', '0');
-  assert.match(speed.textContent, /1 available · missing 1/);
-  ui.type('Observed top speed (mph)', '190');
-  assert.match(speed.textContent, /Observed gap\s*\+1\.9/);
-  assert.equal(ui.byLabel('Observed acceleration').value, '');
+});
+
+test('build performance labels endpoints as endpoints and leaves the build stat unknown', (t) => {
+  const ui = mount(t, {vehicle: car({star: 4})});
+  const perf = ui.find('[aria-label="Build performance"]');
+  const headers = [...perf.querySelectorAll('thead th')].map((th) => th.textContent);
+  assert.ok(headers.includes('Full-EIP endpoint at 4★'));
+  assert.ok(headers.includes('Gold-max full-EIP endpoint at 5★'));
+  assert.ok(!headers.some((text) => /current build/i.test(text) && /endpoint/i.test(text)));
+  const speed = perf.querySelector('tr[data-perf="top_speed"]');
+  assert.match(speed.textContent, /Unknown/);
+  assert.match(speed.textContent, /191\.9/);
+  assert.match(speed.textContent, /195\.1/);
+  assert.match(perf.querySelector('tr[data-perf="acceleration"]').textContent, /N\/A/);
+  const toggle = [...perf.querySelectorAll('label')].find((l) => l.textContent.includes('experimental estimate')).querySelector('input');
+  assert.equal(toggle.checked, false, 'estimate off by default');
+  assert.equal(perf.querySelector('.cb-estimate-note'), null);
 });
 
 test('estimate is OFF by default, labeled when shown, and never writes into observed fields', (t) => {
   const ui = mount(t);
-  const speed = ui.find('[data-attribute="top_speed"]');
-  const toggle = [...ui.dialog().querySelectorAll('.cb-reference label')].find((l) => l.textContent.includes('experimental estimate')).querySelector('input');
-  assert.equal(toggle.checked, false);
-  assert.equal(ui.find('.cb-estimate-note'), null);
-  assert.doesNotMatch(speed.textContent, /Estimated per EIP/);
-  ui.preset('maxed_custom_eip');
+  const perf = ui.find('[aria-label="Build performance"]');
+  const toggle = [...perf.querySelectorAll('label')].find((l) => l.textContent.includes('experimental estimate')).querySelector('input');
+  ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
   act(() => toggle.click());
-  assert.match(ui.find('.cb-estimate-note').textContent, /equal-increment assumption/);
-  assert.match(speed.textContent, /Estimated per EIP\s*0\.4/);
-  assert.match(speed.textContent, /Observed gap\s*—/);
+  assert.match(perf.querySelector('.cb-estimate-note').textContent, /equal-increment assumption/);
+  const speed = perf.querySelector('tr[data-perf="top_speed"]');
+  assert.match(speed.textContent, /~194\.74/);
+  assert.match(speed.textContent, /0\.4/);
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
-  const rankRow = ui.find('tr[data-stat="rank"]');
-  assert.match(rankRow.textContent, /never estimated/);
   act(() => toggle.click());
-  assert.doesNotMatch(speed.textContent, /Estimated per EIP/);
+  assert.equal(perf.querySelector('.cb-estimate-note'), null);
+  assert.match(speed.textContent, /Unknown/);
+});
+
+test('performance observations pair each observed field with endpoint gaps', (t) => {
+  const ui = mount(t, {vehicle: car({star: 4})});
+  const observations = ui.find('[aria-label="Performance observations"]');
+  assert.match(observations.querySelector('.cb-source').textContent, /Import rank \(manualRank\)/);
+  assert.equal(ui.byLabel('Observed rank').value, '2844');
+  const speed = observations.querySelector('[data-observe="top_speed"]');
+  assert.ok(speed.querySelector('[aria-label="Observed top speed (mph)"]'));
+  assert.match(speed.textContent, /Gap to 4★ endpoint\s*—/);
+  ui.type('Observed top speed (mph)', '190');
+  assert.match(speed.textContent, /Gap to 4★ endpoint\s*\+1\.9/);
+  assert.match(speed.textContent, /Gap to gold-max\s*\+5\.1/);
+  assert.equal(ui.byLabel('Observed acceleration').value, '');
 });
 
 test('Collection cards, table, and editor show catalog Class D when Kimera was saved as S', async (t) => {
@@ -201,24 +312,140 @@ test('Collection cards, table, and editor show catalog Class D when Kimera was s
   assert.equal(vehicle.class, 'S', 'display resolution must not rewrite saved metadata');
 });
 
+test('Save configuration with no changes does not mutate or open a confirmation', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits});
+  ui.click('Save configuration');
+  assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
+  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(commits.length, 0);
+  assert.deepEqual(ui.state, ui.before);
+});
+
+test('confirmation summarizes stars, EIP and part changes; confirming saves parts only', (t) => {
+  const commits = [];
+  const ui = mount(t, {vehicle: car({star: 4}), commits});
+  ui.click('Increase owned stars');
+  ui.status('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.click('Save configuration');
+  const confirm = ui.find('.cb-confirm');
+  assert.ok(confirm);
+  assert.match(confirm.textContent, /Owned stars: 4★ → 5★/);
+  assert.match(confirm.textContent, /Top speed EIPs: unknown → 1\/2/);
+  assert.match(confirm.textContent, /12 regular upgrade fields/);
+  assert.doesNotMatch(confirm.textContent, /Acceleration EIPs/, 'zero-slot EIPs are not listed as changes');
+  assert.match(confirm.textContent, /Observations will not be recorded/);
+  assert.doesNotMatch(confirm.textContent, /candidate/i);
+  assert.equal(recordBox(ui).checked, false, 'recording observations is opt-in');
+  assert.equal(commits.length, 0, 'opening the confirmation writes nothing');
+  ui.click('Confirm save');
+  assert.equal(commits.length, 1);
+  const saved = commits[0].cars[0];
+  assert.equal(saved.raw.star, 5);
+  assert.equal(saved.raw.upgStar, 5);
+  assert.equal(saved.revision, 4);
+  assert.equal(saved.parts.top_speed.epic, 1);
+  assert.equal(saved.current, null, 'no observation was invented');
+  assert.equal(saved.raw.manualRank, 2844);
+});
+
+test('Back and Cancel from the confirmation are mutation-free; editing closes it', (t) => {
+  const commits = [];
+  const closes = [];
+  const ui = mount(t, {commits, closes});
+  ui.status('Maxed with custom EIPs');
+  ui.click('Save configuration');
+  ui.click('Back to editing');
+  assert.equal(ui.find('.cb-confirm'), null);
+  ui.click('Save configuration');
+  ui.type('Top speed EIP count', '0');
+  assert.equal(ui.find('.cb-confirm'), null, 'draft edits invalidate an open confirmation');
+  ui.click('Save configuration');
+  ui.click('Cancel');
+  assert.equal(commits.length, 0);
+  assert.equal(closes.length, 1);
+  assert.deepEqual(ui.state, ui.before);
+});
+
+test('observations are recorded only with the explicit freshness confirmation', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits});
+  ui.status('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.type('Observed rank', '3000');
+  ui.type('Observed top speed (mph)', '193.5');
+  ui.click('Save configuration');
+  const confirm = ui.find('.cb-confirm');
+  assert.match(confirm.textContent, /edited observed values will not be saved/i);
+  act(() => recordBox(ui).click());
+  assert.match(confirm.textContent, /Observations will be recorded as an operator draft/);
+  ui.click('Confirm save');
+  const saved = commits[0].cars[0];
+  assert.equal(saved.status, 'draft');
+  assert.equal(saved.current.rank, 3000);
+  assert.equal(saved.current.top_speed_mph, 193.5);
+  assert.equal(saved.parts.top_speed.epic, 1);
+  assert.equal(saved.raw.manualRank, 2844, 'import rank preserved');
+});
+
+test('an observation-only edit needs the record confirmation before anything saves', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits});
+  ui.type('Observed rank', '3100');
+  ui.click('Save configuration');
+  assert.match(ui.find('.cb-confirm').textContent, /No configuration changes/);
+  assert.equal(ui.button('Confirm save').disabled, true);
+  act(() => recordBox(ui).click());
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  const saved = commits[0].cars[0];
+  assert.equal(saved.current.rank, 3100);
+  assert.equal(saved.status, 'draft');
+  assert.equal(saved.revision, 3, 'unchanged configuration does not bump the revision');
+});
+
+test('saving parts without observations stales the saved observation and keeps its numbers', (t) => {
+  const commits = [];
+  const vehicle = car();
+  vehicle.status = 'verified';
+  vehicle.current = {rank: 2900, top_speed_mph: 194, acceleration: 50, handling: 40, nitro: 30};
+  const ui = mount(t, {commits, vehicle});
+  assert.equal(ui.byLabel('Observed rank').value, '2900', 'current observation prefill');
+  ui.status('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '2');
+  ui.type('Observed rank', '1');
+  ui.click('Save configuration');
+  assert.match(ui.find('.cb-confirm').textContent, /saved observation will be kept but marked stale/i);
+  ui.click('Confirm save');
+  const saved = commits[0].cars[0];
+  assert.equal(saved.status, 'stale');
+  assert.equal(saved.current.rank, 2900, 'observation numbers untouched');
+  assert.equal(saved.raw.manualRank, 2844);
+  assert.equal(saved.revision, 4);
+});
+
 for (const optedOut of [false, true]) {
-  test(`supported candidate write is ${optedOut ? 'opt-outable' : 'on by default'} beside Save`, (t) => {
+  test(`supported candidate write is ${optedOut ? 'opt-outable' : 'on by default'} from Advanced`, (t) => {
     const ui = mount(t);
-    // Choose a supported exact endpoint directly through the preset control.
-    ui.preset('stock');
-    assert.equal(ui.find('details.cb-reference').open, false);
-    const footer = ui.button('Save parts only').closest('footer');
-    const candidate = footer && [...footer.querySelectorAll('label')]
+    ui.status('Stock');
+    ui.click('Advanced configuration');
+    const candidate = [...ui.find('.cb-advanced').querySelectorAll('label')]
       .find((label) => label.textContent.includes('Also write a fresh candidate'))?.querySelector('input');
-    assert.ok(candidate, 'candidate choice must be visible beside Save without expanding Reference details');
+    assert.ok(candidate);
     assert.equal(candidate.disabled, false);
     assert.equal(candidate.checked, true);
     if (optedOut) {
       act(() => candidate.click());
-      ui.preset('gold_max');
-      assert.equal(candidate.checked, false, 'editing the draft does not undo an explicit opt-out');
+      ui.click('Custom Build');
+      ui.status('Fully upgraded (gold-max)');
+      ui.click('Advanced configuration');
+      const again = [...ui.find('.cb-advanced').querySelectorAll('label')]
+        .find((label) => label.textContent.includes('Also write a fresh candidate')).querySelector('input');
+      assert.equal(again.checked, false, 'editing the draft does not undo an explicit opt-out');
     }
-    ui.click('Save parts only');
+    ui.click('Save configuration');
+    ui.click('Confirm save');
     const saved = ui.commits[0]?.cars[0];
     assert.ok(saved);
     assert.equal(saved.quickCandidate?.revision === saved.revision, !optedOut);
@@ -227,10 +454,7 @@ for (const optedOut of [false, true]) {
 
 test('EIP edits are independent of observed performance; unknown stays distinct from zero', (t) => {
   const ui = mount(t);
-  assert.equal(ui.byLabel('Observed rank').value, '2844', 'manualRank prefill');
-  assert.match(ui.find('.cb-source').textContent, /Import rank \(manualRank\)/);
-  ui.preset('maxed_custom_eip');
-  // Unknown EIP: chips are unknown, not installed or missing.
+  ui.status('Maxed with custom EIPs');
   assert.equal(ui.byLabel('Top speed EIP count').value, '');
   assert.equal(ui.byLabel('Top speed EIP slot 1: unknown').dataset.status, 'unknown');
   ui.type('Observed top speed (mph)', '193.5');
@@ -240,7 +464,7 @@ test('EIP edits are independent of observed performance; unknown stays distinct 
   assert.match(ui.find('.cb-eip-total').textContent, /Total installed 1 \/ 2 available · missing 1/);
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
   assert.equal(ui.byLabel('Observed rank').value, '2844');
-  assert.equal(ui.find('[data-attribute="acceleration"]').dataset.state, 'na');
+  assert.equal(ui.find('li[data-attribute="acceleration"]').dataset.state, 'na');
   ui.type('Top speed EIP count', '0');
   assert.match(ui.find('.cb-eip-total').textContent, /missing 2/, 'explicit zero is known, not unknown');
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
@@ -248,68 +472,31 @@ test('EIP edits are independent of observed performance; unknown stays distinct 
 
 test('changing the selected profile keeps recorded parts', (t) => {
   const ui = mount(t);
-  ui.preset('maxed_custom_eip');
+  ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '2');
   ui.click('Advanced configuration');
-  const stage = ui.byLabel('Top speed stage').value;
-  assert.equal(stage, '5');
+  assert.equal(ui.byLabel('Top speed stage').value, '5');
   ui.select('Selected reference profile', '2');
   assert.equal(ui.byLabel('Selected reference profile').value, '2');
   assert.equal(ui.byLabel('Top speed stage').value, '5');
+  ui.click('Custom Build');
   assert.equal(ui.byLabel('Top speed EIP count').value, '2');
 });
 
-test('parts + stats requires the freshness attestation and saves a draft observation', (t) => {
-  const commits = [];
-  const ui = mount(t, {commits});
-  ui.preset('maxed_custom_eip');
-  ui.type('Top speed EIP count', '1');
-  ui.type('Observed rank', '3000');
-  ui.type('Observed top speed (mph)', '193.5');
-  const both = ui.button('Save parts + confirmed stats');
-  assert.equal(both.disabled, true, 'needs freshness confirmation');
-  act(() => freshness(ui).click());
-  assert.equal(both.disabled, false);
-  ui.click('Save parts + confirmed stats');
-  assert.equal(commits.length, 1);
-  const saved = commits[0].cars[0];
-  assert.equal(saved.status, 'draft');
-  assert.notEqual(saved.status, 'verified');
-  assert.equal(saved.current.rank, 3000);
-  assert.equal(saved.current.top_speed_mph, 193.5);
-  assert.equal(saved.parts.top_speed.epic, 1);
-  assert.equal(saved.raw.manualRank, 2844, 'import rank preserved');
-  assert.ok(FRESH.includes('freshly observed'));
-});
-
-test('parts only saves parts, preserves manualRank, and does not write observation numbers', (t) => {
-  const commits = [];
-  const vehicle = car();
-  vehicle.status = 'verified';
-  vehicle.current = {rank: 2900, top_speed_mph: 194, acceleration: 50, handling: 40, nitro: 30};
-  const ui = mount(t, {commits, vehicle});
-  assert.equal(ui.byLabel('Observed rank').value, '2900', 'current observation prefill');
-  ui.preset('maxed_custom_eip');
-  assert.match(ui.find('footer .cb-stale').textContent, /Reconfirm/);
-  assert.match(ui.find('footer .cb-stale').textContent, /saving parts only.*stale/i);
-  ui.type('Top speed EIP count', '2');
-  ui.type('Observed rank', '1');
-  ui.click('Save parts only');
-  assert.equal(commits.length, 1);
-  const saved = commits[0].cars[0];
-  assert.equal(saved.status, 'stale');
-  assert.equal(saved.current.rank, 2900, 'observation numbers untouched');
-  assert.equal(saved.raw.manualRank, 2844);
-  assert.equal(saved.revision, 4);
+test('locked vehicles do not offer the owned-star stepper', (t) => {
+  const ui = mount(t, {vehicle: car({star: 2, locked: true})});
+  assert.equal(ui.button('Increase owned stars'), undefined);
+  assert.match(ui.find('[aria-label="Owned stars"]').textContent, /Blueprint progression/);
 });
 
 test('cancel and close never mutate or commit', (t) => {
   const commits = [];
   const closes = [];
   const ui = mount(t, {commits, closes});
-  ui.preset('maxed_custom_eip');
+  ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
   ui.type('Observed rank', '3000');
+  ui.click('Increase owned stars');
   ui.click('Cancel');
   assert.equal(commits.length, 0);
   assert.equal(closes.length, 1);
@@ -330,14 +517,14 @@ test('cost panel keeps current-star and gold-max targets separate and unknown st
 
 test('collapsed gold-max costs include imports gated by future stars', (t) => {
   const ui = mount(t, {vehicle: car({star: 2})});
-  ui.preset('fully_upgraded_current');
+  ui.status('Fully upgraded at current stars');
   const panel = ui.find('[aria-label="Cost targets"]');
   const [current, gold] = panel.querySelectorAll('dl dd');
   assert.equal(panel.querySelector('details').open, false);
   assert.equal(gold.textContent, '61,800 credits · Imports remaining: 4 common · 0 rare · 2 epic');
   assert.equal(current.textContent, '0 credits · Imports remaining: 0 common · 0 rare · 0 epic');
 
-  ui.preset('stock');
+  ui.status('Stock');
   assert.equal(current.textContent, '17,600 credits · Imports remaining: 4 common · 4 rare · 0 epic');
   assert.equal(gold.textContent, '79,400 credits · Imports remaining: 8 common · 4 rare · 2 epic');
 });
