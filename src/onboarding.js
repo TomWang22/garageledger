@@ -5,6 +5,7 @@
  */
 import {empty, ingest, metrics, removeOmittedRosterCars, replaceRosterOwnership, validate} from './model.js';
 import {resolveIdentity, suggestIdentities} from './identity-map.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
 import {preview} from './quick-config.js';
 
 export const ONBOARDING_PATHS = ['a9garage_json', 'screenshot_intake', 'catalog_build'];
@@ -59,9 +60,8 @@ export function catalogSelectionDraft(reference, {
     flagNoEip = true;
   }
 
-  const epic = reference.raw?.star_profiles?.[profile]?.epic
-    || reference.star_profiles?.[profile]?.epic
-    || null;
+  // Null when a cap at this profile is unknown or in conflict; never an empty "no slots" map.
+  const epic = profile > 0 ? knownEpicCapsAt(reference, profile) : null;
 
   return {
     carId: reference.car_id,
@@ -75,6 +75,7 @@ export function catalogSelectionDraft(reference, {
     class: reference.class ?? reference.raw?.class ?? null,
     maxStars,
     epicRequirements: epic,
+    epicRequirementsBlock: profile > 0 && !epic ? epicCapBlockReason(reference, profile) : null,
     preset,
     source,
     current: current ? validate(current, false) : null,
@@ -186,9 +187,15 @@ export function suggestConfiguration(car, reference) {
   if (!reference) return {available: false, reason: 'Reference missing'};
   const owned = car.raw?.star ?? car.star;
   const profile = car.raw?.upgStar ?? 0;
-  const missing = car.raw?.noEip && profile > 0
-    ? {...(reference.raw?.star_profiles?.[profile]?.epic || {})}
-    : {};
+  let missing = {};
+  if (car.raw?.noEip && profile > 0) {
+    const caps = knownEpicCapsAt(reference, profile);
+    if (!caps) {
+      const reason = epicCapBlockReason(reference, profile);
+      return {available: false, reason, ownedStars: owned, upgradeProfile: profile, stats: null, issues: [reason]};
+    }
+    missing = {...caps};
+  }
   const result = preview(
     {raw: {carId: car.raw?.carId || car.carId, star: owned, upgStar: profile, evo: car.raw?.evo, oc: car.raw?.oc}},
     reference,

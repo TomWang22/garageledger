@@ -10,7 +10,7 @@
  * and is not a safe zero or positive cap. Stage, common, and rare stay on
  * the upgrade schedule through the same star.
  */
-import {partsThroughProfile} from './selected-profile-config.js';
+import {partsThroughProfile} from './schedule-parts.js';
 import {STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -170,6 +170,11 @@ export function knownEpicCaps(resolved) {
   return caps;
 }
 
+/** Known epic caps at one star, or null when any attribute is unknown or in conflict. */
+export function knownEpicCapsAt(reference, stars) {
+  return knownEpicCaps(resolveOwnedStarSlotLimits(reference, stars));
+}
+
 /**
  * Why epic counts must not be installed at this star.
  * Null when every attribute has a known zero or positive cap.
@@ -182,4 +187,21 @@ export function epicCapBlockReason(reference, ownedStars) {
     if (resolved.epicMeta[attribute]?.state === 'conflict') return 'EIP cap conflict';
   }
   return 'Unknown EIP limits';
+}
+
+/** epicCapBlockReason as a snake_case eligibility code. Null when every cap is known. */
+export function epicCapBlockCode(reference, stars) {
+  const reason = epicCapBlockReason(reference, stars);
+  switch (reason) {
+    case null:
+      return null;
+    case 'EIP cap conflict':
+      return 'eip_cap_conflict';
+    case 'Unknown EIP limits':
+      return 'unknown_eip_limits';
+    default: {
+      const unknown = /** @type {never} */ (reason);
+      throw new Error('Unknown epic cap reason: ' + unknown);
+    }
+  }
 }

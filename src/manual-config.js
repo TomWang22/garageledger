@@ -3,7 +3,8 @@
  * Prioritizes configuration completeness and remaining-cost — not inverse rank solving.
  * Rank residuals are diagnostic context only; never mapped to EIP quantities.
  */
-import {STOCK_PART_METRICS, STOCK_PART_KINDS, emptyStockParts} from './stock-config.js';
+import {epicCapBlockCode} from './owned-star-slot-limits.js';
+import {STOCK_PART_METRICS, STOCK_PART_KINDS} from './stock-config.js';
 import {partsThroughProfile, applicableEipSlotsThroughProfile} from './selected-profile-config.js';
 
 export const MANUAL_OPERATOR_PROVENANCE = 'user_confirmed_manual_configuration';
@@ -87,13 +88,17 @@ export function diagnosticRankResiduals(car, ref) {
 /**
  * Apply per-attribute EIP counts onto a base parts object.
  * null = unknown; integer 0..applicable = confirmed; when applicable=0 epic must stay 0 (N/A).
+ * An unknown applicable cap (absent, null, conflict) refuses the package rather than reading as 0.
  */
 export function applyEipCounts(baseParts, applicableEip, eipCounts) {
   if (!baseParts) return null;
+  if (!STOCK_PART_METRICS.every((metric) => Number.isInteger(applicableEip?.[metric]) && applicableEip[metric] >= 0)) {
+    return null;
+  }
   const parts = clone(baseParts);
   const counts = eipCounts || {};
   for (const metric of STOCK_PART_METRICS) {
-    const applicable = applicableEip?.[metric] ?? 0;
+    const applicable = applicableEip[metric];
     if (applicable === 0) {
       parts[metric].epic = 0;
       continue;
@@ -116,9 +121,13 @@ export function applyEipCounts(baseParts, applicableEip, eipCounts) {
 export function eipCountsFromParts(parts, applicableEip) {
   const out = {};
   for (const metric of STOCK_PART_METRICS) {
-    const applicable = applicableEip?.[metric] ?? 0;
+    const applicable = applicableEip?.[metric];
     if (applicable === 0) {
       out[metric] = {status: 'not_applicable', value: 0};
+      continue;
+    }
+    if (!Number.isInteger(applicable)) {
+      out[metric] = {status: 'unknown_applicability', value: parts?.[metric]?.epic ?? null};
       continue;
     }
     const v = parts?.[metric]?.epic;
@@ -171,6 +180,10 @@ export function manualConfigurationEligibility(car, catalog = {}) {
   }
   const profile = Number.isInteger(car.raw?.upgStar) ? car.raw.upgStar : null;
   if (!Number.isInteger(profile) || profile < 1) reasons.push('selected_profile_invalid');
+  else if (ref) {
+    const epicBlock = epicCapBlockCode(ref, profile);
+    if (epicBlock) reasons.push(epicBlock);
+  }
   return {
     ok: reasons.length === 0,
     reasons,
@@ -248,9 +261,11 @@ export function confirmManualConfigurations(state, selections, catalog = {}, opt
     const ref = catalog[id];
     const profile = Number.isInteger(sel?.profile) ? sel.profile : car.raw.upgStar;
     const applicable = applicableEipSlotsThroughProfile(ref, profile);
-    const applicableSum = applicable
-      ? STOCK_PART_METRICS.reduce((s, m) => s + (applicable[m] || 0), 0)
-      : 0;
+    if (!applicable) {
+      rejected.push({id, reasons: [epicCapBlockCode(ref, profile) || 'unknown_eip_limits']});
+      continue;
+    }
+    const applicableSum = STOCK_PART_METRICS.reduce((s, m) => s + applicable[m], 0);
     let eipCounts = sel?.eipCounts;
     if (applicableSum === 0) {
       eipCounts = Object.fromEntries(STOCK_PART_METRICS.map((m) => [m, 0]));

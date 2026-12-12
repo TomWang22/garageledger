@@ -3,6 +3,7 @@
  * Tracker / calculated sides are labeled unverified configuration evidence — not in-game current.
  */
 import {metrics} from './model.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
 import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
 import {
@@ -87,7 +88,12 @@ function profileStats(car, catalog) {
   const ref = catalog?.[car.raw.carId];
   const profile = Number.isInteger(car.raw.upgStar) ? car.raw.upgStar : 0;
   if (!ref) return {stats: null, basis: 'missing_reference', complete: false};
-  const missing = car.raw.noEip ? {...(ref.raw?.star_profiles?.[profile]?.epic || {})} : {};
+  let missing = {};
+  if (car.raw.noEip && profile > 0) {
+    const caps = knownEpicCapsAt(ref, profile);
+    if (!caps) return {stats: null, basis: 'unknown_eip_limits', complete: false, note: epicCapBlockReason(ref, profile)};
+    missing = {...caps};
+  }
   const p = preview(car, ref, profile, missing);
   const complete = metrics.every(([k]) => typeof p.stats?.[k] === 'number');
   return {stats: p.stats, basis: `reference_profile_${profile}`, complete, fieldStatus: p.fieldStatus};

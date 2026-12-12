@@ -2,13 +2,15 @@
  * Explicit selected upgrade-profile installed-configuration confirmation.
  * Owned stars and imported upgStar never authorize confirmation alone.
  */
-import {STOCK_PART_METRICS, STOCK_PART_KINDS, emptyStockParts} from './stock-config.js';
+import {epicCapBlockCode, knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {EIP_STATES, partsThroughProfile} from './schedule-parts.js';
+import {STOCK_PART_METRICS, STOCK_PART_KINDS} from './stock-config.js';
+
+export {EIP_STATES, partsThroughProfile};
 
 export const PROFILE_OPERATOR_PROVENANCE = 'user_confirmed_selected_profile_configuration';
 export const PROFILE_ACCEPTANCE_PROVENANCE = 'acceptance_tooling_selected_profile_configuration';
 export const PROFILE_PROVENANCE_KINDS = [PROFILE_OPERATOR_PROVENANCE, PROFILE_ACCEPTANCE_PROVENANCE];
-
-export const EIP_STATES = new Set(['all_installed', 'none_installed', 'unknown']);
 
 function clone(x) {
   return JSON.parse(JSON.stringify(x));
@@ -33,49 +35,25 @@ function maxStarsOf(car, ref) {
 }
 
 /**
- * Installed counts for required_stars <= profileStars.
- * EIP: all_installed | none_installed | unknown (epic fields null).
+ * Applicable epic slots per metric at the profile, from the shared owned-star resolver.
+ * Null when any cap is unknown or in conflict — never a zero for an unpublished cap.
  */
-export function partsThroughProfile(ref, profileStars, eipState = 'unknown') {
-  if (!scheduleComplete(ref) || !Number.isInteger(profileStars) || profileStars < 1) return null;
-  if (!EIP_STATES.has(eipState)) return null;
-  const rows = costRows(ref);
-  const parts = emptyStockParts();
-  for (const metric of STOCK_PART_METRICS) {
-    for (const kind of STOCK_PART_KINDS) {
-      if (kind === 'epic' && eipState === 'unknown') parts[metric][kind] = null;
-      else parts[metric][kind] = 0;
-    }
-  }
-  for (const r of rows) {
-    if (!Number.isInteger(r.required_stars) || r.required_stars > profileStars) continue;
-    if (!STOCK_PART_METRICS.includes(r.metric) || !STOCK_PART_KINDS.includes(r.kind)) continue;
-    if (!Number.isInteger(r.slot) || r.slot < 1) continue;
-    if (r.kind === 'epic') {
-      if (eipState === 'unknown') continue;
-      if (eipState === 'none_installed') continue;
-      parts[r.metric].epic = Math.max(parts[r.metric].epic, r.slot);
-    } else {
-      parts[r.metric][r.kind] = Math.max(parts[r.metric][r.kind], r.slot);
-    }
-  }
-  return parts;
+export function applicableEipSlotsThroughProfile(ref, profileStars) {
+  if (!Number.isInteger(profileStars) || profileStars < 0) return null;
+  return knownEpicCapsAt(ref, profileStars);
 }
 
-export function applicableEipSlotsThroughProfile(ref, profileStars) {
-  if (!scheduleComplete(ref) || !Number.isInteger(profileStars)) return null;
-  const out = Object.fromEntries(STOCK_PART_METRICS.map((m) => [m, 0]));
-  for (const r of costRows(ref)) {
-    if (r.kind !== 'epic' || !STOCK_PART_METRICS.includes(r.metric)) continue;
-    if (!Number.isInteger(r.required_stars) || r.required_stars > profileStars) continue;
-    if (!Number.isInteger(r.slot) || r.slot < 1) continue;
-    out[r.metric] = Math.max(out[r.metric], r.slot);
-  }
-  return out;
+/**
+ * Package to confirm for an EIP state. all_installed writes the epic caps, so it
+ * needs every cap known at the profile; unknown / none_installed do not.
+ */
+function selectedProfilePackage(ref, profileStars, eipState) {
+  if (eipState === 'all_installed' && epicCapBlockCode(ref, profileStars)) return null;
+  return partsThroughProfile(ref, profileStars, eipState);
 }
 
 export function isSelectedProfilePartsMatch(parts, ref, profileStars, eipState) {
-  const expected = partsThroughProfile(ref, profileStars, eipState);
+  const expected = selectedProfilePackage(ref, profileStars, eipState);
   if (!expected || !parts) return false;
   return STOCK_PART_METRICS.every((metric) => STOCK_PART_KINDS.every((kind) => {
     const exp = expected[metric][kind];
@@ -195,7 +173,12 @@ export function confirmSelectedProfiles(state, selections, catalog = {}, options
       rejected.push({id, reasons: ['owned_stars_below_selected_profile']});
       continue;
     }
-    const expected = partsThroughProfile(ref, profile, eipState);
+    const epicBlock = eipState === 'all_installed' ? epicCapBlockCode(ref, profile) : null;
+    if (epicBlock) {
+      rejected.push({id, reasons: [epicBlock]});
+      continue;
+    }
+    const expected = selectedProfilePackage(ref, profile, eipState);
     if (!expected) {
       rejected.push({id, reasons: ['cannot_derive_profile_parts']});
       continue;

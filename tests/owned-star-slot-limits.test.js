@@ -323,7 +323,7 @@ test('editor, presets, validation, refresh, and analytics completion share one c
     applyPlayerPreset('fully_upgraded_current', {car, reference: conflict}).reason,
     'Unknown EIP limits',
   );
-  assert.equal(deriveMissingEpics({raw: {}, parts: car.parts}, conflict, 3).reason, 'Unknown EIP limits');
+  assert.equal(deriveMissingEpics({raw: {}, parts: car.parts}, conflict, 3).reason, 'EIP cap conflict');
   const conflictSummary = garageResourceSummary({cars: [car], catalog: {'cap-car': conflict}});
   assert.equal(conflictSummary.installableEips.sum, null);
   assert.equal(conflictSummary.futureEips.sum, null);

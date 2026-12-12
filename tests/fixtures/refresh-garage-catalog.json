@@ -1,0 +1,1343 @@
+{
+  "provider": "fixture",
+  "cars": [
+    {
+      "car_id": "fixture-stock",
+      "name": "fixture-stock",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-gold",
+      "name": "fixture-gold",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-gold-empty",
+      "name": "fixture-gold-empty",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-selected-empty",
+      "name": "fixture-selected-empty",
+      "class": "B",
+      "max_stars": 5,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "3": {
+          "stats": {
+            "rank": 2000,
+            "top_speed_mph": 180,
+            "acceleration": 70,
+            "handling": 50,
+            "nitro": 40
+          },
+          "epic": {
+            "top_speed": 0,
+            "acceleration": 0,
+            "handling": 0,
+            "nitro": 0
+          }
+        },
+        "5": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 5
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 5
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 5
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-noeip-empty",
+      "name": "fixture-noeip-empty",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-evo",
+      "name": "fixture-evo",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    },
+    {
+      "car_id": "fixture-locked",
+      "name": "fixture-locked",
+      "class": "B",
+      "max_stars": 4,
+      "game_version": "test",
+      "game_version_compatible": true,
+      "stock_stats": {
+        "rank": 1000,
+        "top_speed_mph": 150,
+        "acceleration": 60,
+        "handling": 40,
+        "nitro": 30
+      },
+      "max_stats": {
+        "rank": 3000,
+        "top_speed_mph": 200,
+        "acceleration": 80,
+        "handling": 60,
+        "nitro": 50
+      },
+      "no_eip_stats": {
+        "rank": 1800,
+        "top_speed_mph": 170,
+        "acceleration": 66,
+        "handling": 48,
+        "nitro": 36
+      },
+      "star_profiles": {
+        "4": {
+          "stats": {
+            "rank": 3000,
+            "top_speed_mph": 200,
+            "acceleration": 80,
+            "handling": 60,
+            "nitro": 50
+          },
+          "epic": {
+            "top_speed": 1,
+            "acceleration": 1,
+            "handling": 0,
+            "nitro": 1
+          }
+        }
+      },
+      "upgrade_costs": [
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "top_speed",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "acceleration",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "handling",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "stage",
+          "slot": 2,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "common",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "rare",
+          "slot": 1,
+          "required_stars": 1
+        },
+        {
+          "metric": "nitro",
+          "kind": "epic",
+          "slot": 1,
+          "required_stars": 4
+        }
+      ],
+      "upgrade_costs_complete": true,
+      "epic_effects": {
+        "top_speed": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "acceleration": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "handling": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        },
+        "nitro": {
+          "stat_gain": 2,
+          "stat_validated": true,
+          "rank_gain": 5,
+          "rank_validated": true
+        }
+      }
+    }
+  ]
+}

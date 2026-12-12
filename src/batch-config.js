@@ -1,4 +1,5 @@
-import {preview, attributes} from './quick-config.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {preview} from './quick-config.js';
 import {RANK_EFFECT_ISSUE} from './upgrade-effects.js';
 
 const PERF = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
@@ -32,8 +33,8 @@ export function planBatch(cars, catalog) {
       reason = 'modifier configuration';
       result = preview(c, r, p, missing);
     } else if (c.raw.noEip && p > 0) {
-      const slots = r?.raw?.star_profiles?.[p]?.epic;
-      if (!slots || attributes.some((a) => !Number.isInteger(slots[a]))) reason = 'Unknown EIP limits';
+      const slots = knownEpicCapsAt(r, p);
+      if (!slots) reason = epicCapBlockReason(r, p);
       else missing = {...slots};
       result = preview(c, r, p, missing);
       if (!reason && (!r || Object.values(result.stats).some((x) => x == null) || result.issues.length)) {
