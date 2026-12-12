@@ -354,7 +354,7 @@ export function buildStatText(build) {
     case 'validated': return String(build.value);
     case 'estimate': return `~${Math.round(build.value * 100) / 100} (${build.label})`;
     default: {
-      const unreachable = build.state;
+      const unreachable = /** @type {never} */ (build.state);
       throw new Error(`Unhandled build stat state: ${unreachable}`);
     }
   }
