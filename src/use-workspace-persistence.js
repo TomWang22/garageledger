@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {localAccountRequestInit} from './local-account.js';
 import {empty, ingest} from './model.js';
 import {saveStatusChip, stableStringify} from './shell-chrome.js';
+import {cacheWorkspaceLocally} from './workspace-browser-cache.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 
 /** @typedef {'loading'|'ready'|'empty'|'error'} GarageStatus */
@@ -88,24 +89,34 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
         return;
       }
       const validated = ingest(empty(), d.state);
-      let quotaCached = false;
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(validated));
-        quotaCached = true;
-        hasUsableCache.current = validated.cars.length > 0;
-      } catch {
-        /* keep memory copy */
-      }
+      // PG-authoritative workspaces: skip full-payload LS writes that clearly
+      // exceed the browser-cache budget instead of repeatedly quota-failing.
+      const cache = cacheWorkspaceLocally(storageKey, validated);
+      const quotaCached = cache.ok;
+      if (validated.cars.length > 0) hasUsableCache.current = true;
       setState(validated);
       setGeneration(0);
       setDb({dbRevision: d.revision ?? null, savedGen: 0, loading: false});
       setGarageError(null);
       setGarageStatus(validated.cars.length > 0 ? 'ready' : 'empty');
       const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
-      setHydrateMeta({ms, bytes, lsHit, quotaCached, cars: validated.cars.length});
-      setNotice(quotaCached
-        ? `${label} loaded from PostgreSQL${localOwner ? '' : ' (local untouched)'}.`
-        : `${label} loaded from PostgreSQL into memory — browser storage quota exceeded; use Save to PostgreSQL / private backup.`);
+      setHydrateMeta({
+        ms,
+        bytes,
+        lsHit,
+        quotaCached,
+        cacheSkipped: cache.skipped,
+        cacheReason: cache.reason,
+        cacheBytes: cache.bytes,
+        cars: validated.cars.length,
+      });
+      if (quotaCached) {
+        setNotice(`${label} loaded from PostgreSQL${localOwner ? '' : ' (local untouched)'}.`);
+      } else if (cache.skipped && cache.reason === 'over_budget') {
+        setNotice(`${label} loaded from PostgreSQL into memory — workspace exceeds browser-cache budget (${cache.bytes} B); use Save to PostgreSQL / private backup.`);
+      } else {
+        setNotice(`${label} loaded from PostgreSQL into memory — browser storage quota exceeded; use Save to PostgreSQL / private backup.`);
+      }
     } catch (e) {
       if (epoch.current !== started) return;
       const message = e?.message || String(e);
@@ -140,13 +151,19 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }, [runHydrate]);
 
   function commit(next) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+    const cache = cacheWorkspaceLocally(storageKey, next);
+    if (cache.ok) {
       hasUsableCache.current = Array.isArray(next?.cars) && next.cars.length > 0;
       setNotice('Saved locally.');
-    } catch (e) {
-      if (!workspaceId && !localOwner) { setNotice(`Storage failed: ${e.message}`); return false; }
-      setNotice(`Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON. ${e.message}`);
+    } else if (!workspaceId && !localOwner) {
+      setNotice(`Storage failed: browser cache ${cache.reason || 'unavailable'}.`);
+      return false;
+    } else if (cache.skipped && cache.reason === 'over_budget') {
+      if (Array.isArray(next?.cars) && next.cars.length > 0) hasUsableCache.current = true;
+      setNotice(`Kept in memory — workspace exceeds browser-cache budget (${cache.bytes} B). Persist with Save to PostgreSQL or Backup JSON.`);
+    } else {
+      if (Array.isArray(next?.cars) && next.cars.length > 0) hasUsableCache.current = true;
+      setNotice('Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON.');
     }
     epoch.current++;
     setState(next);
