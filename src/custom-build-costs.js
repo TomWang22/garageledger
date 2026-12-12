@@ -248,6 +248,46 @@ export function customBuildEipRemaining(parts, reference, options = {}) {
 }
 
 /**
+ * Remaining EIP credit cost for one attribute only (presentation helper).
+ * Returns null when the attribute EIP subtotal cannot be priced exactly.
+ */
+export function attributeEpicRemainingCredits(parts, reference, attribute, options = {}) {
+  if (!STOCK_PART_METRICS.includes(attribute)) return null;
+  const target = requireTarget(options.target ?? 'current_stars');
+  const ownedStars = options.ownedStars;
+  if (!Number.isInteger(ownedStars) || ownedStars < 0) return null;
+  const capStar = target === 'gold_max'
+    ? (maxStarsOf(reference) ?? ownedStars)
+    : ownedStars;
+  if (!Number.isInteger(capStar) || capStar < 0) return null;
+  const {limits, epicMeta} = resolveOwnedStarSlotLimits(reference, capStar);
+  if (epicMeta[attribute]?.state !== 'zero' && epicMeta[attribute]?.state !== 'positive') return null;
+  const cap = limits[attribute].epic;
+  if (!Number.isInteger(cap) || cap < 0) return null;
+  const installed = installedCount(parts, attribute, 'epic');
+  if (installed == null || installed > cap) return null;
+  if (cap === 0 || installed === cap) return 0;
+  if (!costsCompleteFlag(reference)) return null;
+  const rows = costRows(reference);
+  if (!rows?.length) return null;
+  const unique = uniqueSlots(rows.filter((row) => row?.kind === 'epic' && row?.metric === attribute));
+  if (!unique.ok) return null;
+  const priced = new Map();
+  for (const row of unique.rows) {
+    if (row.required_stars > capStar) continue;
+    if (target === 'current_stars' && row.required_stars > ownedStars) continue;
+    priced.set(row.slot, row);
+  }
+  let sum = 0;
+  for (let slot = installed + 1; slot <= cap; slot += 1) {
+    const row = priced.get(slot);
+    if (!row || !Number.isFinite(row.credits)) return null;
+    sum += row.credits;
+  }
+  return sum;
+}
+
+/**
  * @param {object} parts Installed counts. Blank/missing is unknown; 0 is explicit zero.
  * @param {object} reference Catalog reference carrying upgrade_costs rows.
  * @param {{target: 'current_stars'|'gold_max', ownedStars: number}} options

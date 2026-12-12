@@ -7,6 +7,7 @@
  * Blank is unknown and 0 is an explicit zero in both families.
  */
 import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-editor.js';
+import {attributeEpicRemainingCredits, customBuildRemaining} from './custom-build-costs.js';
 import {endpointGate, estimateCustomBuildStats} from './custom-build-estimate.js';
 
 export const OBSERVATION_FIELDS = [
@@ -415,7 +416,7 @@ export function buildStatText(build) {
     case 'validated':
     case 'endpoint':
       return String(build.value);
-    case 'estimate': return `~${Math.round(build.value * 100) / 100}`;
+    case 'estimate': return `≈${Math.round(build.value * 100) / 100}`;
     default: {
       const unreachable = /** @type {never} */ (build.state);
       throw new Error(`Unhandled build stat state: ${unreachable}`);
@@ -460,4 +461,73 @@ export function rankReferenceDisplay(rankReference, attribute, limit) {
       // Runtime data may carry a provenance this build does not know; show nothing.
       return null;
   }
+}
+
+/**
+ * Live summary for Calculated mode. Uses existing rank + cost engines only.
+ */
+export function buildCalculatorSummary({referenceRank, remaining, overall} = {}) {
+  const rank = referenceRank?.status === 'calculated' ? referenceRank : null;
+  return Object.freeze({
+    rank: rank?.predicted_rank ?? null,
+    targetRank: rank?.target_rank ?? null,
+    remainingRankGain: rank?.remaining_rank_gain ?? null,
+    missingEips: overall?.missing ?? remaining?.eip?.missing ?? null,
+    remainingCredits: remaining?.complete ? remaining.credits : null,
+    remainingCreditsKnown: remaining?.complete === true,
+    provenanceLabel: rank?.label ?? null,
+    disclosure: rank?.disclosure ?? null,
+    model: rank?.provenance?.model ?? null,
+    withheld: referenceRank?.status === 'withheld',
+    withholdReasons: referenceRank?.status === 'withheld' ? referenceRank.reasons : [],
+    rankValidated: false,
+  });
+}
+
+/**
+ * One row per attribute for the unified calculator. Presentation assembly only.
+ */
+export function assembleAttributeCalculatorRows({
+  eipRows,
+  performanceRows,
+  referenceRank,
+  parts,
+  reference,
+  ownedStars,
+} = {}) {
+  const perfBy = Object.fromEntries((performanceRows || []).map((row) => [row.attribute, row]));
+  const costOptions = {target: 'current_stars', ownedStars};
+  return (eipRows || []).map((eip) => {
+    const perf = perfBy[eip.attribute] || null;
+    const installedRank = referenceRank?.status === 'calculated'
+      ? referenceRank.installed_rank?.[eip.attribute]
+      : null;
+    const perEip = referenceRank?.status === 'calculated'
+      ? referenceRank.per_eip?.[eip.attribute]
+      : (perf?.rankReference ? {value: perf.rankReference.value, label: perf.rankReference.label} : null);
+    const remainingCost = parts && reference
+      ? attributeEpicRemainingCredits(parts, reference, eip.attribute, costOptions)
+      : null;
+    return Object.freeze({
+      attribute: eip.attribute,
+      label: eip.label,
+      eip,
+      build: perf?.build ?? {state: 'unknown', value: null, label: 'Unknown'},
+      targetStat: perf?.endpoint?.value ?? null,
+      targetLabel: perf?.endpoint?.label ?? 'Full-EIP endpoint',
+      noEipEndpoint: perf?.noEipEndpoint ?? null,
+      remainingStatGain: perf?.missingGain ?? null,
+      rankPerEip: perEip?.value ?? null,
+      rankPerEipLabel: perEip?.label ?? null,
+      installedRankContribution: installedRank?.epic_installed_rank ?? null,
+      remainingRankContribution: installedRank?.epic_remaining_rank ?? null,
+      remainingEipCredits: remainingCost,
+      estimateReason: perf?.estimateReason ?? null,
+    });
+  });
+}
+
+export function draftRemainingCost(parts, reference, ownedStars) {
+  if (!parts || !reference || !Number.isInteger(ownedStars)) return null;
+  return customBuildRemaining(parts, reference, {target: 'current_stars', ownedStars});
 }
