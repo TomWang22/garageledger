@@ -14,7 +14,7 @@
  * Every written candidate carries an evidenceClass stamp. Unsupported fields stay null.
  */
 import {COMPLETENESS, EVIDENCE_CLASSES, classifyCandidateEvidence} from './configuration-evidence.js';
-import {knownEpicCaps, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
 import {attributes, preview} from './quick-config.js';
 import {RANK_EFFECT_ISSUE} from './upgrade-effects.js';
 
@@ -39,7 +39,7 @@ function fail(reason) {
 }
 
 function epicLimits(reference, profile) {
-  return knownEpicCaps(resolveOwnedStarSlotLimits(reference, profile));
+  return knownEpicCapsAt(reference, profile);
 }
 
 function installedEpic(parts, attribute) {
@@ -62,7 +62,7 @@ export function deriveMissingEpics(car, reference, profile) {
   if (profile === 0) return {ok: true, missing: {}, reason: null};
   if (!reference) return fail('Reference missing');
   const limits = epicLimits(reference, profile);
-  if (!limits) return fail('Unknown EIP limits');
+  if (!limits) return fail(epicCapBlockReason(reference, profile));
   if (car?.raw?.noEip) return {ok: true, missing: {...limits}, reason: null};
   if (partsAbsent(car?.parts)) return fail('Unknown installed configuration');
 
@@ -221,7 +221,9 @@ function planEstimateRow(car, reference, profile, base) {
   if (!Number.isInteger(profile) || profile < 0) return {blocked: {...base, missing: null, reason: 'Invalid profile'}};
   if (profile > 0) {
     if (!reference) return {blocked: {...base, missing: null, reason: 'Reference missing'}};
-    if (!epicLimits(reference, profile)) return {blocked: {...base, missing: null, reason: 'Unknown EIP limits'}};
+    if (!epicLimits(reference, profile)) {
+      return {blocked: {...base, missing: null, reason: epicCapBlockReason(reference, profile)}};
+    }
   }
   const missing = car.raw?.noEip && profile > 0 ? {...epicLimits(reference, profile)} : {};
   const built = completeCandidate(car, reference, profile, missing, base);

@@ -4,7 +4,8 @@ import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {classBadgeProps} from './class-colors.js';
 import {evoRecordedInstalled} from './collection-evo.js';
 import {provenanceIncludes} from './confirmation-provenance.js';
-import {maxPartsFromReference} from './gold-max-config.js';
+import {goldMaxEpicBlockCode} from './gold-max-config.js';
+import {scheduleMaxParts} from './schedule-parts.js';
 import {statRows} from './stat-display.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
@@ -13,7 +14,8 @@ import {VehicleArtwork} from './VehicleArtwork.jsx';
 export function standardCompletion(parts, ref) {
   const schedule = referenceSchedule(ref);
   if (!schedule.complete || schedule.conflicts || !parts) return null;
-  const maxima = maxPartsFromReference(ref);
+  const maxima = scheduleMaxParts(ref);
+  if (!maxima || goldMaxEpicBlockCode(ref)) return null;
   let owned = 0, total = 0;
   for (const metric of STOCK_PART_METRICS) {
     for (const kind of STOCK_PART_KINDS) {

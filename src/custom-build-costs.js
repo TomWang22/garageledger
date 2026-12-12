@@ -6,8 +6,11 @@
  * A cumulative schedule may restate the same slot at a higher star; each
  * metric/kind/slot is one purchase, kept at the earliest required_stars.
  * Unknown installs, an incomplete schedule, or conflicting prices stay
- * unknown — never a partial sum presented as exact.
+ * unknown — never a partial sum presented as exact. So does an epic cap the
+ * shared owned-star resolver reports as unknown or in conflict at a priced star:
+ * the schedule's epic rows for that attribute are not trusted as the slot count.
  */
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
 
 const IMPORT_KINDS = ['common', 'rare', 'epic'];
@@ -96,6 +99,25 @@ function uniqueSlots(rows) {
   return {ok: true, rows: [...byKey.values()]};
 }
 
+function maxStarsOf(reference) {
+  if (Number.isInteger(reference?.max_stars)) return reference.max_stars;
+  if (Number.isInteger(reference?.raw?.max_stars)) return reference.raw.max_stars;
+  return null;
+}
+
+/** Attributes whose epic cap is unknown or in conflict at any of the priced stars. */
+function untrustedEpicAttributes(reference, stars) {
+  const out = new Set();
+  for (const star of stars) {
+    const {epicMeta} = resolveOwnedStarSlotLimits(reference, star);
+    for (const metric of STOCK_PART_METRICS) {
+      const state = epicMeta[metric].state;
+      if (state !== 'zero' && state !== 'positive') out.add(metric);
+    }
+  }
+  return STOCK_PART_METRICS.filter((metric) => out.has(metric));
+}
+
 function installedCount(parts, metric, kind) {
   const value = parts?.[metric]?.[kind];
   if (!Number.isInteger(value) || value < 0) return null;
@@ -134,6 +156,19 @@ export function customBuildRemaining(parts, reference, options = {}) {
       ? 'the same slot has conflicting credit prices'
       : 'an upgrade cost row cannot be priced exactly';
     return unknownResult(target, `${line} Remaining credits are unknown because ${reason}.`);
+  }
+  const pricedStars = [ownedStars];
+  if (target === 'gold_max') {
+    const topStars = maxStarsOf(reference)
+      ?? Math.max(ownedStars, ...unique.rows.map((row) => row.required_stars));
+    if (topStars !== ownedStars) pricedStars.push(topStars);
+  }
+  const untrusted = untrustedEpicAttributes(reference, pricedStars);
+  if (untrusted.length) {
+    return unknownResult(
+      target,
+      `${line} Remaining credits are unknown because EIP caps are unknown or in conflict for ${untrusted.join(', ')}.`,
+    );
   }
 
   const current = {credits: 0, parts: zeroParts()};

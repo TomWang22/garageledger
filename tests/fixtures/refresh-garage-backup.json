@@ -1,0 +1,233 @@
+{
+  "schema": "garageledger-1",
+  "cars": [
+    {
+      "raw": {
+        "carId": "fixture-stock",
+        "car": "fixture-stock",
+        "locked": false,
+        "star": 3,
+        "upgStar": 0,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {
+        "top_speed": {
+          "stage": 0,
+          "common": 0,
+          "rare": 0,
+          "epic": 0
+        },
+        "acceleration": {
+          "stage": 0,
+          "common": 0,
+          "rare": 0,
+          "epic": 0
+        },
+        "handling": {
+          "stage": 0,
+          "common": 0,
+          "rare": 0,
+          "epic": 0
+        },
+        "nitro": {
+          "stage": 0,
+          "common": 0,
+          "rare": 0,
+          "epic": 0
+        }
+      },
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-gold",
+        "car": "fixture-gold",
+        "locked": false,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {
+        "top_speed": {
+          "stage": 2,
+          "common": 1,
+          "rare": 1,
+          "epic": 1
+        },
+        "acceleration": {
+          "stage": 2,
+          "common": 1,
+          "rare": 1,
+          "epic": 1
+        },
+        "handling": {
+          "stage": 2,
+          "common": 1,
+          "rare": 1,
+          "epic": 0
+        },
+        "nitro": {
+          "stage": 2,
+          "common": 1,
+          "rare": 1,
+          "epic": 1
+        }
+      },
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-gold-empty",
+        "car": "fixture-gold-empty",
+        "locked": false,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-selected-empty",
+        "car": "fixture-selected-empty",
+        "locked": false,
+        "star": 4,
+        "upgStar": 3,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-noeip-empty",
+        "car": "fixture-noeip-empty",
+        "locked": false,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": false,
+        "noEip": true
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-evo",
+        "car": "fixture-evo",
+        "locked": false,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": true,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-no-reference",
+        "car": "fixture-no-reference",
+        "locked": false,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": true
+    },
+    {
+      "raw": {
+        "carId": "fixture-locked",
+        "car": "fixture-locked",
+        "locked": true,
+        "star": 4,
+        "upgStar": 4,
+        "oc": false,
+        "evo": false,
+        "noEip": false
+      },
+      "revision": 0,
+      "current": null,
+      "status": "missing",
+      "history": [],
+      "class": "B",
+      "maxStars": null,
+      "build": "Unknown",
+      "parts": {},
+      "evoParts": {},
+      "active": false
+    }
+  ],
+  "imports": [],
+  "catalog": {}
+}
