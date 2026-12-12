@@ -329,7 +329,7 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
       <h3>Build performance</h3>
       <label className="config-write">
         <input type="checkbox" checked={estimateOn} onChange={(event) => onEstimateToggle(event.target.checked)} />{' '}
-        Show optional approximate intermediate performance (off by default)
+        Show planning estimates for partial EIP builds (off by default — approximate only)
       </label>
       <div className="compare-scroll">
         <table className="config-compare cb-performance-table">
@@ -338,11 +338,12 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
               <th>Attribute</th>
               <th>Installed/max</th>
               <th>Missing</th>
-              <th>Build stat</th>
+              <th>Configured build</th>
               <th>Rank ref / EIP</th>
-              <th>{first?.endpoint.label ?? 'Full-EIP endpoint'}</th>
+              <th>Published no-EIP</th>
+              <th>{first?.endpoint.label ?? 'Published full-EIP'}</th>
               {showGold ? <th>{first.goldMax.label}</th> : null}
-              <th>Missing stat gain</th>
+              <th>Remaining to full-EIP</th>
               {estimateOn ? <th>Est. per EIP</th> : null}
             </tr>
           </thead>
@@ -364,6 +365,7 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
                         : `+${rankRef.value}`}
                     {rankRef ? <small className="muted"> {rankRef.label}</small> : null}
                   </td>
+                  <td>{row.noEipEndpoint == null ? '—' : fmt(row.noEipEndpoint, key)}</td>
                   <td>{fmt(row.endpoint.value, key)}</td>
                   {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
                   <td>
@@ -381,15 +383,15 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
         </table>
       </div>
       <p className="muted cb-performance-note">
-        Endpoints are catalog full-EIP references, not your build. Rank ref / EIP is informational source-reported or
-        endpoint-reconciled rank only — never an independently validated total build rank. Zero EIP slots are N/A for
-        installs and per-EIP gains only; vehicle performance still shows when the planner supports it. When regulars
-        are complete, attributes at 0 or full EIP slots may show the matching catalog endpoint; partial EIP mixes stay
-        Unknown unless the experimental estimate is on. Individual EIP stat effects are not independently validated.
+        Published no-EIP and full-EIP columns are catalog endpoints, not your live car. Configured build shows a
+        matching endpoint when regulars are complete at 0 or full EIP; partial EIP stays Unknown until you enable
+        planning estimates. Estimates use equal increments between those endpoints and are approximate planning aids —
+        not exact per-EIP effects. Rank ref / EIP is informational only. Estimates stay off unless you turn them on.
       </p>
       {estimateOn ? (
         <div className="cb-estimate-note" role="status">
-          <strong>Experimental: equal-increment assumption (unvalidated)</strong> — never replaces observed, exact, or verified values.
+          <strong>Planning estimate (approximate)</strong> — equal-increment between published no-EIP and full-EIP
+          endpoints. Does not replace imported, manual, or in-game observed values.
           {estimateReason ? <> {estimateReasonText(estimateReason)}</> : null}
         </div>
       ) : null}

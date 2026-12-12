@@ -221,10 +221,10 @@ test('interpolation is off by default and labeled when explicitly enabled', () =
   const [ts, acc, hand] = on;
   assert.equal(ts.build.state, 'estimate');
   assert.equal(ts.build.value, 185);
-  assert.match(ts.build.label, /equal-increment assumption \(unvalidated\)/);
+  assert.match(ts.build.label, /Estimated intermediate \(planning\)/);
   assert.equal(ts.missingGain, 5);
   assert.equal(ts.perEip.value, 5);
-  assert.match(buildStatText(ts.build), /^~185 \(equal-increment assumption \(unvalidated\)\)$/);
+  assert.match(buildStatText(ts.build), /^~185$/);
   assert.equal(acc.build.state, 'unknown', 'unknown installed stays unknown even with estimate on');
   assert.equal(hand.build.state, 'unknown', 'zero-slot attribute stays Unknown without validated stats');
   assert.equal(hand.perEip.state, 'na');
