@@ -1,0 +1,447 @@
+/**
+ * Product-safe A9Garage reference-calculated rank for Custom Build preview.
+ *
+ * Mathematical basis matches the offline additive rk/pr research evaluator and
+ * A9Garage /calc (stock + Σ rk stages + Σ pr·counts). Never sets
+ * rank_validated. Never silently clamps or mutates the caller's installed
+ * configuration — illegal prerequisites withhold calculation instead.
+ *
+ * Research branch research/independent-rank-validation remains separate.
+ */
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {STOCK_PART_METRICS} from './stock-config.js';
+
+export const REFERENCE_RANK_ATTRIBUTES = Object.freeze([...STOCK_PART_METRICS]);
+export const REFERENCE_RANK_IMPORT_KINDS = Object.freeze(['common', 'rare', 'epic']);
+export const REFERENCE_RANK_COMPONENTS = Object.freeze(['stage', ...REFERENCE_RANK_IMPORT_KINDS]);
+
+export const REFERENCE_RANK_LABEL = 'A9Garage reference-calculated';
+export const REFERENCE_RANK_DISCLOSURE =
+  'A9Garage reference-calculated rank from published rk/pr tables. Not independently verified in-game.';
+
+export function referenceRankReasonText(reason) {
+  switch (reason) {
+    case 'missing_rk': return 'Regular-stage rank rows (rk) missing';
+    case 'missing_pr': return 'Import-part rank rows (pr) missing';
+    case 'missing_stock_rank': return 'Stock rank missing';
+    case 'missing_star_profiles': return 'Star upgrade patterns missing for import unlock checks';
+    case 'owned_stars_unknown': return 'Owned stars unknown';
+    case 'installed_counts_unknown': return 'Installed stage/common/rare/epic counts incomplete';
+    case 'regular_caps_unknown': return 'Regular upgrade caps unknown at owned stars';
+    case 'epic_cap_unknown': return 'EIP caps unknown at owned stars';
+    case 'epic_cap_conflict': return 'EIP caps conflict at owned stars';
+    case 'source_conflict': return 'ASEC and A9Garage rank sources conflict for this car';
+    case 'calculation_blocked': return 'Catalog calculation blocked by merge conflicts';
+    case 'incompatible_reference': return 'Incompatible rank reference versions';
+    case 'evo_unsupported': return 'EVO configurations are outside the A9Garage rank reference';
+    case 'oc_unsupported': return 'Overclock configurations are outside the A9Garage rank reference';
+    case 'stage_exceeds_rk': return 'Installed stage exceeds published rk rows';
+    case 'invalid_exceeds_owned_cap': return 'Installed parts exceed owned-star caps';
+    case 'invalid_import_prerequisites': return 'Imports exceed unlocks for the recorded stage (A9Garage prerequisite)';
+    default: {
+      const unreachable = /** @type {never} */ (reason);
+      throw new Error(`Unhandled reference-rank reason: ${unreachable}`);
+    }
+  }
+}
+
+/** Withhold reasons. `invalid_*` = bad configuration; others = missing / unsupported data. */
+export const REFERENCE_RANK_REASONS = Object.freeze([
+  'missing_rk',
+  'missing_pr',
+  'missing_stock_rank',
+  'missing_star_profiles',
+  'owned_stars_unknown',
+  'installed_counts_unknown',
+  'regular_caps_unknown',
+  'epic_cap_unknown',
+  'epic_cap_conflict',
+  'source_conflict',
+  'calculation_blocked',
+  'incompatible_reference',
+  'evo_unsupported',
+  'oc_unsupported',
+  'stage_exceeds_rk',
+  'invalid_exceeds_owned_cap',
+  'invalid_import_prerequisites',
+]);
+
+const isCount = (n) => Number.isInteger(n) && n >= 0;
+
+const SOURCE_CONFLICT_CAR_IDS = Object.freeze([
+  'lamborghini-murcielago-lp-640-roadster',
+  'lamborghini-aventador-svj-roadster',
+]);
+
+export function validRk(rk) {
+  return Array.isArray(rk) && rk.length > 0
+    && rk.every((row) => Array.isArray(row) && row.length === REFERENCE_RANK_ATTRIBUTES.length
+      && row.every((n) => Number.isInteger(n) && n >= 0));
+}
+
+export function validPr(pr) {
+  return Array.isArray(pr) && pr.length === REFERENCE_RANK_ATTRIBUTES.length
+    && pr.every((row) => Array.isArray(row) && row.length === 3
+      && row.every((n) => Number.isInteger(n) && n >= 0));
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function starProfilesOf(reference) {
+  return reference?.raw?.star_profiles || reference?.star_profiles || null;
+}
+
+function profileAt(reference, star) {
+  const map = starProfilesOf(reference);
+  if (!isObject(map)) return null;
+  return map[star] ?? map[String(star)] ?? null;
+}
+
+function stockRankOf(reference) {
+  const rank = reference?.stock_stats?.rank ?? reference?.raw?.stock_stats?.rank;
+  return Number.isInteger(rank) ? rank : null;
+}
+
+function goldRankOf(reference) {
+  const maxStars = reference?.max_stars ?? reference?.raw?.max_stars;
+  if (!Number.isInteger(maxStars)) return null;
+  const fromMax = reference?.max_stats?.rank ?? reference?.raw?.max_stats?.rank;
+  if (Number.isInteger(fromMax)) return fromMax;
+  const profile = profileAt(reference, maxStars);
+  return Number.isInteger(profile?.stats?.rank) ? profile.stats.rank : null;
+}
+
+/**
+ * Read rk/pr from a catalog reference. Prefer explicit rank_stages + rank_effects;
+ * fall back to rebuilding pr from rank_reference.*.{common,rare,epic}.value.
+ */
+export function rankTablesFromReference(reference) {
+  const raw = reference?.raw && isObject(reference.raw) ? reference.raw : {};
+  const rk = raw.rank_stages ?? reference?.rank_stages ?? null;
+  const effects = raw.rank_effects ?? reference?.rank_effects ?? null;
+  let pr = null;
+  if (isObject(effects)) {
+    pr = REFERENCE_RANK_ATTRIBUTES.map((attribute) => {
+      const row = effects[attribute];
+      return REFERENCE_RANK_IMPORT_KINDS.map((kind) => row?.[kind]);
+    });
+    if (!validPr(pr)) pr = null;
+  }
+  if (!pr) {
+    const map = raw.rank_reference ?? reference?.rank_reference ?? null;
+    if (isObject(map)) {
+      pr = REFERENCE_RANK_ATTRIBUTES.map((attribute) => {
+        const entry = map[attribute];
+        return REFERENCE_RANK_IMPORT_KINDS.map((kind) => entry?.[kind]?.value);
+      });
+      if (!validPr(pr)) pr = null;
+    }
+  }
+  return {
+    rk: validRk(rk) ? rk : null,
+    pr,
+    provider: raw.rank_reference_provider
+      || reference?.rank_reference_provider
+      || (pr ? 'a9garage' : null),
+  };
+}
+
+/**
+ * A9Garage calcGetEffectiveStarsForStage: highest star S such that for every
+ * t = 1..S, installed stage ≥ star_t.stage. Breaks on the first miss.
+ */
+export function effectiveStarsForStage(reference, stageValue) {
+  if (!isCount(stageValue)) return null;
+  const maxStars = reference?.max_stars ?? reference?.raw?.max_stars;
+  if (!Number.isInteger(maxStars) || maxStars < 1) return null;
+  if (stageValue === 0) return 0;
+  let effective = 0;
+  for (let star = 1; star <= maxStars; star += 1) {
+    const profile = profileAt(reference, star);
+    const need = profile?.stage;
+    if (!isCount(need)) return null;
+    if (stageValue >= need) effective = star;
+    else break;
+  }
+  return effective;
+}
+
+/**
+ * Max common/rare/epic unlockable at a given stage for one attribute
+ * (A9Garage calcGetMaxPartsForStage / upg_patterns A-B split via star_profiles).
+ */
+export function importUnlockCapsForStage(reference, attribute, stageValue) {
+  const effective = effectiveStarsForStage(reference, stageValue);
+  if (effective == null) return {ok: false, reason: 'missing_star_profiles', common: null, rare: null, epic: null};
+  if (effective === 0) return {ok: true, reason: null, common: 0, rare: 0, epic: 0};
+  const profile = profileAt(reference, effective);
+  if (!profile) return {ok: false, reason: 'missing_star_profiles', common: null, rare: null, epic: null};
+  const common = profile.common?.[attribute];
+  const rare = profile.rare?.[attribute];
+  const epic = profile.epic?.[attribute];
+  if (![common, rare, epic].every(isCount)) {
+    return {ok: false, reason: 'missing_star_profiles', common: null, rare: null, epic: null};
+  }
+  return {ok: true, reason: null, common, rare, epic, effective_stars: effective};
+}
+
+function installedComplete(installed) {
+  if (!isObject(installed)) return false;
+  return REFERENCE_RANK_ATTRIBUTES.every((attribute) => (
+    REFERENCE_RANK_COMPONENTS.every((kind) => isCount(installed[attribute]?.[kind]))
+  ));
+}
+
+/** Pure additive components. Caller must gate inputs first. */
+export function additiveRankComponents(rk, pr, installed) {
+  const byAttribute = {};
+  const totals = {stage: 0, common: 0, rare: 0, epic: 0};
+  REFERENCE_RANK_ATTRIBUTES.forEach((attribute, index) => {
+    const state = installed[attribute];
+    let stage = 0;
+    for (let i = 0; i < state.stage; i += 1) stage += rk[i][index];
+    const row = {
+      stage,
+      common: state.common * pr[index][0],
+      rare: state.rare * pr[index][1],
+      epic: state.epic * pr[index][2],
+      epic_unit: pr[index][2],
+      epic_installed: state.epic,
+      epic_remaining_slots: null,
+    };
+    byAttribute[attribute] = row;
+    for (const kind of REFERENCE_RANK_COMPONENTS) totals[kind] += row[kind];
+  });
+  return {totals, byAttribute};
+}
+
+function withheld(carId, reasons, extras = {}) {
+  return Object.freeze({
+    status: 'withheld',
+    car_id: carId,
+    predicted_rank: null,
+    target_rank: extras.target_rank ?? null,
+    remaining_rank_gain: null,
+    components: null,
+    per_eip: null,
+    installed_rank: null,
+    remaining_rank: null,
+    reasons: Object.freeze([...reasons]),
+    invalid_configuration: reasons.some((reason) => reason.startsWith('invalid_')),
+    missing_data: reasons.some((reason) => !reason.startsWith('invalid_')
+      && reason !== 'evo_unsupported'
+      && reason !== 'oc_unsupported'
+      && reason !== 'source_conflict'
+      && reason !== 'calculation_blocked'
+      && reason !== 'incompatible_reference'),
+    label: REFERENCE_RANK_LABEL,
+    disclosure: REFERENCE_RANK_DISCLOSURE,
+    provenance: Object.freeze({
+      provider: extras.provider ?? null,
+      model: 'additive_incremental_rk_pr',
+      rank_validated: false,
+      validation: 'unset',
+    }),
+    rank_validated: false,
+    conflicts: Object.freeze(extras.conflicts ?? []),
+  });
+}
+
+/**
+ * @param {object} input
+ * @param {object} input.reference catalog car reference
+ * @param {number} input.ownedStars
+ * @param {Record<string,{stage:number,common:number,rare:number,epic:number}>} input.installed
+ * @param {boolean} [input.evo]
+ * @param {boolean} [input.oc]
+ */
+export function calculateReferenceRank({
+  reference,
+  ownedStars,
+  installed,
+  evo = false,
+  oc = false,
+} = {}) {
+  const carId = reference?.car_id ?? reference?.raw?.car_id ?? null;
+  const reasons = [];
+  const conflicts = [];
+  const tables = rankTablesFromReference(reference);
+  const stock = stockRankOf(reference);
+  const targetRank = goldRankOf(reference);
+
+  if (reference?.raw?.calculation_blocked === true || reference?.calculation_blocked === true) {
+    reasons.push('calculation_blocked');
+  }
+  if (SOURCE_CONFLICT_CAR_IDS.includes(carId) || reference?.raw?.source_conflict === true) {
+    reasons.push('source_conflict');
+  }
+  if (evo === true) reasons.push('evo_unsupported');
+  if (oc === true) reasons.push('oc_unsupported');
+  if (!tables.rk) reasons.push('missing_rk');
+  if (!tables.pr) reasons.push('missing_pr');
+  if (stock == null) reasons.push('missing_stock_rank');
+  if (!isCount(ownedStars)) reasons.push('owned_stars_unknown');
+  if (!installedComplete(installed)) reasons.push('installed_counts_unknown');
+
+  // Incompatible merged leaves that null out rank tables while providers disagree.
+  if ((reference?.raw?.conflicts || reference?.conflicts || []).some((entry) => (
+    typeof entry?.path === 'string' && /^rank_(stages|effects|reference)/.test(entry.path)
+  ))) {
+    reasons.push('incompatible_reference');
+  }
+
+  let caps = null;
+  if (isCount(ownedStars)) {
+    const resolved = resolveOwnedStarSlotLimits(reference, ownedStars);
+    caps = resolved.limits;
+    for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+      const meta = resolved.epicMeta[attribute];
+      for (const kind of ['stage', 'common', 'rare']) {
+        if (!isCount(caps[attribute][kind])) reasons.push('regular_caps_unknown');
+      }
+      if (meta.state === 'conflict') reasons.push('epic_cap_conflict');
+      else if (meta.state === 'unknown') reasons.push('epic_cap_unknown');
+    }
+  }
+
+  if (installedComplete(installed) && tables.rk
+    && REFERENCE_RANK_ATTRIBUTES.some((attribute) => installed[attribute].stage > tables.rk.length)) {
+    reasons.push('stage_exceeds_rk');
+  }
+
+  if (installedComplete(installed) && caps) {
+    for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+      for (const kind of REFERENCE_RANK_COMPONENTS) {
+        const limit = caps[attribute][kind];
+        const value = installed[attribute][kind];
+        if (isCount(limit) && value > limit) {
+          reasons.push('invalid_exceeds_owned_cap');
+          conflicts.push({
+            attribute,
+            kind,
+            installed: value,
+            limit,
+            code: 'exceeds_owned_cap',
+          });
+        }
+      }
+    }
+  }
+
+  if (installedComplete(installed)) {
+    for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+      const stage = installed[attribute].stage;
+      const unlock = importUnlockCapsForStage(reference, attribute, stage);
+      if (!unlock.ok) {
+        reasons.push('missing_star_profiles');
+        continue;
+      }
+      for (const kind of REFERENCE_RANK_IMPORT_KINDS) {
+        const value = installed[attribute][kind];
+        const limit = unlock[kind];
+        if (value > limit) {
+          reasons.push('invalid_import_prerequisites');
+          conflicts.push({
+            attribute,
+            kind,
+            installed: value,
+            limit,
+            stage,
+            code: 'import_requires_stage',
+            message: `${attribute} ${kind}=${value} exceeds unlock ${limit} at stage ${stage}`,
+          });
+        }
+      }
+    }
+  }
+
+  // Dedupe reasons while preserving order.
+  const uniqueReasons = [...new Set(reasons)];
+  if (uniqueReasons.length) {
+    return withheld(carId, uniqueReasons, {
+      target_rank: targetRank,
+      provider: tables.provider,
+      conflicts,
+    });
+  }
+
+  const {totals, byAttribute} = additiveRankComponents(tables.rk, tables.pr, installed);
+  for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+    const epicCap = caps[attribute].epic;
+    const installedEpic = installed[attribute].epic;
+    byAttribute[attribute].epic_remaining_slots = epicCap - installedEpic;
+    byAttribute[attribute].remaining_epic_rank = (epicCap - installedEpic) * tables.pr[
+      REFERENCE_RANK_ATTRIBUTES.indexOf(attribute)
+    ][2];
+  }
+
+  const predicted = stock + totals.stage + totals.common + totals.rare + totals.epic;
+  const remainingRank = Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
+    attribute,
+    {
+      epic_unit: byAttribute[attribute].epic_unit,
+      epic_installed_rank: byAttribute[attribute].epic,
+      epic_remaining_rank: byAttribute[attribute].remaining_epic_rank,
+      installed_total: byAttribute[attribute].stage
+        + byAttribute[attribute].common
+        + byAttribute[attribute].rare
+        + byAttribute[attribute].epic,
+    },
+  ]));
+  const remainingGain = Number.isInteger(targetRank) ? targetRank - predicted : null;
+
+  return Object.freeze({
+    status: 'calculated',
+    car_id: carId,
+    predicted_rank: predicted,
+    target_rank: targetRank,
+    remaining_rank_gain: remainingGain,
+    components: Object.freeze({stock, ...totals, by_attribute: byAttribute}),
+    per_eip: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute, index) => [
+      attribute,
+      Object.freeze({
+        value: tables.pr[index][2],
+        provenance: 'source_reported',
+        rank_validated: false,
+        label: 'A9Garage per-EIP rank · unvalidated',
+      }),
+    ]))),
+    installed_rank: Object.freeze(remainingRank),
+    remaining_rank: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
+      attribute,
+      remainingRank[attribute].epic_remaining_rank,
+    ]))),
+    reasons: Object.freeze([]),
+    invalid_configuration: false,
+    missing_data: false,
+    label: REFERENCE_RANK_LABEL,
+    disclosure: REFERENCE_RANK_DISCLOSURE,
+    provenance: Object.freeze({
+      provider: tables.provider || 'a9garage',
+      model: 'additive_incremental_rk_pr',
+      rank_validated: false,
+      validation: 'unset',
+    }),
+    rank_validated: false,
+    conflicts: Object.freeze([]),
+  });
+}
+
+/** Draft parts → installed map. Null counts stay null (incomplete). */
+export function installedFromParts(parts) {
+  if (!isObject(parts)) return null;
+  const out = {};
+  for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+    const row = parts[attribute];
+    if (!isObject(row)) return null;
+    out[attribute] = {
+      stage: row.stage,
+      common: row.common,
+      rare: row.rare,
+      epic: row.epic,
+    };
+  }
+  return out;
+}
