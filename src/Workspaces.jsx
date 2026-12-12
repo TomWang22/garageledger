@@ -7,20 +7,18 @@ import {
   referenceProfileToMax,
   coverage,
 } from './analytics.js';
+import {formatCredits} from './asphalt-format.js';
 import {CATALOG_POLICIES, CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {CLASS_ORDER, classBadgeProps} from './class-colors.js';
 import {candidateFields} from './display-capture.js';
 
 const number = (v) => (v == null ? '—' : v.toLocaleString());
-const compactCredits = (v) => v.toLocaleString(undefined, {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
 
 function CreditAmount({value}) {
   if (value == null) return '—';
-  const exact = `${number(value)} credits`;
-  return <span className="credit-amount" title={exact} aria-label={exact}>{compactCredits(value)}</span>;
+  const formatted = formatCredits(value, {style: 'compact'});
+  if (!formatted) return '—';
+  return <span className="credit-amount" title={formatted.title} aria-label={formatted.title}>{formatted.text}</span>;
 }
 
 function unknownOrPartial(inv) {

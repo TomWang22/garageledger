@@ -297,7 +297,9 @@ test('estimate preference defaults ON, persists false, and never writes into obs
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
   const speed = calc.querySelector('li[data-attribute="top_speed"]');
-  assert.match(speed.querySelector('[data-field="build"]').textContent, /≈194\.74/);
+  assert.match(speed.querySelector('[data-field="build"]').textContent, /194\.7/);
+  assert.match(speed.querySelector('[data-field="build"]').textContent, /Estimated/);
+  assert.doesNotMatch(speed.querySelector('[data-field="build"]').textContent, /≈/);
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
   act(() => toggle.click());
   assert.equal(toggle.checked, false);

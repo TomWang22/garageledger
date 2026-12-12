@@ -18,6 +18,7 @@ import {confirmNoEipConfigurations} from './no-eip-config.js';
 import {confirmSelectedProfiles} from './selected-profile-config.js';
 import {confirmManualConfigurations} from './manual-config.js';
 import {promoteAcceptanceToOperatorConfirmation, provenanceLabel} from './confirmation-provenance.js';
+import {formatStat} from './asphalt-format.js';
 import {metrics} from './model.js';
 
 const EIP_METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
@@ -880,10 +881,10 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
           </p>
           <p className="muted">Blockers: {(current.blockers || []).join('; ') || 'none'}</p>
           <div className="kpis">
-            {metrics.map(([k, l, d]) => (
+            {metrics.map(([k, l]) => (
               <article key={k}>
                 <small>{l}</small>
-                <h2>{current.stats?.[k] == null ? '—' : Number(current.stats[k]).toFixed(d)}</h2>
+                <h2>{formatStat(k, current.stats?.[k], {unit: true}) ?? '—'}</h2>
                 <small className="muted">{current.fieldStatus?.[k] || 'unknown'}</small>
               </article>
             ))}

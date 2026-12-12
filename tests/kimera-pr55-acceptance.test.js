@@ -105,7 +105,8 @@ test('Kimera 2/0/2/1 with estimates ON: 3064 / endpoints / ≈56.41 nitro / 540k
   assert.equal(by.handling.build.value, 78.18);
   assert.equal(by.nitro.build.state, 'estimate');
   assert.equal(by.nitro.build.value, 56.41);
-  assert.equal(buildStatText(by.nitro.build), '≈56.41');
+  assert.equal(buildStatText(by.nitro.build, 'nitro'), '56.41');
+  assert.doesNotMatch(buildStatText(by.nitro.build, 'nitro'), /≈|~/);
 
   const summary = buildCalculatorSummary({referenceRank: rank, remaining, overall});
   assert.equal(summary.rank, 3064);
@@ -160,7 +161,8 @@ test('Kimera +1 Acc EIP: 3081 / ≈80.58 / 360k remaining', () => {
   const acc = performanceRows.find((row) => row.attribute === 'acceleration');
   assert.equal(acc.build.state, 'estimate');
   assert.equal(Number(acc.build.value.toFixed(2)), 80.58);
-  assert.equal(buildStatText(acc.build), '≈80.58');
+  assert.equal(buildStatText(acc.build, 'acceleration'), '80.58');
+  assert.doesNotMatch(buildStatText(acc.build, 'acceleration'), /≈|~/);
 });
 
 test('published endpoints only remains available; Imported/Manual stay isolated', () => {

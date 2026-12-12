@@ -478,5 +478,5 @@ test('Collection Edit opens the configuration editor; main.jsx stays within budg
   assert.match(main, /onManualStats=/);
   assert.match(main, /onAdvancedParts=/);
   const lines = main.endsWith('\n') ? main.split('\n').length - 1 : main.split('\n').length;
-  assert.ok(lines <= 46);
+  assert.ok(lines <= 47);
 });

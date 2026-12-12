@@ -226,7 +226,8 @@ test('interpolation is off by default and labeled when explicitly enabled', () =
   assert.match(ts.build.label, /Estimated intermediate \(planning\)/);
   assert.equal(ts.missingGain, 5);
   assert.equal(ts.perEip.value, 5);
-  assert.match(buildStatText(ts.build), /^≈185$/);
+  assert.equal(buildStatText(ts.build, 'top_speed_mph'), '185');
+  assert.doesNotMatch(buildStatText(ts.build, 'top_speed_mph'), /≈|~/);
   assert.equal(acc.build.state, 'unknown', 'unknown installed stays unknown even with estimate on');
   assert.equal(hand.build.state, 'unknown', 'zero-slot attribute stays Unknown without validated stats');
   assert.equal(hand.perEip.state, 'na');

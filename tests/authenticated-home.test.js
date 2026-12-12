@@ -87,4 +87,31 @@ test('workspace replaces the placeholder and shares the account policy identity'
   assert.match(main, /readCatalogPolicy\(policyWorkspaceId,prefStorage\)/);
   assert.match(main, /workspaceId=\{policyWorkspaceId\}/);
   assert.match(main, /<CollectionPage [^>]*workspaceId=\{policyWorkspaceId\}/);
+  assert.match(main, /garageStatus=\{garageStatus\}/);
+  assert.match(main, /onRetryHydrate=\{retryHydrate\}/);
+});
+
+test('Home gates numeric 0/0 behind garageStatus and never treats loading as empty', () => {
+  const source = fs.readFileSync(new URL('../src/AuthenticatedHome.jsx', import.meta.url), 'utf8');
+  assert.match(source, /garageStatus/);
+  assert.match(source, /Loading your garage/);
+  assert.match(source, /No vehicles in this garage yet/);
+  assert.match(source, /Failed retrieval is not an empty garage/);
+  assert.match(source, /home-card-metrics-placeholder/);
+  assert.match(source, /case 'loading'/);
+  assert.match(source, /case 'empty'/);
+  assert.match(source, /case 'error'/);
+  assert.match(source, /function summaryText\(garageStatus, summary\)/);
+});
+
+test('persistence always fetches PostgreSQL and exposes hydrate status machine', () => {
+  const source = fs.readFileSync(new URL('../src/use-workspace-persistence.js', import.meta.url), 'utf8');
+  assert.match(source, /garageStatus/);
+  assert.match(source, /retryHydrate/);
+  assert.match(source, /hydrateMeta/);
+  assert.match(source, /setGarageStatus\('loading'\)/);
+  assert.match(source, /setGarageStatus\('empty'\)/);
+  assert.match(source, /setGarageStatus\('error'\)/);
+  assert.match(source, /QuotaExceeded|quota exceeded/i);
+  assert.doesNotMatch(source, /if\s*\([^)]*cars\.length[^)]*\)\s*return/);
 });
