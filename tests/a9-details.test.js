@@ -27,6 +27,10 @@ test('parseA9DetailsCar builds intermediate profiles and EIP requirements withou
       lvl_cost: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130],
       parts_cost: [5, 15, 25],
     },
+    cost_details: [
+      {star: 1, cumulative: 1000},
+      {star: 2, cumulative: 2500},
+    ],
   };
   const car = parseA9DetailsCar(detail, {
     brand: 'Test',
@@ -45,6 +49,8 @@ test('parseA9DetailsCar builds intermediate profiles and EIP requirements withou
   assert.equal(car.upgrade_costs_complete, true);
   assert.ok(car.upgrade_costs.some((r) => r.kind === 'epic' && r.required_stars === 2));
   assert.equal(car.epic_effects, undefined);
+  assert.equal(car.star_profiles[1].cumulative_cost, 1000);
+  assert.equal(car.star_profiles[2].cumulative_cost, 2500);
 });
 
 test('unpackA9Details joins lite identity to details rows', () => {
