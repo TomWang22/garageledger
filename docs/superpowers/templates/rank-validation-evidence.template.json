@@ -1,0 +1,60 @@
+{
+  "schema": "garageledger.rank_validation_evidence.v1",
+  "operator": null,
+  "notes": "One record per in-game observation. Fill installed counts from the in-game upgrade screen before looking at the rank. Keep filled copies under private/rank-validation/ only.",
+  "records": [
+    {
+      "car_id": null,
+      "owned_stars": null,
+      "installed": {
+        "top_speed": {"stage": null, "common": null, "rare": null, "epic": null},
+        "acceleration": {"stage": null, "common": null, "rare": null, "epic": null},
+        "handling": {"stage": null, "common": null, "rare": null, "epic": null},
+        "nitro": {"stage": null, "common": null, "rare": null, "epic": null}
+      },
+      "installed_counts_source": "in_game_upgrade_screen",
+      "actual_in_game_rank": null,
+      "observed_stats": {
+        "top_speed_kmh": null,
+        "top_speed_mph": null,
+        "acceleration": null,
+        "handling": null,
+        "nitro": null
+      },
+      "evo": null,
+      "oc": null,
+      "game_version": null,
+      "observed_at": null,
+      "screenshot_path": null,
+      "single_component_delta": null
+    }
+  ],
+  "single_component_delta_example": {
+    "before": {
+      "installed": {
+        "top_speed": {"stage": null, "common": null, "rare": null, "epic": null},
+        "acceleration": {"stage": null, "common": null, "rare": null, "epic": null},
+        "handling": {"stage": null, "common": null, "rare": null, "epic": null},
+        "nitro": {"stage": null, "common": null, "rare": null, "epic": null}
+      },
+      "actual_in_game_rank": null,
+      "evo": false,
+      "oc": false,
+      "observed_at": null,
+      "screenshot_path": null
+    },
+    "after": {
+      "installed": {
+        "top_speed": {"stage": null, "common": null, "rare": null, "epic": null},
+        "acceleration": {"stage": null, "common": null, "rare": null, "epic": null},
+        "handling": {"stage": null, "common": null, "rare": null, "epic": null},
+        "nitro": {"stage": null, "common": null, "rare": null, "epic": null}
+      },
+      "actual_in_game_rank": null,
+      "evo": false,
+      "oc": false,
+      "observed_at": null,
+      "screenshot_path": null
+    }
+  }
+}
