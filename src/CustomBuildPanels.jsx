@@ -201,7 +201,7 @@ export function EipSection({rows, overall, partErrors, onSetCount, ownedStars}) 
 }
 
 function buildCell(build, key) {
-  return build.state === 'validated' ? fmt(build.value, key) : buildStatText(build);
+  return build.state === 'validated' || build.state === 'endpoint' ? fmt(build.value, key) : buildStatText(build);
 }
 
 /** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */

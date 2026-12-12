@@ -42,6 +42,10 @@ function finiteStat(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function statsOf(node) {
   if (!node || typeof node !== 'object') return null;
   const out = {
@@ -328,7 +332,44 @@ export function buildPerformanceRows({
     if (validated != null) {
       build = {state: 'validated', value: validated, label: 'Validated build stat'};
       if (endpointValue != null) missingGain = endpointValue - validated;
-    } else if (row.state !== 'na' && estimated) {
+    } else if (
+      modifiers?.regularsComplete === true
+      && row.state === 'applicable'
+      && knownCount(row.installed)
+      && knownCount(row.limit)
+      && row.limit > 0
+      && !(modifiers?.evo === true || modifiers?.oc === true || modifiers?.overclock === true)
+    ) {
+      if (row.installed === row.limit && endpointValue != null) {
+        build = {
+          state: 'endpoint',
+          value: endpointValue,
+          label: 'Attribute full-EIP endpoint (regulars complete)',
+        };
+        missingGain = 0;
+      } else if (row.installed === 0) {
+        const profile = Number.isInteger(ownedStars)
+          ? (reference?.raw?.star_profiles?.[ownedStars]
+            || reference?.raw?.star_profiles?.[String(ownedStars)]
+            || reference?.star_profiles?.[ownedStars]
+            || reference?.star_profiles?.[String(ownedStars)]
+            || null)
+          : null;
+        const noEipNode = isObject(profile?.no_eip_stats)
+          ? profile.no_eip_stats
+          : (atMax ? (reference?.raw?.no_eip_stats || reference?.no_eip_stats) : null);
+        const noEipValue = finiteStat(noEipNode?.[key]);
+        if (noEipValue != null) {
+          build = {
+            state: 'endpoint',
+            value: noEipValue,
+            label: 'Attribute no-EIP endpoint (regulars complete)',
+          };
+          if (endpointValue != null) missingGain = endpointValue - noEipValue;
+        }
+      }
+    }
+    if (build.state === 'unknown' && row.state !== 'na' && estimated) {
       build = {state: 'estimate', value: estimated.estimatedStat, label: estimate.label};
       perEip = {state: 'estimate', value: estimated.estimatedPerEip, label: estimate.label};
       missingGain = estimated.estimatedMissingGain;
@@ -358,7 +399,9 @@ export function buildStatText(build) {
   switch (build.state) {
     case 'na': return 'N/A';
     case 'unknown': return 'Unknown';
-    case 'validated': return String(build.value);
+    case 'validated':
+    case 'endpoint':
+      return String(build.value);
     case 'estimate': return `~${Math.round(build.value * 100) / 100} (${build.label})`;
     default: {
       const unreachable = /** @type {never} */ (build.state);
