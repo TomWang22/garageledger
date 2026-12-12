@@ -193,21 +193,36 @@ export function customBuildEipRemaining(parts, reference, options = {}) {
   const epicRows = Array.isArray(rows) ? rows.filter((row) => row?.kind === 'epic') : [];
   let credits = null;
   let creditsKnown = false;
-  if (epicRows.length) {
+  if (costsCompleteFlag(reference) && epicRows.length) {
     const unique = uniqueSlots(epicRows);
     if (unique.ok) {
+      // Every applicable slot 1..cap must have a priced epic row at/before the target star.
+      const priced = new Map();
+      for (const row of unique.rows) {
+        if (row.required_stars > capStar) continue;
+        if (target === 'current_stars' && row.required_stars > ownedStars) continue;
+        const key = `${row.metric}\0${row.slot}`;
+        priced.set(key, row);
+      }
       let sum = 0;
       let ok = true;
-      for (const row of unique.rows) {
-        if (target === 'current_stars' && row.required_stars > ownedStars) continue;
-        if (target === 'gold_max' && row.required_stars > capStar) continue;
-        const installed = installedCount(parts, row.metric, 'epic');
-        if (installed == null) {
-          ok = false;
-          break;
+      for (const metric of STOCK_PART_METRICS) {
+        const cap = limits[metric].epic;
+        for (let slot = 1; slot <= cap; slot += 1) {
+          const row = priced.get(`${metric}\0${slot}`);
+          if (!row) {
+            ok = false;
+            break;
+          }
+          const installed = installedCount(parts, metric, 'epic');
+          if (installed == null) {
+            ok = false;
+            break;
+          }
+          if (installed >= slot) continue;
+          sum += row.credits;
         }
-        if (installed >= row.slot) continue;
-        sum += row.credits;
+        if (!ok) break;
       }
       if (ok) {
         credits = sum;

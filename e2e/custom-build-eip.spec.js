@@ -229,7 +229,10 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(performance.getByLabel('Show experimental estimate (off by default)')).not.toBeChecked();
     await expect(performance.locator('.cb-estimate-note')).toHaveCount(0);
     await expect(performance.locator('tr[data-perf="top_speed"] td').nth(2)).toHaveText('Unknown');
-    await expect(performance.locator('tr[data-perf="acceleration"]')).toHaveAttribute('data-build', 'na');
+    // Zero EIP slots keep the EIP row N/A, but build performance stays Unknown
+    // (not N/A) so planner stats remain visible when validated later.
+    await expect(performance.locator('tr[data-perf="acceleration"]')).toHaveAttribute('data-build', 'unknown');
+    await expect(performance.locator('tr[data-perf="acceleration"] td').nth(2)).toHaveText('Unknown');
     await expect(ui.observations).not.toHaveAttribute('open', '');
     await expect(dialog.getByLabel('Observed rank')).toBeHidden();
     await capture(dialog, '01-desktop-primary-unknown');

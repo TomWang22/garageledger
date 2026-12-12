@@ -298,6 +298,15 @@ test('rank reference display is informational, labeled, and N/A for zero slots',
     handling: {epic: {value: 70, provenance: 'source_reported'}},
     nitro: {epic: {value: 60, provenance: 'something_else'}},
   };
+  assert.equal(
+    rankReferenceDisplay({nitro: {epic: {value: 9, provenance: 'independently_validated'}}}, 'nitro', 2),
+    null,
+    'independently_validated without rank_validated gate is withheld',
+  );
+  assert.equal(
+    rankReferenceDisplay({nitro: {epic: {value: 9, provenance: 'independently_validated', rank_validated: true}}}, 'nitro', 2).validated,
+    true,
+  );
   const ts = rankReferenceDisplay(rankReference, 'top_speed', 2);
   assert.equal(ts.value, 120);
   assert.equal(ts.validated, false);
@@ -306,7 +315,6 @@ test('rank reference display is informational, labeled, and N/A for zero slots',
   assert.equal(rankReferenceDisplay(rankReference, 'handling', 0), null, 'zero-slot rank is not applicable');
   assert.equal(rankReferenceDisplay(rankReference, 'nitro', 2), null);
   assert.equal(rankReferenceDisplay(null, 'top_speed', 2), null);
-  assert.equal(rankReferenceDisplay({top_speed: {epic: {value: 5, provenance: 'independently_validated'}}}, 'top_speed', 1).validated, true);
 });
 
 test('draft parts parse text without clamping; blank and invalid stay unknown', () => {
