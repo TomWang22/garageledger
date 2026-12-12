@@ -275,8 +275,17 @@ test('missing reference or epic limits fail closed for a positive profile', () =
   const missingRef = deriveMissingEpics(state.cars[0], undefined, 4);
   assert.deepEqual(missingRef, {ok: false, missing: null, reason: 'Reference missing'});
 
+  const fallback = goldRef();
+  delete fallback.raw.star_profiles[4].epic;
+  assert.deepEqual(deriveMissingEpics(state.cars[0], fallback, 4), {
+    ok: true,
+    missing: {},
+    reason: null,
+  });
+
   const ref = goldRef();
   delete ref.raw.star_profiles[4].epic;
+  ref.raw.upgrade_costs_complete = false;
   const missingLimits = deriveMissingEpics(state.cars[0], ref, 4);
   assert.deepEqual(missingLimits, {ok: false, missing: null, reason: 'Unknown EIP limits'});
 });
@@ -635,6 +644,7 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   const noLimits = goldRef();
   noLimits.car_id = 'no-limits';
   delete noLimits.raw.star_profiles[4].epic;
+  noLimits.raw.upgrade_costs_complete = false;
   const catalog = {
     stock: reference('stock'),
     gold: goldRef(),

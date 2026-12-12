@@ -201,8 +201,39 @@ test('limitsAtStar never sums cumulative caps across stars or cost rows', () => 
   assert.notEqual(at3.top_speed.stage + at4.top_speed.stage, at4.top_speed.stage);
 });
 
-test('epic caps come from that star profile, not a hardcoded 2 or 3 or the cost-row max', () => {
-  const weird = reference({
+test('agreeing epic caps keep unusual profile counts, and a disagreeing schedule is not usable', () => {
+  const agreed = reference({
+    id: 'weird-epic',
+    maxStars: 2,
+    epicsByStar: {
+      1: epic(0, 0, 0, 0),
+      2: epic(7, 4, 0, 1),
+    },
+    capsByStar: {
+      2: {
+        top_speed: {stage: 5, common: 2, rare: 1, epic: 7},
+        acceleration: {stage: 5, common: 2, rare: 1, epic: 4},
+        handling: {stage: 5, common: 2, rare: 1, epic: 0},
+        nitro: {stage: 5, common: 2, rare: 1, epic: 1},
+      },
+    },
+  });
+  const limits = limitsAtStar(agreed, 2);
+  assert.deepEqual(METRICS.map((metric) => limits[metric].epic), [7, 4, 0, 1]);
+  const owned = car({
+    id: 'weird-epic',
+    star: 2,
+    maxStars: 2,
+    parts: {top_speed: {epic: 9}, acceleration: {epic: 4}, nitro: {epic: 0}},
+  });
+  const {ok, draft} = applyPlayerPreset('maxed_custom_eip', {car: owned, reference: agreed, profile: 2});
+  assert.equal(ok, true);
+  assert.equal(draft.parts.top_speed.epic, 7);
+  assert.equal(draft.parts.acceleration.epic, 4);
+  assert.equal(draft.parts.nitro.epic, 0);
+  assert.equal(draft.parts.handling.epic, null);
+
+  const conflict = reference({
     id: 'weird-epic',
     maxStars: 2,
     epicsByStar: {
@@ -218,20 +249,10 @@ test('epic caps come from that star profile, not a hardcoded 2 or 3 or the cost-
       },
     },
   });
-  const limits = limitsAtStar(weird, 2);
-  assert.deepEqual(METRICS.map((metric) => limits[metric].epic), [7, 4, 0, 1]);
-  const owned = car({
-    id: 'weird-epic',
-    star: 2,
-    maxStars: 2,
-    parts: {top_speed: {epic: 9}, acceleration: {epic: 4}, nitro: {epic: 0}},
-  });
-  const {ok, draft} = applyPlayerPreset('maxed_custom_eip', {car: owned, reference: weird, profile: 2});
-  assert.equal(ok, true);
-  assert.equal(draft.parts.top_speed.epic, 7);
-  assert.equal(draft.parts.acceleration.epic, 4);
-  assert.equal(draft.parts.nitro.epic, 0);
-  assert.equal(draft.parts.handling.epic, null);
+  const blocked = limitsAtStar(conflict, 2);
+  assert.deepEqual(METRICS.map((metric) => blocked[metric].epic), [null, null, null, null]);
+  assert.equal(blocked.top_speed.stage, 5);
+  assert.equal(applyPlayerPreset('maxed_custom_eip', {car: owned, reference: conflict, profile: 2}).reason, 'Unknown EIP limits');
 });
 
 test('maxed_custom_eip fills current-star regulars and leaves epic unknown when parts are empty', () => {
@@ -389,7 +410,7 @@ test('current-star presets refuse a missing reference, zero stars, or an incompl
   assert.equal(applyPlayerPreset('regulars_maxed_current', {car: owned, reference: incomplete, profile: 5}).reason, 'Reference schedule incomplete');
 });
 
-test('regulars_maxed_current preserves recorded epic when the reference has no epic map', () => {
+test('a missing epic map falls back to the owned-star schedule and still preserves recorded epic', () => {
   const noEpic = reference({
     id: 'kimera-evo37',
     maxStars: 5,
@@ -416,12 +437,16 @@ test('regulars_maxed_current preserves recorded epic when the reference has no e
   assert.equal(regulars.draft.parts.acceleration.epic, 0);
   assert.equal(regulars.draft.parts.handling.epic, null);
   assert.equal(regulars.draft.parts.nitro.epic, null);
-  assert.equal(regulars.draft.limits.top_speed.epic, null);
-  assert.equal(applyPlayerPreset('maxed_custom_eip', {car: recorded, reference: noEpic, profile: 5}).reason, 'Unknown EIP limits');
+  assert.equal(regulars.draft.limits.top_speed.epic, 2);
+  const custom = applyPlayerPreset('maxed_custom_eip', {car: recorded, reference: noEpic, profile: 5});
+  assert.equal(custom.ok, true);
+  assert.equal(custom.draft.parts.top_speed.epic, 1);
+  assert.equal(custom.draft.parts.acceleration.epic, 0);
+  assert.equal(custom.draft.parts.handling.epic, null);
   const upgraded = applyPlayerPreset('fully_upgraded_current', {car: recorded, reference: noEpic, profile: 5});
-  assert.equal(upgraded.ok, false);
-  assert.equal(upgraded.reason, 'Unknown EIP limits');
-  assert.equal(upgraded.draft, null);
+  assert.equal(upgraded.ok, true);
+  assert.equal(upgraded.draft.parts.top_speed.epic, 2);
+  assert.equal(upgraded.draft.parts.nitro.epic, 2);
 });
 
 test('changing the draft profile updates limits and keeps recorded installed parts', () => {
@@ -471,10 +496,10 @@ test('legacy presetDraft bridges player-only kinds without treating unknown epic
 
 const labelsOf = (options) => options.map((option) => option.label);
 const statusOf = (options, kind) => options.find((option) => option.kind === kind);
-const noEpicKimera = () => reference({
+const conflictKimera = () => reference({
   id: 'kimera-evo37',
   maxStars: 5,
-  epicsByStar: {},
+  epicsByStar: {5: epic(1, 1, 1, 1)},
   capsByStar: {5: uniform(12, 8, 4, 2)},
 });
 const incompleteKimera = () => reference({
@@ -529,13 +554,13 @@ test('fully upgraded at current stars installs every epic to that star cap (not 
   for (const metric of METRICS) assert.deepEqual(draft.parts[metric], draft.limits[metric]);
 });
 
-test('fully upgraded and maxed-custom statuses refuse when epic caps are unknown', () => {
+test('fully upgraded and maxed-custom statuses refuse when epic caps conflict', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
-  const result = applyUpgradeStatus('fully_upgraded_current', {car: owned, reference: noEpicKimera()});
+  const result = applyUpgradeStatus('fully_upgraded_current', {car: owned, reference: conflictKimera()});
   assert.equal(result.ok, false);
   assert.equal(result.draft, null);
   assert.equal(result.reason, 'Unknown EIP limits');
-  const options = upgradeStatusOptions(owned, noEpicKimera());
+  const options = upgradeStatusOptions(owned, conflictKimera());
   assert.equal(statusOf(options, 'fully_upgraded_current').ok, false);
   assert.equal(statusOf(options, 'maxed_custom_eip').ok, false);
   assert.equal(statusOf(options, 'maxed_no_eip').ok, true);
@@ -657,7 +682,7 @@ test('no collapse below max stars', () => {
 
 test('collapse does not hide a usable option when only one of the pair is valid', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
-  const options = upgradeStatusOptions(owned, noEpicKimera());
+  const options = upgradeStatusOptions(owned, conflictKimera());
   assert.equal(statusOf(options, 'fully_upgraded_current').ok, false);
   assert.equal(statusOf(options, 'gold_max').collapses, undefined);
   assert.equal(labelsOf(options).length, 6);
