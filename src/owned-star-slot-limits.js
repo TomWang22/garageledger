@@ -169,3 +169,17 @@ export function knownEpicCaps(resolved) {
   }
   return caps;
 }
+
+/**
+ * Why epic counts must not be installed at this star.
+ * Null when every attribute has a known zero or positive cap.
+ * A profile/schedule conflict is reported ahead of a merely unpublished cap.
+ */
+export function epicCapBlockReason(reference, ownedStars) {
+  const resolved = resolveOwnedStarSlotLimits(reference, ownedStars);
+  if (knownEpicCaps(resolved)) return null;
+  for (const attribute of STOCK_PART_METRICS) {
+    if (resolved.epicMeta[attribute]?.state === 'conflict') return 'EIP cap conflict';
+  }
+  return 'Unknown EIP limits';
+}
