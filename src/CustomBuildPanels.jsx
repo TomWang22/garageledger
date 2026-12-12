@@ -201,7 +201,16 @@ export function EipSection({rows, overall, partErrors, onSetCount, ownedStars}) 
 }
 
 function buildCell(build, key) {
-  return build.state === 'validated' || build.state === 'endpoint' ? fmt(build.value, key) : buildStatText(build);
+  if (build.state === 'validated') return fmt(build.value, key);
+  if (build.state === 'endpoint') {
+    return (
+      <>
+        {fmt(build.value, key)}{' '}
+        <small className="muted" title={build.label}>endpoint</small>
+      </>
+    );
+  }
+  return buildStatText(build);
 }
 
 /** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */
@@ -251,7 +260,13 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
                   </td>
                   <td>{fmt(row.endpoint.value, key)}</td>
                   {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
-                  <td>{row.missingGain == null ? 'Unknown' : fmt(row.missingGain, key)}</td>
+                  <td>
+                    {row.installedMax.state === 'na'
+                      ? 'N/A'
+                      : row.missingGain == null
+                        ? 'Unknown'
+                        : fmt(row.missingGain, key)}
+                  </td>
                   {estimateOn ? <td>{row.perEip.state === 'estimate' ? fmt(row.perEip.value, key) : row.perEip.state === 'na' ? 'N/A' : 'withheld'}</td> : null}
                 </tr>
               );
