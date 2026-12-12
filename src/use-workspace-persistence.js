@@ -12,6 +12,10 @@ function readCachedState(storageKey) {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return {state: empty(), hasCars: false};
     const parsed = JSON.parse(raw);
+    // Sentinel written after an over-budget PG hydrate — not a usable garage cache.
+    if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
+      return {state: empty(), hasCars: false};
+    }
     const state = ingest(empty(), parsed);
     return {state, hasCars: Array.isArray(state.cars) && state.cars.length > 0};
   } catch {
@@ -93,7 +97,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       // exceed the browser-cache budget instead of repeatedly quota-failing.
       const cache = cacheWorkspaceLocally(storageKey, validated);
       const quotaCached = cache.ok;
-      if (validated.cars.length > 0) hasUsableCache.current = true;
+      // Keep in sync with the authoritative PG result (including empty garages).
+      hasUsableCache.current = quotaCached && validated.cars.length > 0;
       setState(validated);
       setGeneration(0);
       setDb({dbRevision: d.revision ?? null, savedGen: 0, loading: false});
@@ -152,17 +157,17 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
 
   function commit(next) {
     const cache = cacheWorkspaceLocally(storageKey, next);
+    const hasCars = Array.isArray(next?.cars) && next.cars.length > 0;
+    // Usable browser recovery only when the full payload was actually cached.
+    hasUsableCache.current = cache.ok && hasCars;
     if (cache.ok) {
-      hasUsableCache.current = Array.isArray(next?.cars) && next.cars.length > 0;
       setNotice('Saved locally.');
     } else if (!workspaceId && !localOwner) {
       setNotice(`Storage failed: browser cache ${cache.reason || 'unavailable'}.`);
       return false;
     } else if (cache.skipped && cache.reason === 'over_budget') {
-      if (Array.isArray(next?.cars) && next.cars.length > 0) hasUsableCache.current = true;
       setNotice(`Kept in memory — workspace exceeds browser-cache budget (${cache.bytes} B). Persist with Save to PostgreSQL or Backup JSON.`);
     } else {
-      if (Array.isArray(next?.cars) && next.cars.length > 0) hasUsableCache.current = true;
       setNotice('Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON.');
     }
     epoch.current++;

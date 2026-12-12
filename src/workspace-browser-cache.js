@@ -33,7 +33,19 @@ export function cacheWorkspaceLocally(storageKey, state, {
     : new TextEncoder().encode(raw).length;
 
   if (bytes > budget) {
-    // Do not clear an existing smaller recovery copy; just skip this write.
+    // Do not store the oversized payload. Replace any prior under-budget copy for
+    // this same key with a tiny sentinel so cold start does not paint stale
+    // ownership tallies. Other localStorage keys are left untouched.
+    if (storage && typeof storage.setItem === 'function') {
+      try {
+        storage.setItem(storageKey, JSON.stringify({
+          __garageledger_browser_cache: 'skipped_over_budget',
+          cars: [],
+        }));
+      } catch {
+        /* leave prior key alone if even the sentinel cannot be written */
+      }
+    }
     return {ok: false, skipped: true, bytes, reason: 'over_budget'};
   }
   if (!storage || typeof storage.setItem !== 'function') {
