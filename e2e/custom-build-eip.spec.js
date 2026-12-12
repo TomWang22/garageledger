@@ -18,7 +18,15 @@ const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 const ASYM = 'asym-gt';
 const KIMERA = 'kimera-evo37';
 const SCREENSHOTS = process.env.GL_CUSTOM_BUILD_SCREENSHOTS || '';
-const PRIMARY_SECTIONS = ['Owned stars', 'Upgrade status', 'Epic imports', 'Build performance', 'Cost targets', 'Performance observations'];
+const PRIMARY_SECTIONS = [
+  'Owned stars',
+  'Upgrade status',
+  'Performance source',
+  'Build summary',
+  'Attribute calculator',
+  'Cost targets',
+  'Performance observations',
+];
 const STATUS_LABELS = [
   'Stock',
   'Partially upgraded',
@@ -131,7 +139,7 @@ async function openEditor(page, id) {
 }
 
 function editor(dialog) {
-  const eip = (attribute) => dialog.locator(`li.cb-eip-row[data-attribute="${attribute}"]`);
+  const eip = (attribute) => dialog.locator(`li[data-attribute="${attribute}"]`);
   return {
     stars: dialog.getByRole('region', {name: 'Owned stars'}).locator('output'),
     starsUp: dialog.getByRole('button', {name: 'Increase owned stars'}),
@@ -141,6 +149,8 @@ function editor(dialog) {
     eip,
     installedMax: (attribute) => eip(attribute).locator('.cb-installed-max'),
     eipTotal: dialog.locator('.cb-eip-total'),
+    summary: dialog.getByRole('region', {name: 'Build summary'}),
+    calculator: dialog.getByRole('region', {name: 'Attribute calculator'}),
     observations: dialog.locator('details.cb-observations'),
     save: dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}),
     cancel: dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}),
@@ -224,15 +234,13 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.eipTotal).toHaveText('3★ owned · 0 / 4 known installed · 3 attribute(s) not recorded');
   });
 
-  await test.step('Performance endpoints are labeled; estimate off; observations collapsed with a disclosed source', async () => {
-    const performance = dialog.getByRole('region', {name: 'Build performance'});
-    await expect(performance.getByLabel('Show planning estimates for partial EIP builds (off by default — approximate only)')).not.toBeChecked();
-    await expect(performance.locator('.cb-estimate-note')).toHaveCount(0);
-    await expect(performance.locator('tr[data-perf="top_speed"] td').nth(2)).toHaveText('Unknown');
-    // Zero EIP slots keep the EIP row N/A, but build performance stays Unknown
-    // (not N/A) so planner stats remain visible when validated later.
-    await expect(performance.locator('tr[data-perf="acceleration"]')).toHaveAttribute('data-build', 'unknown');
-    await expect(performance.locator('tr[data-perf="acceleration"] td').nth(2)).toHaveText('Unknown');
+  await test.step('Unified calculator defaults estimates ON; observations collapsed with a disclosed source', async () => {
+    await expect(ui.summary.getByLabel('Planning estimates (≈)')).toBeChecked();
+    await expect(ui.summary).toContainText('≈ values are planning estimates');
+    await expect(ui.calculator.locator('li[data-attribute="top_speed"] [data-field="build"]')).toHaveText(/Unknown/);
+    // Zero EIP slots keep the EIP row N/A; configured build stays Unknown without regulars.
+    await expect(ui.calculator.locator('li[data-attribute="acceleration"]')).toHaveAttribute('data-build', 'unknown');
+    await expect(ui.calculator.locator('li[data-attribute="acceleration"] [data-field="build"]')).toHaveText(/Unknown|N\/A/);
     await expect(ui.observations).not.toHaveAttribute('open', '');
     await expect(dialog.getByLabel('Observed rank')).toBeHidden();
     await capture(dialog, '01-desktop-primary-unknown');

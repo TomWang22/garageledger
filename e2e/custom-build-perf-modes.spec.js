@@ -137,40 +137,44 @@ test('desktop and mobile: calculated rank, imported values, manual entry', async
 
   await expect(dialog.getByLabel('Performance source', {exact: true})).toBeVisible();
   await expect(dialog.getByRole('radio', {name: 'Calculated'})).toHaveAttribute('aria-checked', 'true');
-  const rank = dialog.getByRole('region', {name: 'Reference-calculated rank'});
-  await expect(rank).toHaveAttribute('data-status', 'calculated');
-  await expect(rank).toContainText('A9Garage reference-calculated');
-  await expect(rank.locator('dd').first()).toHaveText(/\d+/);
-  await capture(dialog, 'pr53-desktop-calculated-rank');
+  const summary = dialog.getByRole('region', {name: 'Build summary'});
+  const calculator = dialog.getByRole('region', {name: 'Attribute calculator'});
+  await expect(summary).toBeVisible();
+  await expect(summary.getByLabel('Planning estimates (≈)')).toBeChecked();
+  await expect(summary.locator('[data-summary="rank"]')).toHaveText(/\d+/);
+  await expect(calculator).toBeVisible();
+  await capture(dialog, 'pr55-desktop-calculated-summary');
 
   await dialog.getByRole('radio', {name: 'Imported'}).click();
   await expect(dialog.getByRole('radio', {name: 'Imported'})).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByRole('region', {name: 'Reference-calculated rank'})).toHaveCount(0);
+  await expect(dialog.getByRole('region', {name: 'Build summary'})).toHaveCount(0);
+  await expect(dialog.getByRole('region', {name: 'Attribute calculator'})).toHaveCount(0);
   await expect(dialog.getByRole('region', {name: 'Imported performance'})).toContainText('2500');
-  await capture(dialog, 'pr53-desktop-imported');
+  await capture(dialog, 'pr55-desktop-imported');
 
   await dialog.getByRole('radio', {name: 'Manual'}).click();
   await expect(dialog.getByRole('radio', {name: 'Manual'})).toHaveAttribute('aria-checked', 'true');
   await dialog.getByLabel('Manual rank').fill('3010');
   await dialog.getByLabel('Manual top_speed_mph').fill('190.5');
   await expect(dialog.getByLabel('Manual acceleration')).toHaveValue('');
-  await capture(dialog, 'pr53-desktop-manual');
+  await capture(dialog, 'pr55-desktop-manual');
 
   await dialog.getByRole('radio', {name: 'Calculated'}).click();
-  await expect(dialog.getByRole('region', {name: 'Reference-calculated rank'})).toBeVisible();
+  await expect(dialog.getByRole('region', {name: 'Build summary'})).toBeVisible();
+  await expect(dialog.getByRole('region', {name: 'Attribute calculator'})).toBeVisible();
   expect(writes).toEqual([]);
 
   await page.setViewportSize({width: 390, height: 844});
   await dialog.getByLabel('Performance source', {exact: true}).scrollIntoViewIfNeeded();
   await expect(dialog.getByLabel('Performance source mode')).toBeVisible();
   await dialog.getByRole('radio', {name: 'Calculated'}).click();
-  await capture(page, 'pr53-mobile-calculated');
+  await capture(page, 'pr55-mobile-calculated');
   await dialog.getByRole('radio', {name: 'Imported'}).click();
   await dialog.getByLabel('Performance source', {exact: true}).scrollIntoViewIfNeeded();
-  await capture(page, 'pr53-mobile-imported');
+  await capture(page, 'pr55-mobile-imported');
   await dialog.getByRole('radio', {name: 'Manual'}).click();
   await dialog.getByRole('group', {name: 'Manual performance'}).scrollIntoViewIfNeeded();
-  await capture(page, 'pr53-mobile-manual');
+  await capture(page, 'pr55-mobile-manual');
   await dialog.getByRole('button', {name: 'Cancel'}).click();
   expect(writes).toEqual([]);
 });
