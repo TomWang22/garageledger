@@ -82,11 +82,14 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       if (!d.state) {
         setDb({dbRevision: null, savedGen: null, noServerCopy: true, loading: false});
         savedGenRef.current = null;
-        if (!hasUsableCache.current && !latest.current.state.cars?.length) {
+        // Prefer the in-memory working copy over LS-only flags. Over-budget
+        // hydrates leave cars in memory with hasUsableCache=false; never wipe them.
+        const memoryCars = latest.current.state.cars?.length ?? 0;
+        if (memoryCars > 0 || hasUsableCache.current) {
+          setGarageStatus(memoryCars > 0 ? 'ready' : 'empty');
+        } else {
           setState(empty());
           setGarageStatus('empty');
-        } else {
-          setGarageStatus(latest.current.state.cars?.length ? 'ready' : 'empty');
         }
         setHydrateMeta({
           ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
@@ -94,6 +97,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
           lsHit,
           quotaCached: false,
           noServerCopy: true,
+          keptMemory: memoryCars > 0,
         });
         return;
       }
@@ -121,7 +125,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       // exceed the browser-cache budget instead of repeatedly quota-failing.
       const cache = cacheWorkspaceLocally(storageKey, validated);
       const quotaCached = cache.ok;
-      // Usable optimistic recovery only when the full payload was cached.
+      // LS optimistic recovery only when the full payload was cached. In-memory
+      // cars remain the session working copy even when the write was skipped.
       hasUsableCache.current = quotaCached && validated.cars.length > 0;
       setState(validated);
       setGeneration(0);

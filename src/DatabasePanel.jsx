@@ -50,8 +50,19 @@ export function DatabasePanel({apiBase, auth, download, session, localSession, o
   }
 
   async function saveSnapshot() {
-    const prompt = workspaceId ? `Save this browser workspace to PostgreSQL owner ${workspaceId}? The local owner will not be overwritten.`
-      : `Save this browser workspace to PostgreSQL for ${slot}? Any existing database snapshot will be replaced.`;
+    const localCars = Array.isArray(state?.cars) ? state.cars.length : 0;
+    const remoteCars = Array.isArray(remote?.cars) ? remote.cars.length : 0;
+    // Cold hydrate failure + over-budget sentinel can leave an empty browser
+    // copy while inspect still shows a populated server garage. Never PUT that.
+    if (localCars === 0 && remoteCars > 0) {
+      setInspection(`Refused: browser copy is empty but the inspected server garage has ${remoteCars} cars. Restore from PostgreSQL or import first — saving would overwrite the server snapshot.`);
+      return;
+    }
+    const prompt = localCars === 0
+      ? `Save an EMPTY browser garage to PostgreSQL for ${slot}? This replaces any existing database snapshot.`
+      : workspaceId
+        ? `Save this browser workspace to PostgreSQL owner ${workspaceId}? The local owner will not be overwritten.`
+        : `Save this browser workspace to PostgreSQL for ${slot}? Any existing database snapshot will be replaced.`;
     if (!window.confirm(prompt)) return;
     onDbStatus({saving: true, saveError: null});
     await run(async () => {
