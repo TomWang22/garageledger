@@ -1,4 +1,5 @@
 // All performance values use the existing workspace units (mph for speed).
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {attributes, calculateConfiguration, deriveEpicPackageCandidates, effectRecord} from './upgrade-effects.js';
 
 export {attributes};
@@ -12,16 +13,15 @@ function effectsFromReference(reference, profile, carIdHint) {
   const gameVersion = reference?.raw?.game_version || reference?.game_version || 'unknown';
   const out = [];
   const epic = reference?.raw?.epic_effects || reference?.epic_effects || {};
-  const starProfiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
   const targetProfile = int(profile) && profile > 0
     ? profile
     : (int(reference?.max_stars) ? reference.max_stars : null);
   if (!targetProfile) return out;
-  const slotsByAttr = starProfiles[targetProfile]?.epic || {};
+  const {limits} = resolveOwnedStarSlotLimits(reference, targetProfile);
   for (const a of attributes) {
     const e = epic[a];
     if (!e) continue;
-    const slots = slotsByAttr[a] ?? 0;
+    const slots = limits[a].epic;
     if (!int(slots) || !slots) continue;
     for (let slot = 1; slot <= slots; slot++) {
       out.push(effectRecord({
