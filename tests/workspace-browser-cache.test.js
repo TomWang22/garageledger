@@ -27,15 +27,18 @@ test('caches compact payloads under the browser-cache budget', () => {
   assert.ok(storage.has('ws'));
 });
 
-test('skips oversized writes without clearing an existing recovery key', () => {
-  const storage = memoryStorage({ws: '{"cars":[]}'});
+test('skips oversized writes and replaces same-key stale recovery with a sentinel', () => {
+  const storage = memoryStorage({ws: '{"cars":[{"raw":{"carId":"old"}}]}', other: 'keep-me'});
   const huge = {cars: Array.from({length: 50_000}, (_, i) => ({raw: {carId: `c${i}`, note: 'x'.repeat(40)}}))};
   const result = cacheWorkspaceLocally('ws', huge, {storage, budget: 8_000});
   assert.equal(result.ok, false);
   assert.equal(result.skipped, true);
   assert.equal(result.reason, 'over_budget');
   assert.ok(result.bytes > 8_000);
-  assert.equal(storage.getItem('ws'), '{"cars":[]}');
+  const sentinel = JSON.parse(storage.getItem('ws'));
+  assert.equal(sentinel.__garageledger_browser_cache, 'skipped_over_budget');
+  assert.deepEqual(sentinel.cars, []);
+  assert.equal(storage.getItem('other'), 'keep-me');
 });
 
 test('quota failures leave prior recovery data intact', () => {
