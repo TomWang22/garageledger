@@ -260,6 +260,8 @@ export function candidateFields(c, {catalog} = {}) {
     nitro: m.nitro.displayed,
     field_ambiguity: Object.keys(cap.parsed.field_issues || {}).length ? cap.parsed.field_issues : null,
     source: 'tracker_displayed_unverified',
+    capturedAt: cap.captured_at ?? cap.capturedAt ?? null,
+    captured_at: cap.captured_at ?? cap.capturedAt ?? null,
     speed_resolution: {
       displayed_label: speed.displayed_label,
       requested_unit: speed.requested_unit,

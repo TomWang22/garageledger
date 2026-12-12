@@ -26,8 +26,8 @@ test('Investment mixed-provenance configuration tallies say recorded, not confir
 
 test('Investment compacts credits while retaining exact amounts', () => {
   assert.match(source, /function CreditAmount/);
-  assert.match(source, /notation: 'compact'/);
-  assert.match(source, /title=\{exact\}/);
+  assert.match(source, /formatCredits\(value, \{style: 'compact'\}\)/);
+  assert.match(source, /title=\{formatted\.title\}/);
   assert.match(source, /Exact credit amounts/);
 });
 

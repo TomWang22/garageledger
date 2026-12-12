@@ -193,7 +193,7 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
   assert.equal(row.warning, null);
   assert.equal(row.isBaseline, false);
   assert.equal(row.importedRank.label, 'Imported rank');
-  assert.equal(row.importedRank.display, '1500');
+  assert.equal(row.importedRank.display, '1,500');
   assert.equal(row.cells.rank.value, null);
   assert.equal(row.cells.rank.display, '—');
   assert.equal(row.cells.rank.delta, null);
@@ -215,7 +215,7 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
 
   const baselineRow = compareLayoutRow(beta, beta, {}, 'tracker_vs_tracker');
   assert.equal(baselineRow.isBaseline, true);
-  assert.equal(baselineRow.importedRank.display, '1200');
+  assert.equal(baselineRow.importedRank.display, '1,200');
   assert.equal(baselineRow.cells.rank.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.formatted, null);

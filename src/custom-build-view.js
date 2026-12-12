@@ -6,6 +6,7 @@
  * estimate numbers are never copied into the observation fields.
  * Blank is unknown and 0 is an explicit zero in both families.
  */
+import {formatStat} from './asphalt-format.js';
 import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-editor.js';
 import {attributeEpicRemainingCredits, customBuildRemaining} from './custom-build-costs.js';
 import {endpointGate, estimateCustomBuildStats} from './custom-build-estimate.js';
@@ -409,14 +410,23 @@ export function buildPerformanceRows({
   });
 }
 
-export function buildStatText(build) {
+export function buildStatText(build, key = null) {
   switch (build.state) {
     case 'na': return 'N/A';
     case 'unknown': return 'Unknown';
     case 'validated':
     case 'endpoint':
+    case 'estimate': {
+      if (key) {
+        const formatted = formatStat(key, build.value, {unit: false});
+        if (formatted != null) return formatted;
+      }
+      // Digits only — estimate marker is adjacent UI, never embedded.
+      if (typeof build.value === 'number' && Number.isFinite(build.value)) {
+        return String(Math.round(build.value * 100) / 100);
+      }
       return String(build.value);
-    case 'estimate': return `≈${Math.round(build.value * 100) / 100}`;
+    }
     default: {
       const unreachable = /** @type {never} */ (build.state);
       throw new Error(`Unhandled build stat state: ${unreachable}`);

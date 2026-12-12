@@ -1,68 +1,204 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {localAccountRequestInit} from './local-account.js';
 import {empty, ingest} from './model.js';
 import {saveStatusChip, stableStringify} from './shell-chrome.js';
+import {cacheWorkspaceLocally} from './workspace-browser-cache.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 
+/** @typedef {'loading'|'ready'|'empty'|'error'} GarageStatus */
+
+function readCachedState(storageKey) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return {state: empty(), hasCars: false};
+    const parsed = JSON.parse(raw);
+    // Sentinel written after an over-budget PG hydrate — not a usable garage cache.
+    if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
+      return {state: empty(), hasCars: false};
+    }
+    const state = ingest(empty(), parsed);
+    return {state, hasCars: Array.isArray(state.cars) && state.cars.length > 0};
+  } catch {
+    return {state: empty(), hasCars: false};
+  }
+}
+
 export function useWorkspacePersistence({apiBase, session, localOwner, workspaceId, storageKey, setNotice, onSessionExpired}) {
-  const [state, setState] = useState(() => {
-    try { return ingest(empty(), JSON.parse(localStorage.getItem(storageKey))); } catch { return empty(); }
-  });
+  const cached = useRef(null);
+  if (!cached.current || cached.current.key !== storageKey) {
+    cached.current = {key: storageKey, ...readCachedState(storageKey)};
+  }
+  const initial = cached.current;
+  const [state, setState] = useState(initial.state);
   const [editGeneration, setGeneration] = useState(0);
-  const [db, setDb] = useState({dbRevision: null, savedGen: null});
+  const [db, setDb] = useState({
+    dbRevision: null,
+    savedGen: null,
+    loading: true,
+  });
   const [busy, setBusy] = useState(false);
+  const [garageStatus, setGarageStatus] = useState(
+    /** @type {GarageStatus} */ (initial.hasCars ? 'ready' : 'loading'),
+  );
+  const [garageError, setGarageError] = useState(/** @type {string|null} */ (null));
+  const [hydrateMeta, setHydrateMeta] = useState(null);
   const latest = useRef();
   latest.current = {state, editGeneration};
+  const savedGenRef = useRef(/** @type {number|null} */ (null));
   // An old hydration response must not overwrite edits or a later delete/inspect acknowledgement.
   const epoch = useRef(0);
+  const hasUsableCache = useRef(initial.hasCars);
 
-  useEffect(() => {
+  const runHydrate = useCallback(async () => {
     const path = localOwner ? '/workspace' : !session && workspaceId ? apiPathForWorkspace(workspaceId) : null;
-    if (!path) return;
+    if (!path) {
+      setDb((s) => ({...s, loading: false}));
+      setGarageStatus(hasUsableCache.current ? 'ready' : (latest.current.state.cars?.length ? 'ready' : 'empty'));
+      return;
+    }
     const label = localOwner ? 'Your account garage' : `Workspace ${workspaceId}`;
     const started = epoch.current;
-    let active = true;
-    const current = () => active && epoch.current === started;
-    async function hydrate() {
-      try {
-        try { if (JSON.parse(localStorage.getItem(storageKey))?.cars?.length) return; } catch { /* use server copy */ }
-        setDb((s) => ({...s, loading: true}));
-        const r = await fetch(apiBase + path, localOwner ? localAccountRequestInit() : undefined);
-        if (r.status === 401 && localOwner) { if (current()) onSessionExpired?.(); return; }
-        if (!r.ok) throw Error(`HTTP ${r.status}`);
-        const d = await r.json();
-        if (!current()) return;
-        if (!d.state) { setDb({dbRevision: null, savedGen: null, noServerCopy: true}); return; }
-        const validated = ingest(empty(), d.state);
-        let cached = false;
-        try { localStorage.setItem(storageKey, JSON.stringify(validated)); cached = true; } catch { /* keep memory copy */ }
-        setState(validated);
-        setGeneration(0);
-        setDb({dbRevision: d.revision ?? null, savedGen: 0});
-        setNotice(cached
-          ? `${label} loaded from PostgreSQL${localOwner ? '' : ' (local untouched)'}.`
-          : `${label} loaded from PostgreSQL into memory — browser storage quota exceeded; use Save to PostgreSQL / private backup.`);
-      } catch (e) {
-        if (current()) setNotice(`${label} load failed: ${e.message}`);
-      } finally {
-        if (active) setDb((s) => s.loading ? {...s, loading: false} : s);
-      }
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const lsHit = hasUsableCache.current;
+    const localSnapshot = latest.current.state;
+    const localGen = latest.current.editGeneration;
+    const dirtyLocal = localGen > 0 && localGen !== savedGenRef.current;
+    if (!lsHit && !dirtyLocal) {
+      setGarageStatus('loading');
+      setGarageError(null);
     }
-    hydrate();
+    setDb((s) => ({...s, loading: true}));
+    try {
+      const r = await fetch(apiBase + path, localOwner ? localAccountRequestInit() : undefined);
+      if (r.status === 401 && localOwner) {
+        if (epoch.current === started) onSessionExpired?.();
+        return;
+      }
+      if (!r.ok) throw Error(`HTTP ${r.status}`);
+      const bodyText = await r.text();
+      const bytes = bodyText.length;
+      const d = JSON.parse(bodyText);
+      if (epoch.current !== started) return;
+      if (!d.state) {
+        setDb({dbRevision: null, savedGen: null, noServerCopy: true, loading: false});
+        savedGenRef.current = null;
+        if (!hasUsableCache.current && !latest.current.state.cars?.length) {
+          setState(empty());
+          setGarageStatus('empty');
+        } else {
+          setGarageStatus(latest.current.state.cars?.length ? 'ready' : 'empty');
+        }
+        setHydrateMeta({
+          ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+          bytes,
+          lsHit,
+          quotaCached: false,
+          noServerCopy: true,
+        });
+        return;
+      }
+      const validated = ingest(empty(), d.state);
+      const localDiffers = stableStringify(localSnapshot) !== stableStringify(validated);
+      // Always fetch PG, but never clobber unsaved browser work or a cold LS
+      // working copy that still differs from the server revision.
+      if (localDiffers && (dirtyLocal || lsHit)) {
+        setDb({dbRevision: d.revision ?? null, savedGen: null, loading: false});
+        savedGenRef.current = null;
+        setGarageError(null);
+        setGarageStatus(localSnapshot.cars?.length ? 'ready' : 'empty');
+        setHydrateMeta({
+          ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+          bytes,
+          lsHit,
+          quotaCached: false,
+          keptLocal: true,
+          cars: localSnapshot.cars?.length ?? 0,
+        });
+        setNotice(`${label} differs from the browser working copy — kept local unsaved work. Save to PostgreSQL to publish.`);
+        return;
+      }
+      // PG-authoritative workspaces: skip full-payload LS writes that clearly
+      // exceed the browser-cache budget instead of repeatedly quota-failing.
+      const cache = cacheWorkspaceLocally(storageKey, validated);
+      const quotaCached = cache.ok;
+      // Usable optimistic recovery only when the full payload was cached.
+      hasUsableCache.current = quotaCached && validated.cars.length > 0;
+      setState(validated);
+      setGeneration(0);
+      savedGenRef.current = 0;
+      setDb({dbRevision: d.revision ?? null, savedGen: 0, loading: false});
+      setGarageError(null);
+      setGarageStatus(validated.cars.length > 0 ? 'ready' : 'empty');
+      const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+      setHydrateMeta({
+        ms,
+        bytes,
+        lsHit,
+        quotaCached,
+        cacheSkipped: cache.skipped,
+        cacheReason: cache.reason,
+        cacheBytes: cache.bytes,
+        cars: validated.cars.length,
+      });
+      if (quotaCached) {
+        setNotice(`${label} loaded from PostgreSQL${localOwner ? '' : ' (local untouched)'}.`);
+      } else if (cache.skipped && cache.reason === 'over_budget') {
+        setNotice(`${label} loaded from PostgreSQL into memory — workspace exceeds browser-cache budget (${cache.bytes} B); use Save to PostgreSQL / private backup.`);
+      } else {
+        setNotice(`${label} loaded from PostgreSQL into memory — browser storage quota exceeded; use Save to PostgreSQL / private backup.`);
+      }
+    } catch (e) {
+      if (epoch.current !== started) return;
+      const message = e?.message || String(e);
+      setDb((s) => ({...s, loading: false}));
+      if (hasUsableCache.current || latest.current.state.cars?.length) {
+        setGarageStatus('ready');
+        setGarageError(null);
+        setNotice(`${label} load failed (kept browser copy): ${message}`);
+      } else {
+        setGarageStatus('error');
+        setGarageError(message);
+        setNotice(`${label} load failed: ${message}`);
+      }
+      setHydrateMeta({
+        ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+        bytes: null,
+        lsHit,
+        quotaCached: false,
+        error: message,
+      });
+    }
+  }, [apiBase, localOwner, workspaceId, storageKey, session, onSessionExpired, setNotice]);
+
+  useEffect(() => {
+    const started = epoch.current;
+    let active = true;
+    (async () => {
+      await runHydrate();
+      if (!active || epoch.current !== started) return;
+    })();
     return () => { active = false; };
-  }, [session, workspaceId, storageKey, localOwner, apiBase, onSessionExpired, setNotice]);
+  }, [runHydrate]);
 
   function commit(next) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+    const cache = cacheWorkspaceLocally(storageKey, next);
+    const hasCars = Array.isArray(next?.cars) && next.cars.length > 0;
+    // Usable browser recovery only when the full payload was actually cached.
+    hasUsableCache.current = cache.ok && hasCars;
+    if (cache.ok) {
       setNotice('Saved locally.');
-    } catch (e) {
-      if (!workspaceId && !localOwner) { setNotice(`Storage failed: ${e.message}`); return false; }
-      setNotice(`Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON. ${e.message}`);
+    } else if (!workspaceId && !localOwner) {
+      setNotice(`Storage failed: browser cache ${cache.reason || 'unavailable'}.`);
+      return false;
+    } else if (cache.skipped && cache.reason === 'over_budget') {
+      setNotice(`Kept in memory — workspace exceeds browser-cache budget (${cache.bytes} B). Persist with Save to PostgreSQL or Backup JSON.`);
+    } else {
+      setNotice('Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON.');
     }
     epoch.current++;
     setState(next);
     setGeneration((g) => g + 1);
+    setGarageStatus(Array.isArray(next?.cars) && next.cars.length > 0 ? 'ready' : 'empty');
     return true;
   }
 
@@ -71,6 +207,9 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     if (remoteState !== undefined) {
       const {state: workingCopy, editGeneration: gen} = latest.current;
       update.savedGen = remoteState && stableStringify(remoteState) === stableStringify(workingCopy) ? gen : null;
+      savedGenRef.current = update.savedGen ?? null;
+    } else if (Object.prototype.hasOwnProperty.call(update, 'savedGen')) {
+      savedGenRef.current = update.savedGen ?? null;
     }
     setDb((current) => ({...current, loading: false, ...update}));
   }
@@ -80,6 +219,21 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     setNotice('Server garage deleted. The working copy is still available in this browser.');
   }
 
-  return {state, commit, chip: saveStatusChip({...db, dirty: db.savedGen !== editGeneration}),
-    database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted}};
+  function retryHydrate() {
+    epoch.current++;
+    setGarageError(null);
+    if (!hasUsableCache.current && !latest.current.state.cars?.length) setGarageStatus('loading');
+    return runHydrate();
+  }
+
+  return {
+    state,
+    commit,
+    chip: saveStatusChip({...db, dirty: db.savedGen !== editGeneration}),
+    database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted},
+    garageStatus,
+    garageError,
+    retryHydrate,
+    hydrateMeta,
+  };
 }

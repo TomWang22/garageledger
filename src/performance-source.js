@@ -84,19 +84,36 @@ export function readImportedPerformance(car, {catalog} = {}) {
   let source = 'none';
   let sourceLabel = 'No imported performance';
   let capturedAt = null;
+  const speedResolution = tracker?.speed_resolution ?? null;
   if (hasTrackerStats || positiveRank(tracker?.rank) != null) {
     source = 'tracker';
-    sourceLabel = 'Imported tracker performance';
+    sourceLabel = 'A9Garage card · displayed column';
     capturedAt = tracker?.capturedAt ?? tracker?.captured_at ?? null;
   } else if (manualRank != null) {
     source = 'manualRank';
     sourceLabel = 'Imported rank (manualRank)';
+  }
+  const parts = [sourceLabel];
+  if (capturedAt) parts.push(`captured ${capturedAt}`);
+  if (source === 'tracker' && manualRank != null) parts.push('rank from manualRank');
+  parts.push('independent of draft configuration');
+  parts.push('ASEC/A9Garage catalog endpoints are not personal live performance');
+  if (
+    speedResolution
+    && speedResolution.displayed_label
+    && String(speedResolution.displayed_label).toLowerCase().includes('km')
+    && speedResolution.numerical_unit === 'mph'
+    && !speedResolution.ambiguous
+  ) {
+    parts.push('speed resolved as mph (card labeled km/h)');
   }
   return Object.freeze({
     ...stats,
     source,
     sourceLabel,
     capturedAt,
+    speedResolution,
+    disclosure: `${parts.join(' · ')}.`,
     hasValues: STAT_KEYS.some((key) => finiteOrNull(stats[key]) != null),
   });
 }
@@ -326,10 +343,13 @@ export function performanceDisplayForMode(mode, {
           nitro: imported.nitro,
         },
         rank: imported.rank,
-        disclosure: `${imported.sourceLabel}${imported.capturedAt ? ` · captured ${imported.capturedAt}` : ''}. Retained independently of configuration changes.`,
+        disclosure: imported.disclosure
+          || `${imported.sourceLabel}${imported.capturedAt ? ` · captured ${imported.capturedAt}` : ''}. Retained independently of configuration changes.`,
         editable: false,
         channel: 'imported',
         source: imported.source,
+        capturedAt: imported.capturedAt,
+        speedResolution: imported.speedResolution,
       });
     }
     case 'manual': {

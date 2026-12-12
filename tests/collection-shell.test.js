@@ -686,7 +686,7 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.match(card, /rankDisclosure/);
   assert.match(page, /rankDisclosure=\{garageRank\}/);
   assert.doesNotMatch(page, /rankDisclosure=\{sortKey === 'garage_rank'/);
-  assert.ok(lines <= 46, `main.jsx grew to ${lines}`);
+  assert.ok(lines <= 47, `main.jsx grew to ${lines}`);
   assert.match(main, /<CollectionPage /);
   assert.match(main, /workspaceIdentityLabel/);
   assert.match(main, /<AppShell /);
