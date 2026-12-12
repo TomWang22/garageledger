@@ -575,6 +575,7 @@ export function SaveConfirmation({
           <li>Reference profile (Advanced): {starsText(changes.profile.before)} → {starsText(changes.profile.after)}</li>
         ) : null}
         {changes.changed ? null : <li>No configuration changes.</li>}
+        {manualChanged ? <li>Manual performance: save user-entered values (independent of observations).</li> : null}
       </ul>
       <label className="config-write cb-freshness">
         <input type="checkbox" checked={record} disabled={!canRecord} onChange={(event) => onRecord(event.target.checked)} />{' '}
@@ -594,6 +595,11 @@ export function SaveConfirmation({
           : 'Observations will not be recorded.'}
         {!record && observation.edited ? ' Your edited observed values will not be saved.' : ''}
         {!record && staleSavedObservation ? ' Your saved observation will be kept but marked stale.' : ''}
+        {manualChanged
+          ? (record
+            ? ' Manual performance will also be saved in its own channel.'
+            : ' Manual performance will be saved without requiring in-game confirmation.')
+          : ''}
       </p>
       <div className="cb-save-buttons">
         <button type="button" onClick={onBack}>Back to editing</button>

@@ -132,3 +132,68 @@ test('confirmCustomBuildWithPerformance manual save writes manual_performance on
   assert.equal(car.raw.manual_performance.rank, 3010);
   assert.equal(car.current, null);
 });
+
+test('manual-only save without parts change persists manual_performance', () => {
+  const parts = Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((attribute) => [
+    attribute,
+    {stage: 12, common: 8, rare: 4, epic: 1},
+  ]));
+  let state = carState();
+  state.cars[0].parts = parts;
+  state.cars[0].raw.upgStar = 5;
+  state = confirmCustomBuildWithPerformance({
+    state,
+    carId: 'kimera-evo37',
+    partsDraft: {parts, profile: 5, ownedStars: 5},
+    observationDraft: null,
+    performanceMode: 'manual',
+    manualValues: parseManualPerformanceText({
+      rank: '3010',
+      top_speed_mph: '',
+      acceleration: '',
+      handling: '',
+      nitro: '',
+    }),
+  });
+  assert.equal(state.cars[0].raw.manual_performance.rank, 3010);
+  assert.equal(state.cars[0].raw.manualRank, 3064);
+  assert.equal(state.cars[0].current, null);
+});
+
+test('manual mode plus in-game confirmation writes both channels', () => {
+  const parts = Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((attribute) => [
+    attribute,
+    {stage: 12, common: 8, rare: 4, epic: 1},
+  ]));
+  let state = carState();
+  state.cars[0].parts = parts;
+  state.cars[0].raw.upgStar = 5;
+  state = confirmCustomBuildWithPerformance({
+    state,
+    carId: 'kimera-evo37',
+    partsDraft: {parts, profile: 5, ownedStars: 5},
+    observationDraft: {
+      rank: 2999,
+      top_speed_mph: 183,
+      acceleration: null,
+      handling: null,
+      nitro: null,
+      freshnessConfirmed: true,
+    },
+    performanceMode: 'manual',
+    manualValues: parseManualPerformanceText({
+      rank: '3010',
+      top_speed_mph: '184.1',
+      acceleration: '',
+      handling: '',
+      nitro: '',
+    }),
+    recordInGameConfirmation: true,
+  });
+  const car = state.cars[0];
+  assert.equal(car.raw.manual_performance.rank, 3010);
+  assert.equal(car.raw.manual_performance.top_speed_mph, 184.1);
+  assert.equal(car.current?.rank, 2999);
+  assert.equal(car.raw.manualRank, 3064);
+  assert.equal(savePersistencePlan('manual', {recordInGameConfirmation: true}).writesManualPerformance, true);
+});

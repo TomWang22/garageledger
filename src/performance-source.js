@@ -157,16 +157,19 @@ export function manualPerformanceTextFromValues(values) {
  */
 export function savePersistencePlan(mode, {recordInGameConfirmation = false} = {}) {
   const normalized = normalizePerformanceMode(mode);
+  const writesManual = normalized === 'manual';
   if (recordInGameConfirmation) {
     return Object.freeze({
       mode: normalized,
       confirmMode: 'parts_and_stats',
       writesParts: true,
-      writesManualPerformance: false,
+      writesManualPerformance: writesManual,
       writesObservation: true,
       overwritesImported: false,
       overwritesCalculatedIntoStorage: false,
-      note: 'Parts plus in-game confirmation observation (draft). Calculated preview is not stored.',
+      note: writesManual
+        ? 'Parts plus in-game confirmation observation and user-entered manual_performance. Channels stay separate.'
+        : 'Parts plus in-game confirmation observation (draft). Calculated preview is not stored.',
     });
   }
   switch (normalized) {
@@ -201,7 +204,7 @@ export function savePersistencePlan(mode, {recordInGameConfirmation = false} = {
         writesObservation: false,
         overwritesImported: false,
         overwritesCalculatedIntoStorage: false,
-        note: 'Parts plus user-entered manual_performance. No in-game observation declaration.',
+        note: 'Parts (when changed) plus user-entered manual_performance. No in-game observation declaration required.',
       });
     default: {
       const unreachable = /** @type {never} */ (normalized);
@@ -257,22 +260,32 @@ export function confirmCustomBuildWithPerformance({
   recordInGameConfirmation = false,
 }) {
   const plan = savePersistencePlan(performanceMode, {recordInGameConfirmation});
+  let next = state;
   if (plan.confirmMode === 'parts_and_stats') {
-    return confirmCustomBuild({
+    next = confirmCustomBuild({
       state,
       carId,
       partsDraft,
       observationDraft,
       mode: 'parts_and_stats',
     });
+  } else {
+    try {
+      next = confirmCustomBuild({
+        state,
+        carId,
+        partsDraft,
+        observationDraft,
+        mode: 'parts_only',
+      });
+    } catch (error) {
+      // Manual-only (or empty) saves: parts_only refuses unchanged parts.
+      if (!(plan.writesManualPerformance && error?.message === 'No configuration changes to record')) {
+        throw error;
+      }
+      next = state;
+    }
   }
-  let next = confirmCustomBuild({
-    state,
-    carId,
-    partsDraft,
-    observationDraft,
-    mode: 'parts_only',
-  });
   if (plan.writesManualPerformance) {
     next = writeManualPerformance(next, carId, manualValues);
   }
