@@ -11,6 +11,8 @@ import {
   observedGap,
 } from './custom-build-view.js';
 import {metrics} from './model.js';
+import {PERFORMANCE_MODES} from './performance-source.js';
+import {referenceRankReasonText} from './reference-rank.js';
 
 const PRECISION = Object.fromEntries(metrics.map(([key, , precision]) => [key, precision]));
 const ATTRIBUTES = Object.keys(STAT_KEY_BY_ATTRIBUTE);
@@ -213,6 +215,110 @@ function buildCell(build, key) {
   return buildStatText(build);
 }
 
+const MODE_LABELS = {
+  calculated: 'Calculated',
+  imported: 'Imported',
+  manual: 'Manual',
+};
+
+/** Display mode is independent of catalog policy. Switching modes does not write. */
+export function PerformanceSourceSection({mode, onChange, importedSummary, manualEditor}) {
+  return (
+    <section className="cb-perf-source" aria-label="Performance source">
+      <h3>Performance source</h3>
+      <div className="cb-status-chips" role="radiogroup" aria-label="Performance source mode">
+        {PERFORMANCE_MODES.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            className={mode === value ? 'primary' : undefined}
+            onClick={() => onChange(value)}
+          >
+            {MODE_LABELS[value]}
+          </button>
+        ))}
+      </div>
+      <p className="muted cb-perf-source-note">
+        Catalog policy stays separate. Calculated is a Custom Build preview only — not Collection/Auto/Compare rank.
+        Imported values are retained independently. Manual entry does not require an in-game observation declaration.
+        Optional in-game confirmation remains a separate attestation on save.
+      </p>
+      {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
+      {mode === 'manual' ? manualEditor : null}
+    </section>
+  );
+}
+
+export function ReferenceRankSection({rank}) {
+  if (!rank) return null;
+  if (rank.status === 'withheld') {
+    return (
+      <section className="cb-ref-rank" aria-label="Reference-calculated rank" data-status="withheld">
+        <h3>Reference-calculated rank</h3>
+        <p className="muted">
+          {rank.invalid_configuration ? 'Invalid configuration for A9Garage reference rank.' : 'Reference rank unavailable.'}
+        </p>
+        <ul className="cb-ref-rank-reasons">
+          {rank.reasons.map((reason) => (
+            <li key={reason}>{referenceRankReasonText(reason)}</li>
+          ))}
+        </ul>
+        {rank.conflicts?.length ? (
+          <ul className="cb-conflicts">
+            {rank.conflicts.map((conflict) => (
+              <li key={`${conflict.attribute}.${conflict.kind}.${conflict.code}`}>
+                {ATTRIBUTE_LABELS[conflict.attribute] || conflict.attribute} {conflict.kind}: installed {conflict.installed}
+                {conflict.limit != null ? ` · unlock/cap ${conflict.limit}` : ''}
+                {conflict.stage != null ? ` at stage ${conflict.stage}` : ''}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="muted">{rank.disclosure}</p>
+      </section>
+    );
+  }
+  return (
+    <section className="cb-ref-rank" aria-label="Reference-calculated rank" data-status="calculated">
+      <h3>Reference-calculated rank</h3>
+      <dl className="cb-ref-rank-totals">
+        <div><dt>Build rank</dt><dd>{rank.predicted_rank}</dd></div>
+        <div><dt>Gold-max target</dt><dd>{rank.target_rank ?? '—'}</dd></div>
+        <div><dt>Remaining rank gain</dt><dd>{rank.remaining_rank_gain ?? '—'}</dd></div>
+      </dl>
+      <div className="compare-scroll">
+        <table className="config-compare">
+          <thead>
+            <tr>
+              <th>Attribute</th>
+              <th>Per-EIP rank</th>
+              <th>Installed EIP rank</th>
+              <th>Remaining EIP rank</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.keys(ATTRIBUTE_LABELS).map((attribute) => {
+              const per = rank.per_eip?.[attribute];
+              const installed = rank.installed_rank?.[attribute];
+              return (
+                <tr key={attribute}>
+                  <th scope="row">{ATTRIBUTE_LABELS[attribute]}</th>
+                  <td>{per ? `+${per.value}` : '—'}</td>
+                  <td>{installed ? installed.epic_installed_rank : '—'}</td>
+                  <td>{installed ? installed.epic_remaining_rank : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">{rank.disclosure} · rank_validated unset.</p>
+    </section>
+  );
+}
+
 /** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */
 export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
   const first = rows[0];
@@ -223,7 +329,7 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
       <h3>Build performance</h3>
       <label className="config-write">
         <input type="checkbox" checked={estimateOn} onChange={(event) => onEstimateToggle(event.target.checked)} />{' '}
-        Show experimental estimate (off by default)
+        Show optional approximate intermediate performance (off by default)
       </label>
       <div className="compare-scroll">
         <table className="config-compare cb-performance-table">
@@ -429,10 +535,11 @@ function observedSummary(values) {
  */
 export function SaveConfirmation({
   changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
+  manualChanged = false,
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = observation.ok && observation.hasValue;
-  const canConfirm = changes.changed || record;
+  const canConfirm = changes.changed || record || manualChanged;
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
       <h3>Save configuration?</h3>
@@ -468,6 +575,7 @@ export function SaveConfirmation({
           <li>Reference profile (Advanced): {starsText(changes.profile.before)} → {starsText(changes.profile.after)}</li>
         ) : null}
         {changes.changed ? null : <li>No configuration changes.</li>}
+        {manualChanged ? <li>Manual performance: save user-entered values (independent of observations).</li> : null}
       </ul>
       <label className="config-write cb-freshness">
         <input type="checkbox" checked={record} disabled={!canRecord} onChange={(event) => onRecord(event.target.checked)} />{' '}
@@ -487,6 +595,11 @@ export function SaveConfirmation({
           : 'Observations will not be recorded.'}
         {!record && observation.edited ? ' Your edited observed values will not be saved.' : ''}
         {!record && staleSavedObservation ? ' Your saved observation will be kept but marked stale.' : ''}
+        {manualChanged
+          ? (record
+            ? ' Manual performance will also be saved in its own channel.'
+            : ' Manual performance will be saved without requiring in-game confirmation.')
+          : ''}
       </p>
       <div className="cb-save-buttons">
         <button type="button" onClick={onBack}>Back to editing</button>

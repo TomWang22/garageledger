@@ -226,7 +226,7 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
 
   await test.step('Performance endpoints are labeled; estimate off; observations collapsed with a disclosed source', async () => {
     const performance = dialog.getByRole('region', {name: 'Build performance'});
-    await expect(performance.getByLabel('Show experimental estimate (off by default)')).not.toBeChecked();
+    await expect(performance.getByLabel('Show optional approximate intermediate performance (off by default)')).not.toBeChecked();
     await expect(performance.locator('.cb-estimate-note')).toHaveCount(0);
     await expect(performance.locator('tr[data-perf="top_speed"] td').nth(2)).toHaveText('Unknown');
     // Zero EIP slots keep the EIP row N/A, but build performance stays Unknown
@@ -343,7 +343,8 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   for (const attribute of METRICS) {
     expect(await ui.eip(attribute).evaluate((row) => row.scrollWidth <= row.clientWidth), attribute).toBe(true);
   }
-  expect(await dialog.locator('.cb-status-chips').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  expect(await dialog.getByLabel('Upgrade status options').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  expect(await dialog.getByLabel('Performance source mode').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   await capture(page, '07-mobile-primary-top');
   await captureFullSheet(page, '00-mobile-full-hierarchy');
   await expectPinnedFooter(dialog);
