@@ -259,7 +259,7 @@ test('build performance labels endpoints as endpoints and leaves the build stat 
   assert.match(speed.textContent, /191\.9/);
   assert.match(speed.textContent, /195\.1/);
   assert.match(perf.querySelector('tr[data-perf="acceleration"]').textContent, /N\/A/);
-  const toggle = [...perf.querySelectorAll('label')].find((l) => /optional approximate intermediate performance/i.test(l.textContent)).querySelector('input');
+  const toggle = [...perf.querySelectorAll('label')].find((l) => /planning estimates for partial EIP/i.test(l.textContent)).querySelector('input');
   assert.equal(toggle.checked, false, 'estimate off by default');
   assert.equal(perf.querySelector('.cb-estimate-note'), null);
 });
@@ -267,11 +267,11 @@ test('build performance labels endpoints as endpoints and leaves the build stat 
 test('estimate is OFF by default, labeled when shown, and never writes into observed fields', (t) => {
   const ui = mount(t);
   const perf = ui.find('[aria-label="Build performance"]');
-  const toggle = [...perf.querySelectorAll('label')].find((l) => /optional approximate intermediate performance/i.test(l.textContent)).querySelector('input');
+  const toggle = [...perf.querySelectorAll('label')].find((l) => /planning estimates for partial EIP/i.test(l.textContent)).querySelector('input');
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
   act(() => toggle.click());
-  assert.match(perf.querySelector('.cb-estimate-note').textContent, /equal-increment assumption/);
+  assert.match(perf.querySelector('.cb-estimate-note').textContent, /Planning estimate|equal-increment/i);
   const speed = perf.querySelector('tr[data-perf="top_speed"]');
   assert.match(speed.textContent, /~194\.74/);
   assert.match(speed.textContent, /0\.4/);
