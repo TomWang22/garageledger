@@ -1,0 +1,347 @@
+/**
+ * Custom Build performance display modes.
+ *
+ * Catalog policy (merged_strict / asec_only / a9_only) stays separate from the
+ * performance source mode. Calculated previews never overwrite imported or
+ * manual channels. Manual entry does not require in-game observation.
+ * Optional in-game confirmation remains an evidence status, not a mode.
+ */
+import {replaceOwnershipRaw} from './blueprint-inventory.js';
+import {candidateFields} from './display-capture.js';
+import {confirmCustomBuild, prefillObservationDraft} from './custom-build-observation.js';
+
+export const PERFORMANCE_MODES = Object.freeze(['calculated', 'imported', 'manual']);
+
+const STAT_KEYS = Object.freeze(['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro']);
+
+const clone = (value) => JSON.parse(JSON.stringify(value ?? null));
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function positiveRank(value) {
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export function normalizePerformanceMode(value) {
+  switch (value) {
+    case 'calculated':
+    case 'imported':
+    case 'manual':
+      return value;
+    default:
+      return 'calculated';
+  }
+}
+
+export function emptyManualPerformance() {
+  return Object.freeze({
+    rank: null,
+    top_speed_mph: null,
+    acceleration: null,
+    handling: null,
+    nitro: null,
+  });
+}
+
+/** Read the user-entered manual performance channel (not observations). */
+export function readManualPerformance(car) {
+  const stored = car?.raw?.manual_performance;
+  if (!isObject(stored)) return emptyManualPerformance();
+  return Object.freeze({
+    rank: positiveRank(stored.rank),
+    top_speed_mph: finiteOrNull(stored.top_speed_mph),
+    acceleration: finiteOrNull(stored.acceleration),
+    handling: finiteOrNull(stored.handling),
+    nitro: finiteOrNull(stored.nitro),
+  });
+}
+
+export function manualPerformanceHasValues(manual) {
+  return STAT_KEYS.some((key) => finiteOrNull(manual?.[key]) != null);
+}
+
+/**
+ * Historical imported tracker / manualRank channel. Independent of the draft
+ * configuration. Never invents numbers from calculated previews.
+ */
+export function readImportedPerformance(car, {catalog} = {}) {
+  const tracker = candidateFields(car, {catalog});
+  const manualRank = positiveRank(car?.raw?.manualRank);
+  const stats = {
+    rank: positiveRank(tracker?.rank) ?? manualRank,
+    top_speed_mph: finiteOrNull(tracker?.top_speed_mph),
+    acceleration: finiteOrNull(tracker?.acceleration),
+    handling: finiteOrNull(tracker?.handling),
+    nitro: finiteOrNull(tracker?.nitro),
+  };
+  const hasTrackerStats = STAT_KEYS.some((key) => key !== 'rank' && finiteOrNull(tracker?.[key]) != null);
+  let source = 'none';
+  let sourceLabel = 'No imported performance';
+  let capturedAt = null;
+  if (hasTrackerStats || positiveRank(tracker?.rank) != null) {
+    source = 'tracker';
+    sourceLabel = 'Imported tracker performance';
+    capturedAt = tracker?.capturedAt ?? tracker?.captured_at ?? null;
+  } else if (manualRank != null) {
+    source = 'manualRank';
+    sourceLabel = 'Imported rank (manualRank)';
+  }
+  return Object.freeze({
+    ...stats,
+    source,
+    sourceLabel,
+    capturedAt,
+    hasValues: STAT_KEYS.some((key) => finiteOrNull(stats[key]) != null),
+  });
+}
+
+/**
+ * Parse manual text fields. Blank stays null (unknown) — never coerced to 0.
+ */
+export function parseManualPerformanceText(text) {
+  const values = emptyManualPerformance();
+  const errors = {};
+  const mutable = {...values};
+  for (const key of STAT_KEYS) {
+    const raw = String(text?.[key] ?? '').trim();
+    if (raw === '') {
+      mutable[key] = null;
+      continue;
+    }
+    const n = Number(raw);
+    if (key === 'rank') {
+      if (!Number.isInteger(n) || n <= 0) {
+        errors[key] = 'Whole number > 0';
+        mutable[key] = null;
+        continue;
+      }
+      mutable[key] = n;
+      continue;
+    }
+    if (!Number.isFinite(n) || n <= 0) {
+      errors[key] = 'Number > 0';
+      mutable[key] = null;
+      continue;
+    }
+    mutable[key] = n;
+  }
+  return {
+    values: Object.freeze(mutable),
+    errors,
+    ok: Object.keys(errors).length === 0,
+    hasValue: STAT_KEYS.some((key) => mutable[key] != null),
+  };
+}
+
+export function manualPerformanceTextFromValues(values) {
+  return Object.fromEntries(STAT_KEYS.map((key) => {
+    const value = values?.[key];
+    return [key, value == null ? '' : String(value)];
+  }));
+}
+
+/**
+ * What Save configuration persists for each performance mode.
+ *
+ * - calculated: parts (+ owned stars / profile) only. Preview numbers are not stored.
+ * - imported: parts only. Imported channel is never rewritten by this save path.
+ * - manual: parts + raw.manual_performance user-entered channel (no observation).
+ * - optional in-game confirmation: still parts_and_stats via confirmCustomBuild when
+ *   the operator explicitly attests freshness (unchanged PR #48/#52 path).
+ */
+export function savePersistencePlan(mode, {recordInGameConfirmation = false} = {}) {
+  const normalized = normalizePerformanceMode(mode);
+  if (recordInGameConfirmation) {
+    return Object.freeze({
+      mode: normalized,
+      confirmMode: 'parts_and_stats',
+      writesParts: true,
+      writesManualPerformance: false,
+      writesObservation: true,
+      overwritesImported: false,
+      overwritesCalculatedIntoStorage: false,
+      note: 'Parts plus in-game confirmation observation (draft). Calculated preview is not stored.',
+    });
+  }
+  switch (normalized) {
+    case 'calculated':
+      return Object.freeze({
+        mode: 'calculated',
+        confirmMode: 'parts_only',
+        writesParts: true,
+        writesManualPerformance: false,
+        writesObservation: false,
+        overwritesImported: false,
+        overwritesCalculatedIntoStorage: false,
+        note: 'Parts only. Calculated rank/stats are preview-only and are not persisted.',
+      });
+    case 'imported':
+      return Object.freeze({
+        mode: 'imported',
+        confirmMode: 'parts_only',
+        writesParts: true,
+        writesManualPerformance: false,
+        writesObservation: false,
+        overwritesImported: false,
+        overwritesCalculatedIntoStorage: false,
+        note: 'Parts only. Imported tracker/manualRank values are retained unchanged.',
+      });
+    case 'manual':
+      return Object.freeze({
+        mode: 'manual',
+        confirmMode: 'parts_and_manual',
+        writesParts: true,
+        writesManualPerformance: true,
+        writesObservation: false,
+        overwritesImported: false,
+        overwritesCalculatedIntoStorage: false,
+        note: 'Parts plus user-entered manual_performance. No in-game observation declaration.',
+      });
+    default: {
+      const unreachable = /** @type {never} */ (normalized);
+      throw new Error(`Unhandled performance mode: ${unreachable}`);
+    }
+  }
+}
+
+function findCar(state, carId) {
+  return state.cars.find((car) => car.raw.carId === carId && car.active) ?? null;
+}
+
+/**
+ * Persist user-entered manual performance without touching observations or
+ * imported manualRank / tracker captures.
+ */
+export function writeManualPerformance(state, carId, values) {
+  const car = findCar(state, carId);
+  if (!car) throw new Error('Car unavailable');
+  const parsed = isObject(values) && !('ok' in values)
+    ? {ok: true, values, hasValue: manualPerformanceHasValues(values)}
+    : values;
+  if (!parsed?.ok) throw new Error('Fix manual performance fields before saving.');
+  const next = clone(state);
+  const target = findCar(next, carId);
+  const payload = {
+    rank: positiveRank(parsed.values.rank),
+    top_speed_mph: finiteOrNull(parsed.values.top_speed_mph),
+    acceleration: finiteOrNull(parsed.values.acceleration),
+    handling: finiteOrNull(parsed.values.handling),
+    nitro: finiteOrNull(parsed.values.nitro),
+    source: 'user_entered',
+    updated_at: new Date().toISOString(),
+  };
+  replaceOwnershipRaw(target, {
+    ...target.raw,
+    manual_performance: payload,
+  });
+  return next;
+}
+
+/**
+ * Custom Build save for performance modes. Mode switching / Cancel must call
+ * nothing here — only explicit Save configuration.
+ */
+export function confirmCustomBuildWithPerformance({
+  state,
+  carId,
+  partsDraft,
+  observationDraft,
+  performanceMode,
+  manualValues,
+  recordInGameConfirmation = false,
+}) {
+  const plan = savePersistencePlan(performanceMode, {recordInGameConfirmation});
+  if (plan.confirmMode === 'parts_and_stats') {
+    return confirmCustomBuild({
+      state,
+      carId,
+      partsDraft,
+      observationDraft,
+      mode: 'parts_and_stats',
+    });
+  }
+  let next = confirmCustomBuild({
+    state,
+    carId,
+    partsDraft,
+    observationDraft,
+    mode: 'parts_only',
+  });
+  if (plan.writesManualPerformance) {
+    next = writeManualPerformance(next, carId, manualValues);
+  }
+  return next;
+}
+
+/** Display bundle for the active mode. Never mutates storage. */
+export function performanceDisplayForMode(mode, {
+  car,
+  catalog,
+  calculatedStats = null,
+  calculatedRank = null,
+  calculatedDisclosure = null,
+} = {}) {
+  const normalized = normalizePerformanceMode(mode);
+  switch (normalized) {
+    case 'calculated':
+      return Object.freeze({
+        mode: 'calculated',
+        label: 'Calculated',
+        stats: calculatedStats,
+        rank: calculatedRank,
+        disclosure: calculatedDisclosure
+          || 'Derived from the selected upgrade configuration and catalog references. Not independently verified.',
+        editable: false,
+        channel: 'preview',
+      });
+    case 'imported': {
+      const imported = readImportedPerformance(car, {catalog});
+      return Object.freeze({
+        mode: 'imported',
+        label: 'Imported',
+        stats: {
+          rank: imported.rank,
+          top_speed_mph: imported.top_speed_mph,
+          acceleration: imported.acceleration,
+          handling: imported.handling,
+          nitro: imported.nitro,
+        },
+        rank: imported.rank,
+        disclosure: `${imported.sourceLabel}${imported.capturedAt ? ` · captured ${imported.capturedAt}` : ''}. Retained independently of configuration changes.`,
+        editable: false,
+        channel: 'imported',
+        source: imported.source,
+      });
+    }
+    case 'manual': {
+      const manual = readManualPerformance(car);
+      return Object.freeze({
+        mode: 'manual',
+        label: 'Manual',
+        stats: {...manual},
+        rank: manual.rank,
+        disclosure: 'User-entered values. Not an in-game confirmation unless separately attested.',
+        editable: true,
+        channel: 'manual_performance',
+      });
+    }
+    default: {
+      const unreachable = /** @type {never} */ (normalized);
+      throw new Error(`Unhandled performance mode: ${unreachable}`);
+    }
+  }
+}
+
+/** Prefill helper for manual text editors from saved manual channel or blank. */
+export function initialManualText(car) {
+  return manualPerformanceTextFromValues(readManualPerformance(car));
+}
+
+/** Re-export observation prefill for imported/current display without coupling UI imports. */
+export {prefillObservationDraft};
