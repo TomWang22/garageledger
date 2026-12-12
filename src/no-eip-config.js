@@ -3,8 +3,10 @@
  * Confirms max stage/common/rare installed and zero epic installed.
  * Applicable EIP slots may still be nonzero — distinct from zero installed.
  */
+import {goldMaxEpicBlockCode} from './gold-max-config.js';
+import {knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {scheduleMaxParts} from './schedule-parts.js';
 import {STOCK_PART_METRICS, STOCK_PART_KINDS, emptyStockParts} from './stock-config.js';
-import {maxPartsFromReference} from './gold-max-config.js';
 
 export const NO_EIP_OPERATOR_PROVENANCE = 'user_confirmed_no_eip_configuration';
 export const NO_EIP_ACCEPTANCE_PROVENANCE = 'acceptance_tooling_no_eip_configuration';
@@ -41,23 +43,23 @@ function maxStarsOf(car, ref) {
   return null;
 }
 
-/** Applicable epic slot counts from complete schedule (max slot per metric). */
+/**
+ * Applicable epic slots at max stars from the shared owned-star resolver.
+ * Null when the schedule is incomplete or any cap at max stars is unknown or in conflict.
+ */
 export function applicableEipSlotsFromReference(ref) {
-  if (!scheduleComplete(ref)) return null;
-  const rows = costRows(ref);
-  const out = Object.fromEntries(STOCK_PART_METRICS.map((m) => [m, 0]));
-  for (const r of rows) {
-    if (r.kind !== 'epic' || !STOCK_PART_METRICS.includes(r.metric)) continue;
-    if (!Number.isInteger(r.slot) || r.slot < 1) continue;
-    out[r.metric] = Math.max(out[r.metric], r.slot);
-  }
-  return out;
+  if (!scheduleComplete(ref) || goldMaxEpicBlockCode(ref)) return null;
+  return knownEpicCapsAt(ref, ref.max_stars ?? ref.raw?.max_stars);
 }
 
-/** Max stage/common/rare; epic installed forced to 0. */
+/**
+ * Max stage/common/rare; epic installed forced to 0. The no-EIP endpoint claims
+ * zero installed against known applicable caps, so a cap that is unknown or in
+ * conflict at max stars refuses the package.
+ */
 export function noEipPartsFromReference(ref) {
-  const base = maxPartsFromReference(ref);
-  if (!base) return null;
+  const base = scheduleMaxParts(ref);
+  if (!base || goldMaxEpicBlockCode(ref)) return null;
   const parts = emptyStockParts();
   for (const metric of STOCK_PART_METRICS) {
     parts[metric].stage = base[metric].stage;
@@ -122,9 +124,11 @@ export function noEipConfigurationEligibility(car, catalog = {}) {
     if (!scheduleComplete(ref)) reasons.push('incomplete_reference_schedule');
     if (!noEipStatsPresent(ref)) reasons.push('missing_no_eip_stats');
     if (ref.raw?.calculation_blocked) reasons.push('calculation_blocked');
+    const epicBlock = scheduleComplete(ref) ? goldMaxEpicBlockCode(ref) : null;
+    if (epicBlock) reasons.push(epicBlock);
     const expected = noEipPartsFromReference(ref);
-    if (!expected) reasons.push('cannot_derive_no_eip_parts');
-    else if (hasContradictoryNoEipParts(car.parts, ref) && !isNoEipPartsMatch(car.parts, ref)) {
+    if (!expected && !epicBlock) reasons.push('cannot_derive_no_eip_parts');
+    else if (expected && hasContradictoryNoEipParts(car.parts, ref) && !isNoEipPartsMatch(car.parts, ref)) {
       reasons.push('conflicting_installed_parts');
     }
   }

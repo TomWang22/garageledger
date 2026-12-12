@@ -15,6 +15,7 @@
  */
 import {maxPartsFromReference} from './gold-max-config.js';
 import {epicCapBlockReason, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {scheduleMaxParts} from './schedule-parts.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -167,10 +168,11 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       const maxStars = maxStarsOf(car, reference);
       const owned = ownedStars(car);
       if (!Number.isInteger(maxStars) || owned !== maxStars) return blocked('Requires owning max stars');
-      const parts = maxPartsFromReference(reference);
-      if (!parts) return blocked('Reference schedule incomplete');
+      if (!scheduleMaxParts(reference)) return blocked('Reference schedule incomplete');
       const epicReason = epicCapBlockReason(reference, owned);
       if (epicReason) return blocked(epicReason);
+      const parts = maxPartsFromReference(reference);
+      if (!parts) return blocked('Reference schedule incomplete');
       return ready(parts, maxStars, reference);
     }
     default: {

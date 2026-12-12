@@ -2,7 +2,9 @@
  * Explicit user-confirmed gold-max / standard-max installed configuration.
  * Tracker MAXED labels and owned=upg=max never authorize confirmation alone.
  */
-import {STOCK_PART_METRICS, STOCK_PART_KINDS, emptyStockParts} from './stock-config.js';
+import {epicCapBlockCode, knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {scheduleMaxParts} from './schedule-parts.js';
+import {STOCK_PART_METRICS, STOCK_PART_KINDS} from './stock-config.js';
 
 export const GOLD_MAX_OPERATOR_PROVENANCE = 'user_confirmed_gold_max_configuration';
 export const GOLD_MAX_ACCEPTANCE_PROVENANCE = 'acceptance_tooling_gold_max_configuration';
@@ -37,17 +39,32 @@ function starProfile(ref, stars) {
   return profiles?.[stars] || profiles?.[String(stars)] || null;
 }
 
-/** Max installed counts from a complete upgrade_costs schedule. Absent kinds → confirmed 0. */
+function refMaxStars(ref) {
+  if (Number.isInteger(ref?.max_stars)) return ref.max_stars;
+  if (Number.isInteger(ref?.raw?.max_stars)) return ref.raw.max_stars;
+  return null;
+}
+
+/**
+ * Why the full gold-max epic package cannot be written: epic caps at max stars
+ * are resolved by the shared owned-star resolver. Null when every cap is known.
+ */
+export function goldMaxEpicBlockCode(ref) {
+  const maxStars = refMaxStars(ref);
+  if (maxStars == null) return 'unknown_eip_limits';
+  return epicCapBlockCode(ref, maxStars);
+}
+
+/**
+ * Max installed counts: stage/common/rare from a complete upgrade_costs schedule
+ * (absent kinds → confirmed 0), epic from the resolver at max stars. Null when the
+ * schedule is incomplete or any epic cap at max stars is unknown or in conflict.
+ */
 export function maxPartsFromReference(ref) {
-  if (!scheduleComplete(ref)) return null;
-  const rows = costRows(ref);
-  const parts = emptyStockParts();
-  for (const r of rows) {
-    if (!STOCK_PART_METRICS.includes(r.metric)) continue;
-    if (!STOCK_PART_KINDS.includes(r.kind)) continue;
-    if (!Number.isInteger(r.slot) || r.slot < 1) continue;
-    parts[r.metric][r.kind] = Math.max(parts[r.metric][r.kind], r.slot);
-  }
+  const parts = scheduleMaxParts(ref);
+  if (!parts || goldMaxEpicBlockCode(ref)) return null;
+  const caps = knownEpicCapsAt(ref, refMaxStars(ref));
+  for (const metric of STOCK_PART_METRICS) parts[metric].epic = caps[metric];
   return parts;
 }
 
@@ -69,7 +86,7 @@ export function catalogConfirmedZeroEipSlots(ref) {
   if (!Number.isInteger(sum) || sum !== 0) return false;
   const rows = costRows(ref) || [];
   if (rows.some((r) => r.kind === 'epic')) return false;
-  return scheduleComplete(ref);
+  return scheduleComplete(ref) && !epicCapBlockCode(ref, maxStars);
 }
 
 export function isGoldMaxPartsMatch(parts, ref) {
@@ -134,9 +151,11 @@ export function goldMaxConfigurationEligibility(car, catalog = {}) {
     if (!scheduleComplete(ref)) reasons.push('incomplete_reference_schedule');
     if (!maxStatsPresent(ref)) reasons.push('missing_max_stats');
     if (ref.raw?.calculation_blocked) reasons.push('calculation_blocked');
+    const epicBlock = scheduleComplete(ref) ? goldMaxEpicBlockCode(ref) : null;
+    if (epicBlock) reasons.push(epicBlock);
     const expected = maxPartsFromReference(ref);
-    if (!expected) reasons.push('cannot_derive_max_parts');
-    else if (hasContradictoryGoldMaxParts(car.parts, ref) && !isGoldMaxPartsMatch(car.parts, ref)) {
+    if (!expected && !epicBlock) reasons.push('cannot_derive_max_parts');
+    else if (expected && hasContradictoryGoldMaxParts(car.parts, ref) && !isGoldMaxPartsMatch(car.parts, ref)) {
       reasons.push('conflicting_installed_parts');
     }
   }

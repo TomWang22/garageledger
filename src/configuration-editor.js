@@ -24,6 +24,7 @@ import {metrics, updateParts} from './model.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
 import {applyCandidateRefresh, planCandidateRefresh} from './refresh-candidates.js';
 import {epicCapBlockReason, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {scheduleMaxParts} from './schedule-parts.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -34,7 +35,7 @@ export const PRESET_KINDS = ['stock', 'selected_profile', 'no_eip', 'gold_max'];
 const STAT_KEYS = metrics.map(([key]) => key);
 
 /** Catalog-level blocks: no calculation is possible regardless of the installed parts. */
-const BLOCKED_REASONS = new Set(['Reference missing', 'Unknown EIP limits', 'Invalid profile', 'Car unavailable']);
+const BLOCKED_REASONS = new Set(['Reference missing', 'Unknown EIP limits', 'EIP cap conflict', 'Invalid profile', 'Car unavailable']);
 
 function starProfile(reference, stars) {
   const profiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
@@ -479,19 +480,20 @@ export function presetDraft(kind, {car, reference, profile} = {}) {
   const blocker = presetBlocker(kind, {car, reference, profile, maxStars});
   if (blocker) return {ok: false, reason: blocker, draft: null};
   const parts = presetParts(kind, reference, profile);
-  if (!parts) return {ok: false, reason: 'Reference schedule incomplete', draft: null};
+  if (!parts && !scheduleMaxParts(reference)) return {ok: false, reason: 'Reference schedule incomplete', draft: null};
   const epicReason = packageEpicReason(kind, reference, profile, maxStars);
   if (epicReason) return {ok: false, reason: epicReason, draft: null};
+  if (!parts) return {ok: false, reason: 'Reference schedule incomplete', draft: null};
   return {ok: true, reason: null, draft: draftFromParts(parts, presetProfile(kind, profile, maxStars))};
 }
 
 function packageEpicReason(kind, reference, profile, maxStars) {
   switch (kind) {
     case 'stock':
-    case 'no_eip':
       return null;
     case 'selected_profile':
       return epicCapBlockReason(reference, profile);
+    case 'no_eip':
     case 'gold_max':
       return epicCapBlockReason(reference, maxStars);
     default: {

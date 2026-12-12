@@ -61,6 +61,10 @@ test('standard slots require known counts and an undisputed complete schedule; z
   assert.equal(slots({stage: 2, epic: 0}), null);
   assert.equal(slots({stage: 1, epic: 1}, {upgrade_costs_complete: false}), null);
   assert.equal(slots({stage: 1, epic: 1}, {conflicts: [{path: 'upgrade_costs'}]}), null);
+  const starred = {max_stars: 1, raw: {upgrade_costs_complete: true, upgrade_costs: raw.upgrade_costs.map((row) => ({...row, required_stars: 1}))}};
+  assert.equal(standardCompletion({handling: {stage: 1, epic: 0}}, starred), '1/2');
+  starred.raw.star_profiles = {1: {epic: {top_speed: 0, acceleration: 0, handling: 2, nitro: 0}}};
+  assert.equal(standardCompletion({handling: {stage: 1, epic: 0}}, starred), null, 'profile/schedule epic conflict at max stars');
 });
 
 test('Collection composes views from the same rows; browsing reset never writes the workspace policy', async t => {

@@ -15,7 +15,7 @@
 import {CONFIRMATION_STATUSES, confirmationStatus} from './confirmation-provenance.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
-import {knownEpicCaps, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -99,6 +99,7 @@ function expectedPackage(reference, endpointKind, profile) {
       return emptyStockParts();
     case 'star_profile':
       if (!Number.isInteger(profile) || profile < 1 || !starProfileOf(reference, profile)) return null;
+      if (epicCapBlockReason(reference, profile)) return null;
       return partsThroughProfile(reference, profile, 'all_installed');
     case 'no_eip':
       if (!Number.isInteger(profile) || profile !== maxStarsOf(reference)) return null;
@@ -162,7 +163,7 @@ function candidateOrigin(qc, reference) {
 }
 
 function epicLimits(reference, profile) {
-  return knownEpicCaps(resolveOwnedStarSlotLimits(reference, profile));
+  return knownEpicCapsAt(reference, profile);
 }
 
 /** Reasons an installed-configuration calculation is NOT supported; empty means supported. */
