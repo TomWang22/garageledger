@@ -155,7 +155,7 @@ export function parseA9DetailsCar(detail, lite) {
       handling: lite.noEipArr[3],
       nitro: lite.noEipArr[4],
     }
-    : statsFromDetailsNode(detail.oc_boosted?.no_eip) || profiles[maxStars]?.stats || null;
+    : statsFromDetailsNode(detail.oc_boosted?.no_eip) || null;
 
   const carClass = typeof lite.classIndex === 'number' ? CLASSES[lite.classIndex] : lite.classIndex;
   return {

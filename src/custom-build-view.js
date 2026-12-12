@@ -428,12 +428,20 @@ export function rankReferenceDisplay(rankReference, attribute, limit) {
   switch (entry.provenance) {
     case 'source_reported':
     case 'endpoint_reconciled':
-    case 'independently_validated':
       return {
         value: entry.value,
         provenance: entry.provenance,
         label: RANK_PROVENANCE_LABELS[entry.provenance],
-        validated: entry.provenance === 'independently_validated',
+        validated: false,
+      };
+    case 'independently_validated':
+      // Independently validated provenance alone is insufficient — require the gate flag.
+      if (entry.rank_validated !== true) return null;
+      return {
+        value: entry.value,
+        provenance: entry.provenance,
+        label: RANK_PROVENANCE_LABELS[entry.provenance],
+        validated: true,
       };
     default:
       // Runtime data may carry a provenance this build does not know; show nothing.

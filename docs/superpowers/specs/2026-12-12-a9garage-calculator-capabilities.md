@@ -62,3 +62,7 @@ Kimera at 5★ with regulars maxed and epics **2 / 0 / 2 / 1** (URL `up=` encode
 - Exact individual EIP **stat** gains: missing from all acquired datasets and both interactive calculators.
 - Mid-star same-star no-EIP endpoints: not published.
 - Independently validated partial rank: research branch, not this PR.
+
+## Future offline research (not in PR #52)
+
+**A9Garage calculator parity testing** — compare GarageLedger informational rank references and remaining costs against the public `/calc` live rank for fixed drafts (e.g. Kimera 2/0/2/1). This would be upstream-reference parity only, **not** independent in-game validation, and must not promote `rank_validated` or ship an experimental total-build rank solver.

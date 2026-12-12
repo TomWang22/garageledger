@@ -262,9 +262,9 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
       <p className="muted cb-performance-note">
         Endpoints are catalog full-EIP references, not your build. Rank ref / EIP is informational source-reported or
         endpoint-reconciled rank only — never an independently validated total build rank. Zero EIP slots are N/A for
-        installs and per-EIP gains only; vehicle performance still shows when the planner supports it. Individual EIP
-        stat effects are not validated, so the build stat stays Unknown unless it is an exact supported configuration
-        or the experimental estimate is on.
+        installs and per-EIP gains only; vehicle performance still shows when the planner supports it. When regulars
+        are complete, attributes at 0 or full EIP slots may show the matching catalog endpoint; partial EIP mixes stay
+        Unknown unless the experimental estimate is on. Individual EIP stat effects are not independently validated.
       </p>
       {estimateOn ? (
         <div className="cb-estimate-note" role="status">
