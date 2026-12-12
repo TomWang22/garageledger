@@ -34,6 +34,7 @@ import {
   diagnosticRankResiduals,
 } from './manual-config.js';
 import {isAcceptanceToolingProvenance} from './confirmation-provenance.js';
+import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
@@ -54,8 +55,9 @@ export const REVIEW_CATEGORIES = [
 
 const completeStats = (stats) => metrics.every(([k]) => typeof stats?.[k] === 'number' && stats[k] > 0);
 
+/** Applicable epic caps at the profile from the shared resolver; null when unknown or in conflict. */
 function epicSlots(ref, profile) {
-  return ref?.raw?.star_profiles?.[profile]?.epic || ref?.star_profiles?.[profile]?.epic || null;
+  return profile > 0 ? knownEpicCapsAt(ref, profile) : null;
 }
 
 function hasAnyEip(ref) {
@@ -111,8 +113,9 @@ export function classifyVehicle(car, catalog = {}) {
   const stock = preview(car, ref, 0, {});
   const stockOk = completeStats(stock.stats);
   const slots = epicSlots(ref, profile);
-  const eipRequired = profile > 0 && slots && attributes.some((a) => (slots[a] || 0) > 0);
-  const missing = car.raw.noEip && eipRequired ? {...slots} : {};
+  const eipConflict = profile > 0 && epicCapBlockReason(ref, profile) === 'EIP cap conflict';
+  const eipRequired = eipConflict || (profile > 0 && !!slots && attributes.some((a) => slots[a] > 0));
+  const missing = car.raw.noEip && slots && eipRequired ? {...slots} : {};
   const configured = preview(car, ref, profile, missing);
   const profileOk = completeStats(configured.stats);
   const perfKeys = ['top_speed_mph', 'acceleration', 'handling', 'nitro'];
@@ -178,8 +181,8 @@ export function classifyVehicle(car, catalog = {}) {
   }
 
   if (eipRequired || car.raw.noEip) {
-    if (!slots || attributes.some((a) => !Number.isInteger(slots[a]))) {
-      blockers.push('unknown_eip_limits');
+    if (!slots) {
+      blockers.push(eipConflict ? 'eip_cap_conflict' : 'unknown_eip_limits');
       return row(car, 'eip_configuration_review', 3, blockers, ref);
     }
     if (!profileOk) {

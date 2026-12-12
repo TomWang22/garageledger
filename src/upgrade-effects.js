@@ -1,3 +1,5 @@
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+
 export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
 /** Blocker prefix for rank-only gaps; performance fields may still be resolved. */
@@ -114,6 +116,17 @@ function endpointStats(node) {
   return out;
 }
 
+/** Epic cap per attribute at one star; null where the shared resolver reports unknown or conflict. */
+function epicCapsAt(reference, stars) {
+  const {limits} = resolveOwnedStarSlotLimits(reference, stars);
+  return Object.fromEntries(attributes.map((a) => [a, limits[a].epic]));
+}
+
+/** Stock unlocks no epic slots; other profiles use the resolver at that star. */
+function profileEpicCaps(reference, profile) {
+  return profile === 0 ? Object.fromEntries(attributes.map((a) => [a, 0])) : epicCapsAt(reference, profile);
+}
+
 function fieldStatus(stats) {
   return Object.fromEntries(['rank', ...keys].map((k) => [k, stats[k] == null ? 'unknown' : 'resolved']));
 }
@@ -171,22 +184,24 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
   const maxStars = reference.max_stars;
   const starProfiles = reference.raw?.star_profiles || reference.star_profiles || {};
   const p = profile === 0
-    ? {stats: reference.stock_stats || reference.raw?.stock_stats, epic: Object.fromEntries(attributes.map((a) => [a, 0]))}
+    ? {stats: reference.stock_stats || reference.raw?.stock_stats}
     : starProfiles[profile];
   if (!p) return fail('Star profile unavailable');
-  result.availableEpics = p.epic ?? null;
+  const epicCaps = profileEpicCaps(reference, profile);
+  result.availableEpics = attributes.some((a) => epicCaps[a] != null) ? epicCaps : null;
 
   // Future locked slots: EIP counts available only after owning higher stars.
-  const ownedEpic = starProfiles[car.raw.star]?.epic;
-  const maxEpic = int(maxStars) ? starProfiles[maxStars]?.epic : null;
-  if (ownedEpic && maxEpic) {
+  if (int(maxStars)) {
+    const ownedEpic = epicCapsAt(reference, car.raw.star);
+    const maxEpic = epicCapsAt(reference, maxStars);
     for (const a of attributes) {
-      const extra = (maxEpic[a] ?? 0) - (ownedEpic[a] ?? 0);
-      if (int(extra) && extra > 0) result.lockedSlots[a] = extra;
+      if (!int(ownedEpic[a]) || !int(maxEpic[a])) continue;
+      const extra = maxEpic[a] - ownedEpic[a];
+      if (extra > 0) result.lockedSlots[a] = extra;
     }
   }
 
-  const allMissing = attributes.every((a) => int(p.epic?.[a]) && (missing[a] ?? 0) === p.epic[a]);
+  const allMissing = attributes.every((a) => int(epicCaps[a]) && (missing[a] ?? 0) === epicCaps[a]);
   const noneMissing = attributes.every((a) => (missing[a] ?? 0) === 0);
 
   if (profile === 0) {
@@ -225,7 +240,7 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
 
   for (const a of attributes) {
     const n = missing[a] ?? 0;
-    const limit = p.epic?.[a];
+    const limit = epicCaps[a];
     const sk = statKey(a);
     if (!int(n) || (n > 0 && (!int(limit) || n > limit))) {
       result.blockers.push('Invalid missing count: ' + a);
@@ -278,9 +293,9 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
 }
 
 export function enumerateEipDistributions(reference, profile, totalEipCount, {limit = 50} = {}) {
-  const starProfiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
-  const epic = (profile === 0 ? null : starProfiles[profile]?.epic) || {};
-  const caps = attributes.map((a) => epic[a] ?? 0);
+  if (!int(profile)) return [];
+  const epic = profileEpicCaps(reference, profile);
+  const caps = attributes.map((a) => epic[a]);
   if (caps.some((c) => !int(c))) return [];
   const maxTotal = caps.reduce((s, c) => s + c, 0);
   if (totalEipCount > maxTotal) return [];
