@@ -44,6 +44,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   const [hydrateMeta, setHydrateMeta] = useState(null);
   const latest = useRef();
   latest.current = {state, editGeneration};
+  const savedGenRef = useRef(/** @type {number|null} */ (null));
   // An old hydration response must not overwrite edits or a later delete/inspect acknowledgement.
   const epoch = useRef(0);
   const hasUsableCache = useRef(initial.hasCars);
@@ -59,7 +60,10 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     const started = epoch.current;
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const lsHit = hasUsableCache.current;
-    if (!lsHit) {
+    const localSnapshot = latest.current.state;
+    const localGen = latest.current.editGeneration;
+    const dirtyLocal = localGen > 0 && localGen !== savedGenRef.current;
+    if (!lsHit && !dirtyLocal) {
       setGarageStatus('loading');
       setGarageError(null);
     }
@@ -77,7 +81,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       if (epoch.current !== started) return;
       if (!d.state) {
         setDb({dbRevision: null, savedGen: null, noServerCopy: true, loading: false});
-        if (!hasUsableCache.current) {
+        savedGenRef.current = null;
+        if (!hasUsableCache.current && !latest.current.state.cars?.length) {
           setState(empty());
           setGarageStatus('empty');
         } else {
@@ -93,14 +98,34 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
         return;
       }
       const validated = ingest(empty(), d.state);
+      const localDiffers = stableStringify(localSnapshot) !== stableStringify(validated);
+      // Always fetch PG, but never clobber unsaved browser work or a cold LS
+      // working copy that still differs from the server revision.
+      if (localDiffers && (dirtyLocal || lsHit)) {
+        setDb({dbRevision: d.revision ?? null, savedGen: null, loading: false});
+        savedGenRef.current = null;
+        setGarageError(null);
+        setGarageStatus(localSnapshot.cars?.length ? 'ready' : 'empty');
+        setHydrateMeta({
+          ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
+          bytes,
+          lsHit,
+          quotaCached: false,
+          keptLocal: true,
+          cars: localSnapshot.cars?.length ?? 0,
+        });
+        setNotice(`${label} differs from the browser working copy — kept local unsaved work. Save to PostgreSQL to publish.`);
+        return;
+      }
       // PG-authoritative workspaces: skip full-payload LS writes that clearly
       // exceed the browser-cache budget instead of repeatedly quota-failing.
       const cache = cacheWorkspaceLocally(storageKey, validated);
       const quotaCached = cache.ok;
-      // Keep in sync with the authoritative PG result (including empty garages).
+      // Usable optimistic recovery only when the full payload was cached.
       hasUsableCache.current = quotaCached && validated.cars.length > 0;
       setState(validated);
       setGeneration(0);
+      savedGenRef.current = 0;
       setDb({dbRevision: d.revision ?? null, savedGen: 0, loading: false});
       setGarageError(null);
       setGarageStatus(validated.cars.length > 0 ? 'ready' : 'empty');
@@ -182,6 +207,9 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     if (remoteState !== undefined) {
       const {state: workingCopy, editGeneration: gen} = latest.current;
       update.savedGen = remoteState && stableStringify(remoteState) === stableStringify(workingCopy) ? gen : null;
+      savedGenRef.current = update.savedGen ?? null;
+    } else if (Object.prototype.hasOwnProperty.call(update, 'savedGen')) {
+      savedGenRef.current = update.savedGen ?? null;
     }
     setDb((current) => ({...current, loading: false, ...update}));
   }
