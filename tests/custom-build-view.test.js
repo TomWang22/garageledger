@@ -245,6 +245,52 @@ test('validated effects are the only non-estimate source of a build stat', () =>
   assert.equal(rows[1].build.state, 'unknown');
 });
 
+test('Kimera-like 2/0/2/1 with regulars complete promotes only 0 and full attribute endpoints', () => {
+  const stats = (rank, speed, acc, hand, nit) => ({
+    rank, top_speed_mph: speed, acceleration: acc, handling: hand, nitro: nit,
+  });
+  const reference = {
+    max_stars: 5,
+    no_eip_stats: stats(2970, 184, 80.18, 77, 55.39),
+    raw: {
+      no_eip_stats: stats(2970, 184, 80.18, 77, 55.39),
+      star_profiles: {
+        5: {epic: {top_speed: 2, acceleration: 2, handling: 2, nitro: 2}, stats: stats(3108, 185, 80.98, 78.18, 57.43)},
+      },
+    },
+    max_stats: stats(3108, 185, 80.98, 78.18, 57.43),
+  };
+  const regular = {stage: 12, common: 8, rare: 4};
+  const limits = Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((a) => [
+    a, {...regular, epic: 2},
+  ]));
+  const draft = {
+    profile: 5,
+    values: {
+      top_speed: {stage: '12', common: '8', rare: '4', epic: '2'},
+      acceleration: {stage: '12', common: '8', rare: '4', epic: '0'},
+      handling: {stage: '12', common: '8', rare: '4', epic: '2'},
+      nitro: {stage: '12', common: '8', rare: '4', epic: '1'},
+    },
+  };
+  assert.equal(regularsCompleteInDraft(limits, draft), true);
+  const rows = buildPerformanceRows({
+    limits,
+    draft,
+    car: {raw: {star: 5}, maxStars: 5},
+    reference,
+    modifiers: {regularsComplete: true},
+  });
+  const [ts, acc, hand, nitro] = rows;
+  assert.equal(ts.build.state, 'endpoint');
+  assert.equal(ts.build.value, 185);
+  assert.equal(acc.build.state, 'endpoint');
+  assert.equal(acc.build.value, 80.18);
+  assert.equal(hand.build.state, 'endpoint');
+  assert.equal(hand.build.value, 78.18);
+  assert.equal(nitro.build.state, 'unknown', 'partial EIP stays Unknown without estimate');
+});
+
 test('rank reference display is informational, labeled, and N/A for zero slots', () => {
   const rankReference = {
     top_speed: {epic: {value: 120, provenance: 'source_reported'}},
