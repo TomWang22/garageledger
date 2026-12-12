@@ -377,6 +377,7 @@ export function CollectionPage({
           artworkCsrf={artworkCsrf}
           artworkRegistry={registry}
           onArtworkChange={refreshArtwork}
+          prefStorage={prefStorage}
         />
       ) : null}
     </section>

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assembleAttributeCalculatorRows,
+  buildCalculatorSummary,
   buildPerformanceRows,
   buildStatText,
   configurationChanges,
@@ -224,7 +226,7 @@ test('interpolation is off by default and labeled when explicitly enabled', () =
   assert.match(ts.build.label, /Estimated intermediate \(planning\)/);
   assert.equal(ts.missingGain, 5);
   assert.equal(ts.perEip.value, 5);
-  assert.match(buildStatText(ts.build), /^~185$/);
+  assert.match(buildStatText(ts.build), /^≈185$/);
   assert.equal(acc.build.state, 'unknown', 'unknown installed stays unknown even with estimate on');
   assert.equal(hand.build.state, 'unknown', 'zero-slot attribute stays Unknown without validated stats');
   assert.equal(hand.perEip.state, 'na');
@@ -414,4 +416,49 @@ test('observation edits compare parsed values; blank stays distinct from a numbe
   assert.equal(observationEdited(before, {...before}), false);
   assert.equal(observationEdited(before, {...before, top_speed_mph: 193.5}), true);
   assert.equal(observationEdited(before, {...before, rank: null}), true);
+});
+
+test('calculator summary and attribute rows assemble presentation without mutating engines', () => {
+  const eipRows = eipAttributeRows(
+    limits({top_speed: 2, acceleration: 0, handling: 2, nitro: 2}),
+    draft({top_speed: '1', acceleration: '', handling: '2', nitro: '1'}),
+  );
+  const performanceRows = buildPerformanceRows(buildFixture({estimateEnabled: true}));
+  const referenceRank = {
+    status: 'calculated',
+    predicted_rank: 3064,
+    target_rank: 3108,
+    remaining_rank_gain: 44,
+    label: 'A9Garage reference',
+    disclosure: 'planning',
+    provenance: {model: 'baseline'},
+    per_eip: {top_speed: {value: 31, label: '+31'}},
+    installed_rank: {
+      top_speed: {epic_installed_rank: 31, epic_remaining_rank: 31},
+    },
+  };
+  const overall = eipOverall(eipRows);
+  const summary = buildCalculatorSummary({
+    referenceRank,
+    remaining: {complete: true, credits: 540_000, eip: {missing: 3}},
+    overall,
+  });
+  assert.equal(summary.rank, 3064);
+  assert.equal(summary.targetRank, 3108);
+  assert.equal(summary.remainingRankGain, 44);
+  assert.equal(summary.remainingCredits, 540_000);
+  assert.equal(summary.rankValidated, false);
+
+  const rows = assembleAttributeCalculatorRows({
+    eipRows,
+    performanceRows,
+    referenceRank,
+    parts: null,
+    reference: null,
+    ownedStars: 5,
+  });
+  assert.equal(rows[0].attribute, 'top_speed');
+  assert.equal(rows[0].rankPerEip, 31);
+  assert.equal(rows[0].installedRankContribution, 31);
+  assert.equal(rows[0].remainingRankContribution, 31);
 });

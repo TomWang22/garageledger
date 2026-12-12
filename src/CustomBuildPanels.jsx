@@ -6,7 +6,6 @@ import {
   STAT_KEY_BY_ATTRIBUTE,
   buildStatText,
   eipOverallText,
-  estimateReasonText,
   installedMaxDisplay,
   observedGap,
 } from './custom-build-view.js';
@@ -208,11 +207,148 @@ function buildCell(build, key) {
     return (
       <>
         {fmt(build.value, key)}{' '}
-        <small className="muted" title={build.label}>endpoint</small>
+        <small className="muted" title={build.label}>published</small>
+      </>
+    );
+  }
+  if (build.state === 'estimate') {
+    return (
+      <>
+        <span title={build.label}>{buildStatText(build)}</span>{' '}
+        <small className="muted">approx</small>
       </>
     );
   }
   return buildStatText(build);
+}
+
+/** Live Calculated-mode summary. Updates with the draft. */
+export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
+  if (!summary) return null;
+  return (
+    <section className="cb-build-summary" aria-label="Build summary">
+      <div className="cb-build-summary-head">
+        <h3>Build summary</h3>
+        <label className="config-write cb-estimate-toggle">
+          <input
+            type="checkbox"
+            checked={estimateOn}
+            onChange={(event) => onEstimateToggle(event.target.checked)}
+          />{' '}
+          Planning estimates (≈)
+        </label>
+      </div>
+      {summary.withheld ? (
+        <p className="muted" role="status">
+          Reference rank unavailable
+          {summary.withholdReasons?.length
+            ? `: ${summary.withholdReasons.map((reason) => referenceRankReasonText(reason)).join('; ')}`
+            : '.'}
+        </p>
+      ) : (
+        <dl className="cb-build-summary-totals">
+          <div><dt>Rank</dt><dd data-summary="rank">{summary.rank ?? '—'}</dd></div>
+          <div><dt>Gold-max</dt><dd data-summary="target">{summary.targetRank ?? '—'}</dd></div>
+          <div><dt>Remaining rank</dt><dd data-summary="remaining-rank">{summary.remainingRankGain ?? '—'}</dd></div>
+          <div><dt>Missing EIPs</dt><dd data-summary="missing-eips">{summary.missingEips ?? '—'}</dd></div>
+          <div>
+            <dt>Remaining credits</dt>
+            <dd data-summary="remaining-credits">
+              {summary.remainingCreditsKnown ? credits(summary.remainingCredits) : '—'}
+            </dd>
+          </div>
+        </dl>
+      )}
+      <p className="muted cb-build-summary-note">
+        {estimateOn
+          ? '≈ values are planning estimates between published endpoints — not exact per-EIP effects.'
+          : 'Showing published endpoints only. Turn on planning estimates for partial EIP builds.'}
+        {' '}A9Garage reference preview.
+      </p>
+      {summary.disclosure ? (
+        <details className="cb-calc-details">
+          <summary>Calculation details</summary>
+          <p>{summary.disclosure}</p>
+          {summary.model ? <p className="muted">Model: {summary.model}</p> : null}
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+/** Unified attribute calculator: EIP controls + stats + rank + remaining EIP cost. */
+export function AttributeCalculatorSection({rows, partErrors, onSetCount, ownedStars, overall, endpointsOnly}) {
+  return (
+    <section className="cb-attribute-calc" aria-label="Attribute calculator">
+      <h3>Attribute calculator</h3>
+      <p className="cb-eip-total" data-exact={overall.exact ? 'true' : 'false'}>
+        {starsText(ownedStars)} owned · {eipOverallText(overall)}
+        {endpointsOnly ? ' · published endpoints only' : ''}
+      </p>
+      <ul className="cb-calc-list" role="list">
+        {rows.map((row) => {
+          const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
+          const error = partErrors[`${row.attribute}.epic`];
+          return (
+            <li
+              key={row.attribute}
+              className="cb-calc-row"
+              data-attribute={row.attribute}
+              data-state={row.eip.state}
+              data-build={row.build.state}
+            >
+              <div className="cb-calc-primary">
+                <h4>{row.label}</h4>
+                <span className="cb-installed-max" data-state={row.eip.installedMax.state}>
+                  {row.eip.installedMax.text}
+                </span>
+                <EipControls row={row.eip} error={error} onSetCount={onSetCount} />
+              </div>
+              <dl className="cb-calc-metrics">
+                <div>
+                  <dt>Configured</dt>
+                  <dd data-field="build">{buildCell(row.build, key)}</dd>
+                </div>
+                <div>
+                  <dt>Target</dt>
+                  <dd data-field="target">{fmt(row.targetStat, key)}</dd>
+                </div>
+                <div>
+                  <dt>Remaining</dt>
+                  <dd data-field="stat-gain">
+                    {row.eip.state === 'na' ? 'N/A' : row.remainingStatGain == null ? '—' : fmt(row.remainingStatGain, key)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Rank / EIP</dt>
+                  <dd data-field="rank-per-eip">{row.rankPerEip == null ? '—' : `+${row.rankPerEip}`}</dd>
+                </div>
+                <div>
+                  <dt>Rank in</dt>
+                  <dd data-field="rank-installed">{row.installedRankContribution ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>Rank left</dt>
+                  <dd data-field="rank-remaining">{row.remainingRankContribution ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt>EIP cost left</dt>
+                  <dd data-field="eip-cost">
+                    {row.remainingEipCredits == null ? '—' : credits(row.remainingEipCredits)}
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="cb-legend muted">
+        <span className="cb-chip cb-chip-legend" data-status="installed">■</span> installed{' '}
+        <span className="cb-chip cb-chip-legend" data-status="missing">□</span> missing{' '}
+        <span className="cb-chip cb-chip-legend" data-status="unknown">?</span> not recorded
+      </p>
+    </section>
+  );
 }
 
 const MODE_LABELS = {
@@ -247,154 +383,6 @@ export function PerformanceSourceSection({mode, onChange, importedSummary, manua
       </p>
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
       {mode === 'manual' ? manualEditor : null}
-    </section>
-  );
-}
-
-export function ReferenceRankSection({rank}) {
-  if (!rank) return null;
-  if (rank.status === 'withheld') {
-    return (
-      <section className="cb-ref-rank" aria-label="Reference-calculated rank" data-status="withheld">
-        <h3>Reference-calculated rank</h3>
-        <p className="muted">
-          {rank.invalid_configuration ? 'Invalid configuration for A9Garage reference rank.' : 'Reference rank unavailable.'}
-        </p>
-        <ul className="cb-ref-rank-reasons">
-          {rank.reasons.map((reason) => (
-            <li key={reason}>{referenceRankReasonText(reason)}</li>
-          ))}
-        </ul>
-        {rank.conflicts?.length ? (
-          <ul className="cb-conflicts">
-            {rank.conflicts.map((conflict) => (
-              <li key={`${conflict.attribute}.${conflict.kind}.${conflict.code}`}>
-                {ATTRIBUTE_LABELS[conflict.attribute] || conflict.attribute} {conflict.kind}: installed {conflict.installed}
-                {conflict.limit != null ? ` · unlock/cap ${conflict.limit}` : ''}
-                {conflict.stage != null ? ` at stage ${conflict.stage}` : ''}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <p className="muted">{rank.disclosure}</p>
-      </section>
-    );
-  }
-  return (
-    <section className="cb-ref-rank" aria-label="Reference-calculated rank" data-status="calculated">
-      <h3>Reference-calculated rank</h3>
-      <dl className="cb-ref-rank-totals">
-        <div><dt>Build rank</dt><dd>{rank.predicted_rank}</dd></div>
-        <div><dt>Gold-max target</dt><dd>{rank.target_rank ?? '—'}</dd></div>
-        <div><dt>Remaining rank gain</dt><dd>{rank.remaining_rank_gain ?? '—'}</dd></div>
-      </dl>
-      <div className="compare-scroll">
-        <table className="config-compare">
-          <thead>
-            <tr>
-              <th>Attribute</th>
-              <th>Per-EIP rank</th>
-              <th>Installed EIP rank</th>
-              <th>Remaining EIP rank</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.keys(ATTRIBUTE_LABELS).map((attribute) => {
-              const per = rank.per_eip?.[attribute];
-              const installed = rank.installed_rank?.[attribute];
-              return (
-                <tr key={attribute}>
-                  <th scope="row">{ATTRIBUTE_LABELS[attribute]}</th>
-                  <td>{per ? `+${per.value}` : '—'}</td>
-                  <td>{installed ? installed.epic_installed_rank : '—'}</td>
-                  <td>{installed ? installed.epic_remaining_rank : '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted">{rank.disclosure} · rank_validated unset.</p>
-    </section>
-  );
-}
-
-/** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */
-export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
-  const first = rows[0];
-  const estimateReason = rows.find((row) => row.estimateReason)?.estimateReason ?? null;
-  const showGold = first?.goldMax != null;
-  return (
-    <section className="cb-performance" aria-label="Build performance">
-      <h3>Build performance</h3>
-      <label className="config-write">
-        <input type="checkbox" checked={estimateOn} onChange={(event) => onEstimateToggle(event.target.checked)} />{' '}
-        Show planning estimates for partial EIP builds (off by default — approximate only)
-      </label>
-      <div className="compare-scroll">
-        <table className="config-compare cb-performance-table">
-          <thead>
-            <tr>
-              <th>Attribute</th>
-              <th>Installed/max</th>
-              <th>Missing</th>
-              <th>Configured build</th>
-              <th>Rank ref / EIP</th>
-              <th>Published no-EIP</th>
-              <th>{first?.endpoint.label ?? 'Published full-EIP'}</th>
-              {showGold ? <th>{first.goldMax.label}</th> : null}
-              <th>Remaining to full-EIP</th>
-              {estimateOn ? <th>Est. per EIP</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
-              const rankRef = row.rankReference;
-              return (
-                <tr key={row.attribute} data-perf={row.attribute} data-build={row.build.state}>
-                  <th scope="row">{row.label}</th>
-                  <td>{row.installedMax.text}</td>
-                  <td>{row.installedMax.state === 'na' ? 'N/A' : countText(row.missing)}</td>
-                  <td>{buildCell(row.build, key)}</td>
-                  <td title={rankRef?.label}>
-                    {row.installedMax.state === 'na'
-                      ? 'N/A'
-                      : rankRef == null
-                        ? '—'
-                        : `+${rankRef.value}`}
-                    {rankRef ? <small className="muted"> {rankRef.label}</small> : null}
-                  </td>
-                  <td>{row.noEipEndpoint == null ? '—' : fmt(row.noEipEndpoint, key)}</td>
-                  <td>{fmt(row.endpoint.value, key)}</td>
-                  {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
-                  <td>
-                    {row.installedMax.state === 'na'
-                      ? 'N/A'
-                      : row.missingGain == null
-                        ? 'Unknown'
-                        : fmt(row.missingGain, key)}
-                  </td>
-                  {estimateOn ? <td>{row.perEip.state === 'estimate' ? fmt(row.perEip.value, key) : row.perEip.state === 'na' ? 'N/A' : 'withheld'}</td> : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted cb-performance-note">
-        Published no-EIP and full-EIP columns are catalog endpoints, not your live car. Configured build shows a
-        matching endpoint when regulars are complete at 0 or full EIP; partial EIP stays Unknown until you enable
-        planning estimates. Estimates use equal increments between those endpoints and are approximate planning aids —
-        not exact per-EIP effects. Rank ref / EIP is informational only. Estimates stay off unless you turn them on.
-      </p>
-      {estimateOn ? (
-        <div className="cb-estimate-note" role="status">
-          <strong>Planning estimate (approximate)</strong> — equal-increment between published no-EIP and full-EIP
-          endpoints. Does not replace imported, manual, or in-game observed values.
-          {estimateReason ? <> {estimateReasonText(estimateReason)}</> : null}
-        </div>
-      ) : null}
     </section>
   );
 }

@@ -73,7 +73,23 @@ before(async () => {
 });
 after(() => server?.close());
 
-function mount(t, {vehicle = car(), catalog = {[ID]: reference()}, commits = [], closes = [], collection = false} = {}) {
+function memoryStorage(seed = {}) {
+  const map = new Map(Object.entries(seed));
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+  };
+}
+
+function mount(t, {
+  vehicle = car(),
+  catalog = {[ID]: reference()},
+  commits = [],
+  closes = [],
+  collection = false,
+  prefStorage = memoryStorage(),
+  workspaceId = 'fixture',
+} = {}) {
   const state = {schema: 'garageledger-1', cars: [vehicle], imports: [], catalog: {}};
   const before = structuredClone(state);
   const el = document.body.appendChild(document.createElement('div'));
@@ -86,12 +102,13 @@ function mount(t, {vehicle = car(), catalog = {[ID]: reference()}, commits = [],
     car: vehicle,
     state,
     catalog,
-    workspaceId: 'fixture',
+    workspaceId,
+    prefStorage,
     onCommit: (next) => { commits.push(next); return true; },
     onClose: () => closes.push(true),
   };
   act(() => root.render(collection
-    ? createElement(CollectionPage, {...props, cars: [vehicle], artworkMode: null})
+    ? createElement(CollectionPage, {...props, cars: [vehicle], artworkMode: null, storage: prefStorage})
     : createElement(ConfigurationEditor, props)));
   const dialog = () => document.body.querySelector('dialog.custom-build');
   const find = (selector) => dialog().querySelector(selector);
@@ -123,13 +140,22 @@ test('primary Custom Build follows the configuration-first hierarchy', (t) => {
   const ui = mount(t, {vehicle: car({star: 4})});
   assert.equal(ui.find('small').textContent, 'CUSTOM BUILD');
   const primary = ui.find('.cb-primary');
-  const sections = ['Owned stars', 'Upgrade status', 'Epic imports', 'Build performance', 'Cost targets', 'Performance observations']
-    .map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)]);
+  const sections = [
+    'Owned stars',
+    'Upgrade status',
+    'Performance source',
+    'Build summary',
+    'Attribute calculator',
+    'Cost targets',
+    'Performance observations',
+  ].map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)]);
   for (const [label, node] of sections) assert.ok(node, `${label} section present`);
   for (let i = 1; i < sections.length; i++) {
     const [prev, node] = [sections[i - 1][1], sections[i][1]];
     assert.ok(prev.compareDocumentPosition(node) & window.Node.DOCUMENT_POSITION_FOLLOWING, `${sections[i][0]} after ${sections[i - 1][0]}`);
   }
+  assert.equal(primary.querySelector('[aria-label="Epic imports"]'), null, 'EIP rows live in the attribute calculator in Calculated mode');
+  assert.equal(primary.querySelector('[aria-label="Build performance"]'), null);
   const observations = ui.find('details[aria-label="Performance observations"]');
   assert.equal(observations.open, false, 'observations collapsed by default');
   assert.doesNotMatch(primary.textContent, /candidate/i);
@@ -183,7 +209,8 @@ test('owned stars stepper is a draft: bounds, retargeted caps, nothing saved', (
   assert.match(ui.find('[aria-label="Owned stars"]').textContent, /Saved 4★/);
   assert.equal(installedMax(ui, 'top_speed'), 'unknown/2', 'EIP caps follow the draft stars');
   assert.ok(ui.statusOptions().some((b) => b.textContent === 'Fully upgraded (gold-max)'), 'presets follow the draft stars');
-  assert.match(ui.find('[aria-label="Build performance"]').textContent, /Full-EIP endpoint at 5★ \(gold max\)/);
+  assert.match(ui.find('[aria-label="Build summary"]').textContent, /Planning estimates/);
+  assert.match(ui.find('[aria-label="Attribute calculator"]').textContent, /5★ owned/);
   for (let i = 0; i < 4; i++) ui.click('Decrease owned stars');
   assert.equal(ownedStars(ui), '1★ / 5★');
   assert.equal(ui.button('Decrease owned stars').disabled, true);
@@ -247,38 +274,36 @@ test('EIP rows show installed/max, ± steppers, missing, and N/A for zero slots'
   assert.equal(acceleration.querySelector('[aria-label="Acceleration EIP count"]'), null);
 });
 
-test('build performance labels endpoints as endpoints and leaves the build stat unknown', (t) => {
+test('attribute calculator shows configured/target cells; estimates default ON', (t) => {
   const ui = mount(t, {vehicle: car({star: 4})});
-  const perf = ui.find('[aria-label="Build performance"]');
-  const headers = [...perf.querySelectorAll('thead th')].map((th) => th.textContent);
-  assert.ok(headers.includes('Full-EIP endpoint at 4★'));
-  assert.ok(headers.includes('Gold-max full-EIP endpoint at 5★'));
-  assert.ok(!headers.some((text) => /current build/i.test(text) && /endpoint/i.test(text)));
-  const speed = perf.querySelector('tr[data-perf="top_speed"]');
-  assert.match(speed.textContent, /Unknown/);
-  assert.match(speed.textContent, /191\.9/);
-  assert.match(speed.textContent, /195\.1/);
-  assert.match(perf.querySelector('tr[data-perf="acceleration"]').textContent, /N\/A/);
-  const toggle = [...perf.querySelectorAll('label')].find((l) => /planning estimates for partial EIP/i.test(l.textContent)).querySelector('input');
-  assert.equal(toggle.checked, false, 'estimate off by default');
-  assert.equal(perf.querySelector('.cb-estimate-note'), null);
+  const summary = ui.find('[aria-label="Build summary"]');
+  const calc = ui.find('[aria-label="Attribute calculator"]');
+  const toggle = [...summary.querySelectorAll('label')].find((l) => /Planning estimates/i.test(l.textContent)).querySelector('input');
+  assert.equal(toggle.checked, true, 'estimate on by default when unset');
+  assert.match(summary.textContent, /≈ values are planning estimates/);
+  const speed = calc.querySelector('li[data-attribute="top_speed"]');
+  assert.match(speed.querySelector('[data-field="build"]').textContent, /Unknown/);
+  assert.match(speed.querySelector('[data-field="target"]').textContent, /191\.9/);
+  assert.match(calc.querySelector('li[data-attribute="acceleration"]').textContent, /N\/A/);
 });
 
-test('estimate is OFF by default, labeled when shown, and never writes into observed fields', (t) => {
-  const ui = mount(t);
-  const perf = ui.find('[aria-label="Build performance"]');
-  const toggle = [...perf.querySelectorAll('label')].find((l) => /planning estimates for partial EIP/i.test(l.textContent)).querySelector('input');
+test('estimate preference defaults ON, persists false, and never writes into observed fields', (t) => {
+  const prefStorage = memoryStorage();
+  const ui = mount(t, {prefStorage, workspaceId: 'ws-a'});
+  const summary = ui.find('[aria-label="Build summary"]');
+  const calc = ui.find('[aria-label="Attribute calculator"]');
+  const toggle = [...summary.querySelectorAll('label')].find((l) => /Planning estimates/i.test(l.textContent)).querySelector('input');
+  assert.equal(toggle.checked, true);
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
-  act(() => toggle.click());
-  assert.match(perf.querySelector('.cb-estimate-note').textContent, /Planning estimate|equal-increment/i);
-  const speed = perf.querySelector('tr[data-perf="top_speed"]');
-  assert.match(speed.textContent, /~194\.74/);
-  assert.match(speed.textContent, /0\.4/);
+  const speed = calc.querySelector('li[data-attribute="top_speed"]');
+  assert.match(speed.querySelector('[data-field="build"]').textContent, /≈194\.74/);
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
   act(() => toggle.click());
-  assert.equal(perf.querySelector('.cb-estimate-note'), null);
-  assert.match(speed.textContent, /Unknown/);
+  assert.equal(toggle.checked, false);
+  assert.equal(prefStorage.getItem('garageledger.ui.customBuildEstimates.v1:ws-a'), 'false');
+  assert.match(summary.textContent, /published endpoints only/i);
+  assert.match(speed.querySelector('[data-field="build"]').textContent, /Unknown/);
 });
 
 test('performance observations pair each observed field with endpoint gaps', (t) => {
