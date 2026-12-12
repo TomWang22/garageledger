@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {empty, ingest} from '../src/model.js';
 import {GOLD_MAX_ACCEPTANCE_PROVENANCE} from '../src/gold-max-config.js';
 import {NO_EIP_ACCEPTANCE_PROVENANCE} from '../src/no-eip-config.js';
@@ -12,6 +14,14 @@ import {
   eligibleRefreshIds,
   summarizeRefreshPlan,
 } from '../src/refresh-candidates.js';
+import {
+  REFRESH_CATALOG_FIXTURE_ENV,
+  REFRESH_GARAGE_FIXTURE_ENV,
+  UNIT_CATALOG_FIXTURE,
+  UNIT_GARAGE_FIXTURE,
+  privateRefreshFixture,
+  unitRefreshFixture,
+} from './helpers/refresh-garage-fixture.js';
 
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 const STOCK_STATS = {rank: 1000, top_speed_mph: 150, acceleration: 60, handling: 40, nitro: 30};
@@ -704,25 +714,9 @@ test('synthetic cohorts plan, apply, and then skip unchanged without a live gara
   );
 });
 
-test('cloned private garage fixture blocks empty-parts cars as unknown installed configuration when an export is present', () => {
-  const privateDir = new URL('../private/', import.meta.url);
-  let names = [];
-  if (existsSync(privateDir)) names = readdirSync(privateDir);
-  const garageName = names.find((name) => /garage.*\.json$/i.test(name) || /personal-garage.*\.json$/i.test(name));
-  const asecName = names.find((name) => /asec.*\.json$/i.test(name));
-  if (!garageName || !asecName) {
-    assert.equal(garageName, undefined);
-    return;
-  }
-  const garageDoc = JSON.parse(readFileSync(new URL(garageName, privateDir), 'utf8'));
-  const asecDoc = JSON.parse(readFileSync(new URL(asecName, privateDir), 'utf8'));
-  const state = structuredClone(garageDoc.schema === 'garageledger-1' ? garageDoc : ingest(empty(), garageDoc));
+/** Empty-parts cars block as unknown; refreshed rows always have recorded parts. Never mutates state. */
+function assertEmptyPartsBlockedAsUnknown(state, catalog) {
   const before = structuredClone(state);
-  const catalog = {};
-  const rows = asecDoc.cars || asecDoc.catalog || [];
-  if (Array.isArray(rows)) {
-    for (const row of rows) catalog[row.car_id] = row;
-  }
   const plan = planCandidateRefresh(state.cars, catalog);
   const carById = new Map(state.cars.map((car) => [car.raw.carId, car]));
   const unknownRows = plan.blocked.filter((row) => row.reason === 'Unknown installed configuration');
@@ -738,6 +732,89 @@ test('cloned private garage fixture blocks empty-parts cars as unknown installed
     assert.ok(stockOrNoEip || (parts && Object.keys(parts).length > 0), `${row.id} refreshed with unknown parts`);
   }
   assert.deepEqual(state, before);
+  return plan;
+}
+
+test('committed garage fixture blocks empty-parts cars as unknown installed configuration', () => {
+  const fixture = unitRefreshFixture();
+  assert.equal(fixture.garagePath, UNIT_GARAGE_FIXTURE);
+  assert.equal(fixture.schema, 'garageledger-1');
+  const plan = assertEmptyPartsBlockedAsUnknown(fixture.state, fixture.catalog);
+  assert.deepEqual(plan.eligible.map((row) => [row.id, row.evidenceClass]), [
+    ['fixture-stock', EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT],
+    ['fixture-gold', EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT],
+  ]);
+  assert.deepEqual(plan.blocked.map((row) => [row.id, row.reason]), [
+    ['fixture-gold-empty', 'Unknown installed configuration'],
+    ['fixture-selected-empty', 'Unknown installed configuration'],
+    ['fixture-noeip-empty', 'Unknown installed configuration'],
+    ['fixture-evo', 'modifier configuration'],
+    ['fixture-no-reference', 'Reference missing'],
+  ]);
+  assert.deepEqual(plan.unchanged, []);
+});
+
+test('private garage export check runs only from an explicit, schema-valid env path', (t) => {
+  const fixture = privateRefreshFixture();
+  if (fixture.skip) {
+    t.skip(fixture.skip);
+    return;
+  }
+  assertEmptyPartsBlockedAsUnknown(fixture.state, fixture.catalog);
+});
+
+test('fixture selection ignores a private/ decoy and rejects it by schema when named explicitly', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gl-refresh-fixture-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  const privateDir = join(root, 'private');
+  mkdirSync(privateDir);
+  const decoy = {
+    cars: [{carId: 'decoy', star: 4, upgStar: 4, maxStars: 4, locked: false}],
+    revision: 7,
+    fingerprint: 'decoy',
+    workspace_id: 'decoy',
+  };
+  const exportDoc = {
+    a9garage_export: 1,
+    exported_at: '2026-12-08T00:00:00.000Z',
+    cars: [{carId: 'fixture-gold-empty', car: 'Fixture gold', star: 4, upgStar: 4, oc: false, evo: false, noEip: false, locked: false}],
+  };
+  writeFileSync(join(privateDir, 'a9-full-rank-garage-carids.json'), JSON.stringify(decoy));
+  writeFileSync(join(privateDir, 'garage-2026-12-08.json'), JSON.stringify(exportDoc));
+  writeFileSync(join(privateDir, 'asec-cohort-normalized.json'), readFileSync(UNIT_CATALOG_FIXTURE, 'utf8'));
+  // The scan this replaces picked the alphabetically first /garage.*\.json$/ name: the decoy.
+  assert.equal(readdirSync(privateDir).sort().find((name) => /garage.*\.json$/i.test(name)), 'a9-full-rank-garage-carids.json');
+
+  const ordinary = unitRefreshFixture();
+  assert.equal(ordinary.garagePath, UNIT_GARAGE_FIXTURE);
+  assert.equal(ordinary.catalogPath, UNIT_CATALOG_FIXTURE);
+  assert.ok(!ordinary.garagePath.startsWith(root));
+  assert.equal(ordinary.state.cars.some((car) => car.raw.carId === 'decoy'), false);
+
+  assert.match(privateRefreshFixture({env: {}, root}).skip, new RegExp(`${REFRESH_GARAGE_FIXTURE_ENV} is not set`));
+  const named = privateRefreshFixture({
+    env: {
+      [REFRESH_GARAGE_FIXTURE_ENV]: 'private/a9-full-rank-garage-carids.json',
+      [REFRESH_CATALOG_FIXTURE_ENV]: 'private/asec-cohort-normalized.json',
+    },
+    root,
+  });
+  assert.match(named.skip, /not a garageledger-1 backup or a9garage_export garage export/);
+
+  const real = privateRefreshFixture({
+    env: {
+      [REFRESH_GARAGE_FIXTURE_ENV]: 'private/garage-2026-12-08.json',
+      [REFRESH_CATALOG_FIXTURE_ENV]: 'private/asec-cohort-normalized.json',
+    },
+    root,
+  });
+  assert.equal(real.skip, undefined);
+  assert.equal(real.schema, 'a9garage_export');
+  assert.equal(real.garagePath, join(privateDir, 'garage-2026-12-08.json'));
+  const plan = assertEmptyPartsBlockedAsUnknown(real.state, real.catalog);
+  assert.deepEqual(plan.blocked.map((row) => [row.id, row.reason]), [
+    ['fixture-gold-empty', 'Unknown installed configuration'],
+  ]);
 });
 
 function partialRankGateScenario({rankValidated, manualRank}) {
