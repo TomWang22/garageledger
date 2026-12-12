@@ -1,7 +1,7 @@
 // Merge only canonical IDs that have already been explicitly mapped. Missing is not zero.
 import {reconcileSchedules} from './blueprint-schedule.js';
 
-const fields=['class','max_stars','stock_stats','max_stats','evo_supported','star_profiles','no_eip_stats','epic_effects','rank_effects','upgrade_costs','upgrade_costs_complete','evo_parts'];
+const fields=['class','max_stars','stock_stats','max_stats','evo_supported','star_profiles','no_eip_stats','epic_effects','rank_effects','rank_reference','upgrade_costs','upgrade_costs_complete','evo_parts'];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const canonical=x=>Array.isArray(x)?x.map(canonical):object(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));

@@ -284,6 +284,7 @@ export function buildPerformanceRows({
   estimateEnabled = false,
   modifiers,
   validatedStats,
+  rankReference,
 } = {}) {
   const rows = eipAttributeRows(limits, draft);
   const targets = referenceTargets(car, reference);
@@ -333,6 +334,10 @@ export function buildPerformanceRows({
       missingGain = estimated.estimatedMissingGain;
     }
 
+    const rankMap = rankReference
+      ?? reference?.raw?.rank_reference
+      ?? reference?.rank_reference
+      ?? null;
     return {
       attribute: row.attribute,
       label: row.label,
@@ -343,6 +348,7 @@ export function buildPerformanceRows({
       goldMax,
       missingGain,
       perEip,
+      rankReference: rankReferenceDisplay(rankMap, row.attribute, row.limit),
       estimateReason: enabled && !estimate.ok ? estimate.reason : null,
     };
   });
