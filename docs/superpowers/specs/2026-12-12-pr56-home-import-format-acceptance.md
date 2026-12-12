@@ -36,7 +36,8 @@ Engines, tw5126, 5545/5544, research `de8f2b5`, and estimate prefs are untouched
 
 - Budget: `WORKSPACE_BROWSER_CACHE_BUDGET_BYTES` = **2 MiB** (`src/workspace-browser-cache.js`).
 - Compact personal workspace (~32 MB) **skips** full-payload `localStorage` write instead of repeatedly quota-failing.
-- Existing recovery keys are **not** cleared; prefs / small caches untouched.
+- Same-key under-budget recovery is replaced with a `skipped_over_budget` sentinel (other keys untouched) so cold start does not paint stale tallies.
+- Always fetch PG, but **keep** a differing browser working copy (unsaved local commits / cold LS ahead of server) until Save to PostgreSQL.
 - PG authority, in-memory working copy, Save to PostgreSQL, and private JSON backup preserved.
 - No IndexedDB / normalized-storage migration in this PR.
 
