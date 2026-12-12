@@ -119,5 +119,6 @@ test('persistence always fetches PostgreSQL and exposes hydrate status machine',
   // Failed hydrate must not blank a usable in-memory / cached garage.
   assert.match(source, /kept browser copy/);
   assert.match(source, /keptLocal|kept local unsaved work/);
+  assert.match(source, /memoryCars|keptMemory/);
   assert.doesNotMatch(source, /setState\(empty\(\)\);\s*setGarageStatus\('error'\)/);
 });
