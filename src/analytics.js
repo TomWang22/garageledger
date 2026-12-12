@@ -1,4 +1,5 @@
 // Costs are reference prices, not historical spending. Unknown is never zero.
+import {goldMaxEpicBlockCode} from './gold-max-config.js';
 
 function costRows(ref) {
   const rows = ref?.raw?.upgrade_costs ?? ref?.upgrade_costs;
@@ -225,6 +226,13 @@ export function investmentBreakdown(car, ref) {
     }
   }
 
+  // Credits stay schedule-priced; EIP applicability counts need known caps at max stars.
+  const eipKnown = inv.remaining != null && !goldMaxEpicBlockCode(ref);
+  if (inv.remaining != null && !eipKnown) {
+    importRemaining.epic = null;
+    importInstalled.epic = null;
+  }
+
   return {
     basis,
     credits: {
@@ -241,10 +249,10 @@ export function investmentBreakdown(car, ref) {
       note: 'Import-part slot counts from upgrade_costs common/rare/epic rows — separate from credit totals',
     },
     eip: {
-      total_applicable: inv.remaining != null ? eipTotal : null,
-      installed: inv.remaining != null ? eipInstalled : null,
-      remaining: inv.remaining != null ? eipRemaining : null,
-      status: inv.remaining != null ? 'known' : 'unknown',
+      total_applicable: eipKnown ? eipTotal : null,
+      installed: eipKnown ? eipInstalled : null,
+      remaining: eipKnown ? eipRemaining : null,
+      status: eipKnown ? 'known' : 'unknown',
     },
     trade_coin: {
       status: 'not_applicable',

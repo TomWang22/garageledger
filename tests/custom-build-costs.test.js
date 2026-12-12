@@ -90,6 +90,24 @@ test('gold_max matches current_stars when every slot is already installable', ()
   assert.deepEqual(gold.futureParts, {common: 0, rare: 0, epic: 0, credits: 0});
 });
 
+test('an epic cap conflict at a priced star leaves remaining credits unknown; other stars still price', () => {
+  // Profile publishes 9 nitro epics at 5★; the schedule has one. Neither is trusted.
+  const conflict = reference(schedule, {nitroEpicAtFive: 9});
+  const parts = {nitro: {stage: 2, common: 2, rare: 1, epic: 0}};
+  for (const target of ['current_stars', 'gold_max']) {
+    const result = customBuildRemaining(parts, conflict, {target, ownedStars: 5});
+    assert.equal(result.complete, false, target);
+    assert.equal(result.credits, null, target);
+    assert.deepEqual(result.parts, {common: null, rare: null, epic: null}, target);
+    assert.match(result.disclosure, /EIP caps are unknown or in conflict for nitro/, target);
+  }
+  const goldFromThree = customBuildRemaining(ownedThree, conflict, {target: 'gold_max', ownedStars: 3});
+  assert.equal(goldFromThree.credits, null, 'gold-max prices 5★ slots, so the 5★ conflict blocks it');
+  const currentAtThree = customBuildRemaining(ownedThree, conflict, {target: 'current_stars', ownedStars: 3});
+  assert.equal(currentAtThree.complete, true);
+  assert.equal(currentAtThree.credits, 250, '3★ caps are known; the prior 3★ total is unchanged');
+});
+
 test('explicit zero installs are remaining, not unknown', () => {
   const parts = {nitro: {stage: 0, common: 0, rare: 0, epic: 0}};
   const result = customBuildRemaining(parts, reference(schedule), {
