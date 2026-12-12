@@ -226,7 +226,7 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
 
   await test.step('Performance endpoints are labeled; estimate off; observations collapsed with a disclosed source', async () => {
     const performance = dialog.getByRole('region', {name: 'Build performance'});
-    await expect(performance.getByLabel('Show optional approximate intermediate performance (off by default)')).not.toBeChecked();
+    await expect(performance.getByLabel('Show planning estimates for partial EIP builds (off by default — approximate only)')).not.toBeChecked();
     await expect(performance.locator('.cb-estimate-note')).toHaveCount(0);
     await expect(performance.locator('tr[data-perf="top_speed"] td').nth(2)).toHaveText('Unknown');
     // Zero EIP slots keep the EIP row N/A, but build performance stays Unknown

@@ -25,7 +25,10 @@ function regularRows() {
   return rows;
 }
 
-/** Synthetic rk/pr for UI — not provider raw dumps. */
+/**
+ * Mirrors real post-PR52 workspace schema: rank_effects present, rank_stages absent.
+ * Baseline path: no-EIP 2761 + 1×30 epic = 2791.
+ */
 function demoReference() {
   const none = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
   const pattern = (stage, common, rare, epicCount) => ({
@@ -34,13 +37,6 @@ function demoReference() {
     rare: {top_speed: rare, acceleration: rare, handling: rare, nitro: rare},
     epic: {top_speed: epicCount, acceleration: epicCount, handling: epicCount, nitro: epicCount},
   });
-  const rank_stages = [
-    [10, 10, 10, 10],
-    [11, 11, 11, 11],
-    [12, 12, 12, 12],
-    [13, 13, 13, 13],
-    [14, 14, 14, 14],
-  ];
   const rank_effects = Object.fromEntries(METRICS.map((attribute) => [
     attribute,
     {common: 5, rare: 15, epic: 30},
@@ -53,7 +49,6 @@ function demoReference() {
     stock_stats: stats(1000, 180),
     no_eip_stats: stats(2761, 194.365),
     max_stats: stats(2895, 195.11),
-    rank_stages,
     rank_effects,
     raw: {
       upgrade_costs_complete: true,
@@ -65,7 +60,6 @@ function demoReference() {
         4: {...pattern(4, 2, 1, 1), stats: stats(2386, 191.942), epic: {...none, top_speed: 1}},
         5: {...pattern(5, 2, 1, 2), stats: stats(2895, 195.11)},
       },
-      rank_stages,
       rank_effects,
       stock_stats: stats(1000, 180),
       no_eip_stats: stats(2761, 194.365),
