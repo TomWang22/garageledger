@@ -7,6 +7,7 @@
  * Blank is unknown and 0 is an explicit zero in both families.
  */
 import {PART_ATTRIBUTES, parsePartValue} from './configuration-editor.js';
+import {estimateCustomBuildStats} from './custom-build-estimate.js';
 
 export const OBSERVATION_FIELDS = [
   {key: 'rank', label: 'Rank', input: 'Observed rank'},
@@ -71,7 +72,14 @@ export function eipAttributeRows(limits, draft) {
     const limit = limits?.[attribute]?.epic ?? null;
     const installed = counts[attribute];
     const text = String(draft?.values?.[attribute]?.epic ?? '');
-    const base = {attribute, label: ATTRIBUTE_LABELS[attribute], limit, installed, text};
+    const base = {
+      attribute,
+      label: ATTRIBUTE_LABELS[attribute],
+      limit,
+      installed,
+      text,
+      installedMax: installedMaxDisplay(installed, limit),
+    };
     if (limit === 0) return {...base, state: 'na', slots: []};
     if (limit == null) return {...base, state: 'unknown_limit', slots: []};
     const slots = Array.from({length: limit}, (_, index) => {
@@ -80,6 +88,24 @@ export function eipAttributeRows(limits, draft) {
     });
     return {...base, state: 'applicable', slots};
   });
+}
+
+/**
+ * `installed/max` display. Unknown is never 0, and a zero cap is N/A.
+ * Returns {text, state} with state: 'na' | 'known' | 'unknown_installed' |
+ * 'unknown_limit' | 'unknown'.
+ */
+export function installedMaxDisplay(installed, limit) {
+  if (limit === 0) return {text: 'N/A', state: 'na'};
+  const installedKnown = knownCount(installed);
+  const limitKnown = knownCount(limit);
+  const installedText = installedKnown ? String(installed) : 'unknown';
+  const limitText = limitKnown ? String(limit) : 'unknown';
+  let state = 'known';
+  if (!installedKnown && !limitKnown) state = 'unknown';
+  else if (!installedKnown) state = 'unknown_installed';
+  else if (!limitKnown) state = 'unknown_limit';
+  return {text: `${installedText}/${limitText}`, state};
 }
 
 /** Overall completion over attributes with a known, positive slot cap. */
@@ -202,4 +228,128 @@ const ESTIMATE_REASONS = {
 
 export function estimateReasonText(reason) {
   return ESTIMATE_REASONS[reason] ?? `Withheld: ${reason ?? 'not compatible'}.`;
+}
+
+/**
+ * Per-attribute build presentation.
+ *
+ * `build` is the player's current build stat. It is only known from a validated
+ * effect (`validatedStats[attribute]`) or, when `estimateEnabled === true`, the
+ * labeled equal-increment estimate. Otherwise it is `unknown`; catalog endpoints
+ * are never promoted to it. `endpoint` / `goldMax` are labeled full-EIP
+ * reference endpoints, not the current build. Nothing here touches observations.
+ */
+export function buildPerformanceRows({
+  limits,
+  draft,
+  car,
+  reference,
+  estimateEnabled = false,
+  modifiers,
+  validatedStats,
+} = {}) {
+  const rows = eipAttributeRows(limits, draft);
+  const targets = referenceTargets(car, reference);
+  const {ownedStars, maxStars} = targets;
+  const atMax = ownedStars != null && ownedStars === maxStars;
+  const enabled = estimateEnabled === true;
+  const estimate = estimateCustomBuildStats({
+    reference,
+    ownedStars,
+    installedEpics: draftEpicCounts(draft),
+    enabled,
+    modifiers,
+  });
+
+  return rows.map((row) => {
+    const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
+    const endpointValue = finiteStat(targets.currentStar?.[key]);
+    const endpoint = {
+      value: endpointValue,
+      label: ownedStars == null
+        ? 'Full-EIP endpoint'
+        : `Full-EIP endpoint at ${ownedStars}★${atMax ? ' (gold max)' : ''}`,
+      isCurrentBuild: false,
+    };
+    // At max stars the owned-star endpoint is the gold-max endpoint; show one.
+    const goldMax = atMax ? null : {
+      value: finiteStat(targets.goldMax?.[key]),
+      label: maxStars == null ? 'Gold-max full-EIP endpoint' : `Gold-max full-EIP endpoint at ${maxStars}★`,
+      isCurrentBuild: false,
+    };
+
+    let build = {state: 'unknown', value: null, label: 'Unknown'};
+    let perEip = {state: 'unknown', value: null, label: null};
+    let missingGain = null;
+    const validated = finiteStat(validatedStats?.[row.attribute]);
+    const estimated = estimate.ok ? estimate.attributes[row.attribute] : null;
+    if (row.state === 'na') {
+      build = {state: 'na', value: null, label: 'N/A'};
+      perEip = {state: 'na', value: null, label: null};
+    } else if (validated != null) {
+      build = {state: 'validated', value: validated, label: 'Validated build stat'};
+      if (endpointValue != null) missingGain = endpointValue - validated;
+    } else if (estimated) {
+      build = {state: 'estimate', value: estimated.estimatedStat, label: estimate.label};
+      perEip = {state: 'estimate', value: estimated.estimatedPerEip, label: estimate.label};
+      missingGain = estimated.estimatedMissingGain;
+    }
+
+    return {
+      attribute: row.attribute,
+      label: row.label,
+      installedMax: row.installedMax,
+      missing: row.state === 'applicable' && row.installed != null ? Math.max(row.limit - row.installed, 0) : null,
+      build,
+      endpoint,
+      goldMax,
+      missingGain,
+      perEip,
+      estimateReason: enabled && !estimate.ok ? estimate.reason : null,
+    };
+  });
+}
+
+export function buildStatText(build) {
+  switch (build.state) {
+    case 'na': return 'N/A';
+    case 'unknown': return 'Unknown';
+    case 'validated': return String(build.value);
+    case 'estimate': return `~${Math.round(build.value * 100) / 100} (${build.label})`;
+    default: {
+      const unreachable = build.state;
+      throw new Error(`Unhandled build stat state: ${unreachable}`);
+    }
+  }
+}
+
+const RANK_PROVENANCE_LABELS = {
+  source_reported: 'Source-reported rank · unvalidated',
+  endpoint_reconciled: 'Endpoint-reconciled rank · unvalidated',
+  independently_validated: 'Independently validated rank',
+};
+
+/**
+ * Informational per-EIP rank from an injected `rank_reference` map. Never
+ * computes a rank. Zero-slot (N/A), malformed, and unrecognized-provenance
+ * entries return null.
+ */
+export function rankReferenceDisplay(rankReference, attribute, limit) {
+  if (limit === 0) return null;
+  const entry = rankReference?.[attribute]?.epic;
+  if (!entry || !Number.isInteger(entry.value)) return null;
+  switch (entry.provenance) {
+    case 'source_reported':
+    case 'endpoint_reconciled':
+    case 'independently_validated':
+      return {
+        value: entry.value,
+        provenance: entry.provenance,
+        label: RANK_PROVENANCE_LABELS[entry.provenance],
+        validated: entry.provenance === 'independently_validated',
+      };
+    default:
+      // Runtime data may carry a provenance this build does not know; show nothing.
+      return null;
+  }
 }
