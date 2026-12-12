@@ -20,13 +20,13 @@ import {
   writeCandidateAfterSave,
 } from './configuration-editor.js';
 import {
-  BuildPerformanceSection,
+  AttributeCalculatorSection,
+  BuildSummarySection,
   CostPanel,
   EipSection,
   ObservationsSection,
   OwnedStarsSection,
   PerformanceSourceSection,
-  ReferenceRankSection,
   SaveConfirmation,
   UpgradeStatusSection,
 } from './CustomBuildPanels.jsx';
@@ -34,6 +34,10 @@ import {
   markFreshnessRequired,
   prefillObservationDraft,
 } from './custom-build-observation.js';
+import {
+  estimatePreferenceEnabled,
+  writeEstimatePreference,
+} from './custom-build-estimate-pref.js';
 import {
   confirmCustomBuildWithPerformance,
   initialManualText,
@@ -49,9 +53,12 @@ import {applyUpgradeStatus, limitsAtStar, retargetOwnedStars, upgradeStatusOptio
 import {
   ATTRIBUTE_LABELS,
   STAT_KEY_BY_ATTRIBUTE,
+  assembleAttributeCalculatorRows,
+  buildCalculatorSummary,
   buildPerformanceRows,
   configurationChanges,
   draftPartsFromValues,
+  draftRemainingCost,
   eipAttributeRows,
   eipOverall,
   observationEdited,
@@ -150,6 +157,7 @@ export function ConfigurationEditor({
   artworkCsrf = null,
   artworkRegistry = null,
   onArtworkChange = null,
+  prefStorage = typeof localStorage === 'undefined' ? null : localStorage,
 }) {
   const dialogRef = useRef(null);
   const savedStars = ownedStarsOf(car);
@@ -163,7 +171,7 @@ export function ConfigurationEditor({
   const [manualText, setManualText] = useState(initialManual);
   const [step, setStep] = useState('edit');
   const [writeChoice, setWriteChoice] = useState(null);
-  const [estimateOn, setEstimateOn] = useState(false);
+  const [estimateOn, setEstimateOn] = useState(() => estimatePreferenceEnabled(workspaceId, prefStorage));
   const [confirming, setConfirming] = useState(false);
   const [recordObs, setRecordObs] = useState(false);
   const [message, setMessage] = useState('');
@@ -233,6 +241,25 @@ export function ConfigurationEditor({
       oc: car.raw?.oc === true,
     });
   }, [reference, validation.ok, validation.parts, stars, car.raw?.evo, car.raw?.oc]);
+  const remainingCost = useMemo(
+    () => (validation.ok ? draftRemainingCost(validation.parts, reference, stars) : null),
+    [validation.ok, validation.parts, reference, stars],
+  );
+  const calculatorSummary = useMemo(
+    () => buildCalculatorSummary({referenceRank, remaining: remainingCost, overall}),
+    [referenceRank, remainingCost, overall],
+  );
+  const calculatorRows = useMemo(
+    () => assembleAttributeCalculatorRows({
+      eipRows,
+      performanceRows,
+      referenceRank,
+      parts: validation.ok ? validation.parts : null,
+      reference,
+      ownedStars: stars,
+    }),
+    [eipRows, performanceRows, referenceRank, validation.ok, validation.parts, reference, stars],
+  );
   const modeDisplay = useMemo(() => performanceDisplayForMode(performanceMode, {
     car,
     catalog,
@@ -242,6 +269,10 @@ export function ConfigurationEditor({
       performanceRows.map((row) => [STAT_KEY_BY_ATTRIBUTE[row.attribute], row.build.value]),
     ),
   }), [performanceMode, car, catalog, referenceRank, performanceRows]);
+
+  function setEstimatePreference(next) {
+    setEstimateOn(writeEstimatePreference(next, workspaceId, prefStorage));
+  }
   const changes = configurationChanges({car, ownedStars: stars, diff});
   const nonEpicErrors = validation.errors.filter((error) => (
     !String(error.field).endsWith('.epic') && error.field !== 'profile' && !conflictFields.has(error.field)
@@ -367,13 +398,6 @@ export function ConfigurationEditor({
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      <EipSection
-        rows={eipRows}
-        overall={overall}
-        partErrors={errors}
-        onSetCount={setEpicCount}
-        ownedStars={stars}
-      />
       <PerformanceSourceSection
         mode={performanceMode}
         onChange={(value) => {
@@ -406,21 +430,41 @@ export function ConfigurationEditor({
       />
       {performanceMode === 'calculated' ? (
         <>
-          <ReferenceRankSection rank={referenceRank} />
-          <BuildPerformanceSection rows={performanceRows} estimateOn={estimateOn} onEstimateToggle={setEstimateOn} />
+          <BuildSummarySection
+            summary={calculatorSummary}
+            estimateOn={estimateOn}
+            onEstimateToggle={setEstimatePreference}
+          />
+          <AttributeCalculatorSection
+            rows={calculatorRows}
+            partErrors={errors}
+            onSetCount={setEpicCount}
+            ownedStars={stars}
+            overall={overall}
+            endpointsOnly={!estimateOn}
+          />
         </>
       ) : (
-        <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
-          <h3>{modeDisplay.label} performance</h3>
-          <p className="muted">{modeDisplay.disclosure}</p>
-          <dl className="cb-ref-rank-totals">
-            <div><dt>Rank</dt><dd>{modeDisplay.rank ?? '—'}</dd></div>
-            <div><dt>Top speed</dt><dd>{modeDisplay.stats?.top_speed_mph ?? '—'}</dd></div>
-            <div><dt>Acceleration</dt><dd>{modeDisplay.stats?.acceleration ?? '—'}</dd></div>
-            <div><dt>Handling</dt><dd>{modeDisplay.stats?.handling ?? '—'}</dd></div>
-            <div><dt>Nitro</dt><dd>{modeDisplay.stats?.nitro ?? '—'}</dd></div>
-          </dl>
-        </section>
+        <>
+          <EipSection
+            rows={eipRows}
+            overall={overall}
+            partErrors={errors}
+            onSetCount={setEpicCount}
+            ownedStars={stars}
+          />
+          <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
+            <h3>{modeDisplay.label} performance</h3>
+            <p className="muted">{modeDisplay.disclosure}</p>
+            <dl className="cb-ref-rank-totals">
+              <div><dt>Rank</dt><dd>{modeDisplay.rank ?? '—'}</dd></div>
+              <div><dt>Top speed</dt><dd>{modeDisplay.stats?.top_speed_mph ?? '—'}</dd></div>
+              <div><dt>Acceleration</dt><dd>{modeDisplay.stats?.acceleration ?? '—'}</dd></div>
+              <div><dt>Handling</dt><dd>{modeDisplay.stats?.handling ?? '—'}</dd></div>
+              <div><dt>Nitro</dt><dd>{modeDisplay.stats?.nitro ?? '—'}</dd></div>
+            </dl>
+          </section>
+        </>
       )}
       <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
       <ObservationsSection
