@@ -6,6 +6,7 @@
  * Confirming parts does not overwrite observation numbers. Confirming stats writes
  * status draft only, and only after an explicit freshness attestation.
  */
+import {replaceOwnershipRaw} from './blueprint-inventory.js';
 import {candidateFields} from './display-capture.js';
 import {save, updateParts} from './model.js';
 import {toCanonicalMph} from './speed-units.js';
@@ -37,6 +38,7 @@ function configurationOf(car) {
     parts: clone(car?.parts ?? {}),
     evoParts: clone(car?.evoParts ?? {}),
     profile: Number.isInteger(car?.raw?.upgStar) ? car.raw.upgStar : null,
+    ownedStars: Number.isInteger(car?.raw?.star) ? car.raw.star : null,
   };
 }
 
@@ -134,10 +136,11 @@ function proposalMatches(recorded, proposed) {
   if (proposed.parts != null && !sameJson(recorded.parts, proposed.parts)) return false;
   if (proposed.evoParts != null && !sameJson(recorded.evoParts, proposed.evoParts)) return false;
   if (proposed.profile != null && proposed.profile !== recorded.profile) return false;
+  if (proposed.ownedStars != null && proposed.ownedStars !== recorded.ownedStars) return false;
   return true;
 }
 
-/** Flag the draft when parts or profile no longer match the observation context. */
+/** Flag the draft when parts, profile, or owned stars no longer match the observation context. */
 export function markFreshnessRequired(obsDraft, proposed) {
   if (proposed !== undefined && proposalMatches(obsDraft?.configuration, proposed)) return obsDraft;
   return {...obsDraft, freshnessRequired: true, freshnessConfirmed: false};
@@ -151,22 +154,31 @@ function resolvePartsDraft(car, partsDraft) {
   if (!partsDraft || typeof partsDraft !== 'object' || Array.isArray(partsDraft) || !partsDraft.parts) {
     throw new Error('Parts draft required');
   }
+  const explicitStars = Object.hasOwn(partsDraft, 'ownedStars');
+  const ownedStars = explicitStars ? partsDraft.ownedStars : car.raw?.star;
+  if (explicitStars && (!Number.isInteger(ownedStars) || ownedStars < 1)) {
+    throw new Error('Owned stars must be a whole number ≥ 1');
+  }
   return {
     parts: partsDraft.parts,
     evoParts: Object.hasOwn(partsDraft, 'evoParts') ? partsDraft.evoParts : (car.evoParts ?? {}),
     profile: Object.hasOwn(partsDraft, 'profile') ? partsDraft.profile : car.raw?.upgStar,
+    ownedStars,
   };
 }
 
-function partsContextChanged(car, {parts, evoParts, profile}) {
+function partsContextChanged(car, {parts, evoParts, profile, ownedStars}) {
   if (!sameJson(car.parts ?? {}, parts ?? {})) return true;
   if (!sameJson(car.evoParts ?? {}, evoParts ?? {})) return true;
+  if (ownedStars !== car.raw?.star) return true;
   return Number.isInteger(profile) && profile !== car.raw?.upgStar;
 }
 
 /**
  * Same revision rules as recordConfiguration: one updateParts call, then a replaced
- * raw object when the selected profile changes so the history snapshot keeps the prior raw.
+ * raw object when the selected profile or owned stars change so the history snapshot
+ * keeps the prior raw. Owned-star changes go through replaceOwnershipRaw so a recorded
+ * blueprint wallet is flagged for reconfirmation.
  */
 function writeParts(state, carId, partsDraft) {
   const car = findCar(state, carId);
@@ -175,8 +187,9 @@ function writeParts(state, carId, partsDraft) {
   if (!partsContextChanged(car, resolved)) return state;
   const next = updateParts(state, carId, resolved.parts, resolved.evoParts ?? {});
   const saved = findCar(next, carId);
-  if (Number.isInteger(resolved.profile) && resolved.profile !== saved.raw.upgStar) {
-    saved.raw = {...saved.raw, upgStar: resolved.profile};
+  const upgStar = Number.isInteger(resolved.profile) ? resolved.profile : saved.raw.upgStar;
+  if (upgStar !== saved.raw.upgStar || resolved.ownedStars !== saved.raw.star) {
+    replaceOwnershipRaw(saved, {...saved.raw, upgStar, star: resolved.ownedStars});
   }
   return next;
 }
