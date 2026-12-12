@@ -15,6 +15,7 @@
 import {CONFIRMATION_STATUSES, confirmationStatus} from './confirmation-provenance.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
+import {knownEpicCaps, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -161,14 +162,7 @@ function candidateOrigin(qc, reference) {
 }
 
 function epicLimits(reference, profile) {
-  const epic = starProfileOf(reference, profile)?.epic;
-  if (!isObject(epic)) return null;
-  const limits = {};
-  for (const metric of STOCK_PART_METRICS) {
-    if (!known(epic[metric])) return null;
-    limits[metric] = epic[metric];
-  }
-  return limits;
+  return knownEpicCaps(resolveOwnedStarSlotLimits(reference, profile));
 }
 
 /** Reasons an installed-configuration calculation is NOT supported; empty means supported. */

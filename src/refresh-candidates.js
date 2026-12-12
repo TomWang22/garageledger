@@ -14,6 +14,7 @@
  * Every written candidate carries an evidenceClass stamp. Unsupported fields stay null.
  */
 import {COMPLETENESS, EVIDENCE_CLASSES, classifyCandidateEvidence} from './configuration-evidence.js';
+import {knownEpicCaps, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {attributes, preview} from './quick-config.js';
 import {RANK_EFFECT_ISSUE} from './upgrade-effects.js';
 
@@ -38,16 +39,7 @@ function fail(reason) {
 }
 
 function epicLimits(reference, profile) {
-  const starProfiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
-  const slots = starProfiles[profile]?.epic;
-  if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return null;
-  const limits = {};
-  for (const attribute of attributes) {
-    const count = slots[attribute];
-    if (!Number.isInteger(count) || count < 0) return null;
-    limits[attribute] = count;
-  }
-  return limits;
+  return knownEpicCaps(resolveOwnedStarSlotLimits(reference, profile));
 }
 
 function installedEpic(parts, attribute) {

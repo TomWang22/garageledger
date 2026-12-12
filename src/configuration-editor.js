@@ -23,6 +23,7 @@ import {maxPartsFromReference} from './gold-max-config.js';
 import {metrics, updateParts} from './model.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
 import {applyCandidateRefresh, planCandidateRefresh} from './refresh-candidates.js';
+import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -35,18 +36,9 @@ const STAT_KEYS = metrics.map(([key]) => key);
 /** Catalog-level blocks: no calculation is possible regardless of the installed parts. */
 const BLOCKED_REASONS = new Set(['Reference missing', 'Unknown EIP limits', 'Invalid profile', 'Car unavailable']);
 
-const known = (value) => Number.isInteger(value) && value >= 0;
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-
 function starProfile(reference, stars) {
   const profiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
   return profiles[stars] || profiles[String(stars)] || null;
-}
-
-function scheduleComplete(reference) {
-  const rows = reference?.raw?.upgrade_costs ?? reference?.upgrade_costs;
-  return (reference?.raw?.upgrade_costs_complete === true || reference?.upgrade_costs_complete === true)
-    && Array.isArray(rows) && rows.length > 0;
 }
 
 export function maxStarsOf(car, reference) {
@@ -68,22 +60,11 @@ function mapParts(fn) {
 }
 
 /**
- * Install caps at owned stars. Epic caps come from the owned star profile (schedule fallback);
- * stage/common/rare caps come from the complete upgrade schedule. 0 = not applicable, null = unknown cap.
+ * Install caps at owned stars. Epic is null when unknown or in conflict;
+ * 0 is not applicable. Identical to Custom Build limitsAtStar.
  */
 export function slotLimits(reference, ownedStars) {
-  const owned = Number.isInteger(ownedStars) && ownedStars >= 0 ? ownedStars : null;
-  let through = null;
-  if (owned === 0) through = scheduleComplete(reference) ? emptyStockParts() : null;
-  else if (owned != null) through = partsThroughProfile(reference, owned, 'all_installed');
-  const epic = owned == null ? null : starProfile(reference, owned)?.epic;
-  return mapParts((attribute, kind) => {
-    if (kind === 'epic') {
-      if (owned === 0) return 0;
-      if (isObject(epic) && known(epic[attribute])) return epic[attribute];
-    }
-    return through ? through[attribute][kind] : null;
-  });
+  return resolveOwnedStarSlotLimits(reference, ownedStars).limits;
 }
 
 export function draftFromParts(parts, profile) {
