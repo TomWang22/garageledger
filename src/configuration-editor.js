@@ -23,6 +23,7 @@ import {maxPartsFromReference} from './gold-max-config.js';
 import {metrics, updateParts} from './model.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
 import {applyCandidateRefresh, planCandidateRefresh} from './refresh-candidates.js';
+import {epicCapBlockReason, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -35,18 +36,9 @@ const STAT_KEYS = metrics.map(([key]) => key);
 /** Catalog-level blocks: no calculation is possible regardless of the installed parts. */
 const BLOCKED_REASONS = new Set(['Reference missing', 'Unknown EIP limits', 'Invalid profile', 'Car unavailable']);
 
-const known = (value) => Number.isInteger(value) && value >= 0;
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-
 function starProfile(reference, stars) {
   const profiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
   return profiles[stars] || profiles[String(stars)] || null;
-}
-
-function scheduleComplete(reference) {
-  const rows = reference?.raw?.upgrade_costs ?? reference?.upgrade_costs;
-  return (reference?.raw?.upgrade_costs_complete === true || reference?.upgrade_costs_complete === true)
-    && Array.isArray(rows) && rows.length > 0;
 }
 
 export function maxStarsOf(car, reference) {
@@ -68,22 +60,11 @@ function mapParts(fn) {
 }
 
 /**
- * Install caps at owned stars. Epic caps come from the owned star profile (schedule fallback);
- * stage/common/rare caps come from the complete upgrade schedule. 0 = not applicable, null = unknown cap.
+ * Install caps at owned stars. Epic is null when unknown or in conflict;
+ * 0 is not applicable. Identical to Custom Build limitsAtStar.
  */
 export function slotLimits(reference, ownedStars) {
-  const owned = Number.isInteger(ownedStars) && ownedStars >= 0 ? ownedStars : null;
-  let through = null;
-  if (owned === 0) through = scheduleComplete(reference) ? emptyStockParts() : null;
-  else if (owned != null) through = partsThroughProfile(reference, owned, 'all_installed');
-  const epic = owned == null ? null : starProfile(reference, owned)?.epic;
-  return mapParts((attribute, kind) => {
-    if (kind === 'epic') {
-      if (owned === 0) return 0;
-      if (isObject(epic) && known(epic[attribute])) return epic[attribute];
-    }
-    return through ? through[attribute][kind] : null;
-  });
+  return resolveOwnedStarSlotLimits(reference, ownedStars).limits;
 }
 
 export function draftFromParts(parts, profile) {
@@ -119,15 +100,33 @@ export function parsePartValue(text) {
   return {value: Number(trimmed), error: null};
 }
 
+function epicDraftError(state, value, limit, owned) {
+  switch (state) {
+    case 'conflict':
+      return value == null ? null : 'EIP cap conflict';
+    case 'unknown':
+      return null;
+    case 'zero':
+    case 'positive':
+      return value != null && limit != null && value > limit ? `Max ${limit} at ${owned}★` : null;
+    default: {
+      const unknown = /** @type {never} */ (state);
+      throw new Error('Unknown epic cap state: ' + unknown);
+    }
+  }
+}
+
 /**
  * Validate the draft against owned stars and catalog slot limits.
  * N/A fields (limit 0) record an explicit 0 once anything else is known; an all-unknown draft
  * records {} so it stays "unknown installed configuration".
+ * A conflicted epic cap rejects any recorded count. A blank epic stays unknown.
  */
 export function validateDraft(draft, {car, reference} = {}) {
   const owned = car?.raw?.star;
   const maxStars = maxStarsOf(car, reference);
-  const limits = slotLimits(reference, owned);
+  const resolved = resolveOwnedStarSlotLimits(reference, owned);
+  const limits = resolved.limits;
   const errors = [];
   const profile = draft?.profile;
   if (!Number.isInteger(profile) || profile < 0) {
@@ -147,8 +146,11 @@ export function validateDraft(draft, {car, reference} = {}) {
       errors.push({field: `${attribute}.${kind}`, attribute, kind, message: error});
       return null;
     }
-    if (value != null && limit != null && value > limit) {
-      errors.push({field: `${attribute}.${kind}`, attribute, kind, message: `Max ${limit} at ${owned}★`});
+    const capError = kind === 'epic'
+      ? epicDraftError(resolved.epicMeta[attribute].state, value, limit, owned)
+      : (value != null && limit != null && value > limit ? `Max ${limit} at ${owned}★` : null);
+    if (capError) {
+      errors.push({field: `${attribute}.${kind}`, attribute, kind, message: capError});
     }
     if (value != null) anyKnown = true;
     return value;
@@ -478,7 +480,25 @@ export function presetDraft(kind, {car, reference, profile} = {}) {
   if (blocker) return {ok: false, reason: blocker, draft: null};
   const parts = presetParts(kind, reference, profile);
   if (!parts) return {ok: false, reason: 'Reference schedule incomplete', draft: null};
+  const epicReason = packageEpicReason(kind, reference, profile, maxStars);
+  if (epicReason) return {ok: false, reason: epicReason, draft: null};
   return {ok: true, reason: null, draft: draftFromParts(parts, presetProfile(kind, profile, maxStars))};
+}
+
+function packageEpicReason(kind, reference, profile, maxStars) {
+  switch (kind) {
+    case 'stock':
+    case 'no_eip':
+      return null;
+    case 'selected_profile':
+      return epicCapBlockReason(reference, profile);
+    case 'gold_max':
+      return epicCapBlockReason(reference, maxStars);
+    default: {
+      const unknown = /** @type {never} */ (kind);
+      throw new Error('Unknown preset: ' + unknown);
+    }
+  }
 }
 
 export function presetOptions(car, reference, profile) {

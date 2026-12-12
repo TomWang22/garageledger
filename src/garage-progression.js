@@ -14,9 +14,8 @@ import {
 import {
   NO_EIP_ACCEPTANCE_PROVENANCE, isNoEipPartsMatch, noEipConfigurationEligibility,
 } from './no-eip-config.js';
-import {
-  applicableEipSlotsThroughProfile, partsThroughProfile, selectedProfileEligibility,
-} from './selected-profile-config.js';
+import {knownEpicCaps, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {partsThroughProfile, selectedProfileEligibility} from './selected-profile-config.js';
 import {
   STOCK_ACCEPTANCE_PROVENANCE, STOCK_PART_KINDS, STOCK_PART_METRICS,
   isStockPartsConfirmedZero, stockConfigurationEligibility,
@@ -80,8 +79,9 @@ export function classifyStandardCompletion(car, catalogEntry) {
   const stars = starProgression(car, catalogEntry);
   if (stars === 'unknown' || catalogEntry?.raw?.game_version_compatible === false) return C.UNKNOWN_UNSUPPORTED;
   const owned = ownedStarCount(car);
+  const resolved = resolveOwnedStarSlotLimits(catalogEntry, owned);
+  const epicCaps = knownEpicCaps(resolved);
   const regularCaps = partsThroughProfile(catalogEntry, owned, 'none_installed');
-  const epicCaps = applicableEipSlotsThroughProfile(catalogEntry, owned);
   if (!regularCaps || !epicCaps) return C.UNKNOWN_UNSUPPORTED;
 
   const withinCaps = STOCK_PART_METRICS.every(metric => STOCK_PART_KINDS.every(kind => {
@@ -249,8 +249,8 @@ function upgradeResources(car, ref) {
   const owned = ownedStarCount(car);
   const max = catalogMaxStars(ref);
   if (!owned || max === null || owned > max) return null;
-  const currentEips = applicableEipSlotsThroughProfile(ref, owned);
-  const maxEips = applicableEipSlotsThroughProfile(ref, max);
+  const currentEips = knownEpicCaps(resolveOwnedStarSlotLimits(ref, owned));
+  const maxEips = knownEpicCaps(resolveOwnedStarSlotLimits(ref, max));
   const regularCaps = partsThroughProfile(ref, owned, 'none_installed');
   if (!currentEips || !maxEips || !regularCaps) return null;
   if (STOCK_PART_METRICS.some(metric => !validPartCount(car.parts?.[metric]?.epic, currentEips[metric]))) return null;
