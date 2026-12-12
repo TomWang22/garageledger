@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildPerformanceRows,
+  buildStatText,
+  installedMaxDisplay,
+  rankReferenceDisplay,
   eipAttributeRows,
   eipOverall,
   eipOverallText,
@@ -93,4 +97,138 @@ test('reference targets and observed gap are reference minus observed, null when
 test('withheld estimate reasons have plain text', () => {
   assert.match(estimateReasonText('missing_same_star_no_eip'), /same-star no-EIP/);
   assert.match(estimateReasonText('something_new'), /Withheld/);
+});
+
+test('installed/max display: known, unknown installed, zero cap is N/A', () => {
+  assert.deepEqual(installedMaxDisplay(1, 2), {text: '1/2', state: 'known'});
+  assert.deepEqual(installedMaxDisplay(0, 2), {text: '0/2', state: 'known'});
+  assert.deepEqual(installedMaxDisplay(null, 2), {text: 'unknown/2', state: 'unknown_installed'});
+  assert.deepEqual(installedMaxDisplay(0, 0), {text: 'N/A', state: 'na'});
+  assert.deepEqual(installedMaxDisplay(null, 0), {text: 'N/A', state: 'na'});
+  assert.deepEqual(installedMaxDisplay(1, null), {text: '1/unknown', state: 'unknown_limit'});
+  assert.deepEqual(installedMaxDisplay(undefined, undefined), {text: 'unknown/unknown', state: 'unknown'});
+});
+
+test('EIP rows expose installed/max text; blank draft is unknown, not 0', () => {
+  const rows = eipAttributeRows(
+    limits({top_speed: 2, acceleration: 2, handling: 0, nitro: 1}),
+    draft({top_speed: '1', acceleration: '', nitro: '0'}),
+  );
+  assert.deepEqual(rows.map((row) => row.installedMax.text), ['1/2', 'unknown/2', 'N/A', '0/1']);
+});
+
+const ATTRIBUTES = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const epicSlots = (value) => Object.fromEntries(ATTRIBUTES.map((a) => [a, value]));
+
+function buildFixture(overrides = {}) {
+  const stats = (rank, speed, acc, hand, nit) => ({
+    rank, top_speed_mph: speed, acceleration: acc, handling: hand, nitro: nit,
+  });
+  const reference = {
+    max_stars: 5,
+    raw: {
+      star_profiles: {
+        3: {epic: epicSlots(2), stats: stats(2000, 190, 60, 50, 40), no_eip_stats: stats(1800, 180, 56, 46, 36)},
+        5: {epic: epicSlots(2), stats: stats(2600, 200, 66, 56, 46), no_eip_stats: stats(2400, 190, 62, 52, 42)},
+      },
+    },
+    max_stats: stats(2600, 200, 66, 56, 46),
+  };
+  return {
+    limits: limits({top_speed: 2, acceleration: 2, handling: 0, nitro: 2}),
+    draft: draft({top_speed: '1', acceleration: '', handling: '', nitro: '2'}),
+    car: {raw: {star: 3}, maxStars: 5},
+    reference,
+    ...overrides,
+  };
+}
+
+test('build stat is unknown for partial EIP when no validated effects and estimate is off', () => {
+  const rows = buildPerformanceRows(buildFixture());
+  const [ts, acc, hand, nitro] = rows;
+  assert.equal(ts.installedMax.text, '1/2');
+  assert.equal(ts.build.state, 'unknown');
+  assert.equal(ts.build.value, null);
+  assert.equal(ts.missingGain, null);
+  assert.equal(ts.perEip.state, 'unknown');
+  assert.equal(acc.installedMax.text, 'unknown/2');
+  assert.equal(acc.build.state, 'unknown');
+  assert.equal(hand.installedMax.text, 'N/A');
+  assert.equal(hand.build.state, 'na');
+  assert.equal(nitro.build.state, 'unknown', 'full installed count alone does not validate a build stat');
+  assert.equal(buildStatText(ts.build), 'Unknown');
+  assert.equal(buildStatText(hand.build), 'N/A');
+});
+
+test('full-EIP targets are labeled endpoints, never the current build', () => {
+  const [ts] = buildPerformanceRows(buildFixture());
+  assert.equal(ts.endpoint.value, 190);
+  assert.match(ts.endpoint.label, /^Full-EIP endpoint at 3★/);
+  assert.equal(ts.endpoint.isCurrentBuild, false);
+  assert.equal(ts.goldMax.value, 200);
+  assert.match(ts.goldMax.label, /Gold-max full-EIP endpoint at 5★/);
+  assert.equal(ts.goldMax.isCurrentBuild, false);
+  for (const text of [ts.endpoint.label, ts.goldMax.label]) assert.doesNotMatch(text, /current build/i);
+  assert.equal(ts.build.value, null, 'endpoint numbers are not copied into the build stat');
+});
+
+test('owned = max collapses the gold-max endpoint into one labeled endpoint', () => {
+  const [ts] = buildPerformanceRows(buildFixture({car: {raw: {star: 5}, maxStars: 5}}));
+  assert.equal(ts.endpoint.value, 200);
+  assert.match(ts.endpoint.label, /Full-EIP endpoint at 5★ \(gold max\)/);
+  assert.equal(ts.goldMax, null);
+  assert.equal(ts.build.state, 'unknown');
+});
+
+test('interpolation is off by default and labeled when explicitly enabled', () => {
+  const off = buildPerformanceRows(buildFixture());
+  assert.ok(off.every((row) => row.build.state !== 'estimate' && row.perEip.state !== 'estimate'));
+  assert.equal(off[0].estimateReason, null);
+
+  const explicitFalse = buildPerformanceRows(buildFixture({estimateEnabled: 'yes'}));
+  assert.equal(explicitFalse[0].build.state, 'unknown', 'only literal true enables the estimate');
+
+  const on = buildPerformanceRows(buildFixture({estimateEnabled: true}));
+  const [ts, acc, hand] = on;
+  assert.equal(ts.build.state, 'estimate');
+  assert.equal(ts.build.value, 185);
+  assert.match(ts.build.label, /equal-increment assumption \(unvalidated\)/);
+  assert.equal(ts.missingGain, 5);
+  assert.equal(ts.perEip.value, 5);
+  assert.match(buildStatText(ts.build), /^~185 \(equal-increment assumption \(unvalidated\)\)$/);
+  assert.equal(acc.build.state, 'unknown', 'unknown installed stays unknown even with estimate on');
+  assert.equal(hand.build.state, 'na');
+});
+
+test('enabled estimate that is withheld reports why and still shows unknown', () => {
+  const rows = buildPerformanceRows(buildFixture({estimateEnabled: true, modifiers: {evo: true}}));
+  assert.equal(rows[0].build.state, 'unknown');
+  assert.equal(rows[0].estimateReason, 'evo_oc');
+});
+
+test('validated effects are the only non-estimate source of a build stat', () => {
+  const rows = buildPerformanceRows(buildFixture({validatedStats: {top_speed: 185}}));
+  assert.equal(rows[0].build.state, 'validated');
+  assert.equal(rows[0].build.value, 185);
+  assert.equal(rows[0].missingGain, 5);
+  assert.equal(buildStatText(rows[0].build), '185');
+  assert.equal(rows[1].build.state, 'unknown');
+});
+
+test('rank reference display is informational, labeled, and N/A for zero slots', () => {
+  const rankReference = {
+    top_speed: {epic: {value: 120, provenance: 'source_reported'}},
+    acceleration: {epic: {value: 90, provenance: 'endpoint_reconciled'}},
+    handling: {epic: {value: 70, provenance: 'source_reported'}},
+    nitro: {epic: {value: 60, provenance: 'something_else'}},
+  };
+  const ts = rankReferenceDisplay(rankReference, 'top_speed', 2);
+  assert.equal(ts.value, 120);
+  assert.equal(ts.validated, false);
+  assert.match(ts.label, /unvalidated/);
+  assert.equal(rankReferenceDisplay(rankReference, 'acceleration', 2).provenance, 'endpoint_reconciled');
+  assert.equal(rankReferenceDisplay(rankReference, 'handling', 0), null, 'zero-slot rank is not applicable');
+  assert.equal(rankReferenceDisplay(rankReference, 'nitro', 2), null);
+  assert.equal(rankReferenceDisplay(null, 'top_speed', 2), null);
+  assert.equal(rankReferenceDisplay({top_speed: {epic: {value: 5, provenance: 'independently_validated'}}}, 'top_speed', 1).validated, true);
 });
