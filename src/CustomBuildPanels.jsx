@@ -264,6 +264,12 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
   );
 }
 
+function eipRemainingText(eip) {
+  if (!eip || eip.missing == null) return 'Remaining EIPs: unknown';
+  const cost = eip.credits == null ? 'EIP credits unknown' : `${credits(eip.credits)} EIP credits`;
+  return `Remaining EIPs: ${eip.missing} · ${cost}`;
+}
+
 /** Dual cost targets from the draft's installed counts. Unknown stays unknown. */
 export function CostPanel({parts, reference, ownedStars}) {
   const current = customBuildRemaining(parts, reference, {target: 'current_stars', ownedStars});
@@ -285,13 +291,26 @@ export function CostPanel({parts, reference, ownedStars}) {
         {targets.map(({label, result, imports}) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{credits(result.credits)} credits · Imports remaining: {importParts(imports)}</dd>
+            <dd>
+              {credits(result.credits)} credits · Imports remaining: {importParts(imports)}
+              {!result.complete && result.eip?.missing != null ? (
+                <>
+                  <br />
+                  <span className="muted">{eipRemainingText(result.eip)} (EIP subtotal only — not a complete total)</span>
+                </>
+              ) : null}
+            </dd>
           </div>
         ))}
       </dl>
       <details className="cb-cost-details">
         <summary>Cost details</summary>
-        {targets.map(({label, result}) => <p key={label}><strong>{label}:</strong> {result.disclosure}</p>)}
+        {targets.map(({label, result}) => (
+          <p key={label}>
+            <strong>{label}:</strong> {result.disclosure}
+            {result.eip?.disclosure ? <> {result.eip.disclosure}</> : null}
+          </p>
+        ))}
         <p className="cb-future">
           Future slots (need more than {ownedStars ?? '?'}★):{' '}
           {future?.common == null ? 'unknown' : `${importParts(future)} · ${credits(future.credits)} credits`}
