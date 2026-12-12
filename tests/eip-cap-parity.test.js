@@ -14,7 +14,7 @@ import {EVIDENCE_CLASSES, classifyCandidateEvidence} from '../src/configuration-
 import {customBuildRemaining} from '../src/custom-build-costs.js';
 import {estimateCustomBuildStats} from '../src/custom-build-estimate.js';
 import {applyPlayerPreset, limitsAtStar} from '../src/custom-build-presets.js';
-import {classifyVehicle} from '../src/garage-completion.js';
+import {classifyVehicle, planGarageCompletion} from '../src/garage-completion.js';
 import {
   STANDARD_COMPLETION,
   classifyStandardCompletion,
@@ -97,6 +97,16 @@ function reference({at3 = CAPS_AT_3, at4 = CAPS_AT_4} = {}) {
 const conflictAt4 = () => reference({at4: epic(3, 1, 0, 1)});
 /** Profile publishes 2 top-speed EIPs at 3★; the schedule has 1 through 3★. */
 const conflictAt3 = () => reference({at3: epic(2, 0, 0, 0)});
+/** 4★ publishes only top speed and the schedule is incomplete, so the other 4★ caps are unknown. */
+function unknownAt4() {
+  const ref = reference({at4: {top_speed: 2}});
+  ref.raw.upgrade_costs_complete = false;
+  return ref;
+}
+const withoutMaxStars = (ref) => {
+  delete ref.max_stars;
+  return ref;
+};
 
 function car(stars, {parts = {}, upgStar = stars, ...raw} = {}) {
   return {
@@ -263,6 +273,37 @@ test('a 4★ top-speed cap conflict fails closed at 4★ in every workspace and 
   const review = classifyVehicle(emptyCar, {[ID]: ref});
   assert.equal(review.category, 'eip_configuration_review');
   assert.ok(review.blockers.includes('eip_cap_conflict'));
+});
+
+test('unknown 4★ caps send the car to EIP review, never the standard-upgrade ready batch', () => {
+  const ref = unknownAt4();
+  assert.equal(knownEpicCapsAt(ref, 4), null);
+  assert.equal(epicCapBlockReason(ref, 4), 'Unknown EIP limits');
+  assert.deepEqual(knownEpicCapsAt(ref, 3), CAPS_AT_3);
+
+  for (const noEip of [false, true]) {
+    const atFour = car(4, {noEip});
+    const review = classifyVehicle(atFour, {[ID]: ref});
+    assert.equal(review.category, 'eip_configuration_review', `noEip=${noEip}`);
+    assert.ok(review.blockers.includes('unknown_eip_limits'), `noEip=${noEip}`);
+    assert.notEqual(review.ready, true, `noEip=${noEip}`);
+    assert.equal(planGarageCompletion([atFour], {[ID]: ref}).summary.automaticallyCalculable, 0, `noEip=${noEip}`);
+  }
+
+  const conflict = classifyVehicle(car(4), {[ID]: conflictAt4()});
+  assert.equal(conflict.category, 'eip_configuration_review');
+  assert.ok(conflict.blockers.includes('eip_cap_conflict'));
+  assert.ok(!conflict.blockers.includes('unknown_eip_limits'));
+});
+
+test('gold-max pricing without max_stars still checks EIP caps at the highest priced star', () => {
+  const atThree = car(3, {parts: installed(reference(), 3, epic(0, 0, 0, 0))});
+  const remaining = (ref) => customBuildRemaining(atThree.parts, ref, {target: 'gold_max', ownedStars: 3});
+  const consistent = remaining(withoutMaxStars(reference()));
+  assert.deepEqual([consistent.complete, consistent.credits], [true, 4200]);
+  const conflict = remaining(withoutMaxStars(conflictAt4()));
+  assert.deepEqual([conflict.complete, conflict.credits], [false, null]);
+  assert.match(conflict.disclosure, /EIP caps are unknown or in conflict for top_speed/);
 });
 
 test('a cap conflict hides EIP counts and Custom Build totals but keeps investment credit arithmetic', () => {
