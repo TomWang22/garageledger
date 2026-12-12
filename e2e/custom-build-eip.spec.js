@@ -1,84 +1,113 @@
+/**
+ * Custom Build player-first sheet: owned stars → upgrade status → EIPs → performance → cost →
+ * collapsed observations → single "Save configuration" with Option A confirmation.
+ *
+ * Offline tests route-mock the API and assert zero writes. The save/reload test uses a disposable
+ * account in a disposable schema on PostgreSQL 5556 (skipped without GL_DB_PASSWORD).
+ * Synthetic fixtures only. GL_CUSTOM_BUILD_SCREENSHOTS=<dir> captures the hierarchy.
+ */
 import {expect, test} from '@playwright/test';
+import {randomBytes} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {createServer} from 'vite';
+import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
 import {empty, ingest} from '../src/model.js';
 
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const ASYM = 'asym-gt';
 const KIMERA = 'kimera-evo37';
+const SCREENSHOTS = process.env.GL_CUSTOM_BUILD_SCREENSHOTS || '';
+const PRIMARY_SECTIONS = ['Owned stars', 'Upgrade status', 'Epic imports', 'Build performance', 'Cost targets', 'Performance observations'];
+const STATUS_LABELS = [
+  'Stock',
+  'Partially upgraded',
+  'Maxed without EIPs',
+  'Maxed with custom EIPs',
+  'Fully upgraded at current stars',
+  'Full gold-max',
+];
 const stats = (rank, speed) => ({rank, top_speed_mph: speed, acceleration: 50, handling: 40, nitro: 30});
 
-function schedule() {
+function regularRows() {
   const rows = [];
   for (const metric of METRICS) {
     for (let slot = 1; slot <= 5; slot++) rows.push({metric, kind: 'stage', slot, required_stars: slot, credits: 1000 * slot});
     rows.push({metric, kind: 'common', slot: 1, required_stars: 1, credits: 500});
     rows.push({metric, kind: 'common', slot: 2, required_stars: 3, credits: 700});
     rows.push({metric, kind: 'rare', slot: 1, required_stars: 2, credits: 900});
-    rows.push({metric, kind: 'epic', slot: 1, required_stars: 5, credits: 4000});
-    rows.push({metric, kind: 'epic', slot: 2, required_stars: 5, credits: 4500});
   }
   return rows;
 }
 
-function reference() {
+const epicRow = (metric, slot, required_stars) => ({metric, kind: 'epic', slot, required_stars, credits: 4000 + 500 * slot});
+
+/** Max-star-only EIPs: 2 per attribute at 5★, none below. */
+function kimeraReference() {
   const epic = {top_speed: 2, acceleration: 2, handling: 2, nitro: 2};
   const none = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
   return {
-    car_id: KIMERA,
-    class: 'D',
-    release_id: 'asec:fixture',
-    max_stars: 5,
-    stock_stats: stats(1000, 180),
-    no_eip_stats: stats(2761, 194.365),
-    max_stats: stats(2895, 195.11),
+    car_id: KIMERA, class: 'D', release_id: 'asec:fixture', max_stars: 5,
+    stock_stats: stats(1000, 180), no_eip_stats: stats(2761, 194.365), max_stats: stats(2895, 195.11),
     raw: {
       upgrade_costs_complete: true,
-      upgrade_costs: schedule(),
+      upgrade_costs: [...regularRows(), ...METRICS.flatMap((metric) => [epicRow(metric, 1, 5), epicRow(metric, 2, 5)])],
       star_profiles: {
         1: {stats: stats(1500, 184), epic: none},
         2: {stats: stats(1800, 186), epic: none},
         3: {stats: stats(2100, 189), epic: none},
         4: {stats: stats(2386, 191.942), epic: none},
-        5: {stats: stats(2895, 195.11), epic: epic},
+        5: {stats: stats(2895, 195.11), epic},
       },
     },
   };
 }
 
-function customBuildGarage() {
+/**
+ * Asymmetric mid-star EIP caps: at 3★ acceleration has zero slots (N/A) while handling has two.
+ */
+function asymReference() {
+  const none = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
+  return {
+    car_id: ASYM, class: 'C', release_id: 'asec:fixture', max_stars: 5,
+    stock_stats: stats(900, 170), no_eip_stats: stats(2400, 188.5), max_stats: stats(2600, 190.25),
+    raw: {
+      upgrade_costs_complete: true,
+      upgrade_costs: [
+        ...regularRows(),
+        epicRow('top_speed', 1, 3), epicRow('top_speed', 2, 4),
+        epicRow('acceleration', 1, 4), epicRow('acceleration', 2, 5),
+        epicRow('handling', 1, 3), epicRow('handling', 2, 3),
+        epicRow('nitro', 1, 3), epicRow('nitro', 2, 5),
+      ],
+      star_profiles: {
+        1: {stats: stats(1300, 175), epic: none},
+        2: {stats: stats(1600, 179), epic: none},
+        3: {stats: stats(2000, 183.5), epic: {top_speed: 1, acceleration: 0, handling: 2, nitro: 1}},
+        4: {stats: stats(2300, 186.75), epic: {top_speed: 2, acceleration: 1, handling: 2, nitro: 1}},
+        5: {stats: stats(2600, 190.25), epic: {top_speed: 2, acceleration: 2, handling: 2, nitro: 2}},
+      },
+    },
+  };
+}
+
+function garageState() {
   const state = ingest(empty(), {a9garage_export: 1, cars: [
+    {carId: ASYM, car: 'Asymmetric GT (synthetic)', manualRank: 2400, star: 3, upgStar: 3, locked: false},
     {carId: KIMERA, car: 'Kimera EVO37 (synthetic)', manualRank: 2844, star: 5, upgStar: 4, locked: false},
     {carId: 'plain', car: 'Plain Example (no reference)', manualRank: 900, star: 2, upgStar: 0, locked: false},
   ]});
-  state.catalog = {[KIMERA]: reference()};
-  for (const car of state.cars) {
-    const identity = state.catalog[car.raw.carId];
-    car.class = car.raw.carId === KIMERA ? 'S' : 'D'; // Intentionally stale saved metadata.
-    car.maxStars = identity?.max_stars ?? 4;
-  }
+  state.catalog = {[ASYM]: asymReference(), [KIMERA]: kimeraReference()};
+  for (const car of state.cars) car.maxStars = state.catalog[car.raw.carId]?.max_stars ?? 4;
   return state;
 }
 
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
 
-async function expectPinnedFooter(dialog) {
-  const footer = dialog.locator('footer');
-  const body = dialog.locator('.cb-editor-body');
-  const cancel = footer.getByRole('button', {name: 'Cancel'});
-  await expect(cancel).toBeInViewport({ratio: 1});
-  const initialFooter = await footer.boundingBox();
-  await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
-  expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  await expect(cancel).toBeInViewport({ratio: 1});
-  await expect(footer.getByText(/confirmation:/i)).toBeInViewport({ratio: 1});
-  expect(await footer.boundingBox()).toEqual(initialFooter);
-  const [bodyBounds, footerBounds] = await Promise.all([body.boundingBox(), footer.boundingBox()]);
-  expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(footerBounds.y + 1);
-}
-
-test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel without mutation', async ({page, baseURL}) => {
-  test.setTimeout(120_000);
-  const state = customBuildGarage();
+/** Serve the fixture to the app; every non-GET to the API is recorded and refused. */
+async function mockApi(page, baseURL, state) {
   const writes = [];
-  await page.route('**/*', route => {
+  await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin === new URL(baseURL).origin) return route.continue();
     if (route.request().method() !== 'GET') writes.push(route.request().method() + ' ' + url.pathname);
@@ -89,116 +118,447 @@ test('Custom Build sheet: presets, EIP chips, collapsed estimate, and cancel wit
     if (url.pathname === '/workspace') return route.fulfill({json: {revision: 3, state}});
     return route.fulfill({status: 404, json: {}});
   });
+  return writes;
+}
 
-  await page.goto('/app/garage');
-  const card = page.locator('article.vehicle-card', {hasText: 'Kimera EVO37'});
-  await expect(card).toBeVisible();
-  await page.getByRole('button', {name: 'Class D (2)', exact: true}).click();
-  await expect(card.getByLabel('Class D')).toBeVisible();
-  await card.getByRole('button', {name: 'Edit', exact: true}).click();
+const vehicle = (page, id) => page.locator(`article.vehicle-card[data-car-id="${id}"]`);
 
+async function openEditor(page, id) {
+  await vehicle(page, id).getByRole('button', {name: 'Edit', exact: true}).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('heading', {name: /Kimera EVO37/})).toBeVisible();
-  await expect(dialog.locator('.cb-subtitle')).toContainText('Class D');
-  const editorTab = (name) => dialog.getByRole('button', {name, exact: true});
-  await editorTab('Artwork').click();
-  await expect(dialog.getByRole('region', {name: 'Vehicle artwork'})).toBeVisible();
-  await editorTab('Blueprint progression').click();
-  await expect(dialog.getByLabel('Kimera EVO37 (synthetic) blueprint balance')).toBeVisible();
-  await editorTab('Advanced configuration').click();
-  await expect(dialog.getByLabel('Top speed stage')).toBeVisible();
-  await expect(dialog.locator('footer').getByRole('button', {name: 'Cancel'})).toBeInViewport({ratio: 1});
-  await editorTab('Custom Build').click();
+  return dialog;
+}
 
-  const presets = dialog.getByRole('combobox', {name: 'Apply build preset'});
-  for (const name of [
-    'Stock',
-    'Regular upgrades maxed at current stars',
-    'Maxed with custom EIPs',
-    'Fully upgraded at current stars',
-    'Full gold-max',
-  ]) {
-    await expect(presets.getByRole('option', {name, exact: true})).toHaveCount(1);
+function editor(dialog) {
+  const eip = (attribute) => dialog.locator(`li.cb-eip-row[data-attribute="${attribute}"]`);
+  return {
+    stars: dialog.getByRole('region', {name: 'Owned stars'}).locator('output'),
+    starsUp: dialog.getByRole('button', {name: 'Increase owned stars'}),
+    starsDown: dialog.getByRole('button', {name: 'Decrease owned stars'}),
+    chips: dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button'),
+    chip: (name) => dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button', {name, exact: true}),
+    eip,
+    installedMax: (attribute) => eip(attribute).locator('.cb-installed-max'),
+    eipTotal: dialog.locator('.cb-eip-total'),
+    observations: dialog.locator('details.cb-observations'),
+    save: dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}),
+    cancel: dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}),
+    confirm: dialog.getByRole('group', {name: 'Confirm save'}),
+    alert: dialog.locator('footer [role="alert"]'),
+    tab: (name) => dialog.getByRole('group', {name: 'Vehicle editor'}).getByRole('button', {name, exact: true}),
+  };
+}
+
+const recordBox = (ui) => ui.confirm.getByRole('checkbox', {name: /freshly observed in-game/});
+
+async function capture(target, name) {
+  if (!SCREENSHOTS) return;
+  await mkdir(SCREENSHOTS, {recursive: true});
+  await target.screenshot({path: join(SCREENSHOTS, `${name}.png`), animations: 'disabled'});
+}
+
+/** Whole primary hierarchy in one image: briefly grow the viewport so the sheet does not scroll. */
+async function captureFullSheet(page, name) {
+  if (!SCREENSHOTS) return;
+  const viewport = page.viewportSize();
+  await page.setViewportSize({width: viewport.width, height: 3000});
+  await capture(page.getByRole('dialog'), name);
+  await page.setViewportSize(viewport);
+}
+
+/** The dialog body scrolls under a footer that stays put. */
+async function expectPinnedFooter(dialog) {
+  const footer = dialog.locator('footer');
+  const body = dialog.locator('.cb-editor-body');
+  const cancel = footer.getByRole('button', {name: 'Cancel'});
+  await expect(cancel).toBeInViewport({ratio: 1});
+  const initialFooter = await footer.boundingBox();
+  await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(cancel).toBeInViewport({ratio: 1});
+  await expect(footer.getByText(/confirmation:/i)).toBeInViewport({ratio: 1});
+  expect(await footer.boundingBox()).toEqual(initialFooter);
+  const [bodyBounds, footerBounds] = await Promise.all([body.boundingBox(), footer.boundingBox()]);
+  expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(footerBounds.y + 1);
+  await body.evaluate((element) => { element.scrollTop = 0; });
+}
+
+test('configuration-first sheet: owned-star draft, status chips, installed/max EIPs, conflicts, confirmation, cancel', async ({page, baseURL}) => {
+  test.setTimeout(120_000);
+  const writes = await mockApi(page, baseURL, garageState());
+  await page.goto('/app/garage');
+  await expect(vehicle(page, ASYM)).toBeVisible();
+  const dialog = await openEditor(page, ASYM);
+  const ui = editor(dialog);
+  await expect(dialog.getByRole('heading', {name: 'Asymmetric GT (synthetic)'})).toBeVisible();
+  await expect(dialog.locator('.cb-subtitle')).toHaveText('Custom Build · 3★ / 5★ · Class C');
+
+  await test.step('Primary hierarchy is configuration first; reference profile and candidates stay in Advanced', async () => {
+    const order = await dialog.locator('.cb-primary').evaluate((primary, labels) => labels
+      .map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)])
+      .sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map(([label]) => label), PRIMARY_SECTIONS);
+    expect(order).toEqual(PRIMARY_SECTIONS);
+    const primary = dialog.locator('.cb-primary');
+    await expect(primary).not.toContainText(/candidate/i);
+    await expect(primary).not.toContainText(/reference profile/i);
+    await expect(dialog.locator('footer')).not.toContainText(/candidate/i);
+    await expect(dialog.getByLabel('Selected reference profile')).toHaveCount(0);
+    await expect(dialog.locator('footer').getByRole('button')).toHaveText(['Cancel', 'Save configuration']);
+  });
+
+  await test.step('Owned stars, status chips with gates, and unknown / N/A EIP rows', async () => {
+    await expect(ui.stars).toHaveText('3★ / 5★');
+    await expect(ui.chips).toHaveText(STATUS_LABELS);
+    await expect(ui.chip('Full gold-max')).toBeDisabled();
+    await expect(ui.chip('Full gold-max')).toHaveAttribute('title', 'Requires owning max stars');
+    await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
+    await expect(ui.installedMax('acceleration')).toHaveText('N/A');
+    await expect(ui.eip('acceleration')).toContainText('N/A · no EIP slots');
+    await expect(ui.eip('acceleration').getByRole('textbox')).toHaveCount(0);
+    await expect(ui.installedMax('handling')).toHaveText('unknown/2');
+    await expect(ui.installedMax('nitro')).toHaveText('unknown/1');
+    await expect(dialog.getByLabel('Handling EIP slot 2: unknown')).toBeVisible();
+    await expect(ui.eip('handling')).toContainText('2 available · missing unknown');
+    await expect(ui.eipTotal).toHaveText('3★ owned · 0 / 4 known installed · 3 attribute(s) not recorded');
+  });
+
+  await test.step('Performance endpoints are labeled; estimate off; observations collapsed with a disclosed source', async () => {
+    const performance = dialog.getByRole('region', {name: 'Build performance'});
+    await expect(performance.getByLabel('Show experimental estimate (off by default)')).not.toBeChecked();
+    await expect(performance.locator('.cb-estimate-note')).toHaveCount(0);
+    await expect(performance.locator('tr[data-perf="top_speed"] td').nth(2)).toHaveText('Unknown');
+    await expect(performance.locator('tr[data-perf="acceleration"]')).toHaveAttribute('data-build', 'na');
+    await expect(ui.observations).not.toHaveAttribute('open', '');
+    await expect(dialog.getByLabel('Observed rank')).toBeHidden();
+    await capture(dialog, '01-desktop-primary-unknown');
+    await captureFullSheet(page, '00-desktop-full-hierarchy');
+    await ui.observations.locator('summary').click();
+    await expect(dialog.getByLabel('Observed rank')).toHaveValue('2400');
+    await expect(ui.observations).toContainText('Observation source: Import rank (manualRank)');
+    await expect(ui.observations).toContainText('Gap to gold-max');
+    await capture(dialog.locator('.cb-observations'), '06-desktop-observations-expanded');
+    await ui.observations.locator('summary').click();
+  });
+
+  await test.step('Partial upgrade: regulars maxed, EIPs entered per attribute without touching observations', async () => {
+    await ui.chip('Maxed without EIPs').click();
+    await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
+    await ui.eip('top_speed').getByRole('button', {name: 'Increase Top speed EIPs'}).click();
+    await expect(ui.installedMax('top_speed')).toHaveText('1/1');
+    await expect(ui.eip('top_speed').getByRole('button', {name: 'Increase Top speed EIPs'})).toBeDisabled();
+    await dialog.getByLabel('Handling EIP slot 1: unknown').click();
+    await expect(ui.installedMax('handling')).toHaveText('1/2');
+    await expect(dialog.getByLabel('Handling EIP slot 1: installed')).toBeVisible();
+    await expect(dialog.getByLabel('Handling EIP slot 2: missing')).toBeVisible();
+    await expect(ui.eip('handling')).toContainText('2 available · missing 1');
+    await expect(ui.eipTotal).toHaveText('3★ owned · 2 / 4 known installed · 1 attribute(s) not recorded');
+    await expect(dialog.getByLabel('Observed rank')).toHaveValue('2400');
+    await capture(dialog, '02-desktop-partial-eips');
+  });
+
+  await test.step('Owned-star draft re-caps rows; conflicts block save until fitted', async () => {
+    await ui.starsUp.click();
+    await expect(ui.stars).toHaveText('4★ / 5★');
+    await expect(dialog.locator('.cb-draft-note')).toHaveText('Saved 3★ · draft until Save configuration');
+    await expect(ui.installedMax('acceleration')).toHaveText('unknown/1');
+    await expect(ui.installedMax('nitro')).toHaveText('unknown/1');
+    await expect(dialog.locator('.cb-subtitle')).toContainText('3★ / 5★');
+    await ui.eip('top_speed').getByRole('button', {name: 'Increase Top speed EIPs'}).click();
+    await expect(ui.installedMax('top_speed')).toHaveText('2/2');
+
+    await ui.starsDown.click();
+    await expect(ui.stars).toHaveText('3★ / 5★');
+    const conflicts = dialog.locator('.cb-conflicts');
+    await expect(conflicts).toContainText('Recorded configuration exceeds 3★ caps. Nothing was removed');
+    await expect(conflicts.getByRole('listitem')).toHaveText(['Top speed epic: 2 recorded · 1 max']);
+    await ui.save.click();
+    await expect(ui.alert).toHaveText('Resolve the 3★ conflicts before saving — nothing was removed.');
+    await expect(ui.confirm).toHaveCount(0);
+    await capture(dialog, '03-desktop-star-conflict');
+    await conflicts.getByRole('button', {name: 'Fit parts to 3★ caps'}).click();
+    await expect(conflicts).toHaveCount(0);
+    await expect(ui.installedMax('top_speed')).toHaveText('1/1');
+  });
+
+  await test.step('Option A confirmation summarizes changes; observations need an explicit fresh attestation', async () => {
+    await ui.save.click();
+    await expect(ui.confirm).toBeVisible();
+    await expect(ui.save).toHaveCount(0);
+    const summary = ui.confirm.locator('.cb-confirm-summary > li');
+    await expect(summary.first()).toHaveText('Owned stars: 3★ (unchanged)');
+    await expect(ui.confirm).toContainText('Top speed EIPs: unknown → 1/1');
+    await expect(ui.confirm).toContainText('Handling EIPs: unknown → 1/2');
+    await expect(ui.confirm).not.toContainText('Acceleration EIPs');
+    await expect(ui.confirm).toContainText(/\d+ regular upgrade fields changed/);
+    await expect(recordBox(ui)).toBeEnabled();
+    await expect(recordBox(ui)).not.toBeChecked();
+    await expect(ui.confirm).toContainText('These prefilled values were observed for the previous configuration.');
+    await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded.');
+    await recordBox(ui).check();
+    await expect(ui.confirm.getByRole('status')).toHaveText('Observations will be recorded as an operator draft (never verified).');
+    await recordBox(ui).uncheck();
+    await expect(ui.confirm.getByRole('button', {name: 'Confirm save'})).toBeEnabled();
+    await capture(dialog, '04-desktop-option-a-confirmation');
+    await ui.confirm.getByRole('button', {name: 'Back to editing'}).click();
+    await expect(ui.confirm).toHaveCount(0);
+    await expect(ui.save).toBeVisible();
+    await expectPinnedFooter(dialog);
+  });
+
+  await test.step('Advanced keeps the reference profile, raw parts table and candidate choice', async () => {
+    await ui.tab('Advanced configuration').click();
+    await expect(dialog.getByLabel('Selected reference profile')).toHaveValue('3');
+    await expect(dialog.getByLabel('Top speed stage')).toBeVisible();
+    await expect(dialog.getByRole('checkbox', {name: /Also write a fresh candidate/})).toBeVisible();
+    await capture(dialog, '05-desktop-advanced-reference-profile');
+    await ui.tab('Custom Build').click();
+  });
+
+  await test.step('Cancel discards the draft and writes nothing', async () => {
+    await ui.cancel.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const again = editor(await openEditor(page, ASYM));
+    await expect(again.stars).toHaveText('3★ / 5★');
+    await expect(again.installedMax('top_speed')).toHaveText('unknown/1');
+    await expect(again.installedMax('handling')).toHaveText('unknown/2');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+});
+
+test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writes nothing', async ({page, baseURL}) => {
+  test.setTimeout(90_000);
+  const writes = await mockApi(page, baseURL, garageState());
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto('/app/garage');
+  const dialog = await openEditor(page, ASYM);
+  const ui = editor(dialog);
+  await expect(ui.stars).toHaveText('3★ / 5★');
+  for (const attribute of METRICS) {
+    expect(await ui.eip(attribute).evaluate((row) => row.scrollWidth <= row.clientWidth), attribute).toBe(true);
   }
-
-  // Observed performance prefilled from the import rank, with a disclosed source.
-  await expect(dialog.getByLabel('Observed rank')).toHaveValue('2844');
-  await expect(dialog.getByText('Import rank (manualRank)')).toBeVisible();
-
-  // Estimate is off by default; reference details start collapsed.
-  const reference_ = dialog.locator('details.cb-reference');
-  await expect(reference_).not.toHaveAttribute('open', '');
-  await reference_.locator('summary').click();
-  const estimate = dialog.getByLabel('Show experimental estimate (off by default)');
-  await expect(estimate).not.toBeChecked();
-  await expect(dialog.locator('.cb-estimate-note')).toHaveCount(0);
-
-  // Maxed with custom EIPs: independent EIP editors; unknown is not zero.
-  await presets.selectOption('maxed_custom_eip');
-  await expect(dialog.getByLabel('Top speed EIP count')).toHaveValue('');
-  await dialog.getByLabel('Top speed EIP count').fill('1');
-  await expect(dialog.getByLabel('Top speed EIP slot 1: installed')).toBeVisible();
-  await expect(dialog.getByLabel('Top speed EIP slot 2: missing')).toBeVisible();
-  await expect(dialog.getByLabel('Acceleration EIP slot 1: unknown')).toBeVisible();
-  // Observed fields are untouched by EIP edits.
-  await expect(dialog.getByLabel('Observed rank')).toHaveValue('2844');
-  const speed = dialog.locator('[data-attribute="top_speed"]');
-  await expect(speed.getByLabel('Observed top speed (mph)')).toHaveValue('');
-
-  // Freshness checkbox gates parts + stats.
-  await dialog.getByLabel('Observed top speed (mph)').fill('193.5');
-  const saveBoth = dialog.getByRole('button', {name: 'Save parts + confirmed stats', exact: true});
-  await expect(saveBoth).toBeDisabled();
-  await dialog.getByLabel('I confirm these values were freshly observed in-game for this configuration.').check();
-  await expect(saveBoth).toBeEnabled();
-  await expect(dialog.getByRole('button', {name: 'Save parts only', exact: true})).toBeEnabled();
+  expect(await dialog.locator('.cb-status-chips').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  await capture(page, '07-mobile-primary-top');
+  await captureFullSheet(page, '00-mobile-full-hierarchy');
   await expectPinnedFooter(dialog);
 
-  // Cancel writes nothing.
-  await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(writes).toEqual([]);
-
-  // Re-open on mobile: the draft was discarded and the row fits without horizontal scrolling.
-  await page.setViewportSize({width: 390, height: 844});
-  await card.getByRole('button', {name: 'Edit', exact: true}).click();
-  const again = page.getByRole('dialog');
-  const mobileSpeed = again.locator('[data-attribute="top_speed"]');
-  await expect(mobileSpeed.getByLabel('Observed top speed (mph)')).toHaveValue('');
-  await expect(mobileSpeed.getByLabel('Top speed EIP count')).toHaveValue('');
-  expect(await mobileSpeed.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
-  const footer = again.locator('footer');
-  const candidate = footer.getByRole('checkbox', {name: /Also write a fresh candidate/});
-  await again.getByRole('combobox', {name: 'Apply build preset'}).selectOption('stock');
-  await expect(candidate).toBeChecked();
-  await candidate.uncheck();
-  await expect(again.locator('details.cb-reference')).not.toHaveAttribute('open', '');
-  await expectPinnedFooter(again);
-  await expect(footer.getByText(/reconfirm/i)).toBeInViewport({ratio: 1});
+  await ui.chip('Maxed with custom EIPs').click();
+  await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
+  await dialog.getByLabel('Top speed EIP count').fill('1');
+  await dialog.getByLabel('Nitro EIP count').fill('0');
+  await expect(ui.installedMax('nitro')).toHaveText('0/1');
+  await expect(dialog.getByLabel('Nitro EIP slot 1: missing')).toBeVisible();
+  await ui.eip('top_speed').scrollIntoViewIfNeeded();
+  await capture(page, '08-mobile-eip-rows');
+  await ui.save.click();
+  await expect(ui.confirm).toBeVisible();
+  await expect(ui.confirm.getByRole('button', {name: 'Confirm save'})).toBeInViewport();
+  await expect(ui.confirm).toContainText('Nitro EIPs: unknown → 0/1');
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await capture(page, '09-mobile-confirmation');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
 });
 
-test('a car without a catalog reference disables reference-gated presets with a reason', async ({page, baseURL}) => {
+test('max-star collapse, missing reference and unknown caps refuse instead of forcing maxed', async ({page, baseURL}) => {
   test.setTimeout(90_000);
-  const state = customBuildGarage();
-  await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.origin === new URL(baseURL).origin) return route.continue();
-    if (url.pathname === '/health') return route.fulfill({json: {mode: 'local_account'}});
-    if (url.pathname === '/auth/me') return route.fulfill({json: {
-      authenticated: true, account: {id: 'offline', username: 'offline_fixture'}, ownerKey: 'account:offline', csrfToken: 'fixture',
-    }});
-    if (url.pathname === '/workspace') return route.fulfill({json: {revision: 3, state}});
-    return route.fulfill({status: 404, json: {}});
-  });
+  const writes = await mockApi(page, baseURL, garageState());
   await page.goto('/app/garage');
-  await page.locator('article.vehicle-card', {hasText: 'Plain Example'}).getByRole('button', {name: 'Edit', exact: true}).click();
-  const dialog = page.getByRole('dialog');
-  const presets = dialog.getByRole('combobox', {name: 'Apply build preset'});
-  await expect(presets).toBeDisabled();
-  await expect(dialog.getByText('Presets unavailable: Reference missing.', {exact: true})).toBeVisible();
-  await expect(dialog.getByLabel('Observed rank')).toHaveValue('900');
+
+  const kimera = editor(await openEditor(page, KIMERA));
+  await expect(kimera.stars).toHaveText('5★ / 5★');
+  await expect(kimera.starsUp).toBeDisabled();
+  await expect(kimera.chips).toHaveText([
+    'Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded (gold-max)',
+  ]);
+  await kimera.chip('Fully upgraded (gold-max)').click();
+  for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('2/2');
+  await expect(kimera.eipTotal).toHaveText('5★ owned · Total installed 8 / 8 available · missing 0');
+  const observations = page.getByRole('dialog').locator('details.cb-observations');
+  await observations.locator('summary').click();
+  await expect(observations).not.toContainText('Gap to gold-max');
+  await kimera.chip('Stock').click();
+  for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('0/2');
+  await kimera.cancel.click();
+
+  const plain = editor(await openEditor(page, 'plain'));
+  await expect(plain.stars).toHaveText('2★ / 4★');
+  for (const name of STATUS_LABELS) await expect(plain.chip(name)).toBeDisabled();
+  await expect(page.getByRole('dialog').locator('.cb-preset-note')).toHaveText('Unavailable: Reference missing.');
+  await expect(plain.installedMax('top_speed')).toHaveText('unknown/unknown');
+  await expect(plain.eip('top_speed')).toContainText('Slot cap unknown');
+  await plain.observations.locator('summary').click();
+  await expect(page.getByRole('dialog').getByLabel('Observed rank')).toHaveValue('900');
+  await plain.save.click();
+  await expect(plain.alert).toHaveText('Nothing changed — no configuration was saved.');
+  await expect(plain.confirm).toHaveCount(0);
+  await plain.cancel.click();
+  expect(writes).toEqual([]);
+});
+
+test('disposable account: save with fresh observations, parts-only save, reload and PostgreSQL round-trip', async ({page}) => {
+  test.skip(!process.env.GL_DB_PASSWORD, 'Requires PostgreSQL 5556 for a disposable schema and API');
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(15_000);
+  const db = await createIsolatedSchema();
+  let api, vite;
+  try {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    api = await startApi(db.schema, {GL_ALLOWED_ORIGINS: url});
+    vite = await createServer({
+      configFile: join(process.cwd(), 'vite.config.js'),
+      envFile: false,
+      define: {'import.meta.env.VITE_GL_API_URL': JSON.stringify(api.base)},
+      cacheDir: 'node_modules/.vite-custom-build',
+      server: {host: '127.0.0.1', port, strictPort: true, hmr: false},
+    });
+    await vite.listen();
+    const username = `cb_${randomBytes(4).toString('hex')}`;
+    const password = randomBytes(20).toString('hex');
+    const fixture = garageState();
+
+    await test.step('Create the disposable owner and seed the synthetic garage', async () => {
+      await page.goto(`${url}/setup`, {waitUntil: 'domcontentloaded'});
+      await page.getByLabel('Username', {exact: true}).fill(username);
+      await page.getByLabel('Password', {exact: true}).fill(password);
+      await page.getByLabel('Bootstrap token', {exact: true}).fill(BOOTSTRAP_TOKEN);
+      await page.getByRole('button', {name: 'Create owner account'}).click();
+      await expect(page).toHaveURL(`${url}/app`);
+      const status = await page.evaluate(async ({apiBase, state}) => {
+        const me = await (await fetch(`${apiBase}/auth/me`, {credentials: 'include'})).json();
+        const put = await fetch(`${apiBase}/workspace`, {
+          method: 'PUT', credentials: 'include',
+          headers: {'Content-Type': 'application/json', 'X-CSRF-Token': me.csrfToken},
+          body: JSON.stringify({revision: 0, state}),
+        });
+        return put.status;
+      }, {apiBase: api.base, state: fixture});
+      expect(status).toBe(200);
+      await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+      await expect(vehicle(page, ASYM)).toBeVisible();
+      await expect(vehicle(page, ASYM).getByRole('img', {name: '3 of 5 stars owned'})).toBeVisible();
+    });
+
+    const remote = () => page.evaluate(async (apiBase) => (await fetch(`${apiBase}/workspace`, {credentials: 'include'})).json(), api.base);
+    const asymOf = (state) => state.cars.find((car) => car.raw.carId === ASYM);
+    const stored = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('garageledger')).map(([, value]) => value).join());
+
+    await test.step('Unchanged draft is refused and Cancel leaves the browser copy untouched', async () => {
+      const before = await stored();
+      const ui = editor(await openEditor(page, ASYM));
+      await ui.save.click();
+      await expect(ui.alert).toHaveText('Nothing changed — no configuration was saved.');
+      await expect(ui.confirm).toHaveCount(0);
+      await ui.starsUp.click();
+      await ui.cancel.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await stored()).toBe(before);
+    });
+
+    await test.step('Star up + EIPs + fresh observations saved in one confirmation', async () => {
+      const dialog = await openEditor(page, ASYM);
+      const ui = editor(dialog);
+      await ui.chip('Maxed without EIPs').click();
+      await ui.starsUp.click();
+      await expect(ui.stars).toHaveText('4★ / 5★');
+      await dialog.getByLabel('Top speed EIP slot 2: unknown').click();
+      await expect(ui.installedMax('top_speed')).toHaveText('2/2');
+      await ui.eip('handling').getByRole('button', {name: 'Increase Handling EIPs'}).click();
+      await expect(ui.installedMax('handling')).toHaveText('1/2');
+      await ui.observations.locator('summary').click();
+      await dialog.getByLabel('Observed rank').fill('2550');
+      await dialog.getByLabel('Observed top speed (mph)').fill('186.4');
+      await ui.save.click();
+      await expect(ui.confirm.locator('.cb-confirm-summary > li').first()).toHaveText('Owned stars: 3★ → 4★');
+      await expect(ui.confirm).toContainText('Top speed EIPs: unknown → 2/2');
+      await expect(ui.confirm).toContainText('Handling EIPs: unknown → 1/2');
+      await expect(ui.confirm).not.toContainText('These prefilled values were observed');
+      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded. Your edited observed values will not be saved.');
+      await recordBox(ui).check();
+      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will be recorded as an operator draft (never verified).');
+      await capture(dialog, '10-desktop-confirm-with-fresh-observations');
+      await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(vehicle(page, ASYM).getByRole('img', {name: '4 of 5 stars owned'})).toBeVisible();
+    });
+
+    await test.step('Reopen shows the saved stars, EIPs and draft observation; parts-only save marks it stale', async () => {
+      const dialog = await openEditor(page, ASYM);
+      const ui = editor(dialog);
+      await expect(ui.stars).toHaveText('4★ / 5★');
+      await expect(ui.installedMax('top_speed')).toHaveText('2/2');
+      await expect(ui.installedMax('handling')).toHaveText('1/2');
+      await expect(ui.installedMax('acceleration')).toHaveText('unknown/1');
+      await ui.observations.locator('summary').click();
+      await expect(ui.observations).toContainText('Observation source: Current observation (draft)');
+      await expect(dialog.getByLabel('Observed rank')).toHaveValue('2550');
+      await expect(dialog.getByLabel('Observed top speed (mph)')).toHaveValue('186.4');
+      await dialog.getByLabel('Acceleration EIP count').fill('1');
+      await ui.save.click();
+      await expect(ui.confirm.locator('.cb-confirm-summary > li').first()).toHaveText('Owned stars: 4★ (unchanged)');
+      await expect(ui.confirm).toContainText('Acceleration EIPs: unknown → 1/1');
+      await expect(ui.confirm).toContainText('These prefilled values were observed for the previous configuration.');
+      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded. Your saved observation will be kept but marked stale.');
+      await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    await test.step('Browser reload keeps the configuration', async () => {
+      await page.reload({waitUntil: 'domcontentloaded'});
+      const ui = editor(await openEditor(page, ASYM));
+      await expect(ui.stars).toHaveText('4★ / 5★');
+      await expect(ui.installedMax('acceleration')).toHaveText('1/1');
+      await ui.observations.locator('summary').click();
+      await expect(ui.observations).toContainText('Observation source: Current observation (stale)');
+      await ui.cancel.click();
+    });
+
+    await test.step('Save to PostgreSQL, verify the server copy, and hydrate it into a clean browser', async () => {
+      await page.goto(`${url}/app/settings`, {waitUntil: 'domcontentloaded'});
+      await page.getByRole('button', {name: 'Connect / inspect'}).click();
+      const save = page.getByRole('button', {name: 'Save to PostgreSQL'});
+      await expect(save).toBeEnabled();
+      page.once('dialog', (d) => d.accept());
+      await save.click();
+      await expect(page.locator('.save-chip')).toHaveText('Saved');
+
+      const {revision, state} = await remote();
+      expect(Number(revision)).toBe(2);
+      const car = asymOf(state);
+      expect(car.raw.star).toBe(4);
+      expect(car.raw.upgStar, 'the Advanced reference profile does not follow the owned-star stepper').toBe(3);
+      expect({ts: car.parts.top_speed.epic, acc: car.parts.acceleration.epic, han: car.parts.handling.epic, nit: car.parts.nitro.epic})
+        .toEqual({ts: 2, acc: 1, han: 1, nit: null});
+      expect(car.parts.top_speed.common).toBe(2);
+      expect(car.status).toBe('stale');
+      expect(car.current).toMatchObject({rank: 2550, top_speed_mph: 186.4, freshnessConfirmed: true});
+      expect(car.raw.manualRank).toBe(2400);
+      for (const id of [KIMERA, 'plain']) {
+        const saved = state.cars.find((item) => item.raw.carId === id);
+        const seeded = fixture.cars.find((item) => item.raw.carId === id);
+        expect({raw: saved.raw, parts: saved.parts, current: saved.current}).toEqual({raw: seeded.raw, parts: seeded.parts, current: seeded.current});
+      }
+
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+      await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
+      await expect(vehicle(page, ASYM).getByRole('img', {name: '4 of 5 stars owned'})).toBeVisible();
+      const ui = editor(await openEditor(page, ASYM));
+      await expect(ui.stars).toHaveText('4★ / 5★');
+      await expect(ui.installedMax('top_speed')).toHaveText('2/2');
+      await expect(ui.installedMax('acceleration')).toHaveText('1/1');
+      await expect(ui.installedMax('nitro')).toHaveText('unknown/1');
+      await capture(page.getByRole('dialog'), '11-desktop-after-postgres-reload');
+      await ui.cancel.click();
+    });
+  } finally {
+    await vite?.close();
+    await api?.stop();
+    await db.drop();
+  }
 });

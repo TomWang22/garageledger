@@ -1,15 +1,14 @@
-import React, {useState} from 'react';
-import {estimateCustomBuildStats} from './custom-build-estimate.js';
+import React from 'react';
 import {customBuildRemaining} from './custom-build-costs.js';
 import {
   ATTRIBUTE_LABELS,
   OBSERVATION_FIELDS,
   STAT_KEY_BY_ATTRIBUTE,
-  draftEpicCounts,
-  estimateReasonText,
+  buildStatText,
   eipOverallText,
+  estimateReasonText,
+  installedMaxDisplay,
   observedGap,
-  regularsCompleteInDraft,
 } from './custom-build-view.js';
 import {metrics} from './model.js';
 
@@ -37,6 +36,86 @@ function importParts(parts) {
   return `${parts.common} common · ${parts.rare} rare · ${parts.epic} epic`;
 }
 
+function starsText(stars) {
+  return stars == null ? '?★' : `${stars}★`;
+}
+
+function countText(value) {
+  return value == null ? 'unknown' : String(value);
+}
+
+/** Owned stars draft. Conflicts are listed, never resolved silently. */
+export function OwnedStarsSection({stars, savedStars, maxStars, locked, conflicts, profileConflict, onChange, onFit}) {
+  const changed = stars !== savedStars;
+  const hasConflicts = conflicts.length > 0 || profileConflict != null;
+  return (
+    <section className="cb-owned" aria-label="Owned stars">
+      <h3>Owned stars</h3>
+      {locked ? (
+        <p className="muted">Locked vehicle · {starsText(savedStars)} / {starsText(maxStars)}. Track stars in Blueprint progression.</p>
+      ) : (
+        <div className="cb-stepper">
+          <button
+            type="button"
+            aria-label="Decrease owned stars"
+            disabled={stars == null || stars <= 1}
+            onClick={() => onChange(stars - 1)}
+          >−</button>
+          <output>{starsText(stars)} / {starsText(maxStars)}</output>
+          <button
+            type="button"
+            aria-label="Increase owned stars"
+            disabled={maxStars == null ? stars != null : stars != null && stars >= maxStars}
+            onClick={() => onChange(stars == null ? 1 : stars + 1)}
+          >+</button>
+          {changed ? (
+            <small className="cb-draft-note" role="status">Saved {starsText(savedStars)} · draft until Save configuration</small>
+          ) : null}
+        </div>
+      )}
+      {hasConflicts ? (
+        <div className="cb-conflicts" role="alert">
+          <p>Recorded configuration exceeds {starsText(stars)} caps. Nothing was removed — fit it or change owned stars before saving.</p>
+          <ul>
+            {conflicts.map((conflict) => (
+              <li key={`${conflict.attribute}.${conflict.kind}`}>
+                {ATTRIBUTE_LABELS[conflict.attribute]} {conflict.kind}: {conflict.installed} recorded · {conflict.limit} max
+              </li>
+            ))}
+            {profileConflict != null ? <li>Reference profile {profileConflict}★ is above {starsText(stars)} owned</li> : null}
+          </ul>
+          <button type="button" onClick={onFit}>Fit parts to {starsText(stars)} caps</button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function UpgradeStatusSection({options, onApply}) {
+  const available = options.some((option) => option.ok);
+  return (
+    <section className="cb-status" aria-label="Upgrade status">
+      <h3>Upgrade status</h3>
+      <div className="cb-status-chips" role="group" aria-label="Upgrade status options">
+        {options.map((option) => (
+          <button
+            key={option.kind}
+            type="button"
+            disabled={!option.ok}
+            title={option.ok ? 'Fills the draft only — nothing is saved until Save configuration' : option.reason}
+            onClick={() => onApply(option.kind)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {available ? null : (
+        <p className="muted cb-preset-note">Unavailable: {[...new Set(options.map((option) => option.reason))].join('; ')}.</p>
+      )}
+    </section>
+  );
+}
+
 function EipControls({row, error, onSetCount}) {
   if (row.state === 'na') {
     return <span className="config-na" title="Catalog defines 0 EIP slots at owned stars">N/A · no EIP slots</span>;
@@ -46,8 +125,13 @@ function EipControls({row, error, onSetCount}) {
     : 'unknown';
   return (
     <div className="cb-eip-controls">
-      <label className="cb-field">
-        <span className="cb-field-label">Installed EIPs</span>
+      <div className="cb-stepper">
+        <button
+          type="button"
+          aria-label={`Decrease ${row.label} EIPs`}
+          disabled={row.installed == null || row.installed <= 0}
+          onClick={() => onSetCount(row.attribute, row.installed - 1)}
+        >−</button>
         <input
           aria-label={`${row.label} EIP count`}
           aria-invalid={error ? true : undefined}
@@ -56,7 +140,13 @@ function EipControls({row, error, onSetCount}) {
           value={row.text}
           onChange={(event) => onSetCount(row.attribute, event.target.value)}
         />
-      </label>
+        <button
+          type="button"
+          aria-label={`Increase ${row.label} EIPs`}
+          disabled={row.limit != null && row.installed != null && row.installed >= row.limit}
+          onClick={() => onSetCount(row.attribute, (row.installed ?? 0) + 1)}
+        >+</button>
+      </div>
       <div className="cb-slot-info">
         <small className="muted">{row.limit == null ? 'Slot cap unknown' : `${row.limit} available`} · missing {missing}</small>
         {row.slots.length ? (
@@ -83,177 +173,98 @@ function EipControls({row, error, onSetCount}) {
   );
 }
 
-function ObservedField({stat, label = 'Observed', observation}) {
-  const {input} = OBSERVATION_BY_KEY[stat];
-  const error = observation.errors[stat];
+export function EipSection({rows, overall, partErrors, onSetCount, ownedStars}) {
   return (
-    <label className="cb-field">
-      <span className="cb-field-label">{label}</span>
-      <input
-        aria-label={input}
-        aria-invalid={error ? true : undefined}
-        inputMode={stat === 'rank' ? 'numeric' : 'decimal'}
-        placeholder="unknown"
-        value={observation.text[stat]}
-        onChange={(event) => observation.onChange(stat, event.target.value)}
-      />
-      {error ? <small role="alert" className="config-error">{error}</small> : null}
-    </label>
-  );
-}
-
-function Readout({label, value, title}) {
-  return (
-    <div className="cb-field" title={title}>
-      <span className="cb-field-label">{label}</span>
-      <span>{value}</span>
-    </div>
-  );
-}
-
-function AttributeRows({rows, overall, partErrors, onSetCount, targets, observation, estimate}) {
-  const sharedGoldTarget = targets.goldMax && targets.ownedStars === targets.maxStars
-    && ATTRIBUTES.every((attribute) => {
-      const key = STAT_KEY_BY_ATTRIBUTE[attribute];
-      return targets.currentStar?.[key] === targets.goldMax[key];
-    });
-  const showGold = targets.goldMax != null && !sharedGoldTarget;
-  return (
-    <section className="cb-attributes" aria-label="Epic imports and observed performance">
-      <div className="cb-attribute-toolbar">
-        <div>
-          <h3>Epic imports &amp; observed performance</h3>
-          <p className="cb-eip-total" data-exact={overall.exact ? 'true' : 'false'}>
-            {targets.ownedStars ?? '?'}★ owned · {eipOverallText(overall)}
-          </p>
-        </div>
-        <ObservedField stat="rank" label="Observed rank" observation={observation} />
-      </div>
-      <p className="muted cb-source">Observation source: <strong>{observation.sourceLabel}</strong></p>
-      <ul className="cb-attribute-list" role="list" data-gold={showGold} data-estimate={estimate != null}>
-        {rows.map((row) => {
-          const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
-          const estimatedRow = estimate?.attributes[row.attribute];
-          return (
-            <li key={row.attribute} className="cb-attribute-row" data-attribute={row.attribute} data-state={row.state}>
-              <h4>{row.label}{key === 'top_speed_mph' ? <small className="muted"> (mph)</small> : null}</h4>
-              <EipControls row={row} error={partErrors[`${row.attribute}.epic`]} onSetCount={onSetCount} />
-              <ObservedField stat={key} observation={observation} />
-              <Readout
-                label={sharedGoldTarget ? 'Current-star / gold-max' : 'Current-star'}
-                value={fmt(targets.currentStar?.[key], key)}
-                title="Catalog full-EIP target at owned stars"
-              />
-              {showGold ? <Readout label="Gold-max" value={fmt(targets.goldMax[key], key)} title="Catalog full gold-max target" /> : null}
-              <Readout
-                label="Observed gap"
-                value={fmtGap(observedGap(observation.values, targets.currentStar, key), key)}
-                title="Current-star target minus observed; not an estimate of EIP effects"
-              />
-              {estimate ? (
-                <Readout
-                  label="Estimated per EIP"
-                  value={row.state === 'na' ? 'N/A' : estimatedRow ? fmt(estimatedRow.estimatedPerEip, key) : 'withheld'}
-                  title="Experimental equal-increment estimate (unvalidated)"
-                />
-              ) : null}
-            </li>
-          );
-        })}
+    <section className="cb-attributes" aria-label="Epic imports">
+      <h3>Epic imports (EIPs)</h3>
+      <p className="cb-eip-total" data-exact={overall.exact ? 'true' : 'false'}>
+        {starsText(ownedStars)} owned · {eipOverallText(overall)}
+      </p>
+      <ul className="cb-eip-list" role="list">
+        {rows.map((row) => (
+          <li key={row.attribute} className="cb-eip-row" data-attribute={row.attribute} data-state={row.state}>
+            <h4>{row.label}</h4>
+            <span className="cb-installed-max" data-state={row.installedMax.state} title="Installed / available at owned stars">
+              {row.installedMax.text}
+            </span>
+            <EipControls row={row} error={partErrors[`${row.attribute}.epic`]} onSetCount={onSetCount} />
+          </li>
+        ))}
       </ul>
       <p className="cb-legend muted">
         <span className="cb-chip cb-chip-legend" data-status="installed">■</span> installed{' '}
         <span className="cb-chip cb-chip-legend" data-status="missing">□</span> missing{' '}
-        <span className="cb-chip cb-chip-legend" data-status="unknown">?</span> not recorded · blank EIP count = unknown, 0 = none installed
+        <span className="cb-chip cb-chip-legend" data-status="unknown">?</span> not recorded · blank = unknown, 0 = none installed
       </p>
-      {estimate ? (
-        <div className="cb-estimate-note" role="status">
-          <strong>{estimate.label}</strong> — not validated effects; never replaces observed, exact, or verified values.
-          {estimate.ok ? null : <> {estimateReasonText(estimate.reason)}</>}
-        </div>
-      ) : null}
-      <label className="config-write cb-freshness">
-        <input
-          type="checkbox"
-          checked={observation.freshnessConfirmed}
-          onChange={(event) => observation.onFreshness(event.target.checked)}
-        />{' '}
-        I confirm these values were freshly observed in-game for this configuration.
-      </label>
-      <p className="muted cb-observation-note">Saved as an operator draft — never marked verified. Imported rank and tracker captures are not overwritten.</p>
     </section>
   );
 }
 
-function EstimateCells({row, stat}) {
-  if (!row) return <><td>withheld</td><td>—</td><td>—</td></>;
-  return (
-    <>
-      <td>{fmt(row.estimatedStat, stat)}</td>
-      <td>{fmt(row.estimatedMissingGain, stat)}</td>
-      <td>{fmt(row.estimatedPerEip, stat)}</td>
-    </>
-  );
+function buildCell(build, key) {
+  return build.state === 'validated' ? fmt(build.value, key) : buildStatText(build);
 }
 
-function ReferenceDetails({targets, observed, plan, estimate, onEstimateToggle, children}) {
-  const calculated = plan && (plan.outcome === 'exact' || plan.outcome === 'installed') ? plan.stats : null;
-  const rows = [
-    {key: 'rank', label: 'Rank', attribute: null},
-    ...ATTRIBUTES.map((attribute) => ({key: STAT_KEY_BY_ATTRIBUTE[attribute], label: ATTRIBUTE_LABELS[attribute], attribute})),
-  ];
+/** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */
+export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
+  const first = rows[0];
+  const estimateReason = rows.find((row) => row.estimateReason)?.estimateReason ?? null;
+  const showGold = first?.goldMax != null;
   return (
-    <details className="cb-reference">
-      <summary>Reference details</summary>
+    <section className="cb-performance" aria-label="Build performance">
+      <h3>Build performance</h3>
       <label className="config-write">
-        <input
-          type="checkbox"
-          checked={estimate != null}
-          onChange={(event) => onEstimateToggle(event.target.checked)}
-        />{' '}
+        <input type="checkbox" checked={estimateOn} onChange={(event) => onEstimateToggle(event.target.checked)} />{' '}
         Show experimental estimate (off by default)
       </label>
       <div className="compare-scroll">
-        <table className="config-compare cb-reference-table">
+        <table className="config-compare cb-performance-table">
           <thead>
             <tr>
-              <th>Stat</th>
-              <th>Observed</th>
-              <th>Calculated</th>
-              <th>Current-star full-EIP target</th>
-              <th>Gold-max target</th>
-              <th>Observed gap · current-star</th>
-              <th>Observed gap · gold-max</th>
-              {estimate ? <><th>Estimated value</th><th>Est. missing EIP gain</th><th>Est. per EIP</th></> : null}
+              <th>Attribute</th>
+              <th>Installed/max</th>
+              <th>Missing</th>
+              <th>Build stat</th>
+              <th>{first?.endpoint.label ?? 'Full-EIP endpoint'}</th>
+              {showGold ? <th>{first.goldMax.label}</th> : null}
+              <th>Missing stat gain</th>
+              {estimateOn ? <th>Est. per EIP</th> : null}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} data-stat={row.key}>
-                <th scope="row">{row.label}</th>
-                <td>{fmt(observed[row.key], row.key)}</td>
-                <td>{calculated?.[row.key] == null ? 'unsupported' : fmt(calculated[row.key], row.key)}</td>
-                <td>{fmt(targets.currentStar?.[row.key], row.key)}</td>
-                <td>{fmt(targets.goldMax?.[row.key], row.key)}</td>
-                <td>{fmtGap(observedGap(observed, targets.currentStar, row.key), row.key)}</td>
-                <td>{fmtGap(observedGap(observed, targets.goldMax, row.key), row.key)}</td>
-                {estimate ? (row.attribute ? <EstimateCells row={estimate.attributes[row.attribute]} stat={row.key} /> : <><td>never estimated</td><td>—</td><td>—</td></>) : null}
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
+              return (
+                <tr key={row.attribute} data-perf={row.attribute} data-build={row.build.state}>
+                  <th scope="row">{row.label}</th>
+                  <td>{row.installedMax.text}</td>
+                  <td>{row.installedMax.state === 'na' ? 'N/A' : countText(row.missing)}</td>
+                  <td>{buildCell(row.build, key)}</td>
+                  <td>{fmt(row.endpoint.value, key)}</td>
+                  {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
+                  <td>{row.build.state === 'na' ? 'N/A' : row.missingGain == null ? 'Unknown' : fmt(row.missingGain, key)}</td>
+                  {estimateOn ? <td>{row.perEip.state === 'estimate' ? fmt(row.perEip.value, key) : row.perEip.state === 'na' ? 'N/A' : 'withheld'}</td> : null}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <p className="muted">
-        Observed gap = reference − observed. It is not the same as missing-EIP gain and is not attributed to missing EIPs.
-        {targets.currentStar ? '' : ' No current-star full-EIP endpoint in the catalog.'}
+      <p className="muted cb-performance-note">
+        Endpoints are catalog full-EIP references, not your build. Individual EIP effects are not validated, so the build stat stays Unknown
+        unless it is an exact supported configuration or the experimental estimate is on.
       </p>
-      {children}
-    </details>
+      {estimateOn ? (
+        <div className="cb-estimate-note" role="status">
+          <strong>Experimental: equal-increment assumption (unvalidated)</strong> — never replaces observed, exact, or verified values.
+          {estimateReason ? <> {estimateReasonText(estimateReason)}</> : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
 /** Dual cost targets from the draft's installed counts. Unknown stays unknown. */
-function CostPanel({parts, reference, ownedStars}) {
+export function CostPanel({parts, reference, ownedStars}) {
   const current = customBuildRemaining(parts, reference, {target: 'current_stars', ownedStars});
   const gold = customBuildRemaining(parts, reference, {target: 'gold_max', ownedStars});
   const future = gold.futureParts;
@@ -290,43 +301,150 @@ function CostPanel({parts, reference, ownedStars}) {
   );
 }
 
-export function CustomBuildPanel({
-  car, reference, targets, plan, draft, limits, parts,
-  rows, overall, partErrors, onSetCount, observation, children,
-}) {
-  const [estimateOn, setEstimateOn] = useState(false);
-  const estimate = estimateOn ? estimateCustomBuildStats({
-    reference,
-    ownedStars: targets.ownedStars,
-    installedEpics: Object.fromEntries(Object.entries(draftEpicCounts(draft)).filter(([, value]) => value != null)),
-    enabled: true,
-    modifiers: {
-      evo: car.raw?.evo === true,
-      oc: car.raw?.oc === true,
-      regularsComplete: regularsCompleteInDraft(limits, draft),
-    },
-  }) : null;
+function ObservedField({stat, label = 'Observed', observation}) {
+  const {input} = OBSERVATION_BY_KEY[stat];
+  const error = observation.errors[stat];
   return (
-    <>
-      <AttributeRows
-        rows={rows}
-        overall={overall}
-        partErrors={partErrors}
-        onSetCount={onSetCount}
-        targets={targets}
-        observation={observation}
-        estimate={estimate}
+    <label className="cb-field">
+      <span className="cb-field-label">{label}</span>
+      <input
+        aria-label={input}
+        aria-invalid={error ? true : undefined}
+        inputMode={stat === 'rank' ? 'numeric' : 'decimal'}
+        placeholder="unknown"
+        value={observation.text[stat]}
+        onChange={(event) => observation.onChange(stat, event.target.value)}
       />
-      <CostPanel parts={parts} reference={reference} ownedStars={targets.ownedStars} />
-      <ReferenceDetails
-        targets={targets}
-        observed={observation.values}
-        plan={plan}
-        estimate={estimate}
-        onEstimateToggle={setEstimateOn}
-      >
-        {children}
-      </ReferenceDetails>
-    </>
+      {error ? <small role="alert" className="config-error">{error}</small> : null}
+    </label>
+  );
+}
+
+function Readout({label, value, title}) {
+  return (
+    <div className="cb-field" title={title}>
+      <span className="cb-field-label">{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}
+
+/** Observed in-game numbers. Independent of the configuration draft; recorded only from the save confirmation. */
+export function ObservationsSection({observation, targets}) {
+  const atMax = targets.ownedStars != null && targets.ownedStars === targets.maxStars;
+  const endpointLabel = `Gap to ${starsText(targets.ownedStars)} endpoint`;
+  return (
+    <details className="cb-observations" aria-label="Performance observations">
+      <summary>Performance observations</summary>
+      <p className="muted cb-source">Observation source: <strong>{observation.sourceLabel}</strong></p>
+      <div className="cb-observe-rank"><ObservedField stat="rank" label="Observed rank" observation={observation} /></div>
+      <ul className="cb-observe-list" role="list">
+        {ATTRIBUTES.map((attribute) => {
+          const key = STAT_KEY_BY_ATTRIBUTE[attribute];
+          return (
+            <li key={attribute} className="cb-observe-row" data-observe={attribute}>
+              <h4>{ATTRIBUTE_LABELS[attribute]}{key === 'top_speed_mph' ? <small className="muted"> (mph)</small> : null}</h4>
+              <ObservedField stat={key} observation={observation} />
+              <Readout
+                label={endpointLabel}
+                value={fmtGap(observedGap(observation.values, targets.currentStar, key), key)}
+                title="Full-EIP endpoint at owned stars minus observed; not attributed to missing EIPs"
+              />
+              {atMax ? null : (
+                <Readout
+                  label="Gap to gold-max"
+                  value={fmtGap(observedGap(observation.values, targets.goldMax, key), key)}
+                  title="Gold-max endpoint minus observed"
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted cb-observation-note">
+        Observed values are recorded only when you confirm, while saving, that they were freshly observed in-game for this configuration.
+        Saved as an operator draft — never marked verified. Imported rank and tracker captures are not overwritten.
+      </p>
+    </details>
+  );
+}
+
+function observedSummary(values) {
+  const parts = OBSERVATION_FIELDS
+    .filter(({key}) => values[key] != null)
+    .map(({key, label}) => `${label} ${fmt(values[key], key)}`);
+  return parts.length ? parts.join(' · ') : 'none entered';
+}
+
+/**
+ * Option A save confirmation. Writes nothing itself; `onConfirm` runs the single save.
+ * Observations are recorded only when `record` is explicitly checked.
+ */
+export function SaveConfirmation({
+  changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
+}) {
+  const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
+  const canRecord = observation.ok && observation.hasValue;
+  const canConfirm = changes.changed || record;
+  return (
+    <section className="cb-confirm" role="group" aria-label="Confirm save">
+      <h3>Save configuration?</h3>
+      <ul className="cb-confirm-summary">
+        <li>
+          Owned stars: {changes.stars.changed
+            ? `${starsText(changes.stars.before)} → ${starsText(changes.stars.after)}`
+            : `${starsText(changes.stars.after)} (unchanged)`}
+        </li>
+        {eip.map((row) => {
+          const limit = limits?.[row.attribute]?.epic;
+          return (
+            <li key={row.attribute}>
+              {ATTRIBUTE_LABELS[row.attribute]} EIPs: {countText(row.before)} → {installedMaxDisplay(row.after, limit).text}
+            </li>
+          );
+        })}
+        {changes.regular.length ? (
+          <li>
+            <details>
+              <summary>{changes.regular.length} regular upgrade field{changes.regular.length === 1 ? '' : 's'} changed</summary>
+              <ul>
+                {changes.regular.map((row) => (
+                  <li key={`${row.attribute}.${row.kind}`}>
+                    {ATTRIBUTE_LABELS[row.attribute]} {row.kind}: {countText(row.before)} → {countText(row.after)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ) : null}
+        {changes.profile.changed ? (
+          <li>Reference profile (Advanced): {starsText(changes.profile.before)} → {starsText(changes.profile.after)}</li>
+        ) : null}
+        {changes.changed ? null : <li>No configuration changes.</li>}
+      </ul>
+      <label className="config-write cb-freshness">
+        <input type="checkbox" checked={record} disabled={!canRecord} onChange={(event) => onRecord(event.target.checked)} />{' '}
+        Record observed values ({observedSummary(observation.values)}) — I confirm they were freshly observed in-game for this configuration.
+      </label>
+      {!canRecord ? (
+        <p className="muted">
+          {observation.ok ? 'No observed values entered.' : 'Fix the observed values in Performance observations to record them.'}
+        </p>
+      ) : null}
+      {canRecord && observation.freshnessRequired && !observation.edited ? (
+        <p className="cb-stale">These prefilled values were observed for the previous configuration. Record them only if you re-checked them in-game.</p>
+      ) : null}
+      <p className="cb-confirm-observation" role="status">
+        {record
+          ? 'Observations will be recorded as an operator draft (never verified).'
+          : 'Observations will not be recorded.'}
+        {!record && observation.edited ? ' Your edited observed values will not be saved.' : ''}
+        {!record && staleSavedObservation ? ' Your saved observation will be kept but marked stale.' : ''}
+      </p>
+      <div className="cb-save-buttons">
+        <button type="button" onClick={onBack}>Back to editing</button>
+        <button type="button" className="primary" disabled={!canConfirm} onClick={onConfirm}>Confirm save</button>
+      </div>
+    </section>
   );
 }

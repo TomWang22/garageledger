@@ -132,8 +132,8 @@ function withEpic(regulars, parts, limits, mode) {
       case 'clamp':
         next[attribute].epic = recorded == null ? null : Math.min(recorded, limit);
         break;
-      case 'zero':
-        next[attribute].epic = 0;
+      case 'cap':
+        next[attribute].epic = limit;
         break;
       default: {
         const unknown = /** @type {never} */ (mode);
@@ -184,9 +184,9 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       return ready(withEpic(current.regulars, car?.parts, current.limits, 'clamp'), current.owned, reference);
     }
     case 'fully_upgraded_current': {
-      const current = currentStarContext(car, reference, {epicRequired: false});
+      const current = currentStarContext(car, reference, {epicRequired: true});
       if (!current.ok) return current;
-      return ready(withEpic(current.regulars, car?.parts, current.limits, 'zero'), current.owned, reference);
+      return ready(withEpic(current.regulars, car?.parts, current.limits, 'cap'), current.owned, reference);
     }
     case 'gold_max': {
       if (!reference) return blocked('Reference missing');
@@ -211,13 +211,129 @@ export function playerPresetOptions(car, reference, draftProfile) {
   });
 }
 
-/** Selected reference profile changes comparison limits. Recorded parts stay. */
-export function retargetDraftProfile(draft, profile, reference) {
+/**
+ * Recorded installed counts that exceed a known cap. Unknown installed or an
+ * unknown cap never conflicts. Order: attribute, then stage/common/rare/epic.
+ */
+export function draftConflicts(parts, limits) {
+  if (!isObject(parts) || !isObject(limits)) return [];
+  const conflicts = [];
+  for (const attribute of STOCK_PART_METRICS) {
+    for (const kind of STOCK_PART_KINDS) {
+      const installed = parts[attribute]?.[kind];
+      const limit = limits[attribute]?.[kind];
+      if (knownCount(installed) && knownCount(limit) && installed > limit) {
+        conflicts.push({attribute, kind, installed, limit});
+      }
+    }
+  }
+  return conflicts;
+}
+
+/**
+ * Re-point a draft at another star. Only limits change: recorded parts and
+ * every other draft field (values, observations, inventory) are carried over.
+ * Parts above the new caps are reported in `conflicts`; nothing is clamped.
+ * `capsUnknown` means the new star's regular caps could not be resolved.
+ */
+export function retargetOwnedStars(draft, stars, reference) {
   const parts = draft?.parts == null ? draft?.parts : structuredClone(draft.parts);
+  const limits = limitsAtStar(reference, stars);
   return {
     ...draft,
-    profile,
+    profile: stars,
     parts,
-    limits: limitsAtStar(reference, profile),
+    limits,
+    conflicts: draftConflicts(parts, limits),
+    capsUnknown: !regularsKnown(limits),
   };
+}
+
+/** Selected reference profile changes comparison limits. Recorded parts stay. */
+export function retargetDraftProfile(draft, profile, reference) {
+  return retargetOwnedStars(draft, profile, reference);
+}
+
+export const UPGRADE_STATUS_KINDS = [
+  'stock',
+  'partially_upgraded',
+  'maxed_no_eip',
+  'maxed_custom_eip',
+  'fully_upgraded_current',
+  'gold_max',
+];
+
+/**
+ * Player upgrade status. `partially_upgraded` keeps the recorded/draft parts
+ * and only resolves owned-star caps; `maxed_no_eip` is the regulars-only fill.
+ * Everything else delegates to the draft-only player presets.
+ */
+export function applyUpgradeStatus(kind, {car, reference, draft} = {}) {
+  switch (kind) {
+    case 'stock':
+    case 'maxed_custom_eip':
+    case 'fully_upgraded_current':
+    case 'gold_max':
+      return applyPlayerPreset(kind, {car, reference});
+    case 'maxed_no_eip':
+      return applyPlayerPreset('regulars_maxed_current', {car, reference});
+    case 'partially_upgraded': {
+      const current = currentStarContext(car, reference, {epicRequired: false});
+      if (!current.ok) return current;
+      const source = draft?.parts ?? car?.parts;
+      const parts = source == null ? {} : structuredClone(source);
+      return ready(parts, current.owned, reference);
+    }
+    default: {
+      const unknown = /** @type {never} */ (kind);
+      throw new Error('Unknown upgrade status: ' + unknown);
+    }
+  }
+}
+
+function statusLabel(kind) {
+  switch (kind) {
+    case 'stock':
+      return presetLabel('stock');
+    case 'partially_upgraded':
+      return 'Partially upgraded';
+    case 'maxed_no_eip':
+      return 'Maxed without EIPs';
+    case 'maxed_custom_eip':
+      return presetLabel('maxed_custom_eip');
+    case 'fully_upgraded_current':
+      return presetLabel('fully_upgraded_current');
+    case 'gold_max':
+      return presetLabel('gold_max');
+    default: {
+      const unknown = /** @type {never} */ (kind);
+      throw new Error('Unknown upgrade status: ' + unknown);
+    }
+  }
+}
+
+function sameDraft(a, b) {
+  return JSON.stringify([a.profile, a.parts, a.limits]) === JSON.stringify([b.profile, b.parts, b.limits]);
+}
+
+/**
+ * Upgrade-status chips in design order. When both full-max statuses resolve
+ * to the identical configuration (owned stars = max stars) they collapse into
+ * one `gold_max` option; otherwise both stay, each with its own gate.
+ */
+export function upgradeStatusOptions(car, reference, draft) {
+  const results = new Map(UPGRADE_STATUS_KINDS.map((kind) => [kind, applyUpgradeStatus(kind, {car, reference, draft})]));
+  const current = results.get('fully_upgraded_current');
+  const gold = results.get('gold_max');
+  const collapse = current.ok && gold.ok && sameDraft(current.draft, gold.draft);
+  return UPGRADE_STATUS_KINDS
+    .filter((kind) => !(collapse && kind === 'fully_upgraded_current'))
+    .map((kind) => {
+      const result = results.get(kind);
+      const option = {kind, label: statusLabel(kind), ok: result.ok, reason: result.reason};
+      if (collapse && kind === 'gold_max') {
+        return {...option, label: 'Fully upgraded (gold-max)', collapses: ['fully_upgraded_current', 'gold_max']};
+      }
+      return option;
+    });
 }
