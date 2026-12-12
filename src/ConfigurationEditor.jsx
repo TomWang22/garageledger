@@ -7,34 +7,46 @@ import {COMPLETENESS, partsCompleteness} from './configuration-evidence.js';
 import {
   PART_ATTRIBUTES,
   PART_KINDS,
-  applyPlayerPreset,
   comparisonColumns,
   defaultWriteCandidate,
   draftFromCar,
   draftFromParts,
   maxStarsOf,
-  playerPresetOptions,
   presetDraft,
   presetOptions,
   previewConfiguration,
   retargetDraftProfile,
   setDraftValue,
-  validateDraft,
   writeCandidateAfterSave,
 } from './configuration-editor.js';
-import {CustomBuildPanel} from './CustomBuildPanels.jsx';
+import {
+  BuildPerformanceSection,
+  CostPanel,
+  EipSection,
+  ObservationsSection,
+  OwnedStarsSection,
+  SaveConfirmation,
+  UpgradeStatusSection,
+} from './CustomBuildPanels.jsx';
 import {
   confirmCustomBuild,
   markFreshnessRequired,
   prefillObservationDraft,
 } from './custom-build-observation.js';
+import {applyUpgradeStatus, limitsAtStar, retargetOwnedStars, upgradeStatusOptions} from './custom-build-presets.js';
 import {
   ATTRIBUTE_LABELS,
+  STAT_KEY_BY_ATTRIBUTE,
+  buildPerformanceRows,
+  configurationChanges,
+  draftPartsFromValues,
   eipAttributeRows,
   eipOverall,
+  observationEdited,
   observationTextFromDraft,
   parseObservationText,
   referenceTargets,
+  regularsCompleteInDraft,
 } from './custom-build-view.js';
 import {progressionClass} from './garage-progression.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -93,13 +105,24 @@ function profileText(profile) {
   return profile === 0 ? 'Stock' : `${profile}★`;
 }
 
+function ownedStarsOf(car) {
+  return Number.isInteger(car?.raw?.star) ? car.raw.star : null;
+}
+
+/** Exact endpoint or validated-effect plans are the only supported build stats. */
+function validatedStatsFrom(plan) {
+  if (plan?.outcome !== 'exact' && plan?.outcome !== 'installed') return null;
+  return Object.fromEntries(Object.entries(STAT_KEY_BY_ATTRIBUTE).map(([attribute, key]) => [attribute, plan.stats?.[key] ?? null]));
+}
+
 /**
  * Custom Build sheet opened from Collection Edit (primary editing experience).
  *
- * Two independent drafts: installed parts/profile and observed performance. Editing parts never
- * touches observed numbers. Cancel/Escape discards both. Saving goes through confirmCustomBuild:
- * "Save parts only" writes one parts revision (current goes stale); "Save parts + confirmed stats"
- * additionally records an operator draft observation after an explicit freshness attestation.
+ * Configuration draft (owned stars, parts, reference profile) and observed performance are
+ * independent; editing the configuration never touches observed numbers. Cancel/Escape discards
+ * both. "Save configuration" opens a confirmation; only "Confirm save" writes, through
+ * confirmCustomBuild: parts_only by default, parts_and_stats when the operator explicitly
+ * confirms the observed values are fresh for this configuration.
  */
 export function ConfigurationEditor({
   car,
@@ -117,11 +140,17 @@ export function ConfigurationEditor({
   onArtworkChange = null,
 }) {
   const dialogRef = useRef(null);
+  const savedStars = ownedStarsOf(car);
+  const [stars, setStars] = useState(savedStars);
   const [draft, setDraft] = useState(() => draftFromCar(car));
-  const [obs, setObs] = useState(() => prefillObservationDraft(car, {catalog}));
-  const [obsText, setObsText] = useState(() => observationTextFromDraft(prefillObservationDraft(car, {catalog})));
+  const [obs] = useState(() => prefillObservationDraft(car, {catalog}));
+  const [initialObsText] = useState(() => observationTextFromDraft(obs));
+  const [obsText, setObsText] = useState(initialObsText);
   const [step, setStep] = useState('edit');
   const [writeChoice, setWriteChoice] = useState(null);
+  const [estimateOn, setEstimateOn] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [recordObs, setRecordObs] = useState(false);
   const [message, setMessage] = useState('');
 
   const attach = useCallback((node) => {
@@ -133,38 +162,80 @@ export function ConfigurationEditor({
   const reference = catalog?.[carId];
   const maxStars = maxStarsOf(car, reference);
   const displayClass = progressionClass(car, catalog);
-  const preview = useMemo(() => previewConfiguration(state, carId, draft, catalog), [state, carId, draft, catalog]);
+  const draftCar = useMemo(
+    () => (stars === savedStars ? car : {...car, raw: {...car.raw, star: stars}}),
+    [car, stars, savedStars],
+  );
+  const draftState = useMemo(() => (stars === savedStars ? state : {
+    ...state,
+    cars: state.cars.map((item) => (item.active && item.raw?.carId === carId ? {...item, raw: {...item.raw, star: stars}} : item)),
+  }), [state, stars, savedStars, carId]);
+  const preview = useMemo(() => previewConfiguration(draftState, carId, draft, catalog), [draftState, carId, draft, catalog]);
   const {validation, diff, plan} = preview;
   const errors = Object.fromEntries(validation.errors.map((error) => [error.field, error.message]));
-  const playerPresets = playerPresetOptions(car, reference, draft.profile);
-  const hasPlayerPresets = playerPresets.some((option) => option.ok);
-  const advancedPresets = presetOptions(car, reference, draft.profile).filter((option) => ADVANCED_PRESET_KINDS.includes(option.kind));
+  const draftParts = useMemo(() => draftPartsFromValues(draft), [draft]);
+  const conflicts = useMemo(() => retargetOwnedStars({parts: draftParts, profile: draft.profile}, stars, reference).conflicts, [draftParts, draft.profile, stars, reference]);
+  const profileConflict = Number.isInteger(stars) && Number.isInteger(draft.profile) && draft.profile > stars ? draft.profile : null;
+  const conflictFields = new Set(conflicts.map((conflict) => `${conflict.attribute}.${conflict.kind}`));
+  const statusCar = useMemo(() => ({...draftCar, parts: draftParts}), [draftCar, draftParts]);
+  const statusOptions = upgradeStatusOptions(statusCar, reference, {parts: draftParts});
+  const advancedPresets = presetOptions(draftCar, reference, draft.profile).filter((option) => ADVANCED_PRESET_KINDS.includes(option.kind));
   const columns = comparisonColumns(car, catalog, draft.profile);
   const writeCandidate = !!plan?.writable && (writeChoice ?? defaultWriteCandidate(plan));
   const confirmation = confirmationStatus(car.configurationConfirmation?.kind);
-  const profileChoices = Array.from({length: Math.max(0, Math.min(car.raw.star ?? 0, maxStars ?? car.raw.star ?? 0)) + 1}, (_, i) => i);
+  // A draft profile above the draft stars stays selectable so the conflict is visible, not masked.
+  const profileTop = Math.max(0, Math.min(stars ?? 0, maxStars ?? stars ?? 0), Number.isInteger(draft.profile) ? draft.profile : 0);
+  const profileChoices = Array.from({length: profileTop + 1}, (_, i) => i);
   const eipRows = eipAttributeRows(validation.limits, draft);
   const overall = eipOverall(eipRows);
   const parsedObs = useMemo(() => parseObservationText(obsText), [obsText]);
-  const targets = useMemo(() => referenceTargets(car, reference), [car, reference]);
-  const nonEpicErrors = validation.errors.filter((error) => !String(error.field).endsWith('.epic') && error.field !== 'profile');
-  const canSaveParts = validation.ok && !!diff?.changed;
-  const canSaveStats = validation.ok && obs.freshnessConfirmed === true && parsedObs.ok && parsedObs.hasValue;
-  const saveStatsTitle = canSaveStats
-    ? 'Records parts and a draft observation'
-    : 'Enter at least one valid observed value and confirm it was freshly observed';
+  const initialObs = useMemo(() => parseObservationText(initialObsText).values, [initialObsText]);
+  const obsEdited = observationEdited(initialObs, parsedObs.values);
+  const targets = useMemo(() => referenceTargets(draftCar, reference), [draftCar, reference]);
+  const performanceRows = buildPerformanceRows({
+    limits: validation.limits,
+    draft,
+    car: draftCar,
+    reference,
+    estimateEnabled: estimateOn,
+    modifiers: {
+      evo: car.raw?.evo === true,
+      oc: car.raw?.oc === true,
+      regularsComplete: regularsCompleteInDraft(validation.limits, draft),
+    },
+    validatedStats: validatedStatsFrom(plan),
+  });
+  const changes = configurationChanges({car, ownedStars: stars, diff});
+  const nonEpicErrors = validation.errors.filter((error) => (
+    !String(error.field).endsWith('.epic') && error.field !== 'profile' && !conflictFields.has(error.field)
+  ));
+  const hasConflicts = conflicts.length > 0 || profileConflict != null;
 
-  function updateDraft(next) {
-    const check = validateDraft(next, {car, reference});
-    setDraft(next);
+  function edited() {
     setMessage('');
-    // Observed numbers stay as typed; only the freshness flag follows a parts/profile change.
-    setObs((current) => markFreshnessRequired(current, check.ok ? {parts: check.parts, profile: check.profile} : undefined));
+    setConfirming(false);
   }
 
-  function applyPreset(kind) {
-    const base = {...car, parts: validation.ok ? validation.parts : car.parts};
-    const result = applyPlayerPreset(kind, {car: base, reference, profile: draft.profile});
+  function updateDraft(next) {
+    setDraft(next);
+    edited();
+  }
+
+  function changeStars(next) {
+    setStars(next);
+    edited();
+  }
+
+  function fitToStars() {
+    const limits = limitsAtStar(reference, stars);
+    let next = draft;
+    for (const {attribute, kind} of conflicts) next = setDraftValue(next, attribute, kind, String(limits[attribute][kind]));
+    if (profileConflict != null) next = {...next, profile: stars};
+    updateDraft(next);
+  }
+
+  function applyStatus(kind) {
+    const result = applyUpgradeStatus(kind, {car: statusCar, reference, draft: {parts: draftParts}});
     if (result.ok) updateDraft(draftFromParts(result.draft.parts, result.draft.profile));
     else setMessage(result.reason);
   }
@@ -188,11 +259,39 @@ export function ConfigurationEditor({
     callback?.(car);
   }
 
-  function save(mode) {
+  function requestSave() {
+    setMessage('');
+    if (hasConflicts) {
+      setMessage(`Resolve the ${stars ?? '?'}★ conflicts before saving — nothing was removed.`);
+      return;
+    }
+    if (!validation.ok) {
+      setMessage('Fix the highlighted fields before saving.');
+      return;
+    }
+    if (!changes.changed && !obsEdited) {
+      setMessage('Nothing changed — no configuration was saved.');
+      return;
+    }
+    setRecordObs(false);
+    setConfirming(true);
+  }
+
+  function save() {
     try {
-      const partsDraft = {parts: validation.parts, profile: validation.profile};
-      const observationDraft = {...obs, ...parsedObs.values};
-      const written = confirmCustomBuild({state, carId, partsDraft, observationDraft, mode});
+      const partsDraft = {
+        parts: validation.parts,
+        profile: validation.profile,
+        ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
+      };
+      const observationDraft = {...obs, ...parsedObs.values, freshnessConfirmed: recordObs};
+      const written = confirmCustomBuild({
+        state,
+        carId,
+        partsDraft,
+        observationDraft,
+        mode: recordObs ? 'parts_and_stats' : 'parts_only',
+      });
       const result = writeCandidateAfterSave(written, carId, {catalog, writeCandidate});
       if (onCommit(result.state)) onClose?.();
     } catch (error) {
@@ -202,104 +301,64 @@ export function ConfigurationEditor({
 
   const nextRevision = (car.revision ?? 0) + 1;
   const buildTab = step === 'edit' || step === 'advanced';
-  const mustReconfirm = obs.freshnessRequired && !obs.freshnessConfirmed;
-  const partsOnlyStalesObservation = diff?.changed && !!car.current;
-  const referenceProfile = (
-    <label className="cb-profile">
-      Selected reference profile
-      <select value={draft.profile} onChange={(event) => changeProfile(Number(event.target.value))}>
-        {profileChoices.map((value) => <option key={value} value={value}>{profileText(value)}</option>)}
-      </select>
-    </label>
-  );
+  const freshness = markFreshnessRequired(obs, validation.ok
+    ? {parts: validation.parts, profile: validation.profile, ownedStars: stars}
+    : undefined);
+  const staleSavedObservation = changes.changed && !!car.current;
 
   const buildPanel = (
-    <>
-      <div className="cb-build-controls">
-        <label>
-          Apply build preset
-          <select value="" disabled={!hasPlayerPresets} onChange={(event) => applyPreset(event.target.value)}>
-            <option value="" disabled>Choose a preset…</option>
-            {playerPresets.map((option) => (
-              <option key={option.kind} value={option.kind} disabled={!option.ok}>
-                {option.label}{option.ok ? '' : ` — ${option.reason}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        {step === 'edit' && referenceProfile}
-      </div>
-      {!hasPlayerPresets && <p className="muted cb-preset-note">
-        Presets unavailable: {[...new Set(playerPresets.map((option) => option.reason))].join('; ')}.
-      </p>}
+    <div className="cb-primary">
+      <OwnedStarsSection
+        stars={stars}
+        savedStars={savedStars}
+        maxStars={maxStars}
+        locked={car.raw.locked === true}
+        conflicts={conflicts}
+        profileConflict={profileConflict}
+        onChange={changeStars}
+        onFit={fitToStars}
+      />
+      <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
       {nonEpicErrors.length ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-
-      <CustomBuildPanel
-        car={car}
-        reference={reference}
-        targets={targets}
-        plan={plan}
-        draft={draft}
-        limits={validation.limits}
-        parts={validation.ok ? validation.parts : null}
+      <EipSection
         rows={eipRows}
         overall={overall}
         partErrors={errors}
         onSetCount={setEpicCount}
+        ownedStars={stars}
+      />
+      <BuildPerformanceSection rows={performanceRows} estimateOn={estimateOn} onEstimateToggle={setEstimateOn} />
+      <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
+      <ObservationsSection
+        targets={targets}
         observation={{
           text: obsText,
           errors: parsedObs.errors,
           values: parsedObs.values,
           sourceLabel: obs.sourceLabel,
-          freshnessConfirmed: obs.freshnessConfirmed === true,
-          onChange: (key, value) => setObsText((current) => ({...current, [key]: value})),
-          onFreshness: (checked) => setObs((current) => ({...current, freshnessConfirmed: checked})),
+          onChange: (key, value) => {
+            setObsText((current) => ({...current, [key]: value}));
+            edited();
+          },
         }}
-      >
-        <section className="config-preview" aria-label="Calculated candidate (supported only)">
-          <h3>Calculated (supported only)</h3>
-          {plan ? (
-            <>
-              <div className="vehicle-card-meta">
-                <span className="vehicle-source" data-evidence={plan.outcome}>{plan.label}</span>
-                <span className="vehicle-source-note">Unverified</span>
-              </div>
-              <p className="muted config-plan-note">{planNote(plan)}</p>
-              <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
-            </>
-          ) : <p className="muted">Fix the highlighted fields to preview.</p>}
-        </section>
-        <h4>Source comparisons</h4>
-        <div className="compare-scroll">
-          <table className="config-compare">
-            <thead>
-              <tr><th>Stat</th>{columns.map((column) => <th key={column.key} title={column.note}>{column.label}<small>{column.note}</small></th>)}</tr>
-            </thead>
-            <tbody>
-              {statRows({stats: null}).map((row) => (
-                <tr key={row.key}>
-                  <th scope="row">{row.label}</th>
-                  {columns.map((column) => (
-                    <td key={column.key}>{statRows({stats: column.stats}).find((item) => item.key === row.key).display}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CustomBuildPanel>
-    </>
+      />
+    </div>
   );
 
   const advancedPanel = step === 'advanced' && (
         <section className="cb-advanced" aria-label="Advanced configuration">
           <h3>Advanced configuration</h3>
           <div className="cb-build-controls">
-            {referenceProfile}
+            <label className="cb-profile">
+              Selected reference profile
+              <select value={draft.profile} onChange={(event) => changeProfile(Number(event.target.value))}>
+                {profileChoices.map((value) => <option key={value} value={value}>{profileText(value)}</option>)}
+              </select>
+            </label>
             <p className="muted">{completenessLabel(partsCompleteness(car.parts))}</p>
           </div>
           <div className="config-presets" role="group" aria-label="Advanced presets">
@@ -310,7 +369,7 @@ export function ConfigurationEditor({
                 disabled={!option.ok}
                 title={option.reason || 'Fills the draft only — nothing is saved until you save'}
                 onClick={() => {
-                  const result = presetDraft(option.kind, {car, reference, profile: draft.profile});
+                  const result = presetDraft(option.kind, {car: draftCar, reference, profile: draft.profile});
                   if (result.ok) updateDraft(result.draft);
                   else setMessage(result.reason);
                 }}
@@ -318,7 +377,7 @@ export function ConfigurationEditor({
                 {option.label}
               </button>
             ))}
-            <button type="button" onClick={() => updateDraft(draftFromCar(car))}>Revert to saved</button>
+            <button type="button" onClick={() => { setStars(savedStars); updateDraft(draftFromCar(car)); }}>Revert to saved</button>
           </div>
           <div className="compare-scroll"><table className="config-parts">
             <thead>
@@ -354,43 +413,94 @@ export function ConfigurationEditor({
               ))}
             </tbody>
           </table></div>
-          <p className="muted">Blank = unknown. 0 = none installed. Limits are catalog slots at owned stars.</p>
+          <p className="muted">Blank = unknown. 0 = none installed. Limits are catalog slots at the draft owned stars.</p>
+          <label className="config-write cb-candidate-choice">
+            <input
+              type="checkbox"
+              checked={writeCandidate}
+              disabled={!plan?.writable}
+              onChange={(event) => setWriteChoice(event.target.checked)}
+            />
+            <span>
+              Also write a fresh candidate when saving
+              {plan?.writable
+                ? (plan.outcome === 'estimate' ? ' (unverified reference-profile estimate)' : ' (unverified)')
+                : ' (not available for this draft)'}
+            </span>
+          </label>
+          <section className="config-preview" aria-label="Calculated candidate (supported only)">
+            <h4>Calculated (supported only)</h4>
+            {plan ? (
+              <>
+                <div className="vehicle-card-meta">
+                  <span className="vehicle-source" data-evidence={plan.outcome}>{plan.label}</span>
+                  <span className="vehicle-source-note">Unverified</span>
+                </div>
+                <p className="muted config-plan-note">{planNote(plan)}</p>
+                <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
+              </>
+            ) : <p className="muted">Fix the highlighted fields to preview.</p>}
+          </section>
+          <h4>Source comparisons</h4>
+          <div className="compare-scroll">
+            <table className="config-compare">
+              <thead>
+                <tr><th>Stat</th>{columns.map((column) => <th key={column.key} title={column.note}>{column.label}<small>{column.note}</small></th>)}</tr>
+              </thead>
+              <tbody>
+                {statRows({stats: null}).map((row) => (
+                  <tr key={row.key}>
+                    <th scope="row">{row.label}</th>
+                    {columns.map((column) => (
+                      <td key={column.key}>{statRows({stats: column.stats}).find((item) => item.key === row.key).display}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {changes.changed ? (
+            <details className="config-review">
+              <summary>Review pending changes</summary>
+              <div className="compare-scroll"><table className="config-diff">
+                <thead><tr><th>Field</th><th>Saved</th><th>Draft</th></tr></thead>
+                <tbody>
+                  {changes.stars.changed ? (
+                    <tr>
+                      <th scope="row">Owned stars</th>
+                      <td>{changes.stars.before ?? 'unknown'}★</td>
+                      <td>{changes.stars.after ?? 'unknown'}★</td>
+                    </tr>
+                  ) : null}
+                  {diff?.profile.changed ? (
+                    <tr>
+                      <th scope="row">Selected reference profile</th>
+                      <td>{diff.profile.before == null ? 'unknown' : profileText(diff.profile.before)}</td>
+                      <td>{profileText(draft.profile)}</td>
+                    </tr>
+                  ) : null}
+                  {(diff?.changedRows ?? []).map((row) => (
+                    <tr key={`${row.attribute}.${row.kind}`} data-change={row.change}>
+                      <th scope="row">{ATTRIBUTE_LABELS[row.attribute]} {row.kind}</th>
+                      <td>{partText(row.before, null)}</td>
+                      <td>{partText(row.after, validation.limits[row.attribute][row.kind])}{validation.limits[row.attribute][row.kind] === 0 ? ' (0 recorded)' : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+              <p className="muted">
+                “unknown” means not recorded; 0 means none installed. Saving records revision {car.revision} → {nextRevision}
+                {workspaceId ? <> in workspace <code>{workspaceId}</code></> : null}.
+                Nothing is marked verified and manual rank is kept.
+                {isPersonalWorkspaceId(workspaceId) ? ' This is your personal garage.' : ''}
+              </p>
+            </details>
+          ) : null}
           <div className="config-advanced">
             {onManualStats ? <button type="button" onClick={() => leave(onManualStats)}>Manual stats…</button> : null}
             {onAdvancedParts ? <button type="button" onClick={() => leave(onAdvancedParts)}>Parts tab…</button> : null}
           </div>
         </section>
-  );
-
-  const pendingChanges = buildTab && diff?.changed && (
-        <details className="config-review">
-          <summary>Review pending parts changes</summary>
-          <div className="compare-scroll"><table className="config-diff">
-            <thead><tr><th>Field</th><th>Saved</th><th>Draft</th></tr></thead>
-            <tbody>
-              {diff.profile.changed ? (
-                <tr>
-                  <th scope="row">Selected reference profile</th>
-                  <td>{diff.profile.before == null ? 'unknown' : profileText(diff.profile.before)}</td>
-                  <td>{profileText(draft.profile)}</td>
-                </tr>
-              ) : null}
-              {diff.changedRows.map((row) => (
-                <tr key={`${row.attribute}.${row.kind}`} data-change={row.change}>
-                  <th scope="row">{ATTRIBUTE_LABELS[row.attribute]} {row.kind}</th>
-                  <td>{partText(row.before, null)}</td>
-                  <td>{partText(row.after, validation.limits[row.attribute][row.kind])}{validation.limits[row.attribute][row.kind] === 0 ? ' (0 recorded)' : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-          <p className="muted">
-            “unknown” means not recorded; 0 means none installed. Saving records revision {car.revision} → {nextRevision}
-            {workspaceId ? <> in workspace <code>{workspaceId}</code></> : null}.
-            Nothing is marked verified and manual rank is kept.
-            {isPersonalWorkspaceId(workspaceId) ? ' This is your personal garage.' : ''}
-          </p>
-        </details>
   );
 
   return createPortal(
@@ -425,56 +535,39 @@ export function ConfigurationEditor({
             onChanged={onArtworkChange}
           />
         </div>
-        {buildTab && errors.profile ? <p role="alert" className="config-error">{errors.profile}</p> : null}
+        {buildTab && errors.profile && profileConflict == null ? <p role="alert" className="config-error">{errors.profile}</p> : null}
         <div hidden={step !== 'edit'}>{buildPanel}</div>
         {advancedPanel}
-        {pendingChanges}
       </div>
       {buildTab && <footer className="config-actions">
         {message ? <p role="alert" className="config-error">{message}</p> : null}
         <div className="cb-save-notes">
           <p className="muted" title={confirmation.title}>
             Confirmation: {confirmation.label}.
-            {diff?.changed && car.configurationConfirmation?.kind ? ' The saved confirmation describes the previous parts.' : ''}
-          </p>
-          <p className="cb-stale" role="status" hidden={!mustReconfirm && !partsOnlyStalesObservation}>
-            {mustReconfirm ? 'Reconfirm observed values in Custom Build before saving stats. ' : ''}
-            {partsOnlyStalesObservation ? 'Saving parts only makes your saved observation stale.' : ''}
+            {changes.changed && car.configurationConfirmation?.kind ? ' The saved confirmation describes the previous configuration.' : ''}
           </p>
         </div>
-        <label className="config-write cb-candidate-choice">
-          <input
-            type="checkbox"
-            checked={writeCandidate}
-            disabled={!plan?.writable}
-            onChange={(event) => setWriteChoice(event.target.checked)}
+        {confirming ? (
+          <SaveConfirmation
+            changes={changes}
+            limits={validation.limits}
+            observation={{
+              ok: parsedObs.ok,
+              hasValue: parsedObs.hasValue,
+              values: parsedObs.values,
+              edited: obsEdited,
+              freshnessRequired: freshness.freshnessRequired,
+            }}
+            record={recordObs}
+            onRecord={setRecordObs}
+            staleSavedObservation={staleSavedObservation}
+            onBack={() => setConfirming(false)}
+            onConfirm={save}
           />
-          <span>
-            Also write a fresh candidate
-            {plan?.writable
-              ? (plan.outcome === 'estimate' ? ' (unverified reference-profile estimate)' : ' (unverified)')
-              : ' (not available for this draft)'}
-          </span>
-        </label>
+        ) : null}
         <div className="cb-save-buttons">
           <button type="button" onClick={cancel}>Cancel</button>
-          <button
-            type="button"
-            disabled={!canSaveParts}
-            title={canSaveParts ? 'Records installed parts only; observed numbers are not changed' : 'No valid parts changes to save'}
-            onClick={() => save('parts_only')}
-          >
-            Save parts only
-          </button>
-          <button
-            type="button"
-            className="primary"
-            disabled={!canSaveStats}
-            title={saveStatsTitle}
-            onClick={() => save('parts_and_stats')}
-          >
-            Save parts + confirmed stats
-          </button>
+          {confirming ? null : <button type="button" className="primary" onClick={requestSave}>Save configuration</button>}
         </div>
       </footer>}
     </dialog>,
