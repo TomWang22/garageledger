@@ -112,6 +112,11 @@ test('persistence always fetches PostgreSQL and exposes hydrate status machine',
   assert.match(source, /setGarageStatus\('loading'\)/);
   assert.match(source, /setGarageStatus\('empty'\)/);
   assert.match(source, /setGarageStatus\('error'\)/);
-  assert.match(source, /QuotaExceeded|quota exceeded/i);
+  assert.match(source, /cacheWorkspaceLocally/);
+  assert.match(source, /over_budget|browser-cache budget/);
+  assert.match(source, /QuotaExceeded|quota exceeded|browser storage quota/i);
   assert.doesNotMatch(source, /if\s*\([^)]*cars\.length[^)]*\)\s*return/);
+  // Failed hydrate must not blank a usable in-memory / cached garage.
+  assert.match(source, /kept browser copy/);
+  assert.doesNotMatch(source, /setState\(empty\(\)\);\s*setGarageStatus\('error'\)/);
 });

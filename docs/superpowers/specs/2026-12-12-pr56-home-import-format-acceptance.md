@@ -24,13 +24,21 @@ Engines, tw5126, 5545/5544, research `de8f2b5`, and estimate prefs are untouched
 
 ### Measured hydrate (read-only local evidence)
 
-| Payload | Bytes | Cars | Read+parse+ingest (approx) | Exceeds ~5 MiB LS quota? |
-|---------|------:|-----:|---------------------------:|:-------------------------|
-| `fixtures/demo-workspace.json` | 29 499 | 5 | &lt;5 ms | No |
-| Synthetic 300-car clone of demo car | ~346 KB | 300 | ~3 ms ingest | No (thin cars) |
-| `private/validation-rc1/personal-garage-initial-backup.json` | **61 999 969** | **300** | **409 ms** (88 read + 131 parse + 190 ingest) | **Yes** |
+| Payload | Bytes | Cars | Notes |
+|---------|------:|-----:|-------|
+| Pretty personal backup file | **61 999 969** | 300 | Operator export formatting — **not** the API wire size |
+| Compact authenticated state (`JSON.stringify` after ingest) | **32 024 605** | 300 | Matches persist-accept export (~32 MB) |
+| Compact API envelope `{state,revision}` | ~32 024 630 | 300 | Still ≫ browser cache |
+| Local read+parse+ingest of backup | **409 ms** | 300 | File I/O evidence, not end-to-end browser startup |
+| `fixtures/demo-workspace.json` | 29 499 | 5 | Under budget |
 
-Quota path: full-payload `localStorage.setItem` still attempted after hydrate; on `QuotaExceededError` memory copy + existing notice remain. PG stays authoritative.
+### Browser-cache policy (post-authorization follow-up)
+
+- Budget: `WORKSPACE_BROWSER_CACHE_BUDGET_BYTES` = **2 MiB** (`src/workspace-browser-cache.js`).
+- Compact personal workspace (~32 MB) **skips** full-payload `localStorage` write instead of repeatedly quota-failing.
+- Existing recovery keys are **not** cleared; prefs / small caches untouched.
+- PG authority, in-memory working copy, Save to PostgreSQL, and private JSON backup preserved.
+- No IndexedDB / normalized-storage migration in this PR.
 
 ## 2. Imported provenance (Kimera EVO37)
 
