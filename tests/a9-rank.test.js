@@ -77,6 +77,9 @@ test('catalog merge keeps rank_reference and never invents rank_validated', () =
   }]);
   assert.equal(merged.raw.rank_reference.top_speed.epic.value, 31);
   assert.equal(merged.raw.rank_reference.top_speed.epic.rank_validated, false);
+  assert.ok(Array.isArray(merged.raw.rank_stages));
+  assert.equal(merged.raw.rank_stages.length, kimeraRk.length);
+  assert.deepEqual(merged.raw.rank_stages[0], kimeraRk[0]);
 });
 
 test('buildPerformanceRows exposes informational rank references in primary rows', () => {
