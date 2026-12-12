@@ -51,20 +51,19 @@ test('a saved acceleration alias selects the visible acceleration sort option', 
 
 test('standard slots require known counts and an undisputed complete schedule; zero is meaningful', () => {
   const raw = {upgrade_costs_complete: true, upgrade_costs: [
-    {metric: 'handling', kind: 'stage', slot: 1, credits: 40},
-    {metric: 'handling', kind: 'epic', slot: 1, credits: 100},
+    {metric: 'handling', kind: 'stage', slot: 1, required_stars: 1, credits: 40},
+    {metric: 'handling', kind: 'epic', slot: 1, required_stars: 1, credits: 100},
   ]};
-  const slots = (parts, patch) => standardCompletion({handling: parts}, {raw: {...raw, ...patch}});
+  const slots = (parts, patch) => standardCompletion({handling: parts}, {max_stars: 1, raw: {...raw, ...patch}});
   assert.equal(slots({stage: 0}), null);
   assert.equal(slots({stage: 0, epic: 0}), '0/2');
   assert.equal(slots({stage: 1, epic: 0}), '1/2');
   assert.equal(slots({stage: 2, epic: 0}), null);
   assert.equal(slots({stage: 1, epic: 1}, {upgrade_costs_complete: false}), null);
   assert.equal(slots({stage: 1, epic: 1}, {conflicts: [{path: 'upgrade_costs'}]}), null);
-  const starred = {max_stars: 1, raw: {upgrade_costs_complete: true, upgrade_costs: raw.upgrade_costs.map((row) => ({...row, required_stars: 1}))}};
-  assert.equal(standardCompletion({handling: {stage: 1, epic: 0}}, starred), '1/2');
-  starred.raw.star_profiles = {1: {epic: {top_speed: 0, acceleration: 0, handling: 2, nitro: 0}}};
-  assert.equal(standardCompletion({handling: {stage: 1, epic: 0}}, starred), null, 'profile/schedule epic conflict at max stars');
+  assert.equal(slots({stage: 1, epic: 0}, {star_profiles: {1: {epic: {top_speed: 0, acceleration: 0, handling: 2, nitro: 0}}}}), null,
+    'profile/schedule epic conflict at max stars');
+  assert.equal(standardCompletion({handling: {stage: 1, epic: 0}}, {raw}), null, 'unknown max stars leaves epic caps unknown');
 });
 
 test('Collection composes views from the same rows; browsing reset never writes the workspace policy', async t => {

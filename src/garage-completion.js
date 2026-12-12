@@ -34,7 +34,7 @@ import {
   diagnosticRankResiduals,
 } from './manual-config.js';
 import {isAcceptanceToolingProvenance} from './confirmation-provenance.js';
-import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {epicCapBlockCode, knownEpicCapsAt} from './owned-star-slot-limits.js';
 
 export const REVIEW_CATEGORIES = [
   'stock_profile_confirmation',
@@ -113,8 +113,7 @@ export function classifyVehicle(car, catalog = {}) {
   const stock = preview(car, ref, 0, {});
   const stockOk = completeStats(stock.stats);
   const slots = epicSlots(ref, profile);
-  const eipConflict = profile > 0 && epicCapBlockReason(ref, profile) === 'EIP cap conflict';
-  const eipRequired = eipConflict || (profile > 0 && !!slots && attributes.some((a) => slots[a] > 0));
+  const eipRequired = profile > 0 && (!slots || attributes.some((a) => slots[a] > 0));
   const missing = car.raw.noEip && slots && eipRequired ? {...slots} : {};
   const configured = preview(car, ref, profile, missing);
   const profileOk = completeStats(configured.stats);
@@ -182,7 +181,7 @@ export function classifyVehicle(car, catalog = {}) {
 
   if (eipRequired || car.raw.noEip) {
     if (!slots) {
-      blockers.push(eipConflict ? 'eip_cap_conflict' : 'unknown_eip_limits');
+      blockers.push(epicCapBlockCode(ref, profile) || 'unknown_eip_limits');
       return row(car, 'eip_configuration_review', 3, blockers, ref);
     }
     if (!profileOk) {

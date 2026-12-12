@@ -15,7 +15,7 @@ export function standardCompletion(parts, ref) {
   const schedule = referenceSchedule(ref);
   if (!schedule.complete || schedule.conflicts || !parts) return null;
   const maxima = scheduleMaxParts(ref);
-  if (!maxima || goldMaxEpicBlockCode(ref) === 'eip_cap_conflict') return null;
+  if (!maxima || goldMaxEpicBlockCode(ref)) return null;
   let owned = 0, total = 0;
   for (const metric of STOCK_PART_METRICS) {
     for (const kind of STOCK_PART_KINDS) {

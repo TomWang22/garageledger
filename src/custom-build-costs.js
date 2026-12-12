@@ -157,10 +157,12 @@ export function customBuildRemaining(parts, reference, options = {}) {
       : 'an upgrade cost row cannot be priced exactly';
     return unknownResult(target, `${line} Remaining credits are unknown because ${reason}.`);
   }
-  const maxStars = maxStarsOf(reference);
-  const pricedStars = target === 'gold_max' && maxStars != null && maxStars !== ownedStars
-    ? [ownedStars, maxStars]
-    : [ownedStars];
+  const pricedStars = [ownedStars];
+  if (target === 'gold_max') {
+    const topStars = maxStarsOf(reference)
+      ?? Math.max(ownedStars, ...unique.rows.map((row) => row.required_stars));
+    if (topStars !== ownedStars) pricedStars.push(topStars);
+  }
   const untrusted = untrustedEpicAttributes(reference, pricedStars);
   if (untrusted.length) {
     return unknownResult(
