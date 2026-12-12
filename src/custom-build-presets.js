@@ -1,15 +1,20 @@
 /**
  * Player-facing Custom Build presets.
  *
- * Limits are the cumulative caps of one star: epic from that star's profile,
- * stage/common/rare from upgrade rows unlocked at that star. Caps are never
- * added across stars and never assumed to be 2 or 3.
+ * Limits are the cumulative caps of one star from the shared owned-star
+ * resolver: epic from that star's profile, or a compatible schedule fallback
+ * through the same star. A profile/schedule disagreement is not a usable cap.
+ * Stage/common/rare come from upgrade rows unlocked at that star. Caps are
+ * never added across stars and never assumed to be 2 or 3. Gold-max
+ * installs the full schedule only when every epic cap at owned max stars
+ * is known; a conflict or unpublished cap refuses the preset.
  *
  * Empty installed parts are unknown, not a full EIP package. Changing the
  * draft profile replaces limits only; recorded parts stay until a preset or
  * an explicit edit overwrites them.
  */
 import {maxPartsFromReference} from './gold-max-config.js';
+import {epicCapBlockReason, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -23,17 +28,6 @@ export const PLAYER_PRESET_KINDS = [
 
 const REGULAR_KINDS = ['stage', 'common', 'rare'];
 
-function starProfile(reference, stars) {
-  const profiles = reference?.raw?.star_profiles || reference?.star_profiles || {};
-  return profiles[stars] || profiles[String(stars)] || null;
-}
-
-function scheduleComplete(reference) {
-  const rows = reference?.raw?.upgrade_costs ?? reference?.upgrade_costs;
-  return (reference?.raw?.upgrade_costs_complete === true || reference?.upgrade_costs_complete === true)
-    && Array.isArray(rows) && rows.length > 0;
-}
-
 function maxStarsOf(car, reference) {
   if (Number.isInteger(car?.maxStars)) return car.maxStars;
   if (Number.isInteger(reference?.max_stars)) return reference.max_stars;
@@ -46,13 +40,6 @@ function ownedStars(car) {
   return Number.isInteger(star) && star >= 0 ? star : null;
 }
 
-function mapParts(fn) {
-  return Object.fromEntries(STOCK_PART_METRICS.map((attribute) => [
-    attribute,
-    Object.fromEntries(STOCK_PART_KINDS.map((kind) => [kind, fn(attribute, kind)])),
-  ]));
-}
-
 function knownCount(value) {
   return Number.isInteger(value) && value >= 0;
 }
@@ -61,22 +48,9 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Cumulative install caps at one star. Epic comes only from that star's profile. */
+/** Cumulative install caps at one star. Same map Advanced Configuration uses. */
 export function limitsAtStar(reference, star) {
-  const owned = Number.isInteger(star) && star >= 0 ? star : null;
-  if (owned == null) return mapParts(() => null);
-  const through = owned === 0
-    ? (scheduleComplete(reference) ? emptyStockParts() : null)
-    : partsThroughProfile(reference, owned, 'all_installed');
-  const epicMap = starProfile(reference, owned)?.epic;
-  return mapParts((attribute, kind) => {
-    if (kind === 'epic') {
-      if (owned === 0) return 0;
-      const cap = isObject(epicMap) ? epicMap[attribute] : null;
-      return knownCount(cap) ? cap : null;
-    }
-    return through ? through[attribute][kind] : null;
-  });
+  return resolveOwnedStarSlotLimits(reference, star).limits;
 }
 
 function recordedEpic(parts, attribute) {
@@ -195,6 +169,8 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       if (!Number.isInteger(maxStars) || owned !== maxStars) return blocked('Requires owning max stars');
       const parts = maxPartsFromReference(reference);
       if (!parts) return blocked('Reference schedule incomplete');
+      const epicReason = epicCapBlockReason(reference, owned);
+      if (epicReason) return blocked(epicReason);
       return ready(parts, maxStars, reference);
     }
     default: {

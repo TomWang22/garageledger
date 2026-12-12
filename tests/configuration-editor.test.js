@@ -177,6 +177,68 @@ test('validation rejects non-integers, negatives, slot overflow, and profiles ab
   assert.equal(naIgnored.parts.handling.epic, 0);
 });
 
+test('a 4★ epic conflict blocks package presets and rejects a saved schedule count', () => {
+  const rows = [];
+  for (const metric of METRICS) {
+    for (let slot = 1; slot <= 4; slot++) rows.push({metric, kind: 'stage', slot, required_stars: slot, credits: 100});
+    rows.push({metric, kind: 'common', slot: 1, required_stars: 1, credits: 50});
+    rows.push({metric, kind: 'rare', slot: 1, required_stars: 2, credits: 80});
+    rows.push({metric, kind: 'epic', slot: 1, required_stars: 4, credits: 100});
+    rows.push({metric, kind: 'epic', slot: 2, required_stars: 4, credits: 200});
+  }
+  const conflict = reference({
+    upgrade_costs: rows,
+    star_profiles: {
+      4: {epic: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1}},
+    },
+  });
+  conflict.max_stars = 4;
+  const car = giulia({star: 4, upgStar: 4, parts: {}});
+  car.maxStars = 4;
+
+  for (const metric of METRICS) assert.equal(slotLimits(conflict, 4)[metric].epic, null, metric);
+
+  const gold = presetDraft('gold_max', {car, reference: conflict, profile: 4});
+  assert.equal(gold.ok, false);
+  assert.equal(gold.draft, null);
+  assert.equal(gold.reason, 'EIP cap conflict');
+
+  const selected = presetDraft('selected_profile', {car, reference: conflict, profile: 4});
+  assert.equal(selected.ok, false);
+  assert.equal(selected.draft, null);
+  assert.equal(selected.reason, 'EIP cap conflict');
+
+  const base = draftFromCar(car);
+  const rejected = validateDraft(setDraftValue(base, 'top_speed', 'epic', '2'), {car, reference: conflict});
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.parts, null);
+  assert.equal(rejected.errors[0].field, 'top_speed.epic');
+  assert.equal(rejected.errors[0].message, 'EIP cap conflict');
+
+  const blank = validateDraft(setDraftValue(base, 'top_speed', 'stage', '1'), {car, reference: conflict});
+  assert.equal(blank.ok, true);
+  assert.equal(blank.parts.top_speed.epic, null);
+});
+
+test('package presets still install epic from a compatible schedule or an agreeing profile', () => {
+  const car = giulia({star: 5});
+  const scheduleOnly = reference({star_profiles: {}});
+  const selected = presetDraft('selected_profile', {car, reference: scheduleOnly, profile: 4});
+  assert.equal(selected.ok, true);
+  assert.equal(selected.draft.profile, 4);
+  assert.equal(selected.draft.values.top_speed.epic, '1');
+  const gold = presetDraft('gold_max', {car, reference: scheduleOnly, profile: 5});
+  assert.equal(gold.ok, true);
+  assert.equal(gold.draft.values.top_speed.epic, '2');
+
+  const agreed = presetDraft('selected_profile', {car, reference: reference(), profile: 4});
+  assert.equal(agreed.ok, true);
+  assert.deepEqual(validateDraft(agreed.draft, {car, reference: reference()}).parts, PROFILE_4);
+  const agreedGold = presetDraft('gold_max', {car, reference: reference(), profile: 5});
+  assert.equal(agreedGold.ok, true);
+  assert.deepEqual(validateDraft(agreedGold.draft, {car, reference: reference()}).parts, GOLD_MAX);
+});
+
 test('presets change the draft only, and respect owned stars', () => {
   const state = workspace();
   const before = structuredClone(state);
