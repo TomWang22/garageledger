@@ -224,6 +224,7 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
               <th>Installed/max</th>
               <th>Missing</th>
               <th>Build stat</th>
+              <th>Rank ref / EIP</th>
               <th>{first?.endpoint.label ?? 'Full-EIP endpoint'}</th>
               {showGold ? <th>{first.goldMax.label}</th> : null}
               <th>Missing stat gain</th>
@@ -233,15 +234,24 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
           <tbody>
             {rows.map((row) => {
               const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
+              const rankRef = row.rankReference;
               return (
                 <tr key={row.attribute} data-perf={row.attribute} data-build={row.build.state}>
                   <th scope="row">{row.label}</th>
                   <td>{row.installedMax.text}</td>
                   <td>{row.installedMax.state === 'na' ? 'N/A' : countText(row.missing)}</td>
                   <td>{buildCell(row.build, key)}</td>
+                  <td title={rankRef?.label}>
+                    {row.installedMax.state === 'na'
+                      ? 'N/A'
+                      : rankRef == null
+                        ? '—'
+                        : `+${rankRef.value}`}
+                    {rankRef ? <small className="muted"> {rankRef.label}</small> : null}
+                  </td>
                   <td>{fmt(row.endpoint.value, key)}</td>
                   {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
-                  <td>{row.build.state === 'na' ? 'N/A' : row.missingGain == null ? 'Unknown' : fmt(row.missingGain, key)}</td>
+                  <td>{row.missingGain == null ? 'Unknown' : fmt(row.missingGain, key)}</td>
                   {estimateOn ? <td>{row.perEip.state === 'estimate' ? fmt(row.perEip.value, key) : row.perEip.state === 'na' ? 'N/A' : 'withheld'}</td> : null}
                 </tr>
               );
@@ -250,9 +260,11 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
         </table>
       </div>
       <p className="muted cb-performance-note">
-        Endpoints are catalog full-EIP references, not your build. Zero EIP slots are N/A for installs and per-EIP gains only —
-        vehicle performance still shows when the planner supports it. Individual EIP effects are not validated, so the build
-        stat stays Unknown unless it is an exact supported configuration or the experimental estimate is on.
+        Endpoints are catalog full-EIP references, not your build. Rank ref / EIP is informational source-reported or
+        endpoint-reconciled rank only — never an independently validated total build rank. Zero EIP slots are N/A for
+        installs and per-EIP gains only; vehicle performance still shows when the planner supports it. Individual EIP
+        stat effects are not validated, so the build stat stays Unknown unless it is an exact supported configuration
+        or the experimental estimate is on.
       </p>
       {estimateOn ? (
         <div className="cb-estimate-note" role="status">
