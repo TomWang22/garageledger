@@ -250,8 +250,9 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
         </table>
       </div>
       <p className="muted cb-performance-note">
-        Endpoints are catalog full-EIP references, not your build. Individual EIP effects are not validated, so the build stat stays Unknown
-        unless it is an exact supported configuration or the experimental estimate is on.
+        Endpoints are catalog full-EIP references, not your build. Zero EIP slots are N/A for installs and per-EIP gains only —
+        vehicle performance still shows when the planner supports it. Individual EIP effects are not validated, so the build
+        stat stays Unknown unless it is an exact supported configuration or the experimental estimate is on.
       </p>
       {estimateOn ? (
         <div className="cb-estimate-note" role="status">

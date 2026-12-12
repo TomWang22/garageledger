@@ -320,13 +320,14 @@ export function buildPerformanceRows({
     let missingGain = null;
     const validated = finiteStat(validatedStats?.[row.attribute]);
     const estimated = estimate.ok ? estimate.attributes[row.attribute] : null;
+    // Zero EIP slots: EIP applicability is N/A; vehicle performance is independent.
     if (row.state === 'na') {
-      build = {state: 'na', value: null, label: 'N/A'};
       perEip = {state: 'na', value: null, label: null};
-    } else if (validated != null) {
+    }
+    if (validated != null) {
       build = {state: 'validated', value: validated, label: 'Validated build stat'};
       if (endpointValue != null) missingGain = endpointValue - validated;
-    } else if (estimated) {
+    } else if (row.state !== 'na' && estimated) {
       build = {state: 'estimate', value: estimated.estimatedStat, label: estimate.label};
       perEip = {state: 'estimate', value: estimated.estimatedPerEip, label: estimate.label};
       missingGain = estimated.estimatedMissingGain;
