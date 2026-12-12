@@ -324,6 +324,78 @@ test('parts or profile change marks freshness required', () => {
   assert.equal(markFreshnessRequired(draft).freshnessRequired, true);
 });
 
+test('owned-star change marks freshness required', () => {
+  const car = savedCar(workspace());
+  const draft = prefillObservationDraft(car);
+  assert.equal(draft.configuration.ownedStars, 5);
+  const same = {parts: car.parts, evoParts: car.evoParts, profile: car.raw.upgStar};
+  assert.equal(markFreshnessRequired(draft, {...same, ownedStars: 5}).freshnessRequired, false);
+  assert.equal(markFreshnessRequired(draft, {...same, ownedStars: 4}).freshnessRequired, true);
+});
+
+test('owned-star change alone is one revision, stales current, and keeps parts and history raw', () => {
+  const state = workspace({blueprintInventory: {balance: 3, observedStars: 5, provenance: 'operator_manual'}, blueprintInventoryObservedLocked: false});
+  const prior = savedCar(state);
+  const next = confirmCustomBuild({
+    state,
+    carId: CAR_ID,
+    partsDraft: {parts: structuredClone(prior.parts), profile: prior.raw.upgStar, ownedStars: 6},
+    observationDraft: {},
+    mode: 'parts_only',
+  });
+  const car = savedCar(next);
+  assert.equal(car.raw.star, 6);
+  assert.equal(car.revision, prior.revision + 1);
+  assert.equal(car.status, 'stale');
+  assert.deepEqual(car.parts, prior.parts);
+  assert.equal(car.history.at(-1).configuration.raw.star, 5, 'history keeps the prior raw');
+  assert.equal(car.blueprintInventoryObservedLocked, null, 'star change invalidates wallet freshness');
+  assert.equal(state.cars[0].raw.star, 5, 'input state untouched');
+});
+
+test('owned stars + stats writes stars and the draft observation in one revision', () => {
+  const state = workspace();
+  const prior = savedCar(state);
+  const next = confirmCustomBuild({
+    state,
+    carId: CAR_ID,
+    partsDraft: {parts: changedParts(), profile: 4, ownedStars: 4},
+    observationDraft: {rank: 3500, freshnessConfirmed: true},
+    mode: 'parts_and_stats',
+  });
+  const car = savedCar(next);
+  assert.equal(car.raw.star, 4);
+  assert.equal(car.revision, prior.revision + 1);
+  assert.equal(car.status, 'draft');
+  assert.equal(car.current.rank, 3500);
+});
+
+test('parts_only with unchanged owned stars and parts records nothing', () => {
+  const state = workspace();
+  const prior = savedCar(state);
+  assert.throws(() => confirmCustomBuild({
+    state,
+    carId: CAR_ID,
+    partsDraft: {parts: structuredClone(prior.parts), profile: prior.raw.upgStar, ownedStars: prior.raw.star},
+    observationDraft: {},
+    mode: 'parts_only',
+  }), /No configuration changes/);
+});
+
+test('owned stars must be a whole number from 1', () => {
+  const state = workspace();
+  const prior = savedCar(state);
+  for (const ownedStars of [0, 2.5, '5']) {
+    assert.throws(() => confirmCustomBuild({
+      state,
+      carId: CAR_ID,
+      partsDraft: {parts: changedParts(), profile: prior.raw.upgStar, ownedStars},
+      observationDraft: {},
+      mode: 'parts_only',
+    }), /Owned stars/);
+  }
+});
+
 test('unknown confirm mode is rejected', () => {
   const state = workspace();
   assert.throws(

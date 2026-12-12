@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   buildPerformanceRows,
   buildStatText,
+  configurationChanges,
+  draftPartsFromValues,
   installedMaxDisplay,
+  observationEdited,
   rankReferenceDisplay,
   eipAttributeRows,
   eipOverall,
@@ -231,4 +234,42 @@ test('rank reference display is informational, labeled, and N/A for zero slots',
   assert.equal(rankReferenceDisplay(rankReference, 'nitro', 2), null);
   assert.equal(rankReferenceDisplay(null, 'top_speed', 2), null);
   assert.equal(rankReferenceDisplay({top_speed: {epic: {value: 5, provenance: 'independently_validated'}}}, 'top_speed', 1).validated, true);
+});
+
+test('draft parts parse text without clamping; blank and invalid stay unknown', () => {
+  const parts = draftPartsFromValues({profile: 4, values: {
+    top_speed: {stage: '5', common: '0', rare: '', epic: '2'},
+    acceleration: {stage: 'x', common: '', rare: '', epic: ''},
+  }});
+  assert.deepEqual(parts.top_speed, {stage: 5, common: 0, rare: null, epic: 2});
+  assert.deepEqual(parts.acceleration, {stage: null, common: null, rare: null, epic: null});
+  assert.deepEqual(parts.nitro, {stage: null, common: null, rare: null, epic: null});
+});
+
+test('configuration changes separate owned stars, EIPs, regular parts and reference profile', () => {
+  const car = {raw: {star: 4, upgStar: 4}};
+  const diff = {
+    changedRows: [
+      {attribute: 'top_speed', kind: 'epic', before: null, after: 1},
+      {attribute: 'top_speed', kind: 'stage', before: 4, after: 5},
+    ],
+    profile: {before: 4, after: 5, changed: true},
+  };
+  const changes = configurationChanges({car, ownedStars: 5, diff});
+  assert.deepEqual(changes.stars, {before: 4, after: 5, changed: true});
+  assert.deepEqual(changes.eip.map((row) => row.kind), ['epic']);
+  assert.deepEqual(changes.regular.map((row) => row.kind), ['stage']);
+  assert.equal(changes.profile.changed, true);
+  assert.equal(changes.changed, true);
+
+  const none = configurationChanges({car, ownedStars: 4, diff: {changedRows: [], profile: {changed: false}}});
+  assert.equal(none.changed, false);
+  assert.equal(configurationChanges({car, ownedStars: 3, diff: null}).changed, true, 'stars alone are a change');
+});
+
+test('observation edits compare parsed values; blank stays distinct from a number', () => {
+  const before = {rank: 2844, top_speed_mph: null, acceleration: null, handling: null, nitro: null};
+  assert.equal(observationEdited(before, {...before}), false);
+  assert.equal(observationEdited(before, {...before, top_speed_mph: 193.5}), true);
+  assert.equal(observationEdited(before, {...before, rank: null}), true);
 });

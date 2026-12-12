@@ -6,7 +6,7 @@
  * estimate numbers are never copied into the observation fields.
  * Blank is unknown and 0 is an explicit zero in both families.
  */
-import {PART_ATTRIBUTES, parsePartValue} from './configuration-editor.js';
+import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-editor.js';
 import {estimateCustomBuildStats} from './custom-build-estimate.js';
 
 export const OBSERVATION_FIELDS = [
@@ -60,6 +60,43 @@ export function draftEpicCounts(draft) {
     const {value, error} = parsePartValue(draft?.values?.[attribute]?.epic);
     return [attribute, error ? null : value];
   }));
+}
+
+/**
+ * Every draft count as a number, for conflict checks against star caps.
+ * Blank/invalid is null (unknown). Nothing is clamped.
+ */
+export function draftPartsFromValues(draft) {
+  return Object.fromEntries(PART_ATTRIBUTES.map((attribute) => [
+    attribute,
+    Object.fromEntries(PART_KINDS.map((kind) => {
+      const {value, error} = parsePartValue(draft?.values?.[attribute]?.[kind]);
+      return [kind, error ? null : value];
+    })),
+  ]));
+}
+
+/**
+ * Save-confirmation summary of the parts/profile diff plus the owned-star draft.
+ * Owned stars are compared with the saved `car.raw.star`.
+ */
+export function configurationChanges({car, ownedStars, diff}) {
+  const before = Number.isInteger(car?.raw?.star) ? car.raw.star : null;
+  const stars = {before, after: ownedStars ?? null, changed: before !== (ownedStars ?? null)};
+  const rows = diff?.changedRows ?? [];
+  const profile = diff?.profile ?? {before: null, after: null, changed: false};
+  return {
+    stars,
+    eip: rows.filter((row) => row.kind === 'epic'),
+    regular: rows.filter((row) => row.kind !== 'epic'),
+    profile,
+    changed: stars.changed || rows.length > 0 || profile.changed,
+  };
+}
+
+/** True when any parsed observed value differs from the prefill. null ≠ a number. */
+export function observationEdited(before, after) {
+  return OBSERVATION_FIELDS.some(({key}) => (before?.[key] ?? null) !== (after?.[key] ?? null));
 }
 
 /**
