@@ -6,13 +6,14 @@ import {customBuildRemaining} from '../src/custom-build-costs.js';
  * Cumulative schedules restate earlier slots at later stars. Each
  * (metric, kind, slot) is one purchase — summing every row double-counts.
  */
-function reference(rows, {complete = true, provider = 'ASEC'} = {}) {
+function reference(rows, {complete = true, provider = 'ASEC', nitroEpicAtFive = 1} = {}) {
   return {
     provider,
+    max_stars: 5,
     raw: {
       upgrade_costs_complete: complete,
       upgrade_costs: rows,
-      star_profiles: {5: {epic: {nitro: 9}}},
+      star_profiles: {5: {epic: {nitro: nitroEpicAtFive}}},
     },
   };
 }
