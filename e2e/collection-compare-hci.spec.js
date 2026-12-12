@@ -280,9 +280,9 @@ test('collection auto labels, placeholders, and keyboard compare deltas', async 
   await expect(alpha.locator('.vehicle-artwork-placeholder')).toBeVisible();
   await expect(beta.locator('[data-stat=rank] .vehicle-delta')).toHaveText('-200');
   await expect(beta.locator('[data-stat=top_speed_mph] .vehicle-delta')).toHaveText('-10');
-  await expect(beta.locator('[data-stat=acceleration] .vehicle-delta')).toHaveText('-5');
-  await expect(beta.locator('[data-stat=handling] .vehicle-delta')).toHaveText('-2');
-  await expect(beta.locator('[data-stat=nitro] .vehicle-delta')).toHaveText('-5');
+  await expect(beta.locator('[data-stat=acceleration] .vehicle-delta')).toHaveText('-5.00');
+  await expect(beta.locator('[data-stat=handling] .vehicle-delta')).toHaveText('-2.00');
+  await expect(beta.locator('[data-stat=nitro] .vehicle-delta')).toHaveText('-5.00');
   for (const card of [alpha, beta]) {
     const row = await card.locator('[data-stat=rank]').boundingBox();
     const delta = await card.locator('[data-stat=rank] .vehicle-delta').boundingBox();

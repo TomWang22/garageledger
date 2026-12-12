@@ -68,6 +68,7 @@ import {
   regularsCompleteInDraft,
 } from './custom-build-view.js';
 import {progressionClass} from './garage-progression.js';
+import {formatStat, formatRank} from './asphalt-format.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {statRows} from './stat-display.js';
 import {isPersonalWorkspaceId} from './workspace-slot.js';
@@ -152,6 +153,7 @@ export function ConfigurationEditor({
   onClose,
   onManualStats,
   onAdvancedParts,
+  onOpenImportReview = null,
   artworkApi = null,
   artworkMode = 'dev',
   artworkCsrf = null,
@@ -457,12 +459,26 @@ export function ConfigurationEditor({
             <h3>{modeDisplay.label} performance</h3>
             <p className="muted">{modeDisplay.disclosure}</p>
             <dl className="cb-ref-rank-totals">
-              <div><dt>Rank</dt><dd>{modeDisplay.rank ?? '—'}</dd></div>
-              <div><dt>Top speed</dt><dd>{modeDisplay.stats?.top_speed_mph ?? '—'}</dd></div>
-              <div><dt>Acceleration</dt><dd>{modeDisplay.stats?.acceleration ?? '—'}</dd></div>
-              <div><dt>Handling</dt><dd>{modeDisplay.stats?.handling ?? '—'}</dd></div>
-              <div><dt>Nitro</dt><dd>{modeDisplay.stats?.nitro ?? '—'}</dd></div>
+              <div><dt>Rank</dt><dd>{formatRank(modeDisplay.rank) ?? '—'}</dd></div>
+              <div><dt>Top speed</dt><dd>{formatStat('top_speed_mph', modeDisplay.stats?.top_speed_mph, {unit: true}) ?? '—'}</dd></div>
+              <div><dt>Acceleration</dt><dd>{formatStat('acceleration', modeDisplay.stats?.acceleration) ?? '—'}</dd></div>
+              <div><dt>Handling</dt><dd>{formatStat('handling', modeDisplay.stats?.handling) ?? '—'}</dd></div>
+              <div><dt>Nitro</dt><dd>{formatStat('nitro', modeDisplay.stats?.nitro) ?? '—'}</dd></div>
             </dl>
+            {performanceMode === 'imported' && onOpenImportReview ? (
+              <p className="cb-import-refresh">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    onOpenImportReview();
+                  }}
+                >
+                  Refresh via Import &amp; Review
+                </button>
+                <span className="muted"> Re-capture with the extension, then apply from Import &amp; Review. Does not overwrite from Calculated.</span>
+              </p>
+            ) : null}
           </section>
         </>
       )}

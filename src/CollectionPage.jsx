@@ -71,6 +71,7 @@ export function CollectionPage({
   onOpenCompare,
   onManualStats,
   onAdvancedParts,
+  onOpenImportReview,
   onCommit,
   storage,
   artworkApi,
@@ -372,6 +373,7 @@ export function CollectionPage({
           onClose={() => setEditingId(null)}
           onManualStats={onManualStats}
           onAdvancedParts={onAdvancedParts}
+          onOpenImportReview={onOpenImportReview}
           artworkApi={artworkApi}
           artworkMode={artworkMode}
           artworkCsrf={artworkCsrf}

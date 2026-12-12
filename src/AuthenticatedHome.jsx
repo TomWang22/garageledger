@@ -65,6 +65,18 @@ function HomeArt({kind}) {
 
 function HomePreview({preview}) {
   if (preview.kind === 'label') return <p className="home-card-label">{preview.label}</p>;
+  if (preview.kind === 'placeholder') {
+    return (
+      <div className="home-card-metrics home-card-metrics-placeholder" aria-hidden="true">
+        {preview.metrics.map((metric) => (
+          <span key={metric.label}>
+            <strong className="home-metric-skeleton">—</strong>
+            <small>{metric.label}</small>
+          </span>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="home-card-metrics">
       {preview.metrics.map((metric) => (
@@ -75,6 +87,34 @@ function HomePreview({preview}) {
       ))}
     </div>
   );
+}
+
+function summaryText(garageStatus, summary) {
+  switch (garageStatus) {
+    case 'loading':
+      return 'Loading your garage…';
+    case 'empty':
+      return 'No vehicles in this garage yet · Import & Review to get started';
+    case 'error':
+      return 'Garage could not be loaded';
+    case 'ready':
+    default:
+      return `${summary.unlocked} unlocked vehicles · ${summary.locked} locked · ${summary.pending} configurations awaiting review`;
+  }
+}
+
+function cardsForStatus(garageStatus, cards) {
+  if (garageStatus !== 'loading' && garageStatus !== 'error') return cards;
+  return cards.map((card) => {
+    if (card.preview?.kind !== 'metrics') return card;
+    return {
+      ...card,
+      preview: {
+        kind: 'placeholder',
+        metrics: card.preview.metrics.map((metric) => ({...metric, value: '—'})),
+      },
+    };
+  });
 }
 
 export function AuthenticatedHome({
@@ -89,35 +129,56 @@ export function AuthenticatedHome({
   storage,
   policyRecoveryDismissed = false,
   onPolicyRecoveryDismissed,
+  garageStatus = 'ready',
+  garageError = null,
+  onRetryHydrate = null,
+  hydrateMeta = null,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const talliesSlice = useMemo(() => buildHomeTallies({cars, catalog}), [cars, catalog]);
   const summary = useMemo(() => buildHomeSummary({cars, talliesSlice}), [cars, talliesSlice]);
   const cards = useMemo(() => buildHomeCards({cars, talliesSlice}), [cars, talliesSlice]);
+  const displayCards = useMemo(() => cardsForStatus(garageStatus, cards), [garageStatus, cards]);
   const policyOptions = catalogPolicyOptions?.length
     ? catalogPolicyOptions
     : CATALOG_POLICIES.map((value) => ({value, label: CATALOG_POLICY_LABELS[value]}));
-  const offerRecovery = !policyRecoveryDismissed && shouldOfferAsecRecovery({
+  const offerRecovery = garageStatus === 'ready' && !policyRecoveryDismissed && shouldOfferAsecRecovery({
     workspaceId,
     policyUnset: catalogPolicyPrefUnset(workspaceId, prefStorage),
     hasAsecAlignedCandidates: garageHasAsecAlignedCandidates(cars),
   });
 
   return (
-    <section className="authenticated-home">
+    <section className="authenticated-home" data-garage-status={garageStatus}>
       <header className="home-intro">
         <div>
           <p className="eyebrow">GarageLedger / Home</p>
           {username ? <p className="home-welcome">Welcome back, {username}</p> : null}
           <h1>Your garage. Your next move.</h1>
-          <p className="home-summary">
-            {summary.unlocked} unlocked vehicles · {summary.locked} locked · {summary.pending} configurations awaiting review
+          <p className="home-summary" data-hydrate={garageStatus}>
+            {summaryText(garageStatus, summary)}
           </p>
+          {garageStatus === 'error' ? (
+            <div className="notice home-hydrate-error" role="alert">
+              <p>{garageError || 'Workspace load failed.'} Failed retrieval is not an empty garage.</p>
+              {onRetryHydrate ? (
+                <button type="button" className="primary" onClick={() => onRetryHydrate()}>
+                  Retry
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {hydrateMeta?.ms != null && garageStatus === 'ready' ? (
+            <p className="muted home-hydrate-meta" hidden>
+              hydrate {hydrateMeta.ms}ms · {hydrateMeta.bytes ?? '—'} B · cars {hydrateMeta.cars ?? cars.length}
+              {hydrateMeta.quotaCached === false ? ' · memory (quota)' : ''}
+            </p>
+          ) : null}
         </div>
       </header>
 
       <div className="home-feature-grid">
-        {cards.map((card) => (
+        {displayCards.map((card) => (
           <button
             type="button"
             className="home-feature-card"
@@ -125,6 +186,7 @@ export function AuthenticatedHome({
             key={card.id}
             onClick={() => onOpen?.(card.hrefPage, card.hrefTab)}
             aria-label={`Open ${card.title}`}
+            disabled={garageStatus === 'loading' || garageStatus === 'error'}
           >
             <span className="home-card-art"><HomeArt kind={card.art} /></span>
             <span className="home-card-copy">
@@ -148,6 +210,7 @@ export function AuthenticatedHome({
             aria-label="Home reference catalog policy"
             value={catalogPolicy}
             onChange={(event) => onCatalogPolicy?.(event.target.value)}
+            disabled={garageStatus === 'loading' || garageStatus === 'error'}
           >
             {policyOptions.map((option) => (
               <option key={option.value} value={option.value} disabled={option.disabled}>

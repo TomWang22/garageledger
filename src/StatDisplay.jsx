@@ -19,14 +19,17 @@ function deltaClass(tone) {
 export function StatDisplay({resolution, deltaBase}) {
   const rows = statRows(resolution);
   const plan = deltaPlan(resolution, deltaBase);
+  const estimated = resolution?.source === 'reference_estimate'
+    || String(resolution?.provenance || '').includes('estimate');
   return (
     <div className="stat-display">
       {rows.map((row) => {
-        const formatted = formatDelta(plan.deltas[row.key]);
+        const formatted = formatDelta(plan.deltas[row.key], row.key === 'manualRank' ? 'rank' : row.key);
         return (
           <div className="stat vehicle-stat" key={row.key} data-stat={row.key}>
             <span>{row.label}</span>
-            <b>{row.display}</b>
+            <b aria-label={estimated && !row.unknown ? `Estimated ${row.display}` : undefined}>{row.display}</b>
+            {estimated && !row.unknown ? <small className="muted">Estimated</small> : null}
             {formatted ? (
               <small className={`vehicle-delta ${deltaClass(formatted.tone)}`} role="img" aria-label={deltaAriaLabel(formatted)}>
                 {formatted.text}

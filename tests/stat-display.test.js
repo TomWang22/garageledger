@@ -75,7 +75,7 @@ test('statRows are MPH-first with tabular precision and an em dash for unknown',
   assert.equal(rows[1].display, '80.50');
   assert.equal(rows[2].display, '50.00');
   assert.equal(rows[3].display, '40.25');
-  assert.equal(rows[4].display, '3000');
+  assert.equal(rows[4].display, '3,000');
   assert.equal(rows.some((row) => row.label === 'Imported rank'), false);
 
   const unknown = statRows({source: 'unavailable', stats: null, manualRank: null});
@@ -88,7 +88,7 @@ test('statRows labels imported rank only when manual rank is set and calculated 
     stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
     manualRank: 900,
   });
-  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205.0 mph');
+  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205 mph');
   assert.equal(rows.find((row) => row.key === 'rank').display, '—');
   const imported = rows.at(-1);
   assert.equal(imported.key, 'manualRank');

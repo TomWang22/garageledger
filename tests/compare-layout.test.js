@@ -180,7 +180,7 @@ test('Table and Heatmap disclose imported rank separately without a delta', asyn
     const row = [...el.querySelectorAll('tbody tr')].find((r) => r.cells[0].textContent.startsWith('epsilon'));
     const rank = row.cells[2];
     assert.equal(rank.querySelector('b').textContent, '—');
-    assert.match(rank.textContent, /Imported rank: 1500/);
+    assert.match(rank.textContent, /Imported rank: 1,500/);
     assert.equal(rank.querySelector('[aria-label]'), null);
     assert.equal(rank.className, '');
     assert.equal([...el.querySelectorAll('tbody td')].filter((cell) => cell.textContent.includes('Imported rank:')).length, 1);

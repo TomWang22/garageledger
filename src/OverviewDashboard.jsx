@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {formatCredits} from './asphalt-format.js';
 import {classAccent, classBadgeProps} from './class-colors.js';
 import {garageProgressionTallies, garageResourceSummary} from './garage-progression.js';
 import {
@@ -106,7 +107,9 @@ function Resources({summary}) {
         {resources.map(([label, {sum, known, total}]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{sum === null ? 'Unknown' : sum.toLocaleString('en-US')}
+            <dd>{sum === null ? 'Unknown' : (label === 'Credits to gold-max'
+              ? (formatCredits(sum, {style: 'full'})?.text ?? String(sum))
+              : sum.toLocaleString('en-US'))}
               <small>{known}/{total} cars covered</small>
             </dd>
           </div>
