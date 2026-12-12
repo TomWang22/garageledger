@@ -8,7 +8,7 @@ With compatible maxed regular upgrades, can an attribute at **0/cap** or **cap/c
 
 1. **Catalog endpoints** publish only package snapshots: stock, per-star full-EIP, and (at max) no-EIP. No per-EIP stat coefficients in ASEC, A9 details, or interactive calculators (ASEC + A9Garage audits).
 2. **Equal-increment estimate** already treats installed∈{0, cap} as those endpoints when regulars are complete; middle counts stay interpolated/unvalidated.
-3. **Independence is unproven** for middle counts (Kimera A9 card was a rank-fraction display model). Extreme counts (0 or full slots) are definitionally the published endpoints **if** regulars match the endpoint package and the attribute’s EIP count is exactly 0 or cap.
+3. **Independence is unproven** for middle counts (Kimera A9 card was a rank-fraction display model). Extreme counts (0 or full slots) match the published endpoints **only under the working assumption** that an attribute’s performance depends on its own upgrade/EIP package and not on other attributes’ EIP counts. ASEC/A9 publish no cross-attribute EIP interaction terms; in-game validation of that separability is still outstanding. When regulars match the endpoint package and the attribute’s EIP count is exactly 0 or cap, Custom Build may surface the published endpoint — never as independently validated total-build evidence.
 
 ## Decision for PR #52
 

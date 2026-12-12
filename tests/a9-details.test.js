@@ -53,6 +53,39 @@ test('parseA9DetailsCar builds intermediate profiles and EIP requirements withou
   assert.equal(car.star_profiles[2].cumulative_cost, 2500);
 });
 
+test('no_eip_stats does not fall back to gold-max full-EIP profile stats', () => {
+  const detail = {
+    id: 42,
+    evo: false,
+    stars: {
+      star_1: {rank: 500, stats: [200, 40, 40, 40]},
+      star_2: {rank: 900, stats: [240, 60, 60, 60]},
+    },
+    upg_patterns: {
+      stars: {
+        star_1: [2, 1, 0, 0, 0, 0, 0],
+        star_2: [4, 2, 1, 1, 1, 1, 1],
+      },
+    },
+    upg_cost: {
+      lvl_cost: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130],
+      parts_cost: [5, 15, 25],
+    },
+    cost_details: [{star: 1, cumulative: 100}, {star: 2, cumulative: 500}],
+    // No oc_boosted.no_eip and no lite noEipArr → must stay null, never gold stats.
+  };
+  const car = parseA9DetailsCar(detail, {
+    brand: 'No',
+    model: 'Fallback',
+    classIndex: 0,
+    maxStars: 2,
+    flags: 0,
+    stockArr: [100, 160.9344, 30, 30, 30],
+  });
+  assert.equal(car.no_eip_stats, null);
+  assert.equal(car.star_profiles[2].stats.rank, 900, 'gold-max stats remain on the profile only');
+});
+
 test('unpackA9Details joins lite identity to details rows', () => {
   const lite = {
     v: 1,
