@@ -7,7 +7,7 @@
  * Blank is unknown and 0 is an explicit zero in both families.
  */
 import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-editor.js';
-import {estimateCustomBuildStats} from './custom-build-estimate.js';
+import {endpointGate, estimateCustomBuildStats} from './custom-build-estimate.js';
 
 export const OBSERVATION_FIELDS = [
   {key: 'rank', label: 'Rank', input: 'Observed rank'},
@@ -40,6 +40,10 @@ function knownCount(value) {
 
 function finiteStat(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function statsOf(node) {
@@ -273,8 +277,9 @@ export function estimateReasonText(reason) {
  * `build` is the player's current build stat. It is only known from a validated
  * effect (`validatedStats[attribute]`) or, when `estimateEnabled === true`, the
  * labeled equal-increment estimate. Otherwise it is `unknown`; catalog endpoints
- * are never promoted to it. `endpoint` / `goldMax` are labeled full-EIP
- * reference endpoints, not the current build. Nothing here touches observations.
+ * may promote published 0/full-EIP catalog endpoints into the build column when
+ * regulars are complete and safety gates pass. `endpoint` / `goldMax` remain
+ * labeled full-EIP reference columns. Nothing here touches observations.
  */
 export function buildPerformanceRows({
   limits,
@@ -284,12 +289,14 @@ export function buildPerformanceRows({
   estimateEnabled = false,
   modifiers,
   validatedStats,
+  rankReference,
 } = {}) {
   const rows = eipAttributeRows(limits, draft);
   const targets = referenceTargets(car, reference);
   const {ownedStars, maxStars} = targets;
   const atMax = ownedStars != null && ownedStars === maxStars;
   const enabled = estimateEnabled === true;
+  const blocked = !!(reference?.raw?.calculation_blocked || reference?.calculation_blocked);
   const estimate = estimateCustomBuildStats({
     reference,
     ownedStars,
@@ -320,18 +327,66 @@ export function buildPerformanceRows({
     let missingGain = null;
     const validated = finiteStat(validatedStats?.[row.attribute]);
     const estimated = estimate.ok ? estimate.attributes[row.attribute] : null;
+    // Zero EIP slots: EIP applicability is N/A; vehicle performance is independent.
     if (row.state === 'na') {
-      build = {state: 'na', value: null, label: 'N/A'};
       perEip = {state: 'na', value: null, label: null};
-    } else if (validated != null) {
+      // EIP-specific missing gain does not apply when the attribute has no EIP slots.
+      missingGain = null;
+    }
+    if (validated != null) {
       build = {state: 'validated', value: validated, label: 'Validated build stat'};
-      if (endpointValue != null) missingGain = endpointValue - validated;
-    } else if (estimated) {
+      if (row.state !== 'na' && endpointValue != null) missingGain = endpointValue - validated;
+    } else if (
+      !blocked
+      && modifiers?.regularsComplete === true
+      && row.state === 'applicable'
+      && knownCount(row.installed)
+      && knownCount(row.limit)
+      && row.limit > 0
+      && !(modifiers?.evo === true || modifiers?.oc === true || modifiers?.overclock === true)
+    ) {
+      const profile = Number.isInteger(ownedStars)
+        ? (reference?.raw?.star_profiles?.[ownedStars]
+          || reference?.raw?.star_profiles?.[String(ownedStars)]
+          || reference?.star_profiles?.[ownedStars]
+          || reference?.star_profiles?.[String(ownedStars)]
+          || null)
+        : null;
+      if (row.installed === row.limit && endpointValue != null) {
+        const fullNodes = [profile, profile?.stats, targets.currentStar].filter(isObject);
+        if (!endpointGate(fullNodes)) {
+          build = {
+            state: 'endpoint',
+            value: endpointValue,
+            label: 'Attribute full-EIP endpoint (regulars complete)',
+          };
+          missingGain = 0;
+        }
+      } else if (row.installed === 0) {
+        const noEipNode = isObject(profile?.no_eip_stats)
+          ? profile.no_eip_stats
+          : (atMax ? (reference?.raw?.no_eip_stats || reference?.no_eip_stats) : null);
+        const noEipValue = finiteStat(noEipNode?.[key]);
+        if (noEipValue != null && !endpointGate([noEipNode].filter(isObject))) {
+          build = {
+            state: 'endpoint',
+            value: noEipValue,
+            label: 'Attribute no-EIP endpoint (regulars complete)',
+          };
+          if (endpointValue != null) missingGain = endpointValue - noEipValue;
+        }
+      }
+    }
+    if (build.state === 'unknown' && row.state !== 'na' && estimated) {
       build = {state: 'estimate', value: estimated.estimatedStat, label: estimate.label};
       perEip = {state: 'estimate', value: estimated.estimatedPerEip, label: estimate.label};
       missingGain = estimated.estimatedMissingGain;
     }
 
+    const rankMap = rankReference
+      ?? reference?.raw?.rank_reference
+      ?? reference?.rank_reference
+      ?? null;
     return {
       attribute: row.attribute,
       label: row.label,
@@ -342,6 +397,7 @@ export function buildPerformanceRows({
       goldMax,
       missingGain,
       perEip,
+      rankReference: rankReferenceDisplay(rankMap, row.attribute, row.limit),
       estimateReason: enabled && !estimate.ok ? estimate.reason : null,
     };
   });
@@ -351,7 +407,9 @@ export function buildStatText(build) {
   switch (build.state) {
     case 'na': return 'N/A';
     case 'unknown': return 'Unknown';
-    case 'validated': return String(build.value);
+    case 'validated':
+    case 'endpoint':
+      return String(build.value);
     case 'estimate': return `~${Math.round(build.value * 100) / 100} (${build.label})`;
     default: {
       const unreachable = /** @type {never} */ (build.state);
@@ -378,12 +436,20 @@ export function rankReferenceDisplay(rankReference, attribute, limit) {
   switch (entry.provenance) {
     case 'source_reported':
     case 'endpoint_reconciled':
-    case 'independently_validated':
       return {
         value: entry.value,
         provenance: entry.provenance,
         label: RANK_PROVENANCE_LABELS[entry.provenance],
-        validated: entry.provenance === 'independently_validated',
+        validated: false,
+      };
+    case 'independently_validated':
+      // Independently validated provenance alone is insufficient — require the gate flag.
+      if (entry.rank_validated !== true) return null;
+      return {
+        value: entry.value,
+        provenance: entry.provenance,
+        label: RANK_PROVENANCE_LABELS[entry.provenance],
+        validated: true,
       };
     default:
       // Runtime data may carry a provenance this build does not know; show nothing.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {customBuildRemaining} from '../src/custom-build-costs.js';
+import {customBuildEipRemaining, customBuildRemaining} from '../src/custom-build-costs.js';
 
 /**
  * Cumulative schedules restate earlier slots at later stars. Each
@@ -200,4 +200,62 @@ test('unknown cost target is rejected', () => {
     () => customBuildRemaining(ownedThree, reference(schedule), {target: 'maxed', ownedStars: 3}),
     /cost target/,
   );
+});
+
+test('EIP remaining count is known when epic caps and installs are known even if regulars are unknown', () => {
+  const parts = {
+    nitro: {stage: null, common: null, rare: null, epic: 0},
+    top_speed: {stage: null, common: null, rare: null, epic: 0},
+    acceleration: {stage: null, common: null, rare: null, epic: 0},
+    handling: {stage: null, common: null, rare: null, epic: 0},
+  };
+  const ref = {
+    provider: 'ASEC',
+    max_stars: 5,
+    raw: {
+      upgrade_costs_complete: true,
+      upgrade_costs: schedule,
+      star_profiles: {
+        5: {epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 1}},
+      },
+    },
+  };
+  const total = customBuildRemaining(parts, ref, {target: 'current_stars', ownedStars: 5});
+  assert.equal(total.complete, false, 'unknown regulars keep the total incomplete');
+  assert.equal(total.credits, null);
+  assert.equal(total.eip.missing, 1);
+  assert.equal(total.eip.credits, 80);
+  assert.equal(total.eip.complete, true);
+  assert.match(total.eip.disclosure, /EIP/i);
+  assert.match(total.eip.disclosure, /not a complete remaining cost/i);
+
+  const eipOnly = customBuildEipRemaining(parts, ref, {target: 'current_stars', ownedStars: 5});
+  assert.deepEqual(eipOnly, total.eip);
+});
+
+test('EIP remaining withholds credits when the schedule is incomplete but still counts missing slots', () => {
+  const parts = {
+    nitro: {stage: null, common: null, rare: null, epic: 0},
+    top_speed: {stage: null, common: null, rare: null, epic: 0},
+    acceleration: {stage: null, common: null, rare: null, epic: 0},
+    handling: {stage: null, common: null, rare: null, epic: 0},
+  };
+  const ref = reference([], {complete: false, nitroEpicAtFive: 1});
+  ref.raw.star_profiles = {
+    5: {epic: {top_speed: 0, acceleration: 0, handling: 0, nitro: 1}},
+  };
+  const eip = customBuildEipRemaining(parts, ref, {target: 'current_stars', ownedStars: 5});
+  assert.equal(eip.missing, 1);
+  assert.equal(eip.credits, null);
+  assert.equal(eip.complete, false);
+  assert.match(eip.disclosure, /Known remaining EIPs: 1/);
+  assert.match(eip.disclosure, /credit/i);
+});
+
+test('EIP remaining is unknown when an epic install count is blank', () => {
+  const parts = {nitro: {stage: 2, common: 2, rare: 1, epic: null}};
+  const eip = customBuildEipRemaining(parts, reference(schedule), {target: 'current_stars', ownedStars: 5});
+  assert.equal(eip.missing, null);
+  assert.equal(eip.credits, null);
+  assert.equal(eip.complete, false);
 });

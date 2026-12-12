@@ -109,7 +109,8 @@ function modifierGate(modifiers) {
   return null;
 }
 
-function endpointGate(nodes) {
+/** Refuse catalog endpoint nodes flagged EVO/OC or incomplete regular baseline. */
+export function endpointGate(nodes) {
   for (const node of nodes) {
     if (!isObject(node)) continue;
     if (node.evo === true || node.oc === true || node.overclock === true) return 'evo_oc';

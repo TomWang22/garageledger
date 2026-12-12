@@ -110,19 +110,28 @@ export function parseA9DetailsCar(detail, lite) {
   const patterns = detail.upg_patterns?.stars || {};
   const profiles = {};
   const issues = [];
+  const costByStar = new Map();
+  for (const row of Array.isArray(detail.cost_details) ? detail.cost_details : []) {
+    if (!Number.isInteger(row?.star) || costByStar.has(row.star)) continue;
+    costByStar.set(row.star, row);
+  }
   if (Number.isInteger(maxStars)) {
     for (let s = 1; s <= maxStars; s++) {
       const key = `star_${s}`;
       const statsNode = detail.stars?.[key];
       const decoded = decodeAsecPartPattern(patterns[key]);
       if (!statsNode || statsNode.rank == null) issues.push(`Missing star profile stats at ${s}`);
+      const cumulative = costByStar.get(s)?.cumulative;
       profiles[s] = {
         stats: statsFromDetailsNode(statsNode),
         stage: decoded?.stage ?? null,
         common: decoded?.common ?? null,
         rare: decoded?.rare ?? null,
         epic: decoded?.epic ?? null,
-        cumulative_cost: null,
+        // A9 cost_details[].cumulative is the published package cost through that star
+        // (stages + imports including EIPs for the star package). Retained with provenance
+        // via field_provenance after merge; never used as remaining partial-build cost.
+        cumulative_cost: Number.isSafeInteger(cumulative) && cumulative >= 0 ? cumulative : null,
       };
     }
   } else {
@@ -146,7 +155,7 @@ export function parseA9DetailsCar(detail, lite) {
       handling: lite.noEipArr[3],
       nitro: lite.noEipArr[4],
     }
-    : statsFromDetailsNode(detail.oc_boosted?.no_eip) || profiles[maxStars]?.stats || null;
+    : statsFromDetailsNode(detail.oc_boosted?.no_eip) || null;
 
   const carClass = typeof lite.classIndex === 'number' ? CLASSES[lite.classIndex] : lite.classIndex;
   return {
