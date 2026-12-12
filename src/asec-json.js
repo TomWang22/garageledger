@@ -98,21 +98,36 @@ export function parseAsecCarSingle(payload, {asecId, speedUnit = 'km/h', sourceU
   if (!carId) throw new Error(`No reviewed identity for ASEC car ${id} (${row.brand} ${row.model})`);
   const maxStars = row.max_stars;
   const patterns = row.upg_patterns?.stars || {};
+  const cost = buildCosts(patterns, row.upg_cost, maxStars);
   const profiles = {};
   for (let s = 1; s <= maxStars; s++) {
     const key = `star_${s}`;
     const statsNode = row.stars?.[key];
     const decoded = decodeAsecPartPattern(patterns[key]);
+    // ASEC carSingle has no published cumulative; when the expanded schedule is complete,
+    // derive package cost through star S from unique upgrade_costs rows (not a remaining-build cost).
+    let cumulative = null;
+    if (cost.complete) {
+      const seen = new Set();
+      let total = 0;
+      for (const entry of cost.rows) {
+        if (entry.required_stars > s) continue;
+        const slotKey = `${entry.metric}\0${entry.kind}\0${entry.slot}`;
+        if (seen.has(slotKey)) continue;
+        seen.add(slotKey);
+        total += entry.credits;
+      }
+      cumulative = total;
+    }
     profiles[s] = {
       stats: statsFrom(statsNode, speedUnit),
       stage: decoded?.stage ?? null,
       common: decoded?.common ?? null,
       rare: decoded?.rare ?? null,
       epic: decoded?.epic ?? null,
-      cumulative_cost: null,
+      cumulative_cost: cumulative,
     };
   }
-  const cost = buildCosts(patterns, row.upg_cost, maxStars);
   return {
     car_id: carId,
     name: resolved.match.displayName,
