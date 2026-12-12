@@ -7,11 +7,17 @@
  * the cumulative max slot with required_stars <= S only when the profile
  * omits the attribute and no alternate published cap disagrees. Profile and
  * schedule values that both exist and differ are a conflict: epic is null
- * and is not a safe zero or positive cap. Stage, common, and rare stay on
- * the upgrade schedule through the same star.
+ * and is not a safe zero or positive cap.
+ *
+ * Stage, common, and rare resolve from a complete upgrade schedule and/or
+ * compatible star_profiles[S] caps. A pricing-incomplete schedule must not
+ * erase known profile regulars. When both sources publish a kind and
+ * disagree, that kind is null (fail closed) without discarding agreeing kinds.
  */
 import {partsThroughProfile} from './schedule-parts.js';
-import {STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
+import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
+
+const REGULAR_KINDS = STOCK_PART_KINDS.filter((kind) => kind !== 'epic');
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -129,9 +135,92 @@ function resolveEpic(reference, owned, attribute) {
   return unknownEpic();
 }
 
+function profilesMap(reference) {
+  const rawMap = isObject(reference?.raw?.star_profiles) ? reference.raw.star_profiles : null;
+  const topMap = isObject(reference?.star_profiles) ? reference.star_profiles : null;
+  if (rawMap && topMap) return {rawMap, topMap};
+  const only = rawMap || topMap;
+  return only ? {rawMap: only, topMap: null} : {rawMap: null, topMap: null};
+}
+
+function regularProfileConflict(reference, owned) {
+  const star = String(owned);
+  for (const entry of conflictsOf(reference)) {
+    const path = entry?.path;
+    if (path === 'star_profiles') return true;
+    if (typeof path !== 'string' || !path.startsWith('star_profiles.')) continue;
+    const [, pathStar, section] = path.split('.');
+    if (pathStar !== star) continue;
+    if (section == null || section === 'stage' || section === 'common' || section === 'rare') return true;
+  }
+  return false;
+}
+
+/** Read stage/common/rare from one star_profiles map. Null when any required field is missing. */
+function readProfileRegulars(profiles, owned) {
+  if (!isObject(profiles)) return null;
+  const profile = profiles[owned] ?? profiles[String(owned)];
+  if (!isObject(profile) || !isObject(profile.common) || !isObject(profile.rare)) return null;
+  const stage = profile.stage;
+  if (!Number.isInteger(stage) || stage < 0) return null;
+  const parts = emptyStockParts();
+  for (const metric of STOCK_PART_METRICS) {
+    const common = profile.common[metric];
+    const rare = profile.rare[metric];
+    if (!Number.isInteger(common) || common < 0 || !Number.isInteger(rare) || rare < 0) return null;
+    parts[metric].stage = stage;
+    parts[metric].common = common;
+    parts[metric].rare = rare;
+    parts[metric].epic = 0;
+  }
+  return parts;
+}
+
+function publishedProfileRegulars(reference, owned) {
+  if (regularProfileConflict(reference, owned)) return null;
+  const {rawMap, topMap} = profilesMap(reference);
+  if (!rawMap && !topMap) return null;
+  if (rawMap && topMap) {
+    const raw = readProfileRegulars(rawMap, owned);
+    const top = readProfileRegulars(topMap, owned);
+    if (!raw && !top) return null;
+    if (!raw || !top) return null;
+    return mergeRegularSources(raw, top);
+  }
+  return readProfileRegulars(rawMap || topMap, owned);
+}
+
+/** Merge two regular packages. Disagreeing kinds become null; agreeing or single-sided values keep. */
+function mergeRegularSources(primary, secondary) {
+  if (!primary) return secondary;
+  if (!secondary) return primary;
+  const parts = emptyStockParts();
+  for (const metric of STOCK_PART_METRICS) {
+    for (const kind of REGULAR_KINDS) {
+      const a = primary[metric][kind];
+      const b = secondary[metric][kind];
+      if (Number.isInteger(a) && Number.isInteger(b) && a !== b) parts[metric][kind] = null;
+      else if (Number.isInteger(a)) parts[metric][kind] = a;
+      else if (Number.isInteger(b)) parts[metric][kind] = b;
+      else parts[metric][kind] = null;
+    }
+    parts[metric].epic = 0;
+  }
+  return parts;
+}
+
 function regularThrough(reference, owned) {
-  if (owned === 0) return scheduleComplete(reference) ? emptyStockParts() : null;
-  return partsThroughProfile(reference, owned, 'none_installed');
+  if (owned === 0) {
+    // Stock unlocks no regular slots. Prefer an explicit empty package when either
+    // a complete schedule or a published star-1+ profile set exists.
+    if (scheduleComplete(reference) || publishedProfileRegulars(reference, 1)) return emptyStockParts();
+    return null;
+  }
+  const fromSchedule = scheduleComplete(reference)
+    ? partsThroughProfile(reference, owned, 'none_installed')
+    : null;
+  const fromProfile = publishedProfileRegulars(reference, owned);
+  return mergeRegularSources(fromSchedule, fromProfile);
 }
 
 export function resolveOwnedStarSlotLimits(reference, ownedStars) {
