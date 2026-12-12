@@ -92,6 +92,73 @@ test('missing star profiles use a complete schedule through owned stars only', (
   assert.notEqual(at3.limits.top_speed.epic, at6.limits.top_speed.epic);
 });
 
+test('incomplete schedule still resolves regular caps from compatible star_profiles', () => {
+  const caps = epic(2, 2, 2, 2);
+  const ref = reference({
+    complete: false,
+    rows: [],
+    profiles: {
+      5: {
+        stage: 12,
+        common: {top_speed: 8, acceleration: 8, handling: 8, nitro: 8},
+        rare: {top_speed: 4, acceleration: 4, handling: 4, nitro: 4},
+        epic: caps,
+      },
+    },
+  });
+  const resolved = resolveOwnedStarSlotLimits(ref, 5);
+  assert.equal(resolved.limits.top_speed.stage, 12);
+  assert.equal(resolved.limits.top_speed.common, 8);
+  assert.equal(resolved.limits.top_speed.rare, 4);
+  assert.equal(resolved.limits.nitro.stage, 12);
+  assert.equal(resolved.limits.top_speed.epic, 2);
+  assert.equal(meta(resolved, 'top_speed').provenance, 'star_profile');
+});
+
+test('pricing-incomplete schedule with agreeing profile keeps regular caps; epic still from profile', () => {
+  // Simulates the 12 merge-conflict cars: costs wiped, profiles retained.
+  const ref = reference({
+    complete: false,
+    rows: [],
+    profiles: {
+      3: {
+        stage: 8,
+        common: {top_speed: 5, acceleration: 4, handling: 4, nitro: 5},
+        rare: {top_speed: 1, acceleration: 0, handling: 0, nitro: 1},
+        epic: epic(0, 0, 0, 0),
+      },
+    },
+  });
+  const at3 = resolveOwnedStarSlotLimits(ref, 3);
+  assert.equal(at3.limits.acceleration.stage, 8);
+  assert.equal(at3.limits.acceleration.common, 4);
+  assert.equal(at3.limits.acceleration.rare, 0);
+  assert.equal(at3.limits.acceleration.epic, 0);
+});
+
+test('schedule and profile regular caps that disagree fail closed only on the conflicting kinds', () => {
+  const rows = [
+    ...regularRows(3),
+    row('top_speed', 'epic', 1, 3),
+  ];
+  const ref = reference({
+    rows,
+    profiles: {
+      3: {
+        stage: 99,
+        common: {top_speed: 2, acceleration: 2, handling: 2, nitro: 2},
+        rare: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+        epic: epic(1, 0, 0, 0),
+      },
+    },
+  });
+  const resolved = resolveOwnedStarSlotLimits(ref, 3);
+  assert.equal(resolved.limits.top_speed.stage, null, 'stage 3 vs 99 conflicts');
+  assert.equal(resolved.limits.top_speed.common, 2, 'common agrees with schedule');
+  assert.equal(resolved.limits.top_speed.rare, 1);
+  assert.equal(resolved.limits.top_speed.epic, 1);
+});
+
 test('an incomplete schedule does not invent epic caps when the profile omits them', () => {
   const ref = reference({
     complete: false,

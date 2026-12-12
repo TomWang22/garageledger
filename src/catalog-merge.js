@@ -1,7 +1,7 @@
 // Merge only canonical IDs that have already been explicitly mapped. Missing is not zero.
 import {reconcileSchedules} from './blueprint-schedule.js';
 
-const fields=['class','max_stars','stock_stats','max_stats','evo_supported','star_profiles','no_eip_stats','epic_effects','rank_effects','upgrade_costs','upgrade_costs_complete','evo_parts'];
+const fields=['class','max_stars','stock_stats','max_stats','evo_supported','star_profiles','no_eip_stats','epic_effects','rank_effects','rank_reference','upgrade_costs','upgrade_costs_complete','evo_parts'];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const canonical=x=>Array.isArray(x)?x.map(canonical):object(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
 const equal=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
@@ -59,7 +59,8 @@ export function mergeReferences(rows){
  // Never combine an independently asserted completeness flag with a conflicting schedule.
  if(!(provenance.upgrade_costs??[]).some(s=>(provenance.upgrade_costs_complete??[]).includes(s))||!Array.isArray(raw.upgrade_costs)||conflicts.some(c=>c.path==='upgrade_costs'||c.path==='upgrade_costs_complete'))raw.upgrade_costs_complete=false;
  // Conflicting identity or profile/effect data must not be used for automatic calculations.
- const calculationBlocked=conflicts.some(c=>/^(class|max_stars|stock_stats|max_stats|star_profiles|epic_effects|no_eip_stats)(\.|$)/.test(c.path));
+ // cumulative_cost disagreements are accounting provenance only — never block configuration.
+ const calculationBlocked=conflicts.some(c=>/^(class|max_stars|stock_stats|max_stats|star_profiles|epic_effects|no_eip_stats)(\.|$)/.test(c.path)&&!/\.cumulative_cost(\.|$)/.test(c.path));
  // A validation flag may not come from a different provider than the gain itself.
  for(const [a,e] of Object.entries(raw.epic_effects??{})){if(!object(e))continue;for(const k of ['stat','rank']){const gain=provenance[`epic_effects.${a}.${k}_gain`]??[],validated=provenance[`epic_effects.${a}.${k}_validated`]??[];if(!gain.some(s=>validated.includes(s)))e[`${k}_validated`]=false;}}
  const single=sources.length===1;

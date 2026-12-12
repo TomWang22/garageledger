@@ -9,6 +9,10 @@
  * unknown — never a partial sum presented as exact. So does an epic cap the
  * shared owned-star resolver reports as unknown or in conflict at a priced star:
  * the schedule's epic rows for that attribute are not trusted as the slot count.
+ *
+ * EIP remaining (missing count / epic credits) is computed separately so known
+ * epic installs can surface even when regular upgrades keep the total unknown.
+ * An EIP subtotal is never presented as a complete remaining cost.
  */
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
@@ -128,6 +132,121 @@ function addImport(parts, kind) {
   if (IMPORT_KINDS.includes(kind)) parts[kind] += 1;
 }
 
+function withEip(result, parts, reference, options) {
+  return {...result, eip: customBuildEipRemaining(parts, reference, options)};
+}
+
+/**
+ * Known remaining EIP count and epic-credit subtotal.
+ * Independent of regular-upgrade completeness. Never claims to be the full remaining cost.
+ *
+ * @param {object} parts
+ * @param {object} reference
+ * @param {{target?: 'current_stars'|'gold_max', ownedStars: number}} options
+ */
+export function customBuildEipRemaining(parts, reference, options = {}) {
+  const target = requireTarget(options.target ?? 'current_stars');
+  const ownedStars = options.ownedStars;
+  const base = {
+    missing: null,
+    credits: null,
+    complete: false,
+    disclosure: 'Remaining EIPs are unknown.',
+  };
+  if (!Number.isInteger(ownedStars) || ownedStars < 0) {
+    return {...base, disclosure: 'Remaining EIPs are unknown because owned stars are unknown.'};
+  }
+
+  const capStar = target === 'gold_max'
+    ? (maxStarsOf(reference) ?? ownedStars)
+    : ownedStars;
+  if (!Number.isInteger(capStar) || capStar < 0) {
+    return {...base, disclosure: 'Remaining EIPs are unknown because the catalog max stars are unknown.'};
+  }
+
+  const {limits, epicMeta} = resolveOwnedStarSlotLimits(reference, capStar);
+  let missing = 0;
+  for (const metric of STOCK_PART_METRICS) {
+    const state = epicMeta[metric]?.state;
+    if (state !== 'zero' && state !== 'positive') {
+      return {
+        ...base,
+        disclosure: `Remaining EIPs are unknown because EIP caps are unknown or in conflict for ${metric}.`,
+      };
+    }
+    const cap = limits[metric].epic;
+    if (!Number.isInteger(cap) || cap < 0) {
+      return {...base, disclosure: `Remaining EIPs are unknown because EIP caps are unknown for ${metric}.`};
+    }
+    if (cap === 0) continue;
+    const installed = installedCount(parts, metric, 'epic');
+    if (installed == null) {
+      return {...base, disclosure: 'Remaining EIPs are unknown because installed EIP counts are unknown.'};
+    }
+    if (installed > cap) {
+      return {...base, disclosure: `Remaining EIPs are unknown because installed EIPs exceed the ${metric} cap.`};
+    }
+    missing += cap - installed;
+  }
+
+  const rows = costRows(reference);
+  const epicRows = Array.isArray(rows) ? rows.filter((row) => row?.kind === 'epic') : [];
+  let credits = null;
+  let creditsKnown = false;
+  if (costsCompleteFlag(reference) && epicRows.length) {
+    const unique = uniqueSlots(epicRows);
+    if (unique.ok) {
+      // Every applicable slot 1..cap must have a priced epic row at/before the target star.
+      const priced = new Map();
+      for (const row of unique.rows) {
+        if (row.required_stars > capStar) continue;
+        if (target === 'current_stars' && row.required_stars > ownedStars) continue;
+        const key = `${row.metric}\0${row.slot}`;
+        priced.set(key, row);
+      }
+      let sum = 0;
+      let ok = true;
+      for (const metric of STOCK_PART_METRICS) {
+        const cap = limits[metric].epic;
+        for (let slot = 1; slot <= cap; slot += 1) {
+          const row = priced.get(`${metric}\0${slot}`);
+          if (!row) {
+            ok = false;
+            break;
+          }
+          const installed = installedCount(parts, metric, 'epic');
+          if (installed == null) {
+            ok = false;
+            break;
+          }
+          if (installed >= slot) continue;
+          sum += row.credits;
+        }
+        if (!ok) break;
+      }
+      if (ok) {
+        credits = sum;
+        creditsKnown = true;
+      }
+    }
+  }
+
+  if (creditsKnown) {
+    return {
+      missing,
+      credits,
+      complete: true,
+      disclosure: `Known remaining EIPs: ${missing}; known EIP installation credits: ${credits}. This is an EIP subtotal only — not a complete remaining cost when regular upgrades are unknown or incomplete.`,
+    };
+  }
+  return {
+    missing,
+    credits: null,
+    complete: false,
+    disclosure: `Known remaining EIPs: ${missing}. EIP credit cost is unknown (schedule incomplete, unpriced, or conflicting). This is not a complete remaining cost.`,
+  };
+}
+
 /**
  * @param {object} parts Installed counts. Blank/missing is unknown; 0 is explicit zero.
  * @param {object} reference Catalog reference carrying upgrade_costs rows.
@@ -138,24 +257,24 @@ export function customBuildRemaining(parts, reference, options = {}) {
   const line = scheduleLine(reference);
   const rows = costRows(reference);
   if (!costsCompleteFlag(reference) || !rows?.length) {
-    return unknownResult(
+    return withEip(unknownResult(
       target,
       `${line} Remaining credits are unknown because the upgrade cost schedule is incomplete.`,
-    );
+    ), parts, reference, options);
   }
   const ownedStars = options.ownedStars;
   if (!Number.isInteger(ownedStars) || ownedStars < 0) {
-    return unknownResult(
+    return withEip(unknownResult(
       target,
       `${line} Remaining credits are unknown because owned stars are unknown.`,
-    );
+    ), parts, reference, options);
   }
   const unique = uniqueSlots(rows);
   if (!unique.ok) {
     const reason = unique.reason === 'conflict'
       ? 'the same slot has conflicting credit prices'
       : 'an upgrade cost row cannot be priced exactly';
-    return unknownResult(target, `${line} Remaining credits are unknown because ${reason}.`);
+    return withEip(unknownResult(target, `${line} Remaining credits are unknown because ${reason}.`), parts, reference, options);
   }
   const pricedStars = [ownedStars];
   if (target === 'gold_max') {
@@ -165,10 +284,10 @@ export function customBuildRemaining(parts, reference, options = {}) {
   }
   const untrusted = untrustedEpicAttributes(reference, pricedStars);
   if (untrusted.length) {
-    return unknownResult(
+    return withEip(unknownResult(
       target,
       `${line} Remaining credits are unknown because EIP caps are unknown or in conflict for ${untrusted.join(', ')}.`,
-    );
+    ), parts, reference, options);
   }
 
   const current = {credits: 0, parts: zeroParts()};
@@ -178,10 +297,10 @@ export function customBuildRemaining(parts, reference, options = {}) {
     if (target === 'current_stars' && futureSlot) continue;
     const installed = installedCount(parts, row.metric, row.kind);
     if (installed == null) {
-      return unknownResult(
+      return withEip(unknownResult(
         target,
         `${line} Remaining credits are unknown because installed part counts are unknown.`,
-      );
+      ), parts, reference, options);
     }
     if (installed >= row.slot) continue;
     const bucket = futureSlot ? future : current;
@@ -190,18 +309,18 @@ export function customBuildRemaining(parts, reference, options = {}) {
   }
 
   if (target === 'current_stars') {
-    return {
+    return withEip({
       credits: current.credits,
       parts: current.parts,
       complete: true,
       disclosure: `${line} Finish current stars includes only slots with required_stars ≤ ${ownedStars}.`,
-    };
+    }, parts, reference, options);
   }
-  return {
+  return withEip({
     credits: current.credits + future.credits,
     parts: current.parts,
     futureParts: {...future.parts, credits: future.credits},
     complete: true,
     disclosure: `${line} Reach gold-max lists future slots with required_stars > ${ownedStars} separately. Each slot is counted once.`,
-  };
+  }, parts, reference, options);
 }

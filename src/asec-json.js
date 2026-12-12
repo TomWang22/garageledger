@@ -109,6 +109,9 @@ export function parseAsecCarSingle(payload, {asecId, speedUnit = 'km/h', sourceU
       common: decoded?.common ?? null,
       rare: decoded?.rare ?? null,
       epic: decoded?.epic ?? null,
+      // ASEC carSingle does not publish cumulative package cost. Leave null so a
+      // derived schedule sum cannot conflict with A9 cost_details[].cumulative
+      // under merge and trip calculation_blocked on star_profiles.*.cumulative_cost.
       cumulative_cost: null,
     };
   }

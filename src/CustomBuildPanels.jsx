@@ -201,7 +201,16 @@ export function EipSection({rows, overall, partErrors, onSetCount, ownedStars}) 
 }
 
 function buildCell(build, key) {
-  return build.state === 'validated' ? fmt(build.value, key) : buildStatText(build);
+  if (build.state === 'validated') return fmt(build.value, key);
+  if (build.state === 'endpoint') {
+    return (
+      <>
+        {fmt(build.value, key)}{' '}
+        <small className="muted" title={build.label}>endpoint</small>
+      </>
+    );
+  }
+  return buildStatText(build);
 }
 
 /** Endpoints are labeled references; the build stat stays unknown unless supported or estimated. */
@@ -224,6 +233,7 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
               <th>Installed/max</th>
               <th>Missing</th>
               <th>Build stat</th>
+              <th>Rank ref / EIP</th>
               <th>{first?.endpoint.label ?? 'Full-EIP endpoint'}</th>
               {showGold ? <th>{first.goldMax.label}</th> : null}
               <th>Missing stat gain</th>
@@ -233,15 +243,30 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
           <tbody>
             {rows.map((row) => {
               const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
+              const rankRef = row.rankReference;
               return (
                 <tr key={row.attribute} data-perf={row.attribute} data-build={row.build.state}>
                   <th scope="row">{row.label}</th>
                   <td>{row.installedMax.text}</td>
                   <td>{row.installedMax.state === 'na' ? 'N/A' : countText(row.missing)}</td>
                   <td>{buildCell(row.build, key)}</td>
+                  <td title={rankRef?.label}>
+                    {row.installedMax.state === 'na'
+                      ? 'N/A'
+                      : rankRef == null
+                        ? '—'
+                        : `+${rankRef.value}`}
+                    {rankRef ? <small className="muted"> {rankRef.label}</small> : null}
+                  </td>
                   <td>{fmt(row.endpoint.value, key)}</td>
                   {showGold ? <td>{fmt(row.goldMax.value, key)}</td> : null}
-                  <td>{row.build.state === 'na' ? 'N/A' : row.missingGain == null ? 'Unknown' : fmt(row.missingGain, key)}</td>
+                  <td>
+                    {row.installedMax.state === 'na'
+                      ? 'N/A'
+                      : row.missingGain == null
+                        ? 'Unknown'
+                        : fmt(row.missingGain, key)}
+                  </td>
                   {estimateOn ? <td>{row.perEip.state === 'estimate' ? fmt(row.perEip.value, key) : row.perEip.state === 'na' ? 'N/A' : 'withheld'}</td> : null}
                 </tr>
               );
@@ -250,8 +275,11 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
         </table>
       </div>
       <p className="muted cb-performance-note">
-        Endpoints are catalog full-EIP references, not your build. Individual EIP effects are not validated, so the build stat stays Unknown
-        unless it is an exact supported configuration or the experimental estimate is on.
+        Endpoints are catalog full-EIP references, not your build. Rank ref / EIP is informational source-reported or
+        endpoint-reconciled rank only — never an independently validated total build rank. Zero EIP slots are N/A for
+        installs and per-EIP gains only; vehicle performance still shows when the planner supports it. When regulars
+        are complete, attributes at 0 or full EIP slots may show the matching catalog endpoint; partial EIP mixes stay
+        Unknown unless the experimental estimate is on. Individual EIP stat effects are not independently validated.
       </p>
       {estimateOn ? (
         <div className="cb-estimate-note" role="status">
@@ -261,6 +289,12 @@ export function BuildPerformanceSection({rows, estimateOn, onEstimateToggle}) {
       ) : null}
     </section>
   );
+}
+
+function eipRemainingText(eip) {
+  if (!eip || eip.missing == null) return 'Remaining EIPs: unknown';
+  const cost = eip.credits == null ? 'EIP credits unknown' : `${credits(eip.credits)} EIP credits`;
+  return `Remaining EIPs: ${eip.missing} · ${cost}`;
 }
 
 /** Dual cost targets from the draft's installed counts. Unknown stays unknown. */
@@ -284,13 +318,26 @@ export function CostPanel({parts, reference, ownedStars}) {
         {targets.map(({label, result, imports}) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{credits(result.credits)} credits · Imports remaining: {importParts(imports)}</dd>
+            <dd>
+              {credits(result.credits)} credits · Imports remaining: {importParts(imports)}
+              {!result.complete && result.eip?.missing != null ? (
+                <>
+                  <br />
+                  <span className="muted">{eipRemainingText(result.eip)} (EIP subtotal only — not a complete total)</span>
+                </>
+              ) : null}
+            </dd>
           </div>
         ))}
       </dl>
       <details className="cb-cost-details">
         <summary>Cost details</summary>
-        {targets.map(({label, result}) => <p key={label}><strong>{label}:</strong> {result.disclosure}</p>)}
+        {targets.map(({label, result}) => (
+          <p key={label}>
+            <strong>{label}:</strong> {result.disclosure}
+            {result.eip?.disclosure ? <> {result.eip.disclosure}</> : null}
+          </p>
+        ))}
         <p className="cb-future">
           Future slots (need more than {ownedStars ?? '?'}★):{' '}
           {future?.common == null ? 'unknown' : `${importParts(future)} · ${credits(future.credits)} credits`}
