@@ -342,6 +342,50 @@ test('stock clears every part and selects profile 0', () => {
   }
 });
 
+test('gold_max refuses a 4★ car when profile epic 1 conflicts with schedule epic 2', () => {
+  const conflict = reference({
+    id: 'four-star',
+    maxStars: 4,
+    epicsByStar: {4: epic(1, 1, 1, 1)},
+    capsByStar: {4: uniform(4, 1, 1, 2)},
+  });
+  const owned = car({id: 'four-star', star: 4, maxStars: 4, parts: {}});
+  const limits = limitsAtStar(conflict, 4);
+  assert.deepEqual(METRICS.map((metric) => limits[metric].epic), [null, null, null, null]);
+  assert.equal(limits.top_speed.stage, 4);
+
+  const gold = applyPlayerPreset('gold_max', {car: owned, reference: conflict});
+  assert.equal(gold.ok, false);
+  assert.equal(gold.draft, null);
+  assert.equal(gold.reason, 'EIP cap conflict');
+  assert.equal(playerPresetOptions(owned, conflict).find((option) => option.kind === 'gold_max').reason, 'EIP cap conflict');
+
+  const full = applyPlayerPreset('fully_upgraded_current', {car: owned, reference: conflict});
+  assert.equal(full.ok, false);
+  assert.equal(full.draft, null);
+  assert.equal(full.reason, 'Unknown EIP limits');
+
+  const scheduleOnly = reference({
+    id: 'four-star',
+    maxStars: 4,
+    epicsByStar: {},
+    capsByStar: {4: uniform(4, 1, 1, 2)},
+  });
+  const fromSchedule = applyPlayerPreset('gold_max', {car: owned, reference: scheduleOnly});
+  assert.equal(fromSchedule.ok, true);
+  assert.equal(fromSchedule.draft.parts.top_speed.epic, 2);
+
+  const agreed = reference({
+    id: 'four-star',
+    maxStars: 4,
+    epicsByStar: {4: epic(2, 2, 2, 2)},
+    capsByStar: {4: uniform(4, 1, 1, 2)},
+  });
+  const fromProfile = applyPlayerPreset('gold_max', {car: owned, reference: agreed});
+  assert.equal(fromProfile.ok, true);
+  assert.equal(fromProfile.draft.parts.top_speed.epic, 2);
+});
+
 test('gold_max is gated until the car owns max stars, then fills the full schedule', () => {
   const below = car({id: 'kimera-evo37', star: 4, maxStars: 5, parts: {}});
   const blocked = applyPlayerPreset('gold_max', {car: below, reference: kimera, profile: 4});
@@ -680,10 +724,13 @@ test('no collapse below max stars', () => {
   assert.equal(statusOf(options, 'gold_max').collapses, undefined);
 });
 
-test('collapse does not hide a usable option when only one of the pair is valid', () => {
+test('epic cap conflict blocks both full-max statuses instead of collapsing them', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
   const options = upgradeStatusOptions(owned, conflictKimera());
   assert.equal(statusOf(options, 'fully_upgraded_current').ok, false);
+  assert.equal(statusOf(options, 'fully_upgraded_current').reason, 'Unknown EIP limits');
+  assert.equal(statusOf(options, 'gold_max').ok, false);
+  assert.equal(statusOf(options, 'gold_max').reason, 'EIP cap conflict');
   assert.equal(statusOf(options, 'gold_max').collapses, undefined);
   assert.equal(labelsOf(options).length, 6);
 });

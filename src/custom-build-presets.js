@@ -5,14 +5,16 @@
  * resolver: epic from that star's profile, or a compatible schedule fallback
  * through the same star. A profile/schedule disagreement is not a usable cap.
  * Stage/common/rare come from upgrade rows unlocked at that star. Caps are
- * never added across stars and never assumed to be 2 or 3.
+ * never added across stars and never assumed to be 2 or 3. Gold-max
+ * installs the full schedule only when every epic cap at owned max stars
+ * is known; a conflict or unpublished cap refuses the preset.
  *
  * Empty installed parts are unknown, not a full EIP package. Changing the
  * draft profile replaces limits only; recorded parts stay until a preset or
  * an explicit edit overwrites them.
  */
 import {maxPartsFromReference} from './gold-max-config.js';
-import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {epicCapBlockReason, resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -167,6 +169,8 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       if (!Number.isInteger(maxStars) || owned !== maxStars) return blocked('Requires owning max stars');
       const parts = maxPartsFromReference(reference);
       if (!parts) return blocked('Reference schedule incomplete');
+      const epicReason = epicCapBlockReason(reference, owned);
+      if (epicReason) return blocked(epicReason);
       return ready(parts, maxStars, reference);
     }
     default: {

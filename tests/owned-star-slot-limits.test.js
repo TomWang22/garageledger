@@ -8,7 +8,7 @@ import {
   classifyStandardCompletion,
   garageResourceSummary,
 } from '../src/garage-progression.js';
-import {resolveOwnedStarSlotLimits} from '../src/owned-star-slot-limits.js';
+import {knownEpicCaps, resolveOwnedStarSlotLimits} from '../src/owned-star-slot-limits.js';
 import {STOCK_PART_METRICS} from '../src/stock-config.js';
 
 const METRICS = STOCK_PART_METRICS;
@@ -327,4 +327,61 @@ test('editor, presets, validation, refresh, and analytics completion share one c
   const conflictSummary = garageResourceSummary({cars: [car], catalog: {'cap-car': conflict}});
   assert.equal(conflictSummary.installableEips.sum, null);
   assert.equal(conflictSummary.futureEips.sum, null);
+});
+
+test('a 4★ profile epic of 1 against schedule epic 2 is not an installable cap', () => {
+  const ref = reference({
+    maxStars: 4,
+    profiles: {4: {epic: epic(1, 1, 1, 1)}},
+    rows: [
+      ...regularRows(4),
+      ...METRICS.flatMap((metric) => [row(metric, 'epic', 1, 4), row(metric, 'epic', 2, 4)]),
+    ],
+  });
+  const resolved = resolveOwnedStarSlotLimits(ref, 4);
+  assert.equal(resolved.limits.top_speed.stage, 4, 'regular caps stay on the schedule');
+  for (const metric of METRICS) {
+    assert.equal(resolved.limits[metric].epic, null, metric);
+    assert.equal(meta(resolved, metric).state, 'conflict', metric);
+    assert.equal(meta(resolved, metric).profileCap, 1, metric);
+    assert.equal(meta(resolved, metric).scheduleCap, 2, metric);
+  }
+  assert.equal(knownEpicCaps(resolved), null);
+
+  const car = {
+    active: true,
+    maxStars: 4,
+    raw: {carId: 'cap-car', star: 4, upgStar: 4, locked: false},
+    parts: {},
+  };
+  const rejected = validateDraft({
+    profile: 4,
+    values: {top_speed: {stage: '4', epic: '2'}},
+  }, {car, reference: ref});
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.parts, null);
+  assert.equal(rejected.errors[0].field, 'top_speed.epic');
+  assert.equal(rejected.errors[0].message, 'EIP cap conflict');
+
+  const explicitZero = validateDraft({
+    profile: 4,
+    values: {top_speed: {epic: '0'}},
+  }, {car, reference: ref});
+  assert.equal(explicitZero.ok, false);
+  assert.equal(explicitZero.errors[0].message, 'EIP cap conflict');
+
+  const blank = validateDraft({
+    profile: 4,
+    values: {top_speed: {stage: '1', epic: ''}},
+  }, {car, reference: ref});
+  assert.equal(blank.ok, true);
+  assert.equal(blank.parts.top_speed.epic, null);
+
+  const preset = applyPlayerPreset('fully_upgraded_current', {car, reference: ref});
+  assert.equal(preset.ok, false);
+  assert.equal(preset.reason, 'Unknown EIP limits');
+  const gold = applyPlayerPreset('gold_max', {car, reference: ref});
+  assert.equal(gold.ok, false);
+  assert.equal(gold.draft, null);
+  assert.equal(gold.reason, 'EIP cap conflict');
 });
