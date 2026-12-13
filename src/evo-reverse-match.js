@@ -299,7 +299,15 @@ export function reverseMatchEvoEquipment({
   let classification;
   let reason = null;
   let candidates;
-  if (exact.length === 1) {
+  const exhaustive = evaluated + unavailable === combos.length;
+  if (!exhaustive || (evaluated === 0 && unavailable > 0 && exact.length === 0 && approximate.length === 0)) {
+    // No successful evaluations — do not present as exhaustive "no match".
+    classification = REVERSE_MATCH_CLASS.unsupported;
+    candidates = [];
+    reason = evaluated === 0
+      ? 'search_unavailable_or_incomplete'
+      : 'search_truncated';
+  } else if (exact.length === 1) {
     classification = REVERSE_MATCH_CLASS.unique;
     candidates = exact;
   } else if (exact.length > 1) {
@@ -323,6 +331,7 @@ export function reverseMatchEvoEquipment({
     combos: combos.length,
     evaluated,
     unavailable,
+    exhaustive: exhaustive && evaluated > 0,
     elapsedMs,
     candidates,
     observed,

@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
@@ -228,6 +228,9 @@ export function ConfigurationEditor({
   const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
   const [assistSearching, setAssistSearching] = useState(false);
   const [assistResults, setAssistResults] = useState(null);
+  const [assistResultsStale, setAssistResultsStale] = useState(false);
+  const assistSearchGen = useRef(0);
+  const assistSearchFingerprint = useRef(null);
   const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
@@ -352,6 +355,14 @@ export function ConfigurationEditor({
     });
   }, [sourceDraftChosen, performanceMode, car, catalog, referenceRank, performanceRows]);
 
+  const assistObserved = useMemo(() => normalizeObservedPerformance({
+    rank: modeDisplay.rank,
+    top_speed_mph: modeDisplay.stats?.top_speed_mph,
+    acceleration: modeDisplay.stats?.acceleration,
+    handling: modeDisplay.stats?.handling,
+    nitro: modeDisplay.stats?.nitro,
+  }), [modeDisplay]);
+
   function setEstimatePreference(next) {
     setEstimateOn(writeEstimatePreference(next, workspaceId, prefStorage));
   }
@@ -429,6 +440,31 @@ export function ConfigurationEditor({
         || (selectedBundle ? 'evo_configuration_incomplete' : 'evo_reference_missing'),
     };
   }, [evoUiEnabled, activeEvoMode, evoPanelEvaluation, goldMax.ok, selectedBundle]);
+
+  const assistContextKey = useMemo(() => JSON.stringify({
+    mode: performanceMode,
+    provider: evoDraft?.reference_selection?.provider ?? null,
+    release: evoDraft?.reference_selection?.release_id ?? null,
+    version: evoDraft?.reference_selection?.version ?? null,
+    goldOk: goldMax.ok === true,
+    observed: assistObserved,
+  }), [
+    performanceMode,
+    evoDraft?.reference_selection?.provider,
+    evoDraft?.reference_selection?.release_id,
+    evoDraft?.reference_selection?.version,
+    goldMax.ok,
+    assistObserved,
+  ]);
+
+  useEffect(() => {
+    if (!assistResults && !assistSearching) return;
+    if (assistSearchFingerprint.current != null && assistSearchFingerprint.current !== assistContextKey) {
+      setAssistResultsStale(true);
+      assistSearchGen.current += 1;
+      setAssistSearching(false);
+    }
+  }, [assistContextKey, assistResults, assistSearching]);
 
   function edited() {
     setMessage('');
@@ -740,13 +776,8 @@ export function ConfigurationEditor({
             canSearch={goldMax.ok === true && !!(evoVehicleRow?.bundles?.asec || evoVehicleRow?.bundles?.a9garage)}
             searching={assistSearching}
             results={assistResults}
-            observed={normalizeObservedPerformance({
-              rank: modeDisplay.rank,
-              top_speed_mph: modeDisplay.stats?.top_speed_mph,
-              acceleration: modeDisplay.stats?.acceleration,
-              handling: modeDisplay.stats?.handling,
-              nitro: modeDisplay.stats?.nitro,
-            })}
+            resultsStale={assistResultsStale}
+            observed={assistObserved}
             searchBlockedReason={
               goldMax.ok !== true
                 ? 'Confirm compatible gold-max standard parts before reverse matching.'
@@ -754,18 +785,22 @@ export function ConfigurationEditor({
                   ? 'No EVO provider catalog available for this vehicle.'
                   : null
             }
+            onCancelSearch={() => {
+              assistSearchGen.current += 1;
+              setAssistSearching(false);
+              setMessage('Assisted reconstruction search cancelled.');
+            }}
             onSearch={() => {
-              const target = normalizeObservedPerformance({
-                rank: modeDisplay.rank,
-                top_speed_mph: modeDisplay.stats?.top_speed_mph,
-                acceleration: modeDisplay.stats?.acceleration,
-                handling: modeDisplay.stats?.handling,
-                nitro: modeDisplay.stats?.nitro,
-              });
+              const target = assistObserved;
+              const gen = ++assistSearchGen.current;
+              const fingerprint = assistContextKey;
               setAssistSearching(true);
               setAssistResults(null);
+              setAssistResultsStale(false);
+              assistSearchFingerprint.current = fingerprint;
               // Defer so the Searching… label paints before the sync enumeration.
               window.setTimeout(() => {
+                if (gen !== assistSearchGen.current) return;
                 try {
                   const expected = goldMax.expected ?? maxPartsFromReference(reference);
                   const results = reverseMatchEvoEquipmentByProvider({
@@ -782,33 +817,37 @@ export function ConfigurationEditor({
                         : {provider: 'a9garage', mode: 'a9_only', car_id: carId},
                     },
                   });
+                  if (gen !== assistSearchGen.current) return;
                   setAssistResults(results);
+                  setAssistResultsStale(false);
                   setMessage('Assisted reconstruction suggestions ready — not applied. Accept a candidate explicitly.');
                 } catch (error) {
+                  if (gen !== assistSearchGen.current) return;
                   setMessage(error?.message || 'Assisted reconstruction failed.');
                 } finally {
-                  setAssistSearching(false);
+                  if (gen === assistSearchGen.current) setAssistSearching(false);
                 }
               }, 0);
             }}
             onAcceptCandidate={(provider, candidate) => {
+              if (assistResultsStale) {
+                setMessage('Suggestions are stale — search again before applying.');
+                return;
+              }
+              const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
+              if (selectedProvider !== provider) {
+                setMessage(
+                  `Select the ${provider === 'a9garage' ? 'A9Garage' : 'ASEC'} reference explicitly before applying that suggestion. Provider is not switched automatically.`,
+                );
+                return;
+              }
               const applied = applyReverseMatchCandidateToDraft(evoDraft, candidate, {setEquipped});
               if (!applied.ok) {
                 setMessage(applied.reason || 'Could not apply candidate equipment.');
                 return;
               }
-              // Keep Manual/Imported source; only draft equipped ids change.
-              if (provider === 'asec' || provider === 'a9garage') {
-                const selected = selectEvoProvider(applied.draft, {
-                  carId,
-                  provider,
-                  bundles: evoVehicleRow?.bundles,
-                  compatibility: evoVehicleRow?.compatibility,
-                });
-                updateEvo(selected.ok ? selected.draft : applied.draft);
-              } else {
-                updateEvo(applied.draft);
-              }
+              // Equipped ids only — ownership, Manual performance, and source unchanged.
+              updateEvo(applied.draft);
               setMessage(
                 `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
               );

@@ -566,6 +566,15 @@ function ProviderMatchPanel({
         {typeof result.elapsedMs === 'number' ? ` · ${result.elapsedMs} ms` : ''}
         {result.cached ? ' · cached' : ''}
         {typeof result.combos === 'number' ? ` · ${result.combos} combos` : ''}
+        {typeof result.evaluated === 'number' ? ` · evaluated ${result.evaluated}` : ''}
+        {typeof result.unavailable === 'number' && result.unavailable > 0
+          ? ` · unavailable ${result.unavailable}`
+          : ''}
+        {result.exhaustive === true
+          ? ' · exhaustive'
+          : result.exhaustive === false
+            ? ' · not exhaustive'
+            : ''}
       </p>
       {(result.candidates || []).length === 0 ? (
         <p className="muted">No candidates to apply.</p>
@@ -623,10 +632,13 @@ export function EvoAssistedReconstructionSection({
   results,
   observed,
   searchBlockedReason,
+  resultsStale = false,
   onSearch,
+  onCancelSearch,
   onAcceptCandidate,
 }) {
   if (!visible) return null;
+  const acceptDisabled = searching || resultsStale === true;
   return (
     <section className="cb-evo-assist" aria-label="Assisted EVO reconstruction">
       <h3>Assisted EVO reconstruction</h3>
@@ -634,7 +646,8 @@ export function EvoAssistedReconstructionSection({
         Match displayed Manual or Imported performance against the selected catalog providers.
         Results are suggestions — not confirmed installed equipment. Ownership is never inferred.
         Applying a candidate updates the draft equipped selections only; Manual performance and
-        Calculated source stay unchanged until you choose them explicitly.
+        Calculated source stay unchanged until you choose them explicitly. Provider selection stays
+        an explicit player action.
       </p>
       {observed ? (
         <p className="muted">
@@ -647,28 +660,40 @@ export function EvoAssistedReconstructionSection({
       ) : (
         <p className="muted">No Manual or Imported performance target available.</p>
       )}
-      <button
-        type="button"
-        className="btn"
-        disabled={!canSearch || searching || !!searchBlockedReason}
-        onClick={onSearch}
-      >
-        {searching ? 'Searching…' : 'Find matching equipment (on demand)'}
-      </button>
+      <p>
+        <button
+          type="button"
+          className="btn"
+          disabled={!canSearch || searching || !!searchBlockedReason}
+          onClick={onSearch}
+        >
+          {searching ? 'Searching…' : 'Find matching equipment (on demand)'}
+        </button>
+        {searching && typeof onCancelSearch === 'function' ? (
+          <button type="button" className="btn" onClick={onCancelSearch}>
+            Cancel search
+          </button>
+        ) : null}
+      </p>
       {searchBlockedReason ? <p className="muted">{searchBlockedReason}</p> : null}
-      {results ? (
+      {resultsStale ? (
+        <p role="status" className="config-warn">
+          Previous suggestions are stale — target, provider, or reference context changed. Search again before applying.
+        </p>
+      ) : null}
+      {results && !resultsStale ? (
         <div className="cb-evo-assist-results">
           <ProviderMatchPanel
             provider="asec"
             result={results.asec}
             onAcceptCandidate={onAcceptCandidate}
-            acceptDisabled={searching}
+            acceptDisabled={acceptDisabled}
           />
           <ProviderMatchPanel
             provider="a9garage"
             result={results.a9garage}
             onAcceptCandidate={onAcceptCandidate}
-            acceptDisabled={searching}
+            acceptDisabled={acceptDisabled}
           />
         </div>
       ) : null}
