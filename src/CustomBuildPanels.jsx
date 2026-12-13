@@ -551,6 +551,7 @@ function observedSummary(values) {
 export function SaveConfirmation({
   changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
   manualChanged = false,
+  performanceSourceChanged = false,
   performanceMode = 'calculated',
   calculatorSummary = null,
   remaining = null,
@@ -558,12 +559,18 @@ export function SaveConfirmation({
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
-  const canConfirm = changes.changed || (allowObservationAttestation && record) || manualChanged;
+  const canConfirm = changes.changed
+    || (allowObservationAttestation && record)
+    || manualChanged
+    || performanceSourceChanged;
   const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
       <h3>Save configuration?</h3>
       <ul className="cb-confirm-summary">
+        {performanceSourceChanged ? (
+          <li>Performance source: save {MODE_LABELS[performanceMode] || performanceMode} for this vehicle.</li>
+        ) : null}
         <li>
           Owned stars: {changes.stars.changed
             ? `${starsText(changes.stars.before)} → ${starsText(changes.stars.after)}`
