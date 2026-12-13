@@ -229,7 +229,8 @@ test('first-open chooser stays unset until Save; Cancel does not migrate to Calc
   ui.click('Cancel');
   assert.equal(commits.length, 0);
   assert.equal(closes.length, 1);
-  assert.equal(ui.before.cars[0].raw.performance_source, undefined, 'no silent Calculated migration');
+  assert.deepEqual(ui.state, ui.before, 'Cancel must leave live state untouched');
+  assert.equal(ui.state.cars[0].raw.performance_source, undefined, 'no silent Calculated migration');
 });
 
 test('saved performance source is restored on reopen', (t) => {
@@ -433,20 +434,18 @@ test('choosing a source then Save persists performance_source', (t) => {
 
 test('source-only Manual selection keeps prior manual_performance revision stamp', (t) => {
   const commits = [];
-  const vehicle = car({
-    star: 4,
-    performance_source: 'calculated',
-    manual_performance: {
-      rank: 2500,
-      top_speed_mph: 190,
-      acceleration: null,
-      handling: null,
-      nitro: null,
-      source: 'user_entered',
-      updated_at: '2026-01-01T00:00:00.000Z',
-      configuration_revision: 1,
-    },
-  });
+  const vehicle = car({star: 4, performance_source: 'calculated'});
+  // car() only accepts known fields — seed the channel on raw directly.
+  vehicle.raw.manual_performance = {
+    rank: 2500,
+    top_speed_mph: 190,
+    acceleration: null,
+    handling: null,
+    nitro: null,
+    source: 'user_entered',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    configuration_revision: 1,
+  };
   const prior = structuredClone(vehicle.raw.manual_performance);
   const ui = mount(t, {commits, vehicle, performanceSource: 'unset'});
   ui.chooseSource('manual');
@@ -455,6 +454,7 @@ test('source-only Manual selection keeps prior manual_performance revision stamp
   assert.equal(commits.length, 1);
   assert.equal(commits[0].cars[0].raw.performance_source, 'manual');
   assert.deepEqual(commits[0].cars[0].raw.manual_performance, prior);
+  assert.equal(commits[0].cars[0].revision, 3, 'source-only save must not bump configuration revision');
 });
 
 test('source-only preference Save does not invent a fresh Collection candidate', (t) => {
