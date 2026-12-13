@@ -99,21 +99,29 @@ export function evoStocksAgree(a, b) {
  * @returns {{ok:true, stats, provider, version, releaseId, bundle}|{ok:false, reason:string, providers?:string[]}}
  */
 export function resolveCompatibleGoldMaxBaseline(car, lookup = getEvoVehicleRow) {
-  const selected = evoReferenceForCar(car, lookup);
-  if (selected.bundle?.stock) {
-    const stats = flattenEvoStockPerformance(selected.bundle.stock);
-    if (!stats) return {ok: false, reason: 'gold_max_stock_unavailable'};
+  const selection = car?.evo_configuration?.reference_selection;
+  const selectedProvider = selection?.provider;
+  const hasExplicitProvider = selectedProvider === 'asec' || selectedProvider === 'a9garage';
+
+  // Explicit provider selection: never fall through to the other provider's stock.
+  if (hasExplicitProvider) {
+    const selected = evoReferenceForCar(car, lookup);
+    if (selected.bundle?.stock) {
+      const stats = flattenEvoStockPerformance(selected.bundle.stock);
+      if (!stats) return {ok: false, reason: 'gold_max_stock_unavailable'};
+      return {
+        ok: true,
+        stats,
+        provider: selected.bundle.provider ?? selectedProvider,
+        version: selected.bundle.acquisition?.acquired_at ?? null,
+        releaseId: selected.bundle.acquisition?.release_id ?? null,
+        bundle: selected.bundle,
+      };
+    }
     return {
-      ok: true,
-      stats,
-      provider: selected.bundle.provider ?? car?.evo_configuration?.reference_selection?.provider ?? null,
-      version: selected.bundle.acquisition?.acquired_at ?? null,
-      releaseId: selected.bundle.acquisition?.release_id ?? null,
-      bundle: selected.bundle,
+      ok: false,
+      reason: selected.reason ?? 'gold_max_reference_missing',
     };
-  }
-  if (selected.reason) {
-    return {ok: false, reason: selected.reason};
   }
 
   const row = lookup(car?.raw?.carId);
@@ -290,8 +298,9 @@ function displayedStatsFromResolution(resolution, garageRank = null) {
 
 /**
  * Unified gold-max delta presentation for Collection / Compare / Custom Build.
- * Prefers calculated saved.evo when available; otherwise Manual / Imported /
- * displayed stats against a compatible gold-max stock baseline.
+ * Calculated deltas only when the displayed resolution is EVO calculated.
+ * Manual / Imported always use displayed stats vs a compatible gold-max baseline
+ * — never re-label Manual as EVO calculated when a calculable saved.evo exists.
  */
 export function resolveEvoGoldMaxDeltaPresentation({
   car,
@@ -301,11 +310,11 @@ export function resolveEvoGoldMaxDeltaPresentation({
 } = {}) {
   if (!evoModeActive(car)) return null;
 
-  const calculated = comparisonFromCalculatedEvo(resolution?.savedBuild);
-  if (calculated) return calculated;
-
   const kind = sourceKindFromResolution(resolution);
-  if (!kind || kind === SOURCE_KIND.evo_calculated) return null;
+  if (kind === SOURCE_KIND.evo_calculated) {
+    return comparisonFromCalculatedEvo(resolution?.savedBuild);
+  }
+  if (!kind) return null;
   if (!DISPLAY_SOURCES.has(resolution?.source)) return null;
 
   const displayed = displayedStatsFromResolution(resolution, garageRank);
