@@ -2,8 +2,10 @@ import React, {useId, useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {
+  COMPARE_PROVENANCE_LABELS,
   compareCardResolution,
   compareLayoutRow,
+  evoDeltaDisclosure,
   mixedSourceDeltaDisclosure,
 } from './compare-resolution.js';
 import {
@@ -35,6 +37,55 @@ function deltaClass(tone) {
       throw new Error(`Unexpected delta tone: ${String(unexpected)}`);
     }
   }
+}
+
+function providerName(provider) {
+  switch (provider) {
+    case 'asec':
+      return 'ASEC';
+    case 'a9garage':
+      return 'A9Garage';
+    default:
+      return 'EVO reference';
+  }
+}
+
+/** Original gold-max (reference) vs saved EVO Tuned for one car — signed deltas, not a second config. */
+function EvoTunedVsGoldMax({comparison, compact = false}) {
+  if (!comparison) return null;
+  const source = `${providerName(comparison.provider)}${comparison.version ? ` @ ${comparison.version}` : ''}`;
+  if (compact) {
+    const rank = comparison.rows.find((row) => row.key === 'rank');
+    return (
+      <div className="muted compare-evo-summary" data-evo-compare="summary">
+        EVO Tuned vs original gold-max rank: {rank?.formatted?.text ?? '—'} · {source}
+      </div>
+    );
+  }
+  return (
+    <details className="compare-evo-detail" data-evo-compare="detail">
+      <summary>EVO Tuned vs original gold-max</summary>
+      <table className="cb-evo-table">
+        <thead>
+          <tr><th scope="col">Metric</th><th scope="col">Original gold-max</th><th scope="col">EVO Tuned</th><th scope="col">Delta</th></tr>
+        </thead>
+        <tbody>
+          {comparison.rows.map((row) => (
+            <tr key={row.key}>
+              <th scope="row">{row.label}</th>
+              <td>{row.goldMax ?? '—'}</td>
+              <td>{row.tuned ?? '—'}</td>
+              <td className={row.formatted ? deltaClass(row.formatted.tone) : 'muted'}>{row.formatted?.text ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">
+        Calculated from the saved EVO configuration ({source}{comparison.archetype ? ` · ${comparison.archetype} archetype` : ''}).
+        Original gold-max is a catalog reference, not installed performance. Not verified in-game.
+      </p>
+    </details>
+  );
 }
 
 function CompareResults({
@@ -174,6 +225,7 @@ function CompareResults({
             );
             const deltaDisclosure = [
               mixedDisclosure,
+              !isBaseline ? evoDeltaDisclosure(resolution, baselineResolution) : null,
               !isBaseline && estimatedInputs
                 ? 'Deltas include estimated inputs — not independently exact.'
                 : null,
@@ -192,10 +244,14 @@ function CompareResults({
                   <p className="muted compare-card-note">
                     Source: {resolution.label}{resolution.note ? ` · ${resolution.note}` : ''}
                   </p>
+                  <p className="muted compare-card-note" data-provenance={resolution.provenanceKind}>
+                    Provenance: {COMPARE_PROVENANCE_LABELS[resolution.provenanceKind] ?? COMPARE_PROVENANCE_LABELS.unavailable}
+                  </p>
                   <p className="muted compare-card-note">Verification: {resolution.verification.label}</p>
                   <p className="muted compare-card-note">Configuration: {resolution.confirmation.label}</p>
                   {resolution.disclosure ? <p className="muted compare-card-note">{resolution.disclosure}</p> : null}
                   {deltaDisclosure ? <p className="vehicle-delta-warning">{deltaDisclosure}</p> : null}
+                  <EvoTunedVsGoldMax comparison={resolution.evoComparison} />
                 </div>
                 <StatDisplay
                   resolution={resolution}
@@ -229,6 +285,10 @@ function CompareResults({
                         {layout.isBaseline && <span className="compare-baseline-badge">Baseline</span>}
                       </div>
                       <div className="muted">Source: {layout.label}</div>
+                      <div className="muted" data-provenance={layout.provenanceKind}>
+                        Provenance: {COMPARE_PROVENANCE_LABELS[layout.provenanceKind] ?? COMPARE_PROVENANCE_LABELS.unavailable}
+                      </div>
+                      <EvoTunedVsGoldMax comparison={layout.evoComparison} compact />
                       <div className="muted">Verification: {layout.verification.label}</div>
                       <div className="muted">Configuration: {layout.confirmation.label}</div>
                       {layout.disclosure ? <div className="muted">{layout.disclosure}</div> : null}

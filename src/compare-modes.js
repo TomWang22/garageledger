@@ -13,6 +13,8 @@ import {
   revisionAlignedQuickCandidate,
   verifiedObservationSide,
 } from './collection-display.js';
+import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
+import {evoActiveOnCar} from './saved-build-resolution.js';
 
 export const COMPARE_MODES = [
   'auto_vs_auto',
@@ -63,8 +65,8 @@ export function writeCompareMode(mode, storage) {
   return next;
 }
 
-function autoStats(car, catalog, {estimateEnabled = false} = {}) {
-  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog, estimateEnabled});
+function autoStats(car, catalog, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
+  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog, estimateEnabled, surface: 'compare', evoGate});
   return {
     ...resolution,
     basis: `auto_${resolution.source}`,
@@ -131,18 +133,35 @@ function trackerStats(car, catalog) {
   };
 }
 
-function calculatedStats(car, catalog, {estimateEnabled = false} = {}) {
-  const resolution = resolveCollectionStats(car, {mode: 'Calculated', catalog, estimateEnabled});
+function calculatedStats(car, catalog, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
+  const resolution = resolveCollectionStats(car, {mode: 'Calculated', catalog, estimateEnabled, surface: 'compare', evoGate});
   if (resolution?.stats && resolution.source !== 'unavailable') {
+    const evo = resolution.source === 'saved_build_evo_calculated';
     return {
       ...resolution,
-      basis: resolution.source?.startsWith('saved_build')
-        ? 'calculated_saved_build_unverified'
-        : (resolution.provenance || 'calculated_candidate_unverified'),
+      basis: evo
+        ? 'calculated_saved_build_evo_unverified'
+        : resolution.source?.startsWith('saved_build')
+          ? 'calculated_saved_build_unverified'
+          : (resolution.provenance || 'calculated_candidate_unverified'),
       complete: !resolution.incomplete,
-      source: 'calculated',
+      source: evo ? resolution.source : 'calculated',
       label: resolution.label || 'Calculated',
-      note: 'Saved-build / reference candidate — not independently verified in-game',
+      note: evo
+        ? 'EVO Tuned saved configuration — not independently verified in-game'
+        : 'Saved-build / reference candidate — not independently verified in-game',
+      manualRank: car.raw?.manualRank ?? null,
+    };
+  }
+  // Active EVO withheld: the Standard quickCandidate describes gold-max, not the tuned car.
+  if (evoActiveOnCar(car)) {
+    return {
+      stats: null,
+      basis: 'evo_tuned_withheld',
+      complete: false,
+      label: resolution?.label || 'EVO Tuned withheld',
+      disclosure: resolution?.disclosure ?? null,
+      savedBuild: resolution?.savedBuild ?? null,
       manualRank: car.raw?.manualRank ?? null,
     };
   }
@@ -167,10 +186,11 @@ function calculatedStats(car, catalog, {estimateEnabled = false} = {}) {
 }
 
 /** Resolve left/right (or row) values for a compare mode. */
-export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = false} = {}) {
+export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
+  const options = {estimateEnabled, evoGate};
   switch (mode) {
     case 'auto_vs_auto':
-      return autoStats(car, catalog, {estimateEnabled});
+      return autoStats(car, catalog, options);
     case 'current_vs_current':
       return currentStats(car);
     case 'current_vs_stock':
@@ -182,16 +202,16 @@ export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = 
     case 'tracker_vs_tracker':
       return trackerStats(car, catalog);
     case 'calculated_vs_calculated':
-      return calculatedStats(car, catalog, {estimateEnabled});
+      return calculatedStats(car, catalog, options);
     case 'tracker_vs_calculated':
       return role === 'baseline'
-        ? calculatedStats(car, catalog, {estimateEnabled})
+        ? calculatedStats(car, catalog, options)
         : trackerStats(car, catalog);
     case 'current_vs_tracker':
       return role === 'baseline' ? trackerStats(car, catalog) : currentStats(car);
     case 'current_vs_calculated':
       return role === 'baseline'
-        ? calculatedStats(car, catalog, {estimateEnabled})
+        ? calculatedStats(car, catalog, options)
         : currentStats(car);
     default: {
       const _exhaustive = mode;
@@ -200,13 +220,17 @@ export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = 
   }
 }
 
-export function compareValue(car, catalog, mode, metric, {asBaseline = false, estimateEnabled = false} = {}) {
+export function compareValue(car, catalog, mode, metric, {
+  asBaseline = false,
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+} = {}) {
   const side = resolveCompareSide(
     car,
     catalog,
     asBaseline ? 'baseline' : 'subject',
     mode,
-    {estimateEnabled},
+    {estimateEnabled, evoGate},
   );
   if (!side.stats) {
     return {value: null, basis: side.basis, substituted: false, note: side.note};

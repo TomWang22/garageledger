@@ -377,6 +377,34 @@ export function ConfigurationEditor({
       },
     );
   }, [evoUiEnabled, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
+  const evoPanelEvaluation = useMemo(() => evoEvaluation || (evoSavedPreview?.evo?.available === false
+    ? {
+      available: false,
+      reason: evoSavedPreview.evo?.reason || evoSavedPreview.unsupportedReasons?.[0],
+      baseline: evoSavedPreview.evo?.baseline,
+    }
+    : evoSavedPreview?.evo), [evoEvaluation, evoSavedPreview]);
+  // Save confirmation must never present the Standard calculated rank as the tuned rank.
+  const evoSaveSummary = useMemo(() => {
+    if (!evoUiEnabled || !activeEvoMode) return null;
+    const evaluation = evoPanelEvaluation;
+    if (evaluation?.available === true && goldMax.ok === true && Number.isFinite(evaluation.tuned?.rank)) {
+      return {
+        available: true,
+        rank: evaluation.tuned.rank,
+        baselineRank: Number.isFinite(evaluation.baseline?.rank) ? evaluation.baseline.rank : null,
+        reason: null,
+      };
+    }
+    return {
+      available: false,
+      rank: null,
+      baselineRank: null,
+      reason: evaluation?.reason
+        || (goldMax.ok !== true ? 'standard_parts_not_gold_max' : null)
+        || (selectedBundle ? 'evo_configuration_incomplete' : 'evo_reference_missing'),
+    };
+  }, [evoUiEnabled, activeEvoMode, evoPanelEvaluation, goldMax.ok, selectedBundle]);
 
   function edited() {
     setMessage('');
@@ -650,13 +678,7 @@ export function ConfigurationEditor({
             }}
           />
           <EvoPerformanceComparisonSection
-            evaluation={evoEvaluation || (evoSavedPreview?.evo?.available === false
-              ? {
-                available: false,
-                reason: evoSavedPreview.evo?.reason || evoSavedPreview.unsupportedReasons?.[0],
-                baseline: evoSavedPreview.evo?.baseline,
-              }
-              : evoSavedPreview?.evo)}
+            evaluation={evoPanelEvaluation}
             goldMaxOk={goldMax.ok === true}
           />
         </>
@@ -948,6 +970,7 @@ export function ConfigurationEditor({
             calculatorSummary={calculatorSummary}
             remaining={remainingCost}
             allowObservationAttestation={step === 'advanced'}
+            evoTuned={evoSaveSummary}
             onBack={() => setConfirming(false)}
             onConfirm={save}
           />

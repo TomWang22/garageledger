@@ -35,3 +35,11 @@ test('Investment documents the shared installed and remaining cohort', () => {
   assert.match(source, /same .*exact-cost cohort/);
   assert.match(source, /owned cars as (?:the )?denominator/);
 });
+
+test('Investment lists EVO component acquisition separately from standard credits', () => {
+  assert.match(source, /evoInvestmentCoverage\(cars\)/);
+  assert.match(source, /EVO component acquisition/);
+  assert.match(source, /never added to these totals/);
+  assert.match(source, /lower bound, not a total/);
+  assert.match(source, /Currencies are not combined/);
+});

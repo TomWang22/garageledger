@@ -11,6 +11,7 @@ import {formatCredits} from './asphalt-format.js';
 import {CATALOG_POLICIES, CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {CLASS_ORDER, classBadgeProps} from './class-colors.js';
 import {candidateFields} from './display-capture.js';
+import {evoInvestmentCoverage} from './evo-investment.js';
 
 const number = (v) => (v == null ? '—' : v.toLocaleString());
 
@@ -64,6 +65,53 @@ function InvestStat({label, value, known, total, coverageNote, note}) {
   );
 }
 
+const EVO_CURRENCY_LABELS = [['credits', 'Credits'], ['ticket', 'Tickets'], ['eip', 'EVO EIPs']];
+
+function EvoCurrencyList({totals}) {
+  return (
+    <dl className="invest-tally">
+      {EVO_CURRENCY_LABELS.map(([key, label]) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd>{key === 'credits' ? <CreditAmount value={totals[key]}/> : number(totals[key])}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** EVO component acquisition — kept apart from standard upgrade credit totals. */
+function EvoAcquisition({coverage}) {
+  if (!coverage.applicable) return null;
+  return (
+    <article className="invest-review invest-evo" aria-label="EVO component acquisition">
+      <h2>EVO component acquisition</h2>
+      <p className="muted">
+        Separate from standard upgrades. Counts only equipped EVO components you marked unowned; owned and stock components cost nothing here,
+        and other available EVO parts are never charged. Currencies are not combined.
+      </p>
+      {coverage.withheld ? (
+        <p className="muted" role="status">{coverage.withheld} EVO Tuned car(s): acquisition cost is not enabled on Investment yet.</p>
+      ) : null}
+      {coverage.complete ? (
+        <>
+          <h3>Known cost · {coverage.complete} car(s) fully priced</h3>
+          <EvoCurrencyList totals={coverage.totals}/>
+        </>
+      ) : null}
+      {coverage.incomplete ? (
+        <>
+          <h3>Incomplete · {coverage.incomplete} car(s)</h3>
+          <p className="muted" role="status">
+            Unknown ownership, missing selections, or unpriced components — known amounts below are a lower bound, not a total.
+          </p>
+          <EvoCurrencyList totals={coverage.lowerBound}/>
+        </>
+      ) : null}
+    </article>
+  );
+}
+
 function ClassCell({cls}) {
   const badge = classBadgeProps(cls);
   return <span className={badge.className}>{badge.letter}</span>;
@@ -73,6 +121,7 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
   const [tab, setTab] = useState('Overview');
   const activeCatalog = catalog;
   const cov = useMemo(() => investmentCoverage(cars, activeCatalog), [cars, activeCatalog]);
+  const evoCov = useMemo(() => evoInvestmentCoverage(cars), [cars]);
   const rows = cars.map((c) => {
     const ref = activeCatalog[c.raw.carId];
     const inv = investment(c, ref);
@@ -133,7 +182,7 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
   return (
     <section className="investment">
       <p className="invest-lead muted">
-        Standard reference prices for standard upgrades — not what you actually spent. EVO costs and unverified EIP effects are excluded.
+        Standard reference prices for standard upgrades — not what you actually spent. EVO component acquisition is listed separately and never added to these totals; unverified EIP effects are excluded.
         Reference schedule totals do not require installed parts; exact remaining cost needs a complete schedule and every installed slot count.
         Unknown is never counted as zero.
       </p>
@@ -156,6 +205,7 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
           <p className="invest-cohort-caption muted">
             Installed and exact remaining compare the same {known.length}-car exact-cost cohort; coverage bars use all {cov.cars} owned cars as the denominator.
           </p>
+          <EvoAcquisition coverage={evoCov}/>
           <article className="invest-review">
             <h2>Configuration review</h2>
             <dl>
