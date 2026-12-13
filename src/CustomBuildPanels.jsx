@@ -377,8 +377,9 @@ export function PerformanceSourceSection({mode, onChange, importedSummary, manua
         ))}
       </div>
       <p className="muted cb-perf-source-note">
-        Catalog policy stays separate. Calculated is a Custom Build preview only — not Collection/Auto/Compare rank.
-        Imported values are retained independently. Manual entry does not require an in-game observation declaration.
+        Catalog policy stays separate. After save, Calculated configuration supplies Collection Auto/Calculated and Compare
+        via derive-at-read resolution — not as verified in-game evidence. Imported values are retained independently.
+        Manual entry does not require an in-game observation declaration.
         Optional in-game confirmation remains a separate attestation on save.
       </p>
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
@@ -520,16 +521,22 @@ function observedSummary(values) {
 }
 
 /**
- * Option A save confirmation. Writes nothing itself; `onConfirm` runs the single save.
- * Observations are recorded only when `record` is explicitly checked.
+ * Ordinary save confirmation. Writes nothing itself; `onConfirm` runs the single save.
+ * Calculated/Manual: configuration (+ calculated result / manual values) only.
+ * Optional in-game attestation lives under Advanced evidence — not ordinary confirm.
  */
 export function SaveConfirmation({
   changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
   manualChanged = false,
+  performanceMode = 'calculated',
+  calculatorSummary = null,
+  remaining = null,
+  allowObservationAttestation = false,
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
-  const canRecord = observation.ok && observation.hasValue;
-  const canConfirm = changes.changed || record || manualChanged;
+  const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
+  const canConfirm = changes.changed || (allowObservationAttestation && record) || manualChanged;
+  const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
       <h3>Save configuration?</h3>
@@ -565,32 +572,52 @@ export function SaveConfirmation({
           <li>Reference profile (Advanced): {starsText(changes.profile.before)} → {starsText(changes.profile.after)}</li>
         ) : null}
         {changes.changed ? null : <li>No configuration changes.</li>}
-        {manualChanged ? <li>Manual performance: save user-entered values (independent of observations).</li> : null}
+        {manualChanged ? <li>Manual performance: save user-entered values (no in-game confirmation required).</li> : null}
+        {performanceMode === 'calculated' && calculatorSummary?.rank != null ? (
+          <li>
+            Calculated rank: {calculatorSummary.rank.toLocaleString('en-US')}
+            {calculatorSummary.remainingCredits != null
+              ? ` · remaining ${calculatorSummary.remainingCredits.toLocaleString('en-US')} credits`
+              : ''}
+            {calculatorSummary.missingEips != null ? ` · ${calculatorSummary.missingEips} EIP(s) left` : ''}
+          </li>
+        ) : null}
+        {remaining?.complete && remaining.parts?.epic != null ? (
+          <li>Remaining epics: {remaining.parts.epic}</li>
+        ) : null}
       </ul>
-      <label className="config-write cb-freshness">
-        <input type="checkbox" checked={record} disabled={!canRecord} onChange={(event) => onRecord(event.target.checked)} />{' '}
-        Record observed values ({observedSummary(observation.values)}) — I confirm they were freshly observed in-game for this configuration.
-      </label>
-      {!canRecord ? (
-        <p className="muted">
-          {observation.ok ? 'No observed values entered.' : 'Fix the observed values in Performance observations to record them.'}
-        </p>
-      ) : null}
-      {canRecord && observation.freshnessRequired && !observation.edited ? (
-        <p className="cb-stale">These prefilled values were observed for the previous configuration. Record them only if you re-checked them in-game.</p>
-      ) : null}
-      <p className="cb-confirm-observation" role="status">
-        {record
-          ? 'Observations will be recorded as an operator draft (never verified).'
-          : 'Observations will not be recorded.'}
-        {!record && observation.edited ? ' Your edited observed values will not be saved.' : ''}
-        {!record && staleSavedObservation ? ' Your saved observation will be kept but marked stale.' : ''}
-        {manualChanged
-          ? (record
-            ? ' Manual performance will also be saved in its own channel.'
-            : ' Manual performance will be saved without requiring in-game confirmation.')
-          : ''}
+      <p className="muted" role="status">
+        Saves into the working garage. Use Save to PostgreSQL separately to persist the workspace to the server.
       </p>
+      {ordinaryNoObs && !allowObservationAttestation ? (
+        <p className="cb-confirm-observation" role="status">
+          In-game observation attestation is not part of ordinary save.
+          {staleSavedObservation ? ' Existing observations are kept and marked stale when the configuration changes.' : ''}
+          {' '}Optional attestation remains under Advanced evidence.
+        </p>
+      ) : (
+        <>
+          <label className="config-write cb-freshness">
+            <input type="checkbox" checked={record} disabled={!canRecord} onChange={(event) => onRecord(event.target.checked)} />{' '}
+            Record observed values ({observedSummary(observation.values)}) — I confirm they were freshly observed in-game for this configuration.
+          </label>
+          {!canRecord ? (
+            <p className="muted">
+              {observation.ok ? 'No observed values entered.' : 'Fix the observed values in Performance observations to record them.'}
+            </p>
+          ) : null}
+          {canRecord && observation.freshnessRequired && !observation.edited ? (
+            <p className="cb-stale">These prefilled values were observed for the previous configuration. Record them only if you re-checked them in-game.</p>
+          ) : null}
+          <p className="cb-confirm-observation" role="status">
+            {record
+              ? 'Observations will be recorded as an operator draft (never verified).'
+              : 'Observations will not be recorded.'}
+            {!record && observation.edited ? ' Your edited observed values will not be saved.' : ''}
+            {!record && staleSavedObservation ? ' Your saved observation will be kept but marked stale.' : ''}
+          </p>
+        </>
+      )}
       <div className="cb-save-buttons">
         <button type="button" onClick={onBack}>Back to editing</button>
         <button type="button" className="primary" disabled={!canConfirm} onClick={onConfirm}>Confirm save</button>

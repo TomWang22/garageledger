@@ -362,9 +362,10 @@ test('confirmation summarizes stars, EIP and part changes; confirming saves part
   assert.match(confirm.textContent, /Top speed EIPs: unknown → 1\/2/);
   assert.match(confirm.textContent, /12 regular upgrade fields/);
   assert.doesNotMatch(confirm.textContent, /Acceleration EIPs/, 'zero-slot EIPs are not listed as changes');
-  assert.match(confirm.textContent, /Observations will not be recorded/);
+  assert.match(confirm.textContent, /observation attestation is not part of ordinary save/i);
+  assert.match(confirm.textContent, /Save to PostgreSQL separately/);
   assert.doesNotMatch(confirm.textContent, /candidate/i);
-  assert.equal(recordBox(ui).checked, false, 'recording observations is opt-in');
+  assert.equal(recordBox(ui), undefined, 'ordinary confirm has no observation attestation checkbox');
   assert.equal(commits.length, 0, 'opening the confirmation writes nothing');
   ui.click('Confirm save');
   assert.equal(commits.length, 1);
@@ -395,13 +396,14 @@ test('Back and Cancel from the confirmation are mutation-free; editing closes it
   assert.deepEqual(ui.state, ui.before);
 });
 
-test('observations are recorded only with the explicit freshness confirmation', (t) => {
+test('observations are recorded only from Advanced with explicit freshness confirmation', (t) => {
   const commits = [];
   const ui = mount(t, {commits});
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
   ui.type('Observed rank', '3000');
   ui.type('Observed top speed (mph)', '193.5');
+  ui.click('Advanced configuration');
   ui.click('Save configuration');
   const confirm = ui.find('.cb-confirm');
   assert.match(confirm.textContent, /edited observed values will not be saved/i);
@@ -416,10 +418,11 @@ test('observations are recorded only with the explicit freshness confirmation', 
   assert.equal(saved.raw.manualRank, 2844, 'import rank preserved');
 });
 
-test('an observation-only edit needs the record confirmation before anything saves', (t) => {
+test('an observation-only edit needs Advanced attestation before anything saves', (t) => {
   const commits = [];
   const ui = mount(t, {commits});
   ui.type('Observed rank', '3100');
+  ui.click('Advanced configuration');
   ui.click('Save configuration');
   assert.match(ui.find('.cb-confirm').textContent, /No configuration changes/);
   assert.equal(ui.button('Confirm save').disabled, true);
@@ -443,7 +446,7 @@ test('saving parts without observations stales the saved observation and keeps i
   ui.type('Top speed EIP count', '2');
   ui.type('Observed rank', '1');
   ui.click('Save configuration');
-  assert.match(ui.find('.cb-confirm').textContent, /saved observation will be kept but marked stale/i);
+  assert.match(ui.find('.cb-confirm').textContent, /Existing observations are kept and marked stale/i);
   ui.click('Confirm save');
   const saved = commits[0].cars[0];
   assert.equal(saved.status, 'stale');

@@ -358,7 +358,9 @@ export function ConfigurationEditor({
         profile: validation.profile,
         ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
       };
-      const observationDraft = {...obs, ...parsedObs.values, freshnessConfirmed: recordObs};
+      // Ordinary Calculated/Manual save never attests observations (Advanced only).
+      const attest = step === 'advanced' && recordObs === true;
+      const observationDraft = {...obs, ...parsedObs.values, freshnessConfirmed: attest};
       const written = confirmCustomBuildWithPerformance({
         state,
         carId,
@@ -366,7 +368,7 @@ export function ConfigurationEditor({
         observationDraft,
         performanceMode,
         manualValues: parsedManual,
-        recordInGameConfirmation: recordObs,
+        recordInGameConfirmation: attest,
       });
       const result = writeCandidateAfterSave(written, carId, {catalog, writeCandidate});
       if (onCommit(result.state)) onClose?.();
@@ -712,6 +714,10 @@ export function ConfigurationEditor({
             onRecord={setRecordObs}
             staleSavedObservation={staleSavedObservation}
             manualChanged={performanceMode === 'manual' && manualEdited}
+            performanceMode={normalizePerformanceMode(performanceMode)}
+            calculatorSummary={calculatorSummary}
+            remaining={remainingCost}
+            allowObservationAttestation={step === 'advanced'}
             onBack={() => setConfirming(false)}
             onConfirm={save}
           />

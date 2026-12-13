@@ -63,8 +63,8 @@ export function writeCompareMode(mode, storage) {
   return next;
 }
 
-function autoStats(car, catalog) {
-  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog});
+function autoStats(car, catalog, {estimateEnabled = false} = {}) {
+  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog, estimateEnabled});
   return {
     ...resolution,
     basis: `auto_${resolution.source}`,
@@ -131,7 +131,21 @@ function trackerStats(car, catalog) {
   };
 }
 
-function calculatedStats(car) {
+function calculatedStats(car, catalog, {estimateEnabled = false} = {}) {
+  const resolution = resolveCollectionStats(car, {mode: 'Calculated', catalog, estimateEnabled});
+  if (resolution?.stats && resolution.source !== 'unavailable') {
+    return {
+      ...resolution,
+      basis: resolution.source?.startsWith('saved_build')
+        ? 'calculated_saved_build_unverified'
+        : (resolution.provenance || 'calculated_candidate_unverified'),
+      complete: !resolution.incomplete,
+      source: 'calculated',
+      label: resolution.label || 'Calculated',
+      note: 'Saved-build / reference candidate — not independently verified in-game',
+      manualRank: car.raw?.manualRank ?? null,
+    };
+  }
   const qc = revisionAlignedQuickCandidate(car);
   if (!qc) {
     return {stats: null, basis: 'missing_calculated_candidate', complete: false};
@@ -153,10 +167,10 @@ function calculatedStats(car) {
 }
 
 /** Resolve left/right (or row) values for a compare mode. */
-export function resolveCompareSide(car, catalog, role, mode) {
+export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = false} = {}) {
   switch (mode) {
     case 'auto_vs_auto':
-      return autoStats(car, catalog);
+      return autoStats(car, catalog, {estimateEnabled});
     case 'current_vs_current':
       return currentStats(car);
     case 'current_vs_stock':
@@ -168,13 +182,17 @@ export function resolveCompareSide(car, catalog, role, mode) {
     case 'tracker_vs_tracker':
       return trackerStats(car, catalog);
     case 'calculated_vs_calculated':
-      return calculatedStats(car);
+      return calculatedStats(car, catalog, {estimateEnabled});
     case 'tracker_vs_calculated':
-      return role === 'baseline' ? calculatedStats(car) : trackerStats(car, catalog);
+      return role === 'baseline'
+        ? calculatedStats(car, catalog, {estimateEnabled})
+        : trackerStats(car, catalog);
     case 'current_vs_tracker':
       return role === 'baseline' ? trackerStats(car, catalog) : currentStats(car);
     case 'current_vs_calculated':
-      return role === 'baseline' ? calculatedStats(car) : currentStats(car);
+      return role === 'baseline'
+        ? calculatedStats(car, catalog, {estimateEnabled})
+        : currentStats(car);
     default: {
       const _exhaustive = mode;
       throw new Error('Unknown compare mode: ' + _exhaustive);
@@ -182,8 +200,14 @@ export function resolveCompareSide(car, catalog, role, mode) {
   }
 }
 
-export function compareValue(car, catalog, mode, metric, {asBaseline = false} = {}) {
-  const side = resolveCompareSide(car, catalog, asBaseline ? 'baseline' : 'subject', mode);
+export function compareValue(car, catalog, mode, metric, {asBaseline = false, estimateEnabled = false} = {}) {
+  const side = resolveCompareSide(
+    car,
+    catalog,
+    asBaseline ? 'baseline' : 'subject',
+    mode,
+    {estimateEnabled},
+  );
   if (!side.stats) {
     return {value: null, basis: side.basis, substituted: false, note: side.note};
   }
