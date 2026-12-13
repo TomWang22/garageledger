@@ -291,7 +291,7 @@ test.describe('offline visual + workflow', () => {
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
     await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
-    await expect(dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'})).toBeVisible();
+    await expect(dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'})).toBeVisible();
     await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
     await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toContainText('Tuned performance unavailable');
     await captureFullSheet(page, 'desktop-evo-gold-max-reconcile');
@@ -363,7 +363,7 @@ test('authenticated disposable PG: save, reload, switch, cancel, navigation', as
     // Explicit gold-max reconciliation
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
     await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
-    await dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'}).click();
+    await dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'}).click();
 
     // Provider + components
     await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
