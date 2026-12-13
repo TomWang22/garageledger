@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   REVIEW_CATEGORIES,
   planGarageCompletion,
@@ -20,6 +20,7 @@ import {confirmManualConfigurations} from './manual-config.js';
 import {promoteAcceptanceToOperatorConfirmation, provenanceLabel} from './confirmation-provenance.js';
 import {formatStat} from './asphalt-format.js';
 import {metrics} from './model.js';
+import {EvoReconciliationPanel} from './EvoReconciliationPanel.jsx';
 
 const EIP_METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
@@ -40,8 +41,21 @@ const LABELS = {
   already_complete: '14. Already complete',
 };
 
-export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnboarding}) {
-  const [categoryFilter, setCategoryFilter] = useState('all');
+export function GarageCompletion({
+  state,
+  cars,
+  catalog,
+  onApply,
+  onManual,
+  onOnboarding,
+  onReviewEvo = null,
+  initialCategory = 'all',
+  onInitialCategoryConsumed = null,
+}) {
+  const [categoryFilter, setCategoryFilter] = useState(() => (REVIEW_CATEGORIES.includes(initialCategory) ? initialCategory : 'all'));
+  useEffect(() => {
+    if (initialCategory !== 'all') onInitialCategoryConsumed?.();
+  }, [initialCategory, onInitialCategoryConsumed]);
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const [skipped, setSkipped] = useState(() => new Set());
@@ -822,6 +836,10 @@ export function GarageCompletion({state, cars, catalog, onApply, onManual, onOnb
             </article>
           )}
         </section>
+      )}
+
+      {categoryFilter === 'evo_configuration_review' && (
+        <EvoReconciliationPanel state={state} cars={cars} catalog={catalog} onApply={onApply} onReviewEvo={onReviewEvo} />
       )}
 
       {categoryFilter === 'operator_reconfirmation' && (

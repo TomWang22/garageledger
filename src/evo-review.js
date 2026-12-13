@@ -7,6 +7,7 @@ import {evoCatalogCapability, evoRecordedInstalled} from './collection-evo.js';
 import {isEvoConfigurationIncomplete} from './evo-configuration.js';
 import {getEvoVehicleRow} from './evo-reference-index.js';
 import {evoActiveOnCar} from './saved-build-resolution.js';
+import {EVO_RECONCILIATION_TIERS, evoReconciliationRow} from './evo-reconciliation.js';
 
 export const EVO_REVIEW_ISSUES = Object.freeze([
   'unresolved_historical_flag',
@@ -44,16 +45,23 @@ export function evoReviewItems(cars, catalog, {lookup = getEvoVehicleRow} = {}) 
     if (evoActiveOnCar(car) && isEvoConfigurationIncomplete(car.evo_configuration)) kinds.push('evo_incomplete');
     if (!kinds.length) continue;
     const rank = car?.raw?.manualRank;
+    const reconciliation = evoReconciliationRow(car, catalog, {lookup});
     items.push({
       carId: car.raw.carId,
       name: car.raw.car ?? car.raw.carId,
       car,
       mapped: capability.indexed,
+      reconciliation,
       issues: kinds.map((kind) => ({kind, text: evoReviewIssueText(kind)})),
       importedRankNote: flag && Number.isFinite(rank)
         ? `Imported rank ${rank.toLocaleString('en-US')} is a historical headline — not evidence of equipped EVO components or a tuned rank.`
         : null,
     });
   }
-  return items;
+  // Same priority as the Garage Completion queue: usable compatible references first.
+  return items.sort((a, b) => (
+    EVO_RECONCILIATION_TIERS.indexOf(a.reconciliation.tier) - EVO_RECONCILIATION_TIERS.indexOf(b.reconciliation.tier)
+    || a.reconciliation.steps.length - b.reconciliation.steps.length
+    || String(a.name).localeCompare(String(b.name))
+  ));
 }
