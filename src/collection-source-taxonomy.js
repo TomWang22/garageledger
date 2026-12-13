@@ -201,7 +201,7 @@ export function performanceCategoryHint(category) {
     case 'saved_build_estimated':
       return 'Planning estimates between published endpoints for the saved build. Not exact per-EIP effects.';
     case 'saved_build_evo_calculated':
-      return 'Derived from the saved EVO Tuned configuration. Not independently verified in-game. Cross-workspace Auto stays gated until Stage D.';
+      return 'Derived from the saved EVO Tuned configuration (equipped components on a gold-max car). Not independently verified in-game.';
     case 'reference_estimate':
       return 'Reference profile while installed parts are unknown.';
     case 'manual':

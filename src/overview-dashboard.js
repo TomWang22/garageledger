@@ -17,6 +17,10 @@ import {
 } from './collection-source-taxonomy.js';
 import {CONFIRMATION_STATUSES, confirmationStatus} from './confirmation-provenance.js';
 import {EVIDENCE_CLASSES, classifyCandidateEvidence, evidenceLabel} from './configuration-evidence.js';
+import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
+import {evoCatalogCapability, evoRecordedInstalled} from './collection-evo.js';
+import {isEvoConfigurationIncomplete} from './evo-configuration.js';
+import {evoActiveOnCar, resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
 
 export {PERFORMANCE_CATEGORIES};
 
@@ -131,11 +135,37 @@ export function confirmationHint(status) {
  * @param {object[]} args.records  every garage record, used for locked ownership
  * @param {object}   args.catalog  policy-selected calculation catalog
  */
+/**
+ * EVO evidence axes, each counted independently (one car may be in several):
+ * catalog-capable, historical import flag, unlocked, EVO Tuned active,
+ * fully equipped, and calculable on Home/Analytics. A historical flag is never
+ * read as equipped; equipped is never read as calculable.
+ */
+export function evoDisclosureTallies({cars = [], catalog = {}, estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
+  const tally = {total: cars.length, capable: 0, historicalFlag: 0, unlocked: 0, active: 0, equipped: 0, calculable: 0};
+  for (const car of cars) {
+    if (evoCatalogCapability(car, catalog).capable) tally.capable++;
+    if (evoRecordedInstalled(car)) tally.historicalFlag++;
+    if (car?.evo_configuration?.unlock === 'unlocked') tally.unlocked++;
+    if (!evoActiveOnCar(car)) continue;
+    tally.active++;
+    if (!isEvoConfigurationIncomplete(car.evo_configuration)) tally.equipped++;
+    const saved = resolveSavedBuildForWorkspace(car, catalog, {
+      surface: 'homeAnalytics',
+      estimateEnabled: estimateEnabled === true,
+      gate: evoGate,
+    });
+    if (saved?.evo?.available === true) tally.calculable++;
+  }
+  return tally;
+}
+
 export function overviewTallies({
   cars = [],
   records = [],
   catalog = {},
   estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
 } = {}) {
   const ownership = Object.fromEntries(CLASS_ORDER.map((cls) => [cls, {unlocked: 0, locked: 0}]));
   for (const car of cars) ownership[classKey(car)].unlocked++;
@@ -158,6 +188,8 @@ export function overviewTallies({
       mode: 'Auto',
       catalog,
       estimateEnabled: estimateEnabled === true,
+      surface: 'homeAnalytics',
+      evoGate,
     });
     const classified = classifyCollectionPerformanceSource(shown.source);
     const category = PERFORMANCE_CATEGORIES.includes(classified.category)
@@ -187,6 +219,7 @@ export function overviewTallies({
     performance: {...performance, total: cars.length, available: cars.length - performance.unavailable, partialFields},
     candidates: {...candidates, total: candidateTotal},
     coverage: coverage(cars),
+    evo: evoDisclosureTallies({cars, catalog, estimateEnabled, evoGate}),
     sourceDiagnostics,
   };
 }
