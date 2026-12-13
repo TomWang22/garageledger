@@ -72,7 +72,7 @@ test('missing capture time is never invented', () => {
 
 test('ConfigurationEditor exposes Import & Review refresh CTA for Imported mode', () => {
   const source = fs.readFileSync(new URL('../src/ConfigurationEditor.jsx', import.meta.url), 'utf8');
-  assert.match(source, /Refresh via Import &amp; Review|Refresh via Import & Review/);
+  assert.match(source, /Refresh(?: \/ reconcile)? via Import &amp; Review|Refresh(?: \/ reconcile)? via Import & Review/);
   assert.match(source, /onOpenImportReview/);
   assert.match(source, /performanceMode === 'imported'/);
 });

@@ -40,12 +40,15 @@ import {
 } from './custom-build-estimate-pref.js';
 import {
   confirmCustomBuildWithPerformance,
+  describeImportedEvoContext,
   editorPerformanceSourceState,
+  importedConfigurationSummary,
   initialManualText,
   normalizePerformanceMode,
   parseManualPerformanceText,
   performanceDisplayForMode,
   readExplicitPerformanceSource,
+  readImportedPerformance,
 } from './performance-source.js';
 import {
   calculateReferenceRank,
@@ -422,6 +425,15 @@ export function ConfigurationEditor({
     ? {parts: validation.parts, profile: validation.profile, ownedStars: stars}
     : undefined);
   const staleSavedObservation = changes.changed && !!car.current;
+  const importedConfig = performanceMode === 'imported'
+    ? importedConfigurationSummary(car, catalog)
+    : null;
+  const importedEvo = performanceMode === 'imported' && car.raw?.evo === true
+    ? describeImportedEvoContext(car, catalog)
+    : null;
+  const importedChannel = performanceMode === 'imported'
+    ? readImportedPerformance(car, {catalog})
+    : null;
 
   const performanceSourcePanel = (
     <PerformanceSourceSection
@@ -503,7 +515,7 @@ export function ConfigurationEditor({
       )}
       {performanceMode === 'imported' || performanceMode === 'manual' ? (
         <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
-          <h3>{modeDisplay.label} performance</h3>
+          <h3>{performanceMode === 'imported' ? 'Imported performance (historical)' : `${modeDisplay.label} performance`}</h3>
           <p className="muted">{modeDisplay.disclosure}</p>
           <dl className="cb-ref-rank-totals">
             <div><dt>Rank</dt><dd>{formatRank(modeDisplay.rank) ?? '—'}</dd></div>
@@ -512,6 +524,24 @@ export function ConfigurationEditor({
             <div><dt>Handling</dt><dd>{formatStat('handling', modeDisplay.stats?.handling) ?? '—'}</dd></div>
             <div><dt>Nitro</dt><dd>{formatStat('nitro', modeDisplay.stats?.nitro) ?? '—'}</dd></div>
           </dl>
+          {performanceMode === 'imported' && importedChannel ? (
+            <p className="muted" role="status">
+              Source: {importedChannel.sourceLabel}
+              {importedChannel.capturedAt ? ` · captured ${importedChannel.capturedAt}` : ' · capture date unknown'}
+            </p>
+          ) : null}
+          {importedConfig ? (
+            <div className="cb-import-config" role="group" aria-label="Import configuration">
+              <h4>Import configuration</h4>
+              <p className="muted">{importedConfig.note}</p>
+              <ul className="muted">
+                <li>Owned stars: {importedConfig.ownedStars ?? 'unknown'}{importedConfig.maxStars != null ? ` / ${importedConfig.maxStars}` : ''}</li>
+                <li>Installed upgrades / EIPs: {importedConfig.partsStatus}</li>
+                <li>EVO flag: {importedConfig.evoFlag ? 'yes' : 'no'} · EVO components: {importedConfig.evoComponentsStatus}</li>
+              </ul>
+              {importedEvo ? <p className="muted">{importedEvo.disclosure}</p> : null}
+            </div>
+          ) : null}
           {performanceMode === 'imported' && onOpenImportReview ? (
             <p className="cb-import-refresh">
               <button
@@ -521,9 +551,9 @@ export function ConfigurationEditor({
                   onOpenImportReview();
                 }}
               >
-                Refresh via Import &amp; Review
+                Refresh / reconcile via Import &amp; Review
               </button>
-              <span className="muted"> Re-capture with the extension, then apply from Import &amp; Review. Does not overwrite from Calculated.</span>
+              <span className="muted"> Explicit refresh only — nothing is overwritten automatically.</span>
             </p>
           ) : null}
         </section>
@@ -534,25 +564,25 @@ export function ConfigurationEditor({
         </p>
       ) : null}
       <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
-      <ObservationsSection
-        targets={targets}
-        observation={{
-          text: obsText,
-          errors: parsedObs.errors,
-          values: parsedObs.values,
-          sourceLabel: obs.sourceLabel,
-          onChange: (key, value) => {
-            setObsText((current) => ({...current, [key]: value}));
-            edited();
-          },
-        }}
-      />
     </div>
   );
 
   const advancedPanel = step === 'advanced' && (
         <section className="cb-advanced" aria-label="Advanced configuration">
           <h3>Advanced configuration</h3>
+          <ObservationsSection
+            targets={targets}
+            observation={{
+              text: obsText,
+              errors: parsedObs.errors,
+              values: parsedObs.values,
+              sourceLabel: obs.sourceLabel,
+              onChange: (key, value) => {
+                setObsText((current) => ({...current, [key]: value}));
+                edited();
+              },
+            }}
+          />
           <div className="cb-build-controls">
             <label className="cb-profile">
               Selected reference profile

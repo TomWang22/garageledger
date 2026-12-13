@@ -401,8 +401,9 @@ export function PerformanceSourceSection({
         </ul>
       ) : (
         <p className="muted cb-perf-source-note">
-          Catalog policy stays separate. Save stores this choice for this vehicle; Cancel leaves the saved choice unchanged.
-          Collection Auto still works when no choice is saved.
+          Catalog policy stays separate. Imported is a historical snapshot; Manual is numbers you type.
+          Save stores this choice for this vehicle; Cancel leaves the saved choice unchanged.
+          Optional in-game verification stays under Advanced. Collection Auto still works when no choice is saved.
         </p>
       )}
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
