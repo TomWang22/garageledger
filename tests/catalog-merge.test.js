@@ -11,4 +11,14 @@ const text='### Rank per Import Part\nStat | Uncommon | Rare | Epic\nTop Speed |
 test('rank adapter preserves published effects as unvalidated',()=>{const x=parseRankTable(text,meta);assert.equal(x.epic_effects.nitro.rank_gain,12);assert.equal(x.epic_effects.nitro.rank_validated,false);assert.equal(x.rank_effects.handling.rare,8)});
 test('rank adapter rejects missing row',()=>assert.throws(()=>parseRankTable(text.replace(/Nitro[^\n]+\n/,''),meta)));
 test('cost completeness cannot be borrowed from another source',()=>{const [x]=mergeReferences([r('a',{upgrade_costs:[{credits:1}]}),r('b',{upgrade_costs_complete:true})]);assert.equal(x.raw.upgrade_costs_complete,false)});
+test('conflicting evo_parts null without fabricating a blend or blocking stock merge',()=>{
+  const [x]=mergeReferences([
+    r('asec',{evo_supported:true,evo_parts:{engine:[{id:'engine_overload'}]},stock_stats:{rank:2548}}),
+    r('a9',{evo_supported:true,evo_parts:{engine:[{id:'engine_overlaod'}]},stock_stats:{rank:2548}}),
+  ]);
+  assert.equal(x.stock_stats.rank,2548);
+  assert.equal(x.raw.evo_parts.engine,null);
+  assert.ok(x.raw.conflicts.some((c)=>c.path==='evo_parts.engine'));
+  assert.equal(x.raw.calculation_blocked,false);
+});
 test('full no-EIP endpoint avoids unsupported incremental effects',()=>{const stats={rank:90,top_speed_mph:100,acceleration:50,handling:40,nitro:30};const ref={max_stars:3,raw:{star_profiles:{3:{epic:{top_speed:1,acceleration:0,handling:0,nitro:1},stats:{...stats,rank:100}}},no_eip_stats:stats}};assert.deepEqual(preview({raw:{star:3}},ref,3,{top_speed:1,nitro:1}).stats,stats);assert.equal(preview({raw:{star:3}},ref,3,{nitro:1}).stats.rank,null)});
