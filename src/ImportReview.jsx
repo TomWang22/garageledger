@@ -5,20 +5,27 @@ import {Review, Sources} from './Workspaces.jsx';
 import {ingest, empty} from './model.js';
 import {attachCapture} from './display-capture.js';
 import {evoReviewItems} from './evo-review.js';
+import {evoReconciliationStepText} from './evo-reconciliation.js';
 
-function EvoReview({cars, catalog, onReviewEvo}) {
+function EvoReview({cars, catalog, onReviewEvo, onOpenEvoReconciliation}) {
   const items = evoReviewItems(cars, catalog);
   return (
     <article className="evo-review" aria-label="EVO review">
       <h2>EVO review</h2>
       <p className="muted">
         Imported EVO flags and imported ranks are historical. They are never read as equipped EVO components or an EVO Tuned rank.
-        Review mapped vehicles in Custom Build to record the active mode, provider, and components.
+        Vehicles with a usable EVO reference are listed first. Record gold-max upgrades, provider, and components in
+        My Garage → Completion → EVO reconciliation, or per vehicle in Custom Build.
       </p>
+      {onOpenEvoReconciliation ? (
+        <div className="toolbar">
+          <button type="button" onClick={onOpenEvoReconciliation}>Open EVO reconciliation</button>
+        </div>
+      ) : null}
       {items.length ? (
         <div className="scroll">
           <table>
-            <thead><tr><th>Car</th><th>Needs review</th><th>Action</th></tr></thead>
+            <thead><tr><th>Car</th><th>Needs review</th><th>Next step</th><th>Action</th></tr></thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.carId} data-car-id={item.carId}>
@@ -28,6 +35,9 @@ function EvoReview({cars, catalog, onReviewEvo}) {
                       {item.issues.map((issue) => <li key={issue.kind} data-issue={issue.kind}>{issue.text}</li>)}
                     </ul>
                     {item.importedRankNote ? <small className="muted">{item.importedRankNote}</small> : null}
+                  </td>
+                  <td data-next-step={item.reconciliation.next ?? ''}>
+                    {item.reconciliation.next ? evoReconciliationStepText(item.reconciliation.next) : '—'}
                   </td>
                   <td>
                     {item.mapped && onReviewEvo ? (
@@ -65,6 +75,7 @@ export function ImportReview({
   setReviewItems,
   catalog = state.catalog,
   onReviewEvo = null,
+  onOpenEvoReconciliation = null,
 }) {
   const [section, setSection] = useState('Acquire');
   const sections = ['Acquire', 'Review queue', 'EVO review', 'File import', 'Sources', 'History'];
@@ -133,7 +144,9 @@ export function ImportReview({
         />
       )}
 
-      {section === 'EVO review' && <EvoReview cars={cars} catalog={catalog} onReviewEvo={onReviewEvo} />}
+      {section === 'EVO review' && (
+        <EvoReview cars={cars} catalog={catalog} onReviewEvo={onReviewEvo} onOpenEvoReconciliation={onOpenEvoReconciliation} />
+      )}
 
       {section === 'File import' && (
         <article>
