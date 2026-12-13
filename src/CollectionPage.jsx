@@ -21,7 +21,7 @@ import {
 } from './catalog-policy-pref.js';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
-import {getEvoVehicleRow} from './evo-reference-index.js';
+import {useEvoVehicleRow} from './use-evo-reference-rows.js';
 import {CollectionFilters} from './CollectionFilters.jsx';
 import {CollectionTable} from './CollectionTable.jsx';
 import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
@@ -132,6 +132,7 @@ export function CollectionPage({
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi, {mode: artworkMode});
   const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const editingEvoRow = useEvoVehicleRow(editing);
   const filteredRoster = useMemo(
     () => roster.filter(car => matchesGarageFilters(car, classFilter, search, catalog)),
     [roster, classFilter, search, catalog],
@@ -399,7 +400,7 @@ export function CollectionPage({
           artworkRegistry={registry}
           onArtworkChange={refreshArtwork}
           prefStorage={prefStorage}
-          evoVehicleRow={getEvoVehicleRow(editing.raw.carId)}
+          evoVehicleRow={editingEvoRow}
         />
       ) : null}
     </section>

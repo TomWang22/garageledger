@@ -26,8 +26,10 @@ import {
   verifyAccountPassword,
 } from './password-auth.mjs';
 import {ClaimError, applyClaim, previewClaim} from './workspace-claim.mjs';
+import {EvoCatalogError, listEvoReleases, loadEvoVehicleRowFromCatalog} from './evo-catalog-store.mjs';
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
+import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
 
 const runtime = assertSafeRuntime();
 const devTools = devToolsEnabled();
@@ -47,6 +49,8 @@ if (authConfig.mode === 'account' && (!authConfig.url || !authConfig.key)) {
 const cookieOptions = {secure: process.env.GL_COOKIE_SECURE === 'true'};
 const allowed = devAllowedOrigins();
 const AUTH_BODY_LIMIT = 16_000;
+// Shared catalog data only (no tenant state): release list, or one car's EVO reference row.
+const EVO_REFERENCE_ROUTE = /^\/catalog\/evo-reference(?:\/([a-z0-9][a-z0-9-]{0,119}))?\/?$/;
 
 function reply(res, status, data, headers = {}) {
   res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers});
@@ -172,13 +176,32 @@ http.createServer(async (req, res) => {
     }
 
     if (pathname === '/catalog' && req.method === 'GET') {
+      // EVO reference releases are served per car below and never merged into the standard catalog.
       const {rows} = await pool.query(
         `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
          FROM car_versions v JOIN cars c USING(car_id)
          JOIN catalog_releases r ON r.id=v.release_id
+         WHERE r.provider <> ALL($1::text[])
          ORDER BY v.car_id,r.provider,r.id DESC`,
+        [EVO_RELEASE_PROVIDER_IDS],
       );
       return reply(res, 200, mergeReferences(rows));
+    }
+
+    const evoMatch = EVO_REFERENCE_ROUTE.exec(pathname);
+    if (evoMatch) {
+      if (req.method !== 'GET') return reply(res, 405, {error: 'Method not allowed'});
+      if (!evoMatch[1]) return reply(res, 200, await listEvoReleases(pool));
+      const query = new URL(req.url, 'http://127.0.0.1').searchParams;
+      try {
+        return reply(res, 200, await loadEvoVehicleRowFromCatalog(pool, evoMatch[1], {
+          asec: query.get('asec_release'),
+          a9garage: query.get('a9garage_release'),
+        }));
+      } catch (e) {
+        if (e instanceof EvoCatalogError) return reply(res, 400, {error: e.message, code: e.code});
+        throw e;
+      }
     }
 
     if (pathname.startsWith('/auth/')) {
