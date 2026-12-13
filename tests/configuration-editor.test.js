@@ -450,6 +450,13 @@ test('cancel is a no-op: preview and plan never touch workspace state', () => {
   assert.match(editor, /confirmCustomBuildWithPerformance\(/);
   assert.match(editor, /retargetDraftProfile\(/);
   assert.match(editor, /Unverified/);
+  assert.match(editor, /editorPerformanceSourceState/);
+  assert.match(editor, /persistPerformanceSource:\s*true/);
+  const sourceAt = editor.indexOf('performanceSourcePanel');
+  const starsAt = editor.indexOf('<OwnedStarsSection');
+  assert.ok(sourceAt > 0 && starsAt > sourceAt, 'performance source sits above owned stars');
+  assert.equal(cancelBody.includes('writeExplicitPerformanceSource'), false);
+  assert.equal(cancelBody.includes('confirmCustomBuildWithPerformance'), false);
 });
 
 test('comparison columns stay separate sources', () => {
