@@ -14,6 +14,7 @@ export const COLLECTION_PERFORMANCE_SOURCES = Object.freeze([
   'reference_endpoint',
   'saved_build_calculated',
   'saved_build_estimated',
+  'saved_build_evo_calculated',
   'reference_estimate',
   'manual',
   'tracker',
@@ -33,6 +34,7 @@ export const PERFORMANCE_CATEGORIES = Object.freeze([
   'reference_endpoint',
   'saved_build_calculated',
   'saved_build_estimated',
+  'saved_build_evo_calculated',
   'reference_estimate',
   'manual',
   'tracker',
@@ -49,6 +51,7 @@ const UNVERIFIED = new Set([
   'tracker',
   'saved_build_calculated',
   'saved_build_estimated',
+  'saved_build_evo_calculated',
   'mixed',
   'manual',
   'unavailable',
@@ -99,6 +102,8 @@ export function classifyCollectionPerformanceSource(source) {
       return pack('saved_build_calculated', raw, {calculated: true});
     case 'saved_build_estimated':
       return pack('saved_build_estimated', raw, {calculated: true, estimated: true});
+    case 'saved_build_evo_calculated':
+      return pack('saved_build_evo_calculated', raw, {calculated: true});
     case 'reference_estimate':
       return pack('reference_estimate', raw, {estimated: true});
     case 'manual':
@@ -164,6 +169,8 @@ export function performanceCategoryLabel(category) {
       return 'Saved-build calculated';
     case 'saved_build_estimated':
       return 'Saved-build estimated';
+    case 'saved_build_evo_calculated':
+      return 'Saved-build EVO calculated';
     case 'reference_estimate':
       return 'Reference-profile estimate';
     case 'manual':
@@ -193,6 +200,8 @@ export function performanceCategoryHint(category) {
       return 'Derived from the saved Custom Build configuration. Not independently verified in-game.';
     case 'saved_build_estimated':
       return 'Planning estimates between published endpoints for the saved build. Not exact per-EIP effects.';
+    case 'saved_build_evo_calculated':
+      return 'Derived from the saved EVO Tuned configuration. Not independently verified in-game. Cross-workspace Auto stays gated until Stage D.';
     case 'reference_estimate':
       return 'Reference profile while installed parts are unknown.';
     case 'manual':

@@ -77,6 +77,29 @@ import {formatStat, formatRank} from './asphalt-format.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {statRows} from './stat-display.js';
 import {isPersonalWorkspaceId} from './workspace-slot.js';
+import {evoEditorEnabled} from './evo-product-gate.js';
+import {
+  ActiveConfigurationSection,
+  EvoComponentEditorSection,
+  EvoGoldMaxReconciliationSection,
+  EvoPerformanceComparisonSection,
+  EvoReferenceSelectionSection,
+  a9OnlyGateForCar,
+} from './EvoTuningPanels.jsx';
+import {
+  evoDraftChanged,
+  evoIncomplete,
+  equipEvoComponent,
+  goldMaxStatus,
+  initialEvoDraft,
+  selectEvoProvider,
+  setEvoActiveMode,
+  setEvoOwnership,
+} from './evo-editor.js';
+import {evaluateProductionEvo} from './evo-evaluate.js';
+import {equippedForEvaluator} from './evo-configuration.js';
+import {maxPartsFromReference} from './gold-max-config.js';
+import {resolveSavedBuild} from './saved-build-resolution.js';
 
 /** Legacy endpoint presets that stay reachable from Advanced configuration. */
 const ADVANCED_PRESET_KINDS = ['selected_profile', 'no_eip'];
@@ -134,6 +157,10 @@ function ownedStarsOf(car) {
   return Number.isInteger(car?.raw?.star) ? car.raw.star : null;
 }
 
+function referenceEvoSupported(reference) {
+  return reference?.evo_supported === true || reference?.raw?.evo_supported === true;
+}
+
 /** Exact endpoint or validated-effect plans are the only supported build stats. */
 function validatedStatsFrom(plan) {
   if (plan?.outcome !== 'exact' && plan?.outcome !== 'installed') return null;
@@ -165,6 +192,8 @@ export function ConfigurationEditor({
   artworkRegistry = null,
   onArtworkChange = null,
   prefStorage = typeof localStorage === 'undefined' ? null : localStorage,
+  /** Optional Stage A vehicle row: {bundles:{asec,a9garage}, compatibility} — never invents catalog. */
+  evoVehicleRow = null,
 }) {
   const dialogRef = useRef(null);
   const savedStars = ownedStarsOf(car);
@@ -178,6 +207,14 @@ export function ConfigurationEditor({
   const [initialManual] = useState(() => initialManualText(car));
   const [manualText, setManualText] = useState(initialManual);
   const [step, setStep] = useState('edit');
+  const evoUiEnabled = evoEditorEnabled();
+  const evoCapabilitySeed = evoVehicleRow?.bundles?.asec != null
+    || evoVehicleRow?.bundles?.a9garage != null
+    || car?.raw?.evo_supported === true
+    || referenceEvoSupported(catalog?.[car?.raw?.carId]);
+  const [evoDraft, setEvoDraft] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
+  const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
+  const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
   const sourceDraftChosen = performanceMode === 'calculated'
@@ -233,6 +270,9 @@ export function ConfigurationEditor({
   const initialManualValues = useMemo(() => parseManualPerformanceText(initialManual).values, [initialManual]);
   const manualEdited = observationEdited(initialManualValues, parsedManual.values);
   const targets = useMemo(() => referenceTargets(draftCar, reference), [draftCar, reference]);
+  // Standard calculator path never inherits historical raw.evo as a modifier.
+  // Active EVO Tuned uses evaluateProductionEvo / resolveSavedBuild separately.
+  const standardEvoModifier = false;
   const performanceRows = buildPerformanceRows({
     limits: validation.limits,
     draft,
@@ -240,7 +280,7 @@ export function ConfigurationEditor({
     reference,
     estimateEnabled: estimateOn,
     modifiers: {
-      evo: car.raw?.evo === true,
+      evo: standardEvoModifier,
       oc: car.raw?.oc === true,
       regularsComplete: regularsCompleteInDraft(validation.limits, draft),
     },
@@ -252,10 +292,10 @@ export function ConfigurationEditor({
       reference,
       ownedStars: stars,
       installed: installedFromParts(validation.parts),
-      evo: car.raw?.evo === true,
+      evo: standardEvoModifier,
       oc: car.raw?.oc === true,
     });
-  }, [reference, validation.ok, validation.parts, stars, car.raw?.evo, car.raw?.oc]);
+  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc]);
   const remainingCost = useMemo(
     () => (validation.ok ? draftRemainingCost(validation.parts, reference, stars) : null),
     [validation.ok, validation.parts, reference, stars],
@@ -306,10 +346,46 @@ export function ConfigurationEditor({
     !String(error.field).endsWith('.epic') && error.field !== 'profile' && !conflictFields.has(error.field)
   ));
   const hasConflicts = conflicts.length > 0 || profileConflict != null;
+  const goldMax = goldMaxStatus(draftParts, reference);
+  const gatedA9 = a9OnlyGateForCar(carId);
+  const activeEvoMode = evoDraft?.active_mode === 'evo';
+  const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
+  const selectedBundle = selectedProvider
+    ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)
+    : null;
+  const evoEvaluation = useMemo(() => {
+    if (!evoUiEnabled || !activeEvoMode || !selectedBundle) return null;
+    return evaluateProductionEvo({
+      referenceBundle: selectedBundle,
+      referenceSelection: evoDraft.reference_selection,
+      standardParts: draftParts,
+      expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
+      equipped: equippedForEvaluator(evoDraft),
+    });
+  }, [evoUiEnabled, activeEvoMode, selectedBundle, evoDraft, draftParts, goldMax.expected, reference]);
+  // Editor-only preview through the same resolver production path (gated allow flag).
+  const evoSavedPreview = useMemo(() => {
+    if (!evoUiEnabled || !activeEvoMode) return null;
+    return resolveSavedBuild(
+      {...draftCar, parts: draftParts, evo_configuration: evoDraft},
+      catalog,
+      {
+        estimateEnabled: estimateOn,
+        allowEvoProduction: true,
+        evoReferenceBundle: selectedBundle,
+        expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
+      },
+    );
+  }, [evoUiEnabled, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
 
   function edited() {
     setMessage('');
     setConfirming(false);
+  }
+
+  function updateEvo(next) {
+    setEvoDraft(next);
+    edited();
   }
 
   function updateDraft(next) {
@@ -370,7 +446,7 @@ export function ConfigurationEditor({
       return;
     }
     const manualDirty = performanceMode === 'manual' && manualEdited;
-    if (!changes.changed && !obsEdited && !manualDirty && !sourceSelectionChanged) {
+    if (!changes.changed && !obsEdited && !manualDirty && !sourceSelectionChanged && !evoChanged) {
       setMessage('Nothing changed — no configuration was saved.');
       return;
     }
@@ -392,6 +468,9 @@ export function ConfigurationEditor({
         parts: validation.parts,
         profile: validation.profile,
         ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
+        // Only attach when the EVO draft actually changed — never invent a blank
+        // evo_configuration on source-only / observation-only saves.
+        ...(evoUiEnabled && evoChanged ? {evo_configuration: evoDraft} : {}),
       };
       // Ordinary Calculated/Manual save never attests observations (Advanced only).
       const attest = step === 'advanced' && recordObs === true;
@@ -472,6 +551,18 @@ export function ConfigurationEditor({
   const buildPanel = (
     <div className="cb-primary">
       {performanceSourcePanel}
+      {evoUiEnabled ? (
+        <ActiveConfigurationSection
+          mode={evoDraft?.active_mode === 'evo' ? 'evo' : 'standard'}
+          onChange={(value) => updateEvo(setEvoActiveMode(evoDraft, value))}
+          catalogCapable={!!evoCapabilitySeed || evoDraft?.catalog_capability === true}
+          historicalRawEvo={car.raw?.evo === true || evoDraft?.historical_raw_evo === true}
+          unlock={evoDraft?.unlock}
+          goldMaxOk={goldMax.ok === true}
+          incomplete={activeEvoMode && evoIncomplete(evoDraft)}
+          gatedA9Only={!!gatedA9}
+        />
+      ) : null}
       <OwnedStarsSection
         stars={stars}
         savedStars={savedStars}
@@ -483,12 +574,25 @@ export function ConfigurationEditor({
         onFit={fitToStars}
       />
       <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
+      {evoUiEnabled ? (
+        <EvoGoldMaxReconciliationSection
+          visible={(car.raw?.evo === true || activeEvoMode) && goldMax.ok !== true}
+          reference={reference}
+          parts={draftParts}
+          applyBlockedReason={!goldMax.expected ? 'Catalog gold-max package unavailable for this vehicle.' : null}
+          onApplyDraft={() => {
+            const result = presetDraft('gold_max', {car: draftCar, reference, profile: draft.profile});
+            if (result.ok) updateDraft(result.draft);
+            else setMessage(result.reason || 'Could not apply Full gold-max draft.');
+          }}
+        />
+      ) : null}
       {nonEpicErrors.length ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      {performanceMode === 'calculated' ? (
+      {performanceMode === 'calculated' && !activeEvoMode ? (
         <>
           <BuildSummarySection
             summary={calculatorSummary}
@@ -513,6 +617,50 @@ export function ConfigurationEditor({
           ownedStars={stars}
         />
       )}
+      {evoUiEnabled && activeEvoMode ? (
+        <>
+          <EvoReferenceSelectionSection
+            selection={evoDraft?.reference_selection}
+            bundles={evoVehicleRow?.bundles}
+            compatibility={evoVehicleRow?.compatibility}
+            gatedPolicy={gatedA9}
+            disabled={!!gatedA9}
+            onSelectProvider={(provider) => {
+              const result = selectEvoProvider(evoDraft, {
+                carId,
+                provider,
+                bundles: evoVehicleRow?.bundles,
+                compatibility: evoVehicleRow?.compatibility,
+              });
+              if (!result.ok) {
+                setMessage(result.note || `Provider selection blocked: ${result.reason}`);
+                return;
+              }
+              updateEvo(result.draft);
+            }}
+          />
+          <EvoComponentEditorSection
+            bundle={selectedBundle}
+            equipped={evoDraft?.equipped}
+            ownership={evoDraft?.ownership}
+            disabled={!selectedBundle || !!gatedA9}
+            onEquip={(category, componentId) => updateEvo(equipEvoComponent(evoDraft, category, componentId))}
+            onOwnership={(category, componentId, stateValue) => {
+              updateEvo(setEvoOwnership(evoDraft, category, componentId, stateValue));
+            }}
+          />
+          <EvoPerformanceComparisonSection
+            evaluation={evoEvaluation || (evoSavedPreview?.evo?.available === false
+              ? {
+                available: false,
+                reason: evoSavedPreview.evo?.reason || evoSavedPreview.unsupportedReasons?.[0],
+                baseline: evoSavedPreview.evo?.baseline,
+              }
+              : evoSavedPreview?.evo)}
+            goldMaxOk={goldMax.ok === true}
+          />
+        </>
+      ) : null}
       {performanceMode === 'imported' || performanceMode === 'manual' ? (
         <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
           <h3>{performanceMode === 'imported' ? 'Imported performance (historical)' : `${modeDisplay.label} performance`}</h3>
@@ -794,6 +942,7 @@ export function ConfigurationEditor({
             staleSavedObservation={staleSavedObservation}
             manualChanged={performanceMode === 'manual' && manualEdited}
             performanceSourceChanged={sourceSelectionChanged}
+            evoConfigurationChanged={evoChanged}
             performanceMode={sourceDraftChosen ? normalizePerformanceMode(performanceMode) : 'calculated'}
             calculatorSummary={calculatorSummary}
             remaining={remainingCost}

@@ -162,14 +162,19 @@ function resolvePartsDraft(car, partsDraft) {
   return {
     parts: partsDraft.parts,
     evoParts: Object.hasOwn(partsDraft, 'evoParts') ? partsDraft.evoParts : (car.evoParts ?? {}),
+    evo_configuration: Object.hasOwn(partsDraft, 'evo_configuration')
+      ? partsDraft.evo_configuration
+      : (car.evo_configuration ?? undefined),
     profile: Object.hasOwn(partsDraft, 'profile') ? partsDraft.profile : car.raw?.upgStar,
     ownedStars,
   };
 }
 
-function partsContextChanged(car, {parts, evoParts, profile, ownedStars}) {
+function partsContextChanged(car, {parts, evoParts, evo_configuration: evoConfiguration, profile, ownedStars}) {
   if (!sameJson(car.parts ?? {}, parts ?? {})) return true;
   if (!sameJson(car.evoParts ?? {}, evoParts ?? {})) return true;
+  if (Object.hasOwn(arguments[1], 'evo_configuration')
+    && !sameJson(car.evo_configuration ?? null, evoConfiguration ?? null)) return true;
   if (ownedStars !== car.raw?.star) return true;
   return Number.isInteger(profile) && profile !== car.raw?.upgStar;
 }
@@ -185,7 +190,10 @@ function writeParts(state, carId, partsDraft) {
   if (!car) throw new Error('Car unavailable');
   const resolved = resolvePartsDraft(car, partsDraft);
   if (!partsContextChanged(car, resolved)) return state;
-  const next = updateParts(state, carId, resolved.parts, resolved.evoParts ?? {});
+  const extras = Object.hasOwn(partsDraft, 'evo_configuration')
+    ? {evo_configuration: partsDraft.evo_configuration}
+    : undefined;
+  const next = updateParts(state, carId, resolved.parts, resolved.evoParts ?? {}, extras);
   const saved = findCar(next, carId);
   const upgStar = Number.isInteger(resolved.profile) ? resolved.profile : saved.raw.upgStar;
   if (upgStar !== saved.raw.upgStar || resolved.ownedStars !== saved.raw.star) {

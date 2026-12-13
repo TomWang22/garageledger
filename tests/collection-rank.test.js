@@ -261,6 +261,7 @@ test('rank source labels remain stable and explicit', () => {
     manual_performance: 'Manual',
     saved_build_calculated: 'Calculated',
     saved_build_estimated: 'Calculated',
+    saved_build_evo_calculated: 'EVO calculated',
     installed_calculation: 'Installed calc',
     exact_reference_endpoint: 'Exact reference',
     reference_estimate: 'Estimate',

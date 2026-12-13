@@ -11,6 +11,13 @@ import {
   configurationFingerprint,
   resolveSavedBuild,
 } from '../src/saved-build-resolution.js';
+import {normalizeAsecEvoDocument} from '../src/evo-reference.js';
+import {
+  createEvoConfiguration,
+  setActiveMode,
+  setEquipped,
+  setReferenceSelection,
+} from '../src/evo-configuration.js';
 
 const FIXTURE = JSON.parse(fs.readFileSync(
   fileURLToPath(new URL('./fixtures/kimera-workspace-rank-schema.json', import.meta.url)),
@@ -93,12 +100,142 @@ test('estimates off: nitro unsupported while endpoints remain', () => {
   assert.equal(result.rank?.value, 3064);
 });
 
-test('EVO modifier is unsupported', () => {
+test('historical raw.evo alone no longer blocks Standard saved-build path', () => {
   const catalog = {'kimera-evo37': reference()};
   const result = resolveSavedBuild(kimeraCar(EPICS_2021, {evo: true}), catalog, {estimateEnabled: true});
+  assert.equal(result.unsupportedReasons.includes('modifier_configuration'), false);
+  assert.equal(result.ok, true);
+});
+
+test('active EVO Tuned stays gated for cross-workspace callers without allowEvoProduction', () => {
+  const catalog = {'kimera-evo37': reference()};
+  const car = kimeraCar(EPICS_2021, {evo: true});
+  car.evo_configuration = {
+    schema: 'garageledger-evo-configuration-1',
+    car_id: 'kimera-evo37',
+    active_mode: 'evo',
+    equipped: {
+      engine: 'engine_stock',
+      drivetrain: 'drivetrain_stock',
+      nitroSys: 'nitroSys_stock',
+      nitroGainSys: 'nitroGainSys_stock',
+      specialPack: 'specialPack_stock',
+    },
+    reference_selection: {provider: 'asec', mode: 'asec_only', car_id: 'kimera-evo37'},
+    incomplete: false,
+  };
+  const gated = resolveSavedBuild(car, catalog, {estimateEnabled: true});
+  assert.equal(gated.ok, false);
+  assert.ok(gated.unsupportedReasons.includes('evo_cross_workspace_gated'));
+});
+
+test('resolveSavedBuild Shelby Cast Iron + Heavyweight DT via allowEvoProduction', () => {
+  const nitroMode = {accelBoost: 390, topSpeedBoost: 13.1, time: 5.56};
+  const shelbyRaw = {
+    info: {name: 'Ford Shelby GT350R'},
+    stock: {
+      weight: 1661,
+      rank: 2548,
+      topSpeed: {ground: 299.9, air: 387, realAir: 400, time: 10.23},
+      accel: {ground: 75.06, air: 2.2},
+      handling: {main: 58.97, steer: 40},
+      nitro: {
+        basic: 52.93,
+        nitro: {...nitroMode},
+        explosive: {accelBoost: 2305, topSpeedBoost: 13.1, time: 2.78},
+        perfect: {accelBoost: 1255, topSpeedBoost: 13.1, time: 3.71},
+        shock: {accelBoost: 7305, topSpeedBoost: 13.1, time: 2.09},
+      },
+    },
+    archetypes: [
+      {id: 'light', minWeight: 1391, maxWeight: 1541, handling: 7, rank: 200},
+      {id: 'normal', minWeight: 1542, maxWeight: 1781, handling: 0, rank: 0},
+      {id: 'heavy', minWeight: 1782, maxWeight: 2051, handling: -7, rank: -200},
+      {id: 'overload', minWeight: 2052, maxWeight: 2231, handling: -12, rank: -350},
+    ],
+    parts: {
+      engine: [
+        {id: 'engine_stock', type: 'stock', name: 'V8', effects: {}},
+        {
+          id: 'engine_overload', type: 'overload', name: 'Cast Iron',
+          effects: {weight: 120, rank: 200, 'topSpeed.ground': 3.3, 'topSpeed.air': 3.27, 'accel.air': 0.5},
+        },
+      ],
+      drivetrain: [
+        {
+          id: 'drivetrain_stock', type: 'stock', name: 'Standard',
+          effects: {speedCoeff: [0.000127528, 0.0473841, 10.23247]},
+        },
+        {
+          id: 'drivetrain_overload1', type: 'overload', name: 'Heavyweight DT',
+          effects: {
+            weight: 105, rank: 150, 'accel.ground': 4.5,
+            speedCoeff: [0.000270997, 0.0420033, 9.34173],
+          },
+        },
+      ],
+      nitroSys: [
+        {id: 'nitroSys_stock', type: 'stock', name: 'Basic', effects: {}},
+        {
+          id: 'nitroSys_light1', type: 'light', name: 'Nextspeed',
+          effects: {weight: -45, rank: 50, 'nitro.basic': 2.75, 'nitro.nitro.topSpeedBoost': 2.3},
+        },
+      ],
+      nitroGainSys: [{id: 'nitroGainSys_stock', type: 'stock', name: 'Basic', effects: {}}],
+      specialPack: [{id: 'specialPack_stock', type: 'stock', name: 'Empty', effects: {}}],
+    },
+  };
+  const bundle = normalizeAsecEvoDocument(shelbyRaw, {asecId: 21, acquiredAt: 't0'});
+  const gold = {
+    top_speed: {stage: 5, common: 5, rare: 5, epic: 2},
+    acceleration: {stage: 5, common: 5, rare: 5, epic: 2},
+    handling: {stage: 5, common: 5, rare: 5, epic: 2},
+    nitro: {stage: 5, common: 5, rare: 5, epic: 2},
+  };
+  let config = createEvoConfiguration({carId: 'ford-shelby-gt350r', catalogCapability: true});
+  config = setReferenceSelection(config, {
+    provider: 'asec', mode: 'asec_only', car_id: 'ford-shelby-gt350r', version: 't0',
+  });
+  config = setActiveMode(config, 'evo');
+  for (const [category, id] of Object.entries({
+    engine: 'engine_overload',
+    drivetrain: 'drivetrain_overload1',
+    nitroSys: 'nitroSys_stock',
+    nitroGainSys: 'nitroGainSys_stock',
+    specialPack: 'specialPack_stock',
+  })) {
+    config = setEquipped(config, category, id);
+  }
+  const car = {
+    revision: 1,
+    raw: {carId: 'ford-shelby-gt350r', car: 'Ford Shelby GT350R', star: 5, upgStar: 5, evo: true},
+    parts: gold,
+    evo_configuration: config,
+  };
+  const catalog = {'ford-shelby-gt350r': {carId: 'ford-shelby-gt350r', max_stars: 5}};
+  const gated = resolveSavedBuild(car, catalog, {allowEvoProduction: false, evoReferenceBundle: bundle, expectedGoldMaxParts: gold});
+  assert.ok(gated.unsupportedReasons.includes('evo_cross_workspace_gated'));
+
+  const result = resolveSavedBuild(car, catalog, {
+    allowEvoProduction: true,
+    evoReferenceBundle: bundle,
+    expectedGoldMaxParts: gold,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.rank?.value, 2698);
+  assert.equal(result.rank?.basis, 'saved_build_evo_calculated');
+  assert.equal(result.evo?.tuned?.archetype?.id, 'heavy');
+  assert.equal(result.evo?.tuned?.handling, 51.97);
+  assert.notEqual(result.rank?.value, 2898);
+  assert.notEqual(result.evo?.tuned?.handling, 58.97);
+  assert.equal(result.rankValidated, false);
+});
+
+test('OC modifier remains unsupported', () => {
+  const catalog = {'kimera-evo37': reference()};
+  const result = resolveSavedBuild(kimeraCar(EPICS_2021, {oc: true}), catalog, {estimateEnabled: true});
   assert.equal(result.ok, false);
   assert.ok(result.unsupportedReasons.includes('modifier_configuration'));
-  assert.equal(result.rank, null);
 });
 
 test('incomplete parts: missing metric does not invent values', () => {
