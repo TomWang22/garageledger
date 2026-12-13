@@ -9,17 +9,16 @@
 import {coverage} from './analytics.js';
 import {CLASS_ORDER} from './class-colors.js';
 import {compatibleQuickCandidate, resolveCollectionStats} from './collection-display.js';
+import {
+  PERFORMANCE_CATEGORIES,
+  classifyCollectionPerformanceSource,
+  performanceCategoryHint,
+  performanceCategoryLabel,
+} from './collection-source-taxonomy.js';
 import {CONFIRMATION_STATUSES, confirmationStatus} from './confirmation-provenance.js';
 import {EVIDENCE_CLASSES, classifyCandidateEvidence, evidenceLabel} from './configuration-evidence.js';
 
-export const PERFORMANCE_CATEGORIES = Object.freeze([
-  'verified',
-  'installed_calculation',
-  'reference_endpoint',
-  'tracker',
-  'reference_estimate',
-  'unavailable',
-]);
+export {PERFORMANCE_CATEGORIES};
 
 export const CANDIDATE_CATEGORIES = Object.freeze([
   'exact_reference_endpoint',
@@ -41,66 +40,20 @@ export function classKey(car) {
   return CLASS_ORDER.includes(car?.class) ? car.class : 'Unknown';
 }
 
-/** Collection Auto source → Overview performance category. */
+/**
+ * Collection Auto source → Overview performance category.
+ * Unknown / non-Auto identifiers classify as unavailable (never verified, never throw).
+ */
 export function performanceCategory(source) {
-  switch (source) {
-    case 'verified':
-    case 'installed_calculation':
-    case 'reference_endpoint':
-    case 'tracker':
-    case 'reference_estimate':
-    case 'unavailable':
-      return source;
-    case 'reference_stock':
-    case 'reference_gold_max':
-      throw new Error('Explicit reference mode is never an Auto source: ' + source);
-    default: {
-      const unknown = source;
-      throw new Error('Unknown collection source: ' + unknown);
-    }
-  }
+  return classifyCollectionPerformanceSource(source).category;
 }
 
 export function performanceLabel(category) {
-  switch (category) {
-    case 'verified':
-      return 'Verified in-game';
-    case 'installed_calculation':
-      return evidenceLabel(EVIDENCE_CLASSES.INSTALLED_CONFIGURATION_CALCULATION);
-    case 'reference_endpoint':
-      return evidenceLabel(EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT);
-    case 'tracker':
-      return evidenceLabel(EVIDENCE_CLASSES.TRACKER_OBSERVATION);
-    case 'reference_estimate':
-      return evidenceLabel(EVIDENCE_CLASSES.REFERENCE_PROFILE_ESTIMATE);
-    case 'unavailable':
-      return 'Unavailable';
-    default: {
-      const unknown = category;
-      throw new Error('Unknown performance category: ' + unknown);
-    }
-  }
+  return performanceCategoryLabel(category);
 }
 
 export function performanceHint(category) {
-  switch (category) {
-    case 'verified':
-      return 'Complete stats you confirmed against the game.';
-    case 'installed_calculation':
-      return 'Known installed parts with validated upgrade effects.';
-    case 'reference_endpoint':
-      return 'Recorded parts match a published profile. Not an in-game check.';
-    case 'tracker':
-      return 'Values displayed by the tracker, without rank. Unverified.';
-    case 'reference_estimate':
-      return 'Reference profile while installed parts are unknown.';
-    case 'unavailable':
-      return 'No honest source yet.';
-    default: {
-      const unknown = category;
-      throw new Error('Unknown performance category: ' + unknown);
-    }
-  }
+  return performanceCategoryHint(category);
 }
 
 /** Stored candidate → evidence category; out of date when revision or release no longer match. */
@@ -178,7 +131,12 @@ export function confirmationHint(status) {
  * @param {object[]} args.records  every garage record, used for locked ownership
  * @param {object}   args.catalog  policy-selected calculation catalog
  */
-export function overviewTallies({cars = [], records = [], catalog = {}} = {}) {
+export function overviewTallies({
+  cars = [],
+  records = [],
+  catalog = {},
+  estimateEnabled = false,
+} = {}) {
   const ownership = Object.fromEntries(CLASS_ORDER.map((cls) => [cls, {unlocked: 0, locked: 0}]));
   for (const car of cars) ownership[classKey(car)].unlocked++;
   let locked = 0;
@@ -193,11 +151,26 @@ export function overviewTallies({cars = [], records = [], catalog = {}} = {}) {
   const candidates = zeroes(CANDIDATE_CATEGORIES);
   let partialFields = 0;
   let candidateTotal = 0;
+  const sourceDiagnostics = [];
   for (const car of cars) {
     confirmation[confirmationStatus(car.configurationConfirmation?.kind).status]++;
-    const shown = resolveCollectionStats(car, {mode: 'Auto', catalog});
-    const category = performanceCategory(shown.source);
+    const shown = resolveCollectionStats(car, {
+      mode: 'Auto',
+      catalog,
+      estimateEnabled: estimateEnabled === true,
+    });
+    const classified = classifyCollectionPerformanceSource(shown.source);
+    const category = PERFORMANCE_CATEGORIES.includes(classified.category)
+      ? classified.category
+      : 'unavailable';
     performance[category]++;
+    if (classified.diagnostic) {
+      sourceDiagnostics.push({
+        carId: car?.raw?.carId ?? null,
+        source: classified.source,
+        diagnostic: classified.diagnostic,
+      });
+    }
     if (category !== 'unavailable' && shown.incomplete) partialFields++;
     const candidate = candidateCategory(car, catalog);
     if (candidate) {
@@ -214,5 +187,6 @@ export function overviewTallies({cars = [], records = [], catalog = {}} = {}) {
     performance: {...performance, total: cars.length, available: cars.length - performance.unavailable, partialFields},
     candidates: {...candidates, total: candidateTotal},
     coverage: coverage(cars),
+    sourceDiagnostics,
   };
 }
