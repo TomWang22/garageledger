@@ -80,6 +80,7 @@ import {isPersonalWorkspaceId} from './workspace-slot.js';
 import {evoEditorEnabled} from './evo-product-gate.js';
 import {
   ActiveConfigurationSection,
+  EvoAssistedReconstructionSection,
   EvoComponentEditorSection,
   EvoGoldMaxReconciliationSection,
   EvoPerformanceComparisonSection,
@@ -101,9 +102,14 @@ import {
   setEvoUnlock,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
-import {equippedForEvaluator} from './evo-configuration.js';
+import {equippedForEvaluator, setEquipped} from './evo-configuration.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
+import {
+  applyReverseMatchCandidateToDraft,
+  normalizeObservedPerformance,
+  reverseMatchEvoEquipmentByProvider,
+} from './evo-reverse-match.js';
 import {resolveSavedBuild} from './saved-build-resolution.js';
 import {formatDelta} from './stat-display.js';
 
@@ -220,6 +226,8 @@ export function ConfigurationEditor({
     || referenceEvoSupported(catalog?.[car?.raw?.carId]);
   const [evoDraft, setEvoDraft] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
   const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
+  const [assistSearching, setAssistSearching] = useState(false);
+  const [assistResults, setAssistResults] = useState(null);
   const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
@@ -725,6 +733,85 @@ export function ConfigurationEditor({
               }
               updateEvo(result.draft);
               setMessage(result.note || 'All EVO components set to stock.');
+            }}
+          />
+          <EvoAssistedReconstructionSection
+            visible={performanceMode === 'manual' || performanceMode === 'imported'}
+            canSearch={goldMax.ok === true && !!(evoVehicleRow?.bundles?.asec || evoVehicleRow?.bundles?.a9garage)}
+            searching={assistSearching}
+            results={assistResults}
+            observed={normalizeObservedPerformance({
+              rank: modeDisplay.rank,
+              top_speed_mph: modeDisplay.stats?.top_speed_mph,
+              acceleration: modeDisplay.stats?.acceleration,
+              handling: modeDisplay.stats?.handling,
+              nitro: modeDisplay.stats?.nitro,
+            })}
+            searchBlockedReason={
+              goldMax.ok !== true
+                ? 'Confirm compatible gold-max standard parts before reverse matching.'
+                : !(evoVehicleRow?.bundles?.asec || evoVehicleRow?.bundles?.a9garage)
+                  ? 'No EVO provider catalog available for this vehicle.'
+                  : null
+            }
+            onSearch={() => {
+              const target = normalizeObservedPerformance({
+                rank: modeDisplay.rank,
+                top_speed_mph: modeDisplay.stats?.top_speed_mph,
+                acceleration: modeDisplay.stats?.acceleration,
+                handling: modeDisplay.stats?.handling,
+                nitro: modeDisplay.stats?.nitro,
+              });
+              setAssistSearching(true);
+              setAssistResults(null);
+              // Defer so the Searching… label paints before the sync enumeration.
+              window.setTimeout(() => {
+                try {
+                  const expected = goldMax.expected ?? maxPartsFromReference(reference);
+                  const results = reverseMatchEvoEquipmentByProvider({
+                    bundles: evoVehicleRow?.bundles ?? {},
+                    target,
+                    standardParts: draftParts,
+                    expectedGoldMaxParts: expected,
+                    referenceSelectionByProvider: {
+                      asec: evoDraft?.reference_selection?.provider === 'asec'
+                        ? evoDraft.reference_selection
+                        : {provider: 'asec', mode: 'asec_only', car_id: carId},
+                      a9garage: evoDraft?.reference_selection?.provider === 'a9garage'
+                        ? evoDraft.reference_selection
+                        : {provider: 'a9garage', mode: 'a9_only', car_id: carId},
+                    },
+                  });
+                  setAssistResults(results);
+                  setMessage('Assisted reconstruction suggestions ready — not applied. Accept a candidate explicitly.');
+                } catch (error) {
+                  setMessage(error?.message || 'Assisted reconstruction failed.');
+                } finally {
+                  setAssistSearching(false);
+                }
+              }, 0);
+            }}
+            onAcceptCandidate={(provider, candidate) => {
+              const applied = applyReverseMatchCandidateToDraft(evoDraft, candidate, {setEquipped});
+              if (!applied.ok) {
+                setMessage(applied.reason || 'Could not apply candidate equipment.');
+                return;
+              }
+              // Keep Manual/Imported source; only draft equipped ids change.
+              if (provider === 'asec' || provider === 'a9garage') {
+                const selected = selectEvoProvider(applied.draft, {
+                  carId,
+                  provider,
+                  bundles: evoVehicleRow?.bundles,
+                  compatibility: evoVehicleRow?.compatibility,
+                });
+                updateEvo(selected.ok ? selected.draft : applied.draft);
+              } else {
+                updateEvo(applied.draft);
+              }
+              setMessage(
+                `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
+              );
             }}
           />
           <EvoPerformanceComparisonSection
