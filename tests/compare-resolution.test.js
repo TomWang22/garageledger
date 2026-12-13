@@ -5,6 +5,7 @@ import {compareDelta, compareValue} from '../src/compare-modes.js';
 import {
   MIXED_SOURCE_DELTA_DISCLOSURE,
   compareCardResolution,
+  compareGarageRank,
   compareLayoutRow,
 } from '../src/compare-resolution.js';
 
@@ -179,6 +180,23 @@ test('Auto compare shows historical import in Rank when tracker evidence is sele
 
   const sameSource = compareLayoutRow(alpha, alpha, {}, 'auto_vs_auto');
   assert.equal(sameSource.deltaDisclosure, null);
+});
+
+test('Auto calculated bases do not blank Rank; explicit Calculated still withholds import', () => {
+  const imported = 3048;
+  const auto = compareGarageRank(
+    {raw: {manualRank: imported}},
+    {stats: {rank: null}, source: 'saved_build_calculated', label: 'Calculated', basis: 'auto_saved_build_calculated', manualRank: imported},
+  );
+  assert.equal(auto.rank, imported);
+  assert.equal(auto.source, 'imported_manual_rank');
+
+  const explicit = compareGarageRank(
+    {raw: {manualRank: imported}},
+    {stats: {rank: null}, source: 'unavailable', label: 'Unavailable', basis: 'missing_calculated_candidate', manualRank: imported},
+  );
+  assert.equal(explicit.rank, null);
+  assert.equal(explicit.importedManualRank, imported);
 });
 
 test('compareLayoutRow differences imported tracker ranks in the canonical Rank field', () => {

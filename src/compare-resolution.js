@@ -215,7 +215,10 @@ export function compareGarageRank(car, subject) {
   }
   const imported = subject?.manualRank ?? car?.raw?.manualRank ?? null;
   const basis = typeof subject?.basis === 'string' ? subject.basis : '';
-  const calculatedWithhold = basis.includes('calculated') || basis.includes('missing_calculated');
+  // Explicit Calculated channel only — Auto bases like auto_saved_build_calculated
+  // must not blank Rank; Collection may still promote a compatible import.
+  const calculatedWithhold = !basis.startsWith('auto_')
+    && (basis.includes('calculated') || basis.includes('missing_calculated'));
   if (calculatedWithhold) {
     return {
       rank: null,
@@ -226,6 +229,7 @@ export function compareGarageRank(car, subject) {
   }
   const autoOrTrackerImport = subject?.source === 'tracker'
     || basis.includes('tracker')
+    || basis.startsWith('auto_')
     || basis === 'auto_unavailable';
   if (autoOrTrackerImport && finiteRank(imported)) {
     return {rank: imported, source: 'imported_manual_rank', label: 'Imported'};
