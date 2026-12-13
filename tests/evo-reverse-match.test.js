@@ -169,3 +169,63 @@ test('complete saved config fixture still builds via shelbyEvoConfiguration help
   assert.equal(config.active_mode, 'evo');
   assert.equal(config.equipped.engine, CAST_IRON_EQUIPPED.engine);
 });
+
+test('release pin mismatch → unsupported incomplete search, not exhaustive none', () => {
+  const bundle = shelbyBundle();
+  const gold = goldParts();
+  const result = reverseMatchEvoEquipment({
+    provider: 'asec',
+    bundle,
+    target: MANUAL_SHELBY,
+    standardParts: gold,
+    expectedGoldMaxParts: gold,
+    referenceSelection: {
+      provider: 'asec',
+      mode: 'asec_only',
+      car_id: SHELBY_ID,
+      version: 'fixture-t0',
+      release_id: '999-missing',
+    },
+    options: {useCache: false},
+  });
+  assert.equal(result.classification, REVERSE_MATCH_CLASS.unsupported);
+  assert.equal(result.reason, 'search_unavailable_or_incomplete');
+  assert.equal(result.evaluated, 0);
+  assert.equal(result.exhaustive, false);
+});
+
+test('approximate classification when within approx but not exact tolerance', () => {
+  const bundle = shelbyBundle();
+  const gold = goldParts();
+  const known = evaluateProductionEvo({
+    referenceBundle: bundle,
+    referenceSelection: {
+      provider: 'asec', mode: 'asec_only', car_id: SHELBY_ID, version: 'fixture-t0',
+    },
+    standardParts: gold,
+    expectedGoldMaxParts: gold,
+    equipped: CAST_IRON_EQUIPPED,
+  });
+  assert.equal(known.available, true);
+  const target = {
+    rank: known.tuned.rank + 1, // within approx rank tol (±2), outside exact
+    top_speed_mph: Math.round(known.tuned.topSpeed * 0.621371 * 10) / 10,
+    acceleration: known.tuned.acceleration,
+    handling: known.tuned.handling,
+    nitro: known.tuned.nitro,
+  };
+  const result = reverseMatchEvoEquipment({
+    provider: 'asec',
+    bundle,
+    target,
+    standardParts: gold,
+    expectedGoldMaxParts: gold,
+    referenceSelection: {
+      provider: 'asec', mode: 'asec_only', car_id: SHELBY_ID, version: 'fixture-t0',
+    },
+    options: {useCache: false},
+  });
+  assert.equal(result.classification, REVERSE_MATCH_CLASS.approximate);
+  assert.ok(result.candidates.length >= 1);
+  assert.equal(result.exhaustive, true);
+});

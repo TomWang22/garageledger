@@ -4,6 +4,7 @@
  */
 import {expect, test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createServer} from 'vite';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
@@ -18,6 +19,17 @@ import {
 const CAR = 'ford-shelby-gt350r';
 const DISPLAY = 'Ford Shelby GT350R';
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const SCREENSHOTS = process.env.GL_PR76_SCREENSHOTS || '';
+
+async function capture(page, name) {
+  if (!SCREENSHOTS) return;
+  await mkdir(SCREENSHOTS, {recursive: true});
+  await page.screenshot({
+    path: join(SCREENSHOTS, `${name}.png`),
+    fullPage: true,
+    animations: 'disabled',
+  });
+}
 
 function shelbyFourStarReference() {
   return {
@@ -160,12 +172,54 @@ test('disposable: assisted reconstruction suggests 6 Shelby matches; apply keeps
     await expect(assist).toContainText(/Lightweight DT/i);
     await expect(assist).toContainText(/Heavyweight Reduction/i);
 
+    await expect(assist.locator('[data-provider="asec"]')).toContainText(/exhaustive/i);
+    await expect(assist.locator('[data-provider="asec"]')).toContainText(/light/i);
+    await capture(page, '01-assist-six-candidates');
+
+    // Stale rejection: switch performance source context invalidates suggestions.
+    await dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Imported/i}).click();
+    await expect(assist).toContainText(/stale/i);
+    await dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Manual/i}).click();
+    await assist.getByRole('button', {name: /Find matching equipment/i}).click();
+    await expect(assist.locator('[data-provider="asec"]')).toContainText(/Multiple matching candidates/i, {timeout: 30_000});
+
+    // Applying A9Garage suggestion while ASEC is selected must not auto-switch provider.
+    await assist.locator('[data-provider="a9garage"]').getByRole('button', {name: /Apply this equipment to draft/i}).first().click();
+    await expect(dialog).toContainText(/Select the A9Garage reference explicitly/i);
+    await expect(dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/})).toBeChecked();
+
     await assist.locator('[data-provider="asec"]').getByRole('button', {name: /Apply this equipment to draft/i}).first().click();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_light');
     // Manual source remains selected; applying equipment must not switch to Calculated.
     await expect(dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Manual/i})).toBeChecked();
     await expect(dialog.getByRole('region', {name: /Manual performance/i})).toContainText(/3,?048/);
     await expect(dialog).toContainText(/Performance source remains manual/i);
+    await capture(page, '02-applied-manual-preserved');
+
+    // Save → PostgreSQL → reload preserves accepted equipment; Manual source preserved.
+    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
+    await expect(dialog.getByRole('group', {name: 'Confirm save'})).toBeVisible();
+    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
+    await expect(dialog).toBeHidden();
+
+    await page.goto(`${url}/app/settings`, {waitUntil: 'domcontentloaded'});
+    await page.getByRole('button', {name: 'Connect / inspect'}).click();
+    const savePg = page.getByRole('button', {name: 'Save to PostgreSQL'});
+    await expect(savePg).toBeEnabled({timeout: 15_000});
+    page.once('dialog', (d) => d.accept());
+    await savePg.click();
+    await expect(page.locator('.save-chip')).toHaveText('Saved', {timeout: 30_000});
+
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+    await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
+    await card.getByRole('button', {name: 'Edit', exact: true}).click();
+    const again = page.getByRole('dialog');
+    await expect(again.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Manual/i})).toBeChecked();
+    await expect(again.getByLabel('Engine equipped')).toHaveValue('engine_light');
+    await expect(again.getByRole('region', {name: /Manual performance/i})).toContainText(/3,?048/);
+    await capture(page, '03-reload-equipment-manual');
+    await again.getByRole('button', {name: 'Cancel', exact: true}).click();
 
     expect(pageErrors).toEqual([]);
   } finally {
