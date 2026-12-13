@@ -12,6 +12,7 @@ export const GARAGE_RANK_SOURCE_LABELS = Object.freeze({
   manual_performance: 'Manual',
   saved_build_calculated: 'Calculated',
   saved_build_estimated: 'Calculated',
+  saved_build_evo_calculated: 'EVO calculated',
   installed_calculation: 'Installed calc',
   exact_reference_endpoint: 'Exact reference',
   reference_estimate: 'Estimate',
@@ -46,6 +47,8 @@ function sourceFromResolution(resolution) {
       return 'saved_build_estimated';
     case 'saved_build_calculated':
       return 'saved_build_calculated';
+    case 'saved_build_evo_calculated':
+      return 'saved_build_evo_calculated';
     case 'manual':
       return 'manual_performance';
     case 'reference_endpoint':

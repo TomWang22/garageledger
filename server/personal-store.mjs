@@ -183,8 +183,9 @@ export function planNormalizedWrite(ownerKey, state) {
     const carId = car.raw?.carId || null;
     const knownKeys = new Set([
       'raw', 'revision', 'current', 'status', 'history', 'class', 'maxStars', 'build',
-      'parts', 'evoParts', 'active', 'quickCandidate', 'importCandidate', 'acquisitionCandidate',
-      'displayCapture', 'onboarding', 'legacyModes', 'identityConflict', 'identityProvisional',
+      'parts', 'evoParts', 'evo_configuration', 'active', 'quickCandidate', 'importCandidate',
+      'acquisitionCandidate', 'displayCapture', 'onboarding', 'legacyModes', 'identityConflict',
+      'identityProvisional',
     ]);
     const legacy = {};
     for (const [k, v] of Object.entries(car)) {
@@ -199,6 +200,10 @@ export function planNormalizedWrite(ownerKey, state) {
     if (car.onboarding) legacy.onboarding = car.onboarding;
     if (car.legacyModes) legacy.legacyModes = car.legacyModes;
     if (car.displayCapture) legacy.displayCapture = car.displayCapture;
+    // Stage C: personal EVO pointers (not full catalog). Restored via legacy_payload spread.
+    if (Object.prototype.hasOwnProperty.call(car, 'evo_configuration')) {
+      legacy.evo_configuration = car.evo_configuration;
+    }
 
     const revisions = [];
     // Historical entries first (older → newer), then active tip.
