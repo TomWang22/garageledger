@@ -19,6 +19,7 @@ import {
   evoSurfaceEnabled,
 } from './evo-product-gate.js';
 import {getEvoVehicleRow} from './evo-reference-index.js';
+import {EVO_RELEASE_UNAVAILABLE} from './evo-catalog-release.js';
 import {
   equippedForEvaluator,
   isEvoConfigurationIncomplete,
@@ -110,6 +111,7 @@ export function resolveSavedBuild(car, catalog = {}, {
   estimateEnabled = false,
   allowEvoProduction = false,
   evoReferenceBundle = null,
+  evoReferenceReason = null,
   expectedGoldMaxParts = null,
 } = {}) {
   const carId = car?.raw?.carId;
@@ -124,6 +126,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     enabled ? 'est1' : 'est0',
     allowEvo ? 'evo1' : 'evo0',
     evoReferenceBundle?.acquisition?.acquired_at ?? evoReferenceBundle?.provider ?? 'nobundle',
+    evoReferenceBundle?.acquisition?.release_id ?? evoReferenceReason ?? '',
   ].join('|');
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -166,6 +169,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     const evoResult = resolveActiveEvoSavedBuild(car, {
       evoConfig,
       evoReferenceBundle,
+      evoReferenceReason,
       expectedGoldMaxParts: expectedGoldMaxParts ?? maxPartsFromReference(reference),
       enabled,
       reference,
@@ -282,14 +286,34 @@ export function evoActiveOnCar(car) {
   return car?.evo_configuration?.active_mode === 'evo';
 }
 
+function releaseKey(value) {
+  return value == null || value === '' ? null : String(value);
+}
+
 /**
  * Reference bundle for the car's saved provider selection. Never guesses a
- * provider and never merges ASEC / A9Garage bundles.
+ * provider, never merges ASEC / A9Garage bundles, and never substitutes a
+ * different catalog release for the one the selection pins (`reason` explains
+ * why the bundle is withheld).
  */
+export function evoReferenceForCar(car, lookup = getEvoVehicleRow) {
+  const selection = car?.evo_configuration?.reference_selection;
+  const provider = selection?.provider;
+  if (provider !== 'asec' && provider !== 'a9garage') return {bundle: null, reason: null};
+  const row = lookup(car?.raw?.carId);
+  const withheld = row?.unavailable?.[provider];
+  if (withheld) return {bundle: null, reason: withheld.reason ?? EVO_RELEASE_UNAVAILABLE};
+  const bundle = row?.bundles?.[provider] ?? null;
+  if (!bundle) return {bundle: null, reason: null};
+  const pinned = releaseKey(selection.release_id);
+  if (pinned && pinned !== releaseKey(bundle.acquisition?.release_id)) {
+    return {bundle: null, reason: EVO_RELEASE_UNAVAILABLE};
+  }
+  return {bundle, reason: null};
+}
+
 export function evoReferenceBundleForCar(car, lookup = getEvoVehicleRow) {
-  const provider = car?.evo_configuration?.reference_selection?.provider;
-  if (provider !== 'asec' && provider !== 'a9garage') return null;
-  return lookup(car?.raw?.carId)?.bundles?.[provider] ?? null;
+  return evoReferenceForCar(car, lookup).bundle;
 }
 
 /**
@@ -312,16 +336,19 @@ export function resolveSavedBuildForWorkspace(car, catalog = {}, {
   if (!evoActiveOnCar(car) || !evoSurfaceEnabled(surface, gate)) {
     return resolveSavedBuild(car, catalog, {estimateEnabled: enabled});
   }
+  const evoReference = evoReferenceForCar(car);
   return resolveSavedBuild(car, catalog, {
     estimateEnabled: enabled,
     allowEvoProduction: true,
-    evoReferenceBundle: evoReferenceBundleForCar(car),
+    evoReferenceBundle: evoReference.bundle,
+    evoReferenceReason: evoReference.reason,
   });
 }
 
 function resolveActiveEvoSavedBuild(car, {
   evoConfig,
   evoReferenceBundle,
+  evoReferenceReason,
   expectedGoldMaxParts,
   enabled,
   reference,
@@ -331,7 +358,7 @@ function resolveActiveEvoSavedBuild(car, {
     unsupportedReasons.push('evo_configuration_incomplete');
   }
   if (!evoReferenceBundle) {
-    unsupportedReasons.push('evo_reference_missing');
+    unsupportedReasons.push(evoReferenceReason ?? 'evo_reference_missing');
   }
 
   const production = unsupportedReasons.length
