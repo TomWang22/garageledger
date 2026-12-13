@@ -65,15 +65,18 @@
 **PR theme:** Config model + `src` evaluator.  
 **Must not ship:** Collection Auto EVO ranks for incomplete configs; full editor.
 
-- [ ] **B1.** TDD personal model distinguishing: catalog capability, imported flag, unlock, owned components, equipped components, active Standard vs EVO, unknown/incomplete.
-- [ ] **B2.** Preserve `raw.evo` + legacy `evoParts`; no silent free-text → catalog id mapping; unknown ownership ≠ unowned; stock selectable and distinct from unknown.
-- [ ] **B3.** Require compatible gold-max standard configuration for calculable EVO; reconciliation action when flag set but gold-max parts missing — no auto-install-all.
-- [ ] **B4.** Promote evaluator to `src/` (API compatible with research); keep ordinary EIP/rank engines separate.
-- [ ] **B5.** Mandatory tests: Shelby Cast Iron + Heavyweight DT → 2698 / Heavy / 51.97; reject 2898 / 58.97; recorded upstream cases from #62; missing slot withhold; out_of_range modes; side-stat skip (C11 steer).
-- [ ] **B6.** Gate A9-only cars behind policy flag default off.
-- [ ] **B7.** Integration: disposable schema round-trip of new personal fields without touching tw5126.
+- [x] **B1.** TDD personal model distinguishing: catalog capability, imported flag, unlock, owned components, equipped components, active Standard vs EVO, unknown/incomplete.
+- [x] **B2.** Preserve `raw.evo` + legacy `evoParts`; no silent free-text → catalog id mapping; unknown ownership ≠ unowned; stock selectable and distinct from unknown.
+- [x] **B3.** Require compatible gold-max standard configuration for calculable EVO; reconciliation action when flag set but gold-max parts missing — no auto-install-all.
+- [x] **B4.** Promote evaluator to `src/` (API compatible with research); keep ordinary EIP/rank engines separate.
+- [x] **B5.** Mandatory tests: Shelby Cast Iron + Heavyweight DT → 2698 / Heavy / 51.97; reject 2898 / 58.97; recorded upstream cases from #62; missing slot withhold; out_of_range modes; side-stat skip (C11 steer).
+- [x] **B6.** Gate A9-only cars behind per-vehicle policy default gated (not blanket enable).
+- [x] **B7.** Integration: disposable schema round-trip of new personal fields without touching tw5126.
 
 **Exit:** Evaluator + model green; still no misleading Collection numbers.
+
+**Stage B modules:** `src/evo-configuration.js`, `src/evo-evaluate-core.js`, `src/evo-evaluate.js`, reference selection/policy extensions in `src/evo-reference.js`  
+**Architecture note:** `docs/superpowers/specs/2026-12-13-evo-catalog-publication-architecture.md`
 
 ---
 
