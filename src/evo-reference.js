@@ -515,11 +515,252 @@ export function compareSourceBundles(asecVehicle, a9Vehicle) {
     if (note.car_id === asecVehicle.car_id) reasons.push(`named_split:${note.issue}`);
   }
 
+  const encodingOnly = primaryAligned && !identical
+    ? summarizeEncodingOnlyDifferences(asecVehicle, a9Vehicle)
+    : null;
+
   return {
     status: identical ? 'identical' : primaryAligned ? 'primary_aligned' : 'incompatible',
     primary_aligned: primaryAligned,
     identical,
+    semantic_primary_compatible: primaryAligned === true,
+    encoding_only_differences: encodingOnly,
     reasons,
+  };
+}
+
+/**
+ * Encoding-only difference classes observed on primary-aligned cars.
+ * These do not change primary-bar fingerprints; full bundles stay separate.
+ */
+export const ENCODING_ONLY_DIFFERENCE_KINDS = Object.freeze([
+  'nested_nitro',
+  'drivetrain_curve',
+  'air_buff',
+  'auxiliary_leaf',
+  'stock_accelTableMph',
+  'unsupported_fold',
+]);
+
+function summarizeEncodingOnlyDifferences(asecVehicle, a9Vehicle) {
+  const kinds = new Set();
+  if (!equal(asecVehicle.stock?.accelTableMph, a9Vehicle.stock?.accelTableMph)) {
+    kinds.add('stock_accelTableMph');
+  }
+  for (const category of EVO_SOURCE_CATEGORIES) {
+    for (const aPart of asecVehicle.parts?.[category] ?? []) {
+      const bPart = (a9Vehicle.parts?.[category] ?? []).find((part) => part.id === aPart.id);
+      if (!bPart) continue;
+      const aKeys = new Set(Object.keys(aPart.effects ?? {}));
+      const bKeys = new Set(Object.keys(bPart.effects ?? {}));
+      for (const key of new Set([...aKeys, ...bKeys])) {
+        const aVal = aPart.effects?.[key];
+        const bVal = bPart.effects?.[key];
+        if (equal(aVal, bVal)) continue;
+        const kind = classifyEffectKey(key);
+        if (kind === 'primary') {
+          kinds.add('unexpected_primary_divergence');
+        } else if (kind === 'nested_nitro') kinds.add('nested_nitro');
+        else if (kind === 'drivetrain_curve') kinds.add('drivetrain_curve');
+        else if (kind === 'air_buff') kinds.add('air_buff');
+        else if (kind === 'unsupported_fold') kinds.add('unsupported_fold');
+        else kinds.add('auxiliary_leaf');
+      }
+    }
+  }
+  return {
+    kinds: [...kinds].sort(),
+    note: 'Primary bars align; keep full ASEC/A9 encodings separate and require explicit provider selection',
+  };
+}
+
+/**
+ * Per-vehicle A9-only reference policy. Default gated — not a blanket flag.
+ * ASEC absence is not treated as definitive ineligibility; raw.evo is not proof.
+ */
+export const A9_ONLY_REFERENCE_POLICIES = Object.freeze({
+  'mclaren-p1': {
+    car_id: 'mclaren-p1',
+    status: 'gated',
+    a9_catalog_retained: true,
+    positive_evidence: [
+      'Full A9 Lab evo_data catalog with 29 parts and archetypes',
+      'Published presets residual 0 vs Lab compute on primary bars (research #62)',
+    ],
+    blocking: [
+      'ASEC {id}_evo.json absent (not definitive ineligibility alone)',
+      'Cohort evo_supported false',
+      'Personal raw.evo is not eligibility proof',
+      'No operator vehicle-specific baseline reconciliation yet',
+    ],
+    allow_reference_selection: false,
+  },
+  'porsche-911-carrera-rs-3-8': {
+    car_id: 'porsche-911-carrera-rs-3-8',
+    status: 'gated',
+    a9_catalog_retained: true,
+    positive_evidence: [
+      'Full A9 Lab evo_data catalog with 29 parts and archetypes',
+      'Published max_rank preset 2939 equals recorded personal manualRank 2939 (headline only)',
+      'Preset primary-bar residual 0 vs Lab compute (research #62)',
+    ],
+    blocking: [
+      'ASEC {id}_evo.json absent (not definitive ineligibility alone)',
+      'Cohort evo_supported false',
+      'manualRank/raw.evo are not equipped-part or eligibility proof',
+      'No operator vehicle-specific baseline reconciliation yet',
+    ],
+    allow_reference_selection: false,
+  },
+  'mercedes-benz-c11': {
+    car_id: 'mercedes-benz-c11',
+    status: 'gated',
+    a9_catalog_retained: true,
+    positive_evidence: [
+      'Full A9 Lab evo_data catalog with 29 parts and archetypes',
+      'Steer leaf skip preserves rank 4956 (research #62)',
+    ],
+    blocking: [
+      'ASEC {id}_evo.json absent (not definitive ineligibility alone)',
+      'Cohort evo_supported false',
+      'Not in personal EVO cohort',
+      'No operator vehicle-specific baseline reconciliation yet',
+    ],
+    allow_reference_selection: false,
+  },
+});
+
+export function getA9OnlyReferencePolicy(carId) {
+  return A9_ONLY_REFERENCE_POLICIES[carId] ?? null;
+}
+
+/**
+ * Explicit vehicle-specific EVO reference selection — independent of
+ * calculated/imported/manual and of Standard/EVO active mode.
+ * Never silently overrides merged_strict or auto-switches providers.
+ */
+export function createEvoReferenceSelection({
+  carId,
+  provider,
+  mode = 'explicit',
+  releaseId = null,
+  version = null,
+  asecId = null,
+  semanticPrimaryCompatible = false,
+} = {}) {
+  if (typeof carId !== 'string' || !carId) throw new Error('carId required');
+  if (provider !== 'asec' && provider !== 'a9garage') {
+    throw new Error('provider must be asec or a9garage');
+  }
+  switch (mode) {
+    case 'explicit':
+    case 'asec_only':
+    case 'a9_only':
+    case 'merged_strict':
+      break;
+    default: {
+      const unsupported = mode;
+      throw new Error(`unsupported reference selection mode: ${unsupported}`);
+    }
+  }
+  const a9Policy = getA9OnlyReferencePolicy(carId);
+  // Per-vehicle gate applies to every selection mode/provider until operator enables it.
+  if (a9Policy && a9Policy.allow_reference_selection !== true) {
+    return {
+      ok: false,
+      reason: 'a9_only_vehicle_policy_gated',
+      policy: a9Policy,
+      selection: null,
+    };
+  }
+  return {
+    ok: true,
+    reason: null,
+    policy: a9Policy,
+    selection: {
+      schema: EVO_REFERENCE_SCHEMA_VERSION,
+      car_id: carId,
+      asec_id: asecId,
+      provider,
+      mode,
+      release_id: releaseId,
+      version,
+      semantic_primary_compatible: semanticPrimaryCompatible === true,
+      selected_at: new Date().toISOString(),
+      note: 'Independent of performance-source and Standard/EVO active mode',
+    },
+  };
+}
+
+/**
+ * Resolve a persisted selection against a Stage A vehicle row.
+ * Does not fabricate hybrids; does not auto-switch providers.
+ */
+export function resolveSelectedEvoReference(vehicleRow, selection) {
+  if (!selection?.provider) {
+    return {status: 'missing_selection', bundle: null, compatibility: vehicleRow?.compatibility ?? null};
+  }
+  const carId = vehicleRow?.car_id ?? selection.car_id;
+  const a9Policy = getA9OnlyReferencePolicy(carId);
+  if (a9Policy && a9Policy.allow_reference_selection !== true) {
+    return {
+      status: 'a9_only_vehicle_policy_gated',
+      bundle: null,
+      retained_a9_catalog: vehicleRow?.bundles?.a9garage ?? null,
+      policy: a9Policy,
+      compatibility: vehicleRow?.compatibility ?? null,
+      note: 'A9 catalog retained for investigation; selection not enabled for any mode',
+    };
+  }
+  const mode = selection.mode === 'merged_strict' ? 'merged_strict'
+    : selection.provider === 'asec' ? 'asec_only'
+      : 'a9_only';
+  if (selection.mode === 'merged_strict') {
+    const resolved = resolveEvoBundle(vehicleRow, 'merged_strict');
+    if (resolved.status !== 'ok') {
+      return {
+        status: 'merged_strict_unavailable',
+        bundle: null,
+        compatibility: vehicleRow?.compatibility ?? null,
+        note: 'merged_strict not silently overridden; choose asec_only or a9_only explicitly',
+      };
+    }
+    if (selection.provider && resolved.bundle?.provider !== selection.provider) {
+      return {
+        status: 'provider_mismatch',
+        bundle: null,
+        compatibility: vehicleRow?.compatibility ?? null,
+        note: 'merged_strict resolved encoding does not match requested provider; do not auto-switch',
+      };
+    }
+    return {
+      status: 'ok',
+      bundle: resolved.bundle,
+      compatibility: vehicleRow?.compatibility ?? null,
+      mode: 'merged_strict',
+    };
+  }
+  const resolved = resolveEvoBundle(vehicleRow, mode);
+  if (resolved.status !== 'ok') {
+    return {
+      status: 'unavailable',
+      bundle: null,
+      compatibility: vehicleRow?.compatibility ?? null,
+    };
+  }
+  if (resolved.bundle.provider !== selection.provider) {
+    return {
+      status: 'provider_mismatch',
+      bundle: null,
+      compatibility: vehicleRow?.compatibility ?? null,
+    };
+  }
+  return {
+    status: 'ok',
+    bundle: resolved.bundle,
+    compatibility: vehicleRow?.compatibility ?? null,
+    mode,
+    semantic_primary_compatible: vehicleRow?.compatibility?.semantic_primary_compatible === true,
   };
 }
 
