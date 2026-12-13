@@ -193,7 +193,13 @@ async function main() {
       const equipped = equippedEvoParts(car);
       const goldMax = goldMaxPartsPresent(car);
       const compatibleBaseline = goldMax && (ref?.bundles?.asec != null || ref?.bundles?.a9garage != null);
-      const calculableReference = resolved?.status === 'ok' && compatibleBaseline;
+      // A9-only eligibility gates require operator policy before counting as calculable.
+      const a9OnlyPolicyBlocked = eligibility.unresolved_conflict != null
+        || eligibility.status === 'source_supported_a9_only_catalog_capability_false'
+        || eligibility.status === 'source_supported_a9_only';
+      const calculableReference = resolved?.status === 'ok'
+        && compatibleBaseline
+        && !a9OnlyPolicyBlocked;
       const missingEquipped = !equipped.non_empty;
 
       return {
