@@ -10,8 +10,9 @@ import {
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
-import {formatRank} from './asphalt-format.js';
+import {formatRank, formatStat} from './asphalt-format.js';
 import {evoReasonLabel} from './evo-reasons.js';
+import {REVERSE_MATCH_CLASS} from './evo-reverse-match.js';
 
 const CATEGORY_LABELS = Object.freeze({
   engine: 'Engine',
@@ -527,4 +528,150 @@ export function EvoPerformanceComparisonSection({
 export function a9OnlyGateForCar(carId) {
   const policy = getA9OnlyReferencePolicy(carId);
   return policy && policy.allow_reference_selection !== true ? policy : null;
+}
+
+function classificationLabel(classification) {
+  switch (classification) {
+    case REVERSE_MATCH_CLASS.unique:
+      return 'Unique matching candidate';
+    case REVERSE_MATCH_CLASS.multiple:
+      return 'Multiple matching candidates';
+    case REVERSE_MATCH_CLASS.approximate:
+      return 'Approximate candidate(s)';
+    case REVERSE_MATCH_CLASS.none:
+      return 'No compatible match';
+    case REVERSE_MATCH_CLASS.unsupported:
+      return 'Unsupported or insufficient evidence';
+    default: {
+      const unexpected = /** @type {never} */ (classification);
+      return String(unexpected);
+    }
+  }
+}
+
+function ProviderMatchPanel({
+  provider,
+  result,
+  onAcceptCandidate,
+  acceptDisabled,
+}) {
+  if (!result) return null;
+  const title = provider === 'a9garage' ? 'A9Garage' : 'ASEC';
+  return (
+    <div className="cb-evo-assist-provider" data-provider={provider} data-classification={result.classification}>
+      <h4>{title}</h4>
+      <p role="status">
+        {classificationLabel(result.classification)}
+        {result.reason ? ` · ${result.reason}` : ''}
+        {typeof result.elapsedMs === 'number' ? ` · ${result.elapsedMs} ms` : ''}
+        {result.cached ? ' · cached' : ''}
+        {typeof result.combos === 'number' ? ` · ${result.combos} combos` : ''}
+      </p>
+      {(result.candidates || []).length === 0 ? (
+        <p className="muted">No candidates to apply.</p>
+      ) : (
+        <ul className="cb-evo-assist-candidates">
+          {result.candidates.map((candidate, index) => {
+            const key = EVO_SOURCE_CATEGORIES.map((c) => candidate.equipped?.[c]).join('|') || String(index);
+            return (
+              <li key={key}>
+                <p className="muted">
+                  Suggestion {index + 1}
+                  {candidate.predicted?.archetype ? ` · ${candidate.predicted.archetype}` : ''}
+                  {candidate.predicted?.rank != null ? ` · predicted rank ${formatRank(candidate.predicted.rank)}` : ''}
+                </p>
+                <ul>
+                  {EVO_SOURCE_CATEGORIES.map((category) => (
+                    <li key={category}>
+                      {CATEGORY_LABELS[category] ?? category}: {candidate.names?.[category] ?? candidate.equipped?.[category] ?? '—'}
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted">
+                  Residuals:
+                  {' '}rank {candidate.residuals?.rank ?? '—'}
+                  {' · TS '}{candidate.residuals?.top_speed_mph ?? '—'}
+                  {' · Acc '}{candidate.residuals?.acceleration ?? '—'}
+                  {' · Han '}{candidate.residuals?.handling ?? '—'}
+                  {' · Nit '}{candidate.residuals?.nitro ?? '—'}
+                </p>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={acceptDisabled}
+                  onClick={() => onAcceptCandidate?.(provider, candidate)}
+                >
+                  Apply this equipment to draft
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * On-demand reverse-match suggestions. Never auto-writes. Applying a candidate
+ * fills equipped ids only — ownership and Manual/Imported performance stay put.
+ */
+export function EvoAssistedReconstructionSection({
+  visible,
+  canSearch,
+  searching,
+  results,
+  observed,
+  searchBlockedReason,
+  onSearch,
+  onAcceptCandidate,
+}) {
+  if (!visible) return null;
+  return (
+    <section className="cb-evo-assist" aria-label="Assisted EVO reconstruction">
+      <h3>Assisted EVO reconstruction</h3>
+      <p className="muted">
+        Match displayed Manual or Imported performance against the selected catalog providers.
+        Results are suggestions — not confirmed installed equipment. Ownership is never inferred.
+        Applying a candidate updates the draft equipped selections only; Manual performance and
+        Calculated source stay unchanged until you choose them explicitly.
+      </p>
+      {observed ? (
+        <p className="muted">
+          Target: rank {formatRank(observed.rank) ?? '—'}
+          {' · TS '}{formatStat('top_speed_mph', observed.top_speed_mph, {unit: true}) ?? '—'}
+          {' · Acc '}{formatStat('acceleration', observed.acceleration) ?? '—'}
+          {' · Han '}{formatStat('handling', observed.handling) ?? '—'}
+          {' · Nit '}{formatStat('nitro', observed.nitro) ?? '—'}
+        </p>
+      ) : (
+        <p className="muted">No Manual or Imported performance target available.</p>
+      )}
+      <button
+        type="button"
+        className="btn"
+        disabled={!canSearch || searching || !!searchBlockedReason}
+        onClick={onSearch}
+      >
+        {searching ? 'Searching…' : 'Find matching equipment (on demand)'}
+      </button>
+      {searchBlockedReason ? <p className="muted">{searchBlockedReason}</p> : null}
+      {results ? (
+        <div className="cb-evo-assist-results">
+          <ProviderMatchPanel
+            provider="asec"
+            result={results.asec}
+            onAcceptCandidate={onAcceptCandidate}
+            acceptDisabled={searching}
+          />
+          <ProviderMatchPanel
+            provider="a9garage"
+            result={results.a9garage}
+            onAcceptCandidate={onAcceptCandidate}
+            acceptDisabled={searching}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
 }
