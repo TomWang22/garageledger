@@ -42,7 +42,6 @@ test('taxonomy recognizes every PR #58 Auto source and never marks them verified
     'reference_endpoint',
     'reference_estimate',
     'tracker',
-    'unavailable',
   ]) {
     assert.ok(COLLECTION_PERFORMANCE_SOURCES.includes(source), source);
     const classified = classifyCollectionPerformanceSource(source);
@@ -52,6 +51,8 @@ test('taxonomy recognizes every PR #58 Auto source and never marks them verified
   }
   assert.equal(classifyCollectionPerformanceSource('verified').independentlyVerified, true);
   assert.equal(collectionSourceIsUnverified('verified'), false);
+  assert.equal(collectionSourceIsUnverified('unavailable'), false);
+  assert.equal(collectionSourceIsUnverified('reference_stock'), false);
 });
 
 test('unknown and explicit-reference sources classify as unavailable without throwing', () => {

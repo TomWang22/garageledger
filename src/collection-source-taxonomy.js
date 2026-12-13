@@ -139,10 +139,16 @@ function pack(category, source, {
   };
 }
 
-/** True when Collection should disclose the row as unverified. */
+/**
+ * True when Collection should show the Unverified disclosure chip.
+ * Unavailable / explicit Stock·Gold-max references stay quiet; verified stays verified.
+ * All calculated, estimated, manual, mixed, and tracker channels disclose as unverified.
+ */
 export function collectionSourceIsUnverified(source) {
   const classified = classifyCollectionPerformanceSource(source);
-  if (!classified.independentlyVerified) return true;
+  if (classified.independentlyVerified) return false;
+  if (classified.category === 'unavailable') return false;
+  if (EXPLICIT_REFERENCE.has(classified.source || '')) return false;
   return UNVERIFIED.has(classified.category);
 }
 
