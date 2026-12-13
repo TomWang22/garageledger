@@ -366,6 +366,13 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);font-weight:700;letter-spacing:.02em;
   color:var(--gl-positive);background:color-mix(in srgb,var(--gl-positive) 10%,var(--gl-surface));white-space:nowrap
 }
+.vehicle-evo-mode{
+  display:inline-flex;align-items:center;border:1px solid var(--gl-border);border-radius:999px;
+  padding:0 6px;line-height:1.45;font-size:var(--gl-font-xs);letter-spacing:.02em;
+  color:var(--gl-muted);background:#1a2434;white-space:nowrap
+}
+.vehicle-evo-mode[data-evo-mode="evo"]{border-color:#e07ad8;color:#f0b3ea;font-weight:700}
+.vehicle-evo-mode[data-evo-calculable="false"]{border-style:dashed}
 .vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
 .vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}
 .stat-display{
@@ -952,6 +959,7 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 [data-segment="reference_endpoint"]{background:var(--gl-info)}
 [data-segment="saved_build_calculated"]{background:#4db8d8}
 [data-segment="saved_build_estimated"]{background:repeating-linear-gradient(135deg,#5ec8e8 0 3px,#2a6a7a 3px 6px)}
+[data-segment="saved_build_evo_calculated"]{background:#e07ad8}
 [data-segment="manual"]{background:#d4a574}
 [data-segment="mixed"]{background:#8a9bb0}
 [data-segment="tracker"]{background:#b49cff}

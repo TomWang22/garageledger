@@ -37,6 +37,37 @@ test('Collection page composes the EVO toggle after incoming filters and before 
   assert.match(page, /sortCollectionCars\(\s*evoFilteredCars,/);
 });
 
+test('active configuration indicator distinguishes Standard and EVO Tuned from the import flag', async () => {
+  const {evoActiveIndicator} = await loadEvoModule();
+  assert.equal(typeof evoActiveIndicator, 'function');
+  assert.equal(evoActiveIndicator({raw: {evo: true}}), null);
+  assert.equal(evoActiveIndicator(null), null);
+  const standard = evoActiveIndicator({raw: {evo: true}, evo_configuration: {active_mode: 'standard'}});
+  assert.equal(standard.mode, 'standard');
+  assert.equal(standard.label, 'Standard');
+  const tuned = evoActiveIndicator({
+    raw: {evo: true},
+    evo_configuration: {active_mode: 'evo', reference_selection: {provider: 'asec'}},
+  }, {savedBuild: {evo: {active: true, available: true}}});
+  assert.equal(tuned.mode, 'evo');
+  assert.equal(tuned.label, 'EVO Tuned');
+  assert.equal(tuned.calculable, true);
+  const withheld = evoActiveIndicator({evo_configuration: {active_mode: 'evo'}}, {
+    savedBuild: {evo: {active: true, available: false, reason: 'missing_selection'}},
+  });
+  assert.equal(withheld.calculable, false);
+  assert.match(withheld.title, /One or more EVO components not recorded/);
+});
+
+test('vehicle cards and table show the active configuration indicator', () => {
+  const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
+  const table = fs.readFileSync(new URL('../src/CollectionTable.jsx', import.meta.url), 'utf8');
+  for (const source of [card, table]) {
+    assert.match(source, /evoActiveIndicator\(/);
+    assert.match(source, /data-evo-mode/);
+  }
+});
+
 test('vehicle cards disclose recorded EVO as imported, not confirmed', () => {
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   assert.match(card, /evoRecordedInstalled\(car\)/);

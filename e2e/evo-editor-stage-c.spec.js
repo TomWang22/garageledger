@@ -3,7 +3,7 @@
  *
  * Synthetic fixtures only. The 5★ / 8-EIP package is a disposable gold-max math
  * fixture — not the operator's real 4★ Shelby garage configuration.
- * Do not publish catalogs. Collection Auto EVO stays gated.
+ * Do not publish catalogs. Cross-workspace surfaces are covered by evo-stage-d.spec.js.
  */
 import {expect, test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
@@ -210,11 +210,11 @@ async function expectPerformanceSummary(dialog) {
   await expect(compare).not.toContainText('topSpeed.ground');
 }
 
-test('product gate keeps Collection Auto EVO off', () => {
-  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(false);
-  expect(EVO_PRODUCT_GATE.compare).toBe(false);
-  expect(EVO_PRODUCT_GATE.investment).toBe(false);
-  expect(EVO_PRODUCT_GATE.homeAnalytics).toBe(false);
+test('Stage D activates the cross-workspace EVO gates', () => {
+  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(true);
+  expect(EVO_PRODUCT_GATE.compare).toBe(true);
+  expect(EVO_PRODUCT_GATE.investment).toBe(true);
+  expect(EVO_PRODUCT_GATE.homeAnalytics).toBe(true);
 });
 
 test.use({viewport: {width: 1440, height: 1100}, trace: 'off'});
@@ -302,7 +302,7 @@ test('authenticated disposable PG: save, reload, switch, cancel, navigation', as
   test.skip(!process.env.GL_DB_PASSWORD || Number(process.env.GL_DB_PORT) !== 5556,
     'Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
   test.setTimeout(180_000);
-  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(false);
+  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(true);
 
   const db = await createIsolatedSchema();
   let api;

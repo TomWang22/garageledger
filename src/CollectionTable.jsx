@@ -2,7 +2,7 @@ import React from 'react';
 import {referenceSchedule} from './analytics.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {classBadgeProps} from './class-colors.js';
-import {evoRecordedInstalled} from './collection-evo.js';
+import {evoActiveIndicator, evoRecordedInstalled} from './collection-evo.js';
 import {provenanceIncludes} from './confirmation-provenance.js';
 import {goldMaxEpicBlockCode} from './gold-max-config.js';
 import {scheduleMaxParts} from './schedule-parts.js';
@@ -46,6 +46,7 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             const badge = classBadgeProps(displayClass);
             const ref = catalog?.[carId];
             const p = resolveBlueprintProgression(car, ref?.raw?.blueprint_schedule);
+            const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
             return (
               <tr key={carId} data-car-id={carId}>
                 <th scope="row">
@@ -62,7 +63,11 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
                 <td>{upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—'}</td>
                 <td>{standardCompletion(car.parts, ref) ?? '—'}</td>
-                <td>{evoRecordedInstalled(car) ? 'Installed (import)' : car.raw.evo === false ? 'Not installed (import)' : '—'}</td>
+                <td>{evoRecordedInstalled(car) ? 'Installed (import)' : car.raw.evo === false ? 'Not installed (import)' : '—'}
+                  {activeConfig ? (
+                    <small className="vehicle-evo-mode" data-evo-mode={activeConfig.mode} title={activeConfig.title}>{activeConfig.label}</small>
+                  ) : null}
+                </td>
                 <td>{resolution.label}
                   {provenanceIncludes(resolution.provenance, 'unverified') && <small>Unverified</small>}
                   {resolution.source === 'tracker' && resolution.staleTracker && <small>Stale tracker</small>}
