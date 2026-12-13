@@ -12,8 +12,6 @@ import {
 const API = 'http://127.0.0.1:8787';
 const ACCEPT = 'personal-garage-hci-accept';
 const SHOT_DIR = path.join(process.cwd(), 'private/hci-audit-2026-12-10');
-const CANDIDATE_SOURCE_LABEL = /Exact reference endpoint|Installed-configuration calculation|Reference-profile estimate/;
-
 function stockReference(id) {
   return {
     car_id: id,
