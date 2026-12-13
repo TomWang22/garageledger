@@ -1,5 +1,7 @@
 /**
  * Performance source modes + reference-calculated rank screenshots.
+ * Fixture leaves performance_source unset so the first-open chooser is exercised;
+ * Calculated panels appear only after an explicit radio click.
  * Synthetic fixtures only; never writes a real account workspace.
  */
 import {expect, test} from '@playwright/test';
@@ -136,6 +138,14 @@ test('desktop and mobile: calculated rank, imported values, manual entry', async
   await expect(dialog.getByRole('heading', {name: 'Rank Demo GT (synthetic)'})).toBeVisible();
 
   await expect(dialog.getByLabel('Performance source', {exact: true})).toBeVisible();
+  // First open: no silent Calculated — every radio stays unchecked until an explicit choice.
+  for (const name of ['Calculated', 'Imported', 'Manual']) {
+    await expect(dialog.getByRole('radio', {name})).toHaveAttribute('aria-checked', 'false');
+  }
+  await expect(dialog.getByRole('region', {name: 'Build summary'})).toHaveCount(0);
+  await expect(dialog.getByText(/Choose Calculated, Imported, or Manual/i)).toBeVisible();
+
+  await dialog.getByRole('radio', {name: 'Calculated'}).click();
   await expect(dialog.getByRole('radio', {name: 'Calculated'})).toHaveAttribute('aria-checked', 'true');
   const summary = dialog.getByRole('region', {name: 'Build summary'});
   const calculator = dialog.getByRole('region', {name: 'Attribute calculator'});
