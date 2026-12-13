@@ -40,10 +40,12 @@ import {
 } from './custom-build-estimate-pref.js';
 import {
   confirmCustomBuildWithPerformance,
+  editorPerformanceSourceState,
   initialManualText,
   normalizePerformanceMode,
   parseManualPerformanceText,
   performanceDisplayForMode,
+  readExplicitPerformanceSource,
 } from './performance-source.js';
 import {
   calculateReferenceRank,
@@ -168,10 +170,18 @@ export function ConfigurationEditor({
   const [obs] = useState(() => prefillObservationDraft(car, {catalog}));
   const [initialObsText] = useState(() => observationTextFromDraft(obs));
   const [obsText, setObsText] = useState(initialObsText);
-  const [performanceMode, setPerformanceMode] = useState('calculated');
+  const [sourceState] = useState(() => editorPerformanceSourceState(car));
+  const [performanceMode, setPerformanceMode] = useState(() => sourceState.draftMode);
   const [initialManual] = useState(() => initialManualText(car));
   const [manualText, setManualText] = useState(initialManual);
   const [step, setStep] = useState('edit');
+  const savedPerformanceSource = readExplicitPerformanceSource(car);
+  const needsSourceChooser = sourceState.needsChooser;
+  const sourceDraftChosen = performanceMode === 'calculated'
+    || performanceMode === 'imported'
+    || performanceMode === 'manual';
+  const sourceSelectionChanged = sourceDraftChosen
+    && performanceMode !== savedPerformanceSource;
   const [writeChoice, setWriteChoice] = useState(null);
   const [estimateOn, setEstimateOn] = useState(() => estimatePreferenceEnabled(workspaceId, prefStorage));
   const [confirming, setConfirming] = useState(false);
@@ -262,15 +272,28 @@ export function ConfigurationEditor({
     }),
     [eipRows, performanceRows, referenceRank, validation.ok, validation.parts, reference, stars],
   );
-  const modeDisplay = useMemo(() => performanceDisplayForMode(performanceMode, {
-    car,
-    catalog,
-    calculatedRank: referenceRank?.status === 'calculated' ? referenceRank.predicted_rank : null,
-    calculatedDisclosure: referenceRank?.disclosure,
-    calculatedStats: Object.fromEntries(
-      performanceRows.map((row) => [STAT_KEY_BY_ATTRIBUTE[row.attribute], row.build.value]),
-    ),
-  }), [performanceMode, car, catalog, referenceRank, performanceRows]);
+  const modeDisplay = useMemo(() => {
+    if (!sourceDraftChosen) {
+      return Object.freeze({
+        mode: null,
+        label: 'Choose a source',
+        stats: null,
+        rank: null,
+        disclosure: 'Pick Calculated, Imported, or Manual to continue.',
+        editable: false,
+        channel: 'unset',
+      });
+    }
+    return performanceDisplayForMode(performanceMode, {
+      car,
+      catalog,
+      calculatedRank: referenceRank?.status === 'calculated' ? referenceRank.predicted_rank : null,
+      calculatedDisclosure: referenceRank?.disclosure,
+      calculatedStats: Object.fromEntries(
+        performanceRows.map((row) => [STAT_KEY_BY_ATTRIBUTE[row.attribute], row.build.value]),
+      ),
+    });
+  }, [sourceDraftChosen, performanceMode, car, catalog, referenceRank, performanceRows]);
 
   function setEstimatePreference(next) {
     setEstimateOn(writeEstimatePreference(next, workspaceId, prefStorage));
@@ -331,6 +354,10 @@ export function ConfigurationEditor({
 
   function requestSave() {
     setMessage('');
+    if (!sourceDraftChosen) {
+      setMessage('Choose how performance should be shown before saving.');
+      return;
+    }
     if (hasConflicts) {
       setMessage(`Resolve the ${stars ?? '?'}★ conflicts before saving — nothing was removed.`);
       return;
@@ -339,11 +366,12 @@ export function ConfigurationEditor({
       setMessage('Fix the highlighted fields before saving.');
       return;
     }
-    if (!changes.changed && !obsEdited && !(normalizePerformanceMode(performanceMode) === 'manual' && manualEdited)) {
+    const manualDirty = performanceMode === 'manual' && manualEdited;
+    if (!changes.changed && !obsEdited && !manualDirty && !sourceSelectionChanged) {
       setMessage('Nothing changed — no configuration was saved.');
       return;
     }
-    if (normalizePerformanceMode(performanceMode) === 'manual' && !parsedManual.ok) {
+    if (performanceMode === 'manual' && !parsedManual.ok) {
       setMessage('Fix the manual performance fields before saving.');
       return;
     }
@@ -353,6 +381,10 @@ export function ConfigurationEditor({
 
   function save() {
     try {
+      if (!sourceDraftChosen) {
+        setMessage('Choose how performance should be shown before saving.');
+        return;
+      }
       const partsDraft = {
         parts: validation.parts,
         profile: validation.profile,
@@ -369,6 +401,7 @@ export function ConfigurationEditor({
         performanceMode,
         manualValues: parsedManual,
         recordInGameConfirmation: attest,
+        persistPerformanceSource: true,
       });
       const result = writeCandidateAfterSave(written, carId, {catalog, writeCandidate});
       if (onCommit(result.state)) onClose?.();
@@ -384,8 +417,43 @@ export function ConfigurationEditor({
     : undefined);
   const staleSavedObservation = changes.changed && !!car.current;
 
+  const performanceSourcePanel = (
+    <PerformanceSourceSection
+      mode={performanceMode}
+      needsChooser={needsSourceChooser}
+      onChange={(value) => {
+        setPerformanceMode(normalizePerformanceMode(value));
+        setMessage('');
+      }}
+      importedSummary={modeDisplay.disclosure}
+      manualEditor={(
+        <div className="cb-manual-grid" role="group" aria-label="Manual performance">
+          {['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'].map((key) => (
+            <label key={key} className="cb-field">
+              <span className="cb-field-label">{key === 'top_speed_mph' ? 'Top speed (mph)' : key}</span>
+              <input
+                aria-label={`Manual ${key}`}
+                aria-invalid={parsedManual.errors[key] ? true : undefined}
+                inputMode={key === 'rank' ? 'numeric' : 'decimal'}
+                placeholder="unknown"
+                value={manualText[key]}
+                onChange={(event) => {
+                  setManualText((current) => ({...current, [key]: event.target.value}));
+                  edited();
+                }}
+              />
+              {parsedManual.errors[key] ? <small role="alert" className="config-error">{parsedManual.errors[key]}</small> : null}
+            </label>
+          ))}
+          <p className="muted">Blank stays unknown (not zero). Saving stores the numbers you type — no in-game check required.</p>
+        </div>
+      )}
+    />
+  );
+
   const buildPanel = (
     <div className="cb-primary">
+      {performanceSourcePanel}
       <OwnedStarsSection
         stars={stars}
         savedStars={savedStars}
@@ -402,36 +470,6 @@ export function ConfigurationEditor({
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      <PerformanceSourceSection
-        mode={performanceMode}
-        onChange={(value) => {
-          setPerformanceMode(normalizePerformanceMode(value));
-          setMessage('');
-        }}
-        importedSummary={modeDisplay.disclosure}
-        manualEditor={(
-          <div className="cb-manual-grid" role="group" aria-label="Manual performance">
-            {['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'].map((key) => (
-              <label key={key} className="cb-field">
-                <span className="cb-field-label">{key === 'top_speed_mph' ? 'Top speed (mph)' : key}</span>
-                <input
-                  aria-label={`Manual ${key}`}
-                  aria-invalid={parsedManual.errors[key] ? true : undefined}
-                  inputMode={key === 'rank' ? 'numeric' : 'decimal'}
-                  placeholder="unknown"
-                  value={manualText[key]}
-                  onChange={(event) => {
-                    setManualText((current) => ({...current, [key]: event.target.value}));
-                    edited();
-                  }}
-                />
-                {parsedManual.errors[key] ? <small role="alert" className="config-error">{parsedManual.errors[key]}</small> : null}
-              </label>
-            ))}
-            <p className="muted">Blank stays unknown (not zero). Saving stores user-entered manual_performance without in-game confirmation.</p>
-          </div>
-        )}
-      />
       {performanceMode === 'calculated' ? (
         <>
           <BuildSummarySection
@@ -449,41 +487,46 @@ export function ConfigurationEditor({
           />
         </>
       ) : (
-        <>
-          <EipSection
-            rows={eipRows}
-            overall={overall}
-            partErrors={errors}
-            onSetCount={setEpicCount}
-            ownedStars={stars}
-          />
-          <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
-            <h3>{modeDisplay.label} performance</h3>
-            <p className="muted">{modeDisplay.disclosure}</p>
-            <dl className="cb-ref-rank-totals">
-              <div><dt>Rank</dt><dd>{formatRank(modeDisplay.rank) ?? '—'}</dd></div>
-              <div><dt>Top speed</dt><dd>{formatStat('top_speed_mph', modeDisplay.stats?.top_speed_mph, {unit: true}) ?? '—'}</dd></div>
-              <div><dt>Acceleration</dt><dd>{formatStat('acceleration', modeDisplay.stats?.acceleration) ?? '—'}</dd></div>
-              <div><dt>Handling</dt><dd>{formatStat('handling', modeDisplay.stats?.handling) ?? '—'}</dd></div>
-              <div><dt>Nitro</dt><dd>{formatStat('nitro', modeDisplay.stats?.nitro) ?? '—'}</dd></div>
-            </dl>
-            {performanceMode === 'imported' && onOpenImportReview ? (
-              <p className="cb-import-refresh">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose?.();
-                    onOpenImportReview();
-                  }}
-                >
-                  Refresh via Import &amp; Review
-                </button>
-                <span className="muted"> Re-capture with the extension, then apply from Import &amp; Review. Does not overwrite from Calculated.</span>
-              </p>
-            ) : null}
-          </section>
-        </>
+        <EipSection
+          rows={eipRows}
+          overall={overall}
+          partErrors={errors}
+          onSetCount={setEpicCount}
+          ownedStars={stars}
+        />
       )}
+      {performanceMode === 'imported' || performanceMode === 'manual' ? (
+        <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
+          <h3>{modeDisplay.label} performance</h3>
+          <p className="muted">{modeDisplay.disclosure}</p>
+          <dl className="cb-ref-rank-totals">
+            <div><dt>Rank</dt><dd>{formatRank(modeDisplay.rank) ?? '—'}</dd></div>
+            <div><dt>Top speed</dt><dd>{formatStat('top_speed_mph', modeDisplay.stats?.top_speed_mph, {unit: true}) ?? '—'}</dd></div>
+            <div><dt>Acceleration</dt><dd>{formatStat('acceleration', modeDisplay.stats?.acceleration) ?? '—'}</dd></div>
+            <div><dt>Handling</dt><dd>{formatStat('handling', modeDisplay.stats?.handling) ?? '—'}</dd></div>
+            <div><dt>Nitro</dt><dd>{formatStat('nitro', modeDisplay.stats?.nitro) ?? '—'}</dd></div>
+          </dl>
+          {performanceMode === 'imported' && onOpenImportReview ? (
+            <p className="cb-import-refresh">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose?.();
+                  onOpenImportReview();
+                }}
+              >
+                Refresh via Import &amp; Review
+              </button>
+              <span className="muted"> Re-capture with the extension, then apply from Import &amp; Review. Does not overwrite from Calculated.</span>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+      {!sourceDraftChosen ? (
+        <p className="muted" role="status">
+          Choose Calculated, Imported, or Manual to show performance numbers. Stars and upgrades stay editable either way.
+        </p>
+      ) : null}
       <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
       <ObservationsSection
         targets={targets}
@@ -714,7 +757,7 @@ export function ConfigurationEditor({
             onRecord={setRecordObs}
             staleSavedObservation={staleSavedObservation}
             manualChanged={performanceMode === 'manual' && manualEdited}
-            performanceMode={normalizePerformanceMode(performanceMode)}
+            performanceMode={sourceDraftChosen ? normalizePerformanceMode(performanceMode) : 'calculated'}
             calculatorSummary={calculatorSummary}
             remaining={remainingCost}
             allowObservationAttestation={step === 'advanced'}
