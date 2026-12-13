@@ -98,11 +98,14 @@ import {
   setAllEvoComponentsToStock,
   setEvoActiveMode,
   setEvoOwnership,
+  setEvoUnlock,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
 import {equippedForEvaluator} from './evo-configuration.js';
 import {maxPartsFromReference} from './gold-max-config.js';
+import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {resolveSavedBuild} from './saved-build-resolution.js';
+import {formatDelta} from './stat-display.js';
 
 /** Legacy endpoint presets that stay reachable from Advanced configuration. */
 const ADVANCED_PRESET_KINDS = ['selected_profile', 'no_eip'];
@@ -617,14 +620,26 @@ export function ConfigurationEditor({
       <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
       {evoUiEnabled ? (
         <EvoGoldMaxReconciliationSection
-          visible={(car.raw?.evo === true || activeEvoMode) && goldMax.ok !== true}
+          visible={(car.raw?.evo === true || activeEvoMode) && !(goldMax.ok === true && evoDraft?.unlock === 'unlocked')}
           reference={reference}
           parts={draftParts}
+          unlock={evoDraft?.unlock ?? 'unknown'}
+          previewChanges={previewGoldMaxPartChanges(draftParts, goldMax.expected)}
           applyBlockedReason={!goldMax.expected ? 'Catalog gold-max package unavailable for this vehicle.' : null}
-          onApplyDraft={() => {
+          onConfirmGoldMaxAndUnlock={() => {
+            if (goldMax.ok === true) {
+              updateEvo(setEvoUnlock(setEvoActiveMode(evoDraft, 'evo'), 'unlocked'));
+              setMessage('EVO unlock confirmed. Historical import flags were not used as unlock evidence.');
+              return;
+            }
             const result = presetDraft('gold_max', {car: draftCar, reference, profile: draft.profile});
-            if (result.ok) updateDraft(result.draft);
-            else setMessage(result.reason || 'Could not apply Full gold-max draft.');
+            if (!result.ok) {
+              setMessage(result.reason || 'Could not confirm gold-max package.');
+              return;
+            }
+            updateDraft(result.draft);
+            updateEvo(setEvoUnlock(setEvoActiveMode(evoDraft, 'evo'), 'unlocked'));
+            setMessage('Standard gold-max configuration and EVO unlock confirmed. Save to persist.');
           }}
         />
       ) : null}
@@ -722,13 +737,65 @@ export function ConfigurationEditor({
         <section className="cb-performance" aria-label={`${modeDisplay.label} performance`}>
           <h3>{performanceMode === 'imported' ? 'Imported performance (historical)' : `${modeDisplay.label} performance`}</h3>
           <p className="muted">{modeDisplay.disclosure}</p>
-          <dl className="cb-ref-rank-totals">
-            <div><dt>Rank</dt><dd>{formatRank(modeDisplay.rank) ?? '—'}</dd></div>
-            <div><dt>Top speed</dt><dd>{formatStat('top_speed_mph', modeDisplay.stats?.top_speed_mph, {unit: true}) ?? '—'}</dd></div>
-            <div><dt>Acceleration</dt><dd>{formatStat('acceleration', modeDisplay.stats?.acceleration) ?? '—'}</dd></div>
-            <div><dt>Handling</dt><dd>{formatStat('handling', modeDisplay.stats?.handling) ?? '—'}</dd></div>
-            <div><dt>Nitro</dt><dd>{formatStat('nitro', modeDisplay.stats?.nitro) ?? '—'}</dd></div>
-          </dl>
+          {(() => {
+            const displayResolution = {
+              source: performanceMode === 'manual' ? 'manual' : 'tracker',
+              stats: {
+                rank: modeDisplay.rank ?? null,
+                top_speed_mph: modeDisplay.stats?.top_speed_mph ?? null,
+                acceleration: modeDisplay.stats?.acceleration ?? null,
+                handling: modeDisplay.stats?.handling ?? null,
+                nitro: modeDisplay.stats?.nitro ?? null,
+              },
+              savedBuild: evoSavedPreview,
+            };
+            const delta = activeEvoMode
+              ? resolveEvoGoldMaxDeltaPresentation({
+                car: {...draftCar, parts: draftParts, evo_configuration: evoDraft},
+                resolution: displayResolution,
+              })
+              : null;
+            const byKey = delta && !delta.withheld && delta.rows
+              ? Object.fromEntries(delta.rows.map((row) => [row.key, row]))
+              : null;
+            const cell = (key, value, format) => {
+              const formatted = byKey?.[key]?.formatted || (byKey?.[key] ? formatDelta(byKey[key].delta, key) : null);
+              return (
+                <div data-stat={key}>
+                  <dt>{key === 'top_speed_mph' ? 'Top speed' : key === 'rank' ? 'Rank' : key.charAt(0).toUpperCase() + key.slice(1)}</dt>
+                  <dd>
+                    {format(value)}
+                    {formatted ? <small className={`vehicle-delta ${formatted.tone === 'positive' ? 'positive' : formatted.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs="gold-max"> {formatted.text}</small> : null}
+                  </dd>
+                </div>
+              );
+            };
+            return (
+              <>
+                <dl className="cb-ref-rank-totals">
+                  {cell('rank', modeDisplay.rank, (v) => formatRank(v) ?? '—')}
+                  {cell('top_speed_mph', modeDisplay.stats?.top_speed_mph, (v) => formatStat('top_speed_mph', v, {unit: true}) ?? '—')}
+                  {cell('acceleration', modeDisplay.stats?.acceleration, (v) => formatStat('acceleration', v) ?? '—')}
+                  {cell('handling', modeDisplay.stats?.handling, (v) => formatStat('handling', v) ?? '—')}
+                  {cell('nitro', modeDisplay.stats?.nitro, (v) => formatStat('nitro', v) ?? '—')}
+                </dl>
+                {delta && !delta.withheld ? (
+                  <p className="muted" data-evo-delta-note="gold-max">
+                    Changes from original gold-max
+                    {delta.componentsRecorded === false ? ' · component configuration not recorded' : ''}
+                    {' · not EVO calculated'}
+                  </p>
+                ) : null}
+                {delta?.withheld ? (
+                  <p className="muted" role="status">
+                    {delta.reason === 'gold_max_baseline_conflict'
+                      ? 'Gold-max baselines disagree — select a compatible EVO reference before deltas can display.'
+                      : 'Original gold-max reference unavailable — deltas withheld.'}
+                  </p>
+                ) : null}
+              </>
+            );
+          })()}
           {performanceMode === 'imported' && importedChannel ? (
             <p className="muted" role="status">
               Source: {importedChannel.sourceLabel}

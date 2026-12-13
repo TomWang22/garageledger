@@ -15,6 +15,7 @@ import {
   setEquipped,
   setOwnership,
   setReferenceSelection,
+  setUnlock,
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
@@ -119,6 +120,10 @@ export function setEvoActiveMode(draft, mode) {
   return setActiveMode(draft, mode);
 }
 
+export function setEvoUnlock(draft, unlock) {
+  return setUnlock(draft, unlock);
+}
+
 export function evoIncomplete(draft) {
   return isEvoConfigurationIncomplete(draft);
 }
@@ -175,8 +180,8 @@ export function evoEditorReadiness({
       ready: goldMaxOk === true,
       detail: goldMaxOk
         ? 'Standard parts match the catalog gold-max package.'
-        : 'Record the full gold-max standard upgrades (explicit Apply Full gold-max draft).',
-      action: 'Confirm gold-max',
+        : 'Confirm the full compatible gold-max package and EVO unlock (explicit player action).',
+      action: 'Confirm gold-max and unlock',
     },
     {
       id: 'reference',

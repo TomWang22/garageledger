@@ -6,7 +6,8 @@ import {evoActiveIndicator, evoRecordedInstalled} from './collection-evo.js';
 import {provenanceIncludes} from './confirmation-provenance.js';
 import {goldMaxEpicBlockCode} from './gold-max-config.js';
 import {scheduleMaxParts} from './schedule-parts.js';
-import {statRows} from './stat-display.js';
+import {formatDelta, statRows} from './stat-display.js';
+import {resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 
@@ -47,6 +48,11 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             const ref = catalog?.[carId];
             const p = resolveBlueprintProgression(car, ref?.raw?.blueprint_schedule);
             const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
+            const goldMaxDelta = resolveEvoGoldMaxDeltaPresentation({car, resolution, garageRank});
+            const deltaByKey = goldMaxDelta && !goldMaxDelta.withheld && goldMaxDelta.rows
+              ? Object.fromEntries(goldMaxDelta.rows.map((row) => [row.key, row]))
+              : null;
+            const rankDelta = deltaByKey?.rank?.formatted;
             return (
               <tr key={carId} data-car-id={carId}>
                 <th scope="row">
@@ -61,6 +67,11 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 <td data-stat="rank">
                   {garageRank.rank ?? '—'}
                   {garageRank.label ? <small className="muted"> · {garageRank.label}</small> : null}
+                  {rankDelta ? (
+                    <small className={`vehicle-delta ${rankDelta.tone === 'positive' ? 'positive' : rankDelta.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs="gold-max">
+                      {' '}{rankDelta.text}
+                    </small>
+                  ) : null}
                 </td>
                 <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
@@ -75,9 +86,25 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                   {provenanceIncludes(resolution.provenance, 'unverified') && <small>Unverified</small>}
                   {resolution.source === 'tracker' && resolution.staleTracker && <small>Stale tracker</small>}
                   {resolution.disclosure && <small>{resolution.disclosure}</small>}
+                  {goldMaxDelta && !goldMaxDelta.withheld && goldMaxDelta.componentsRecorded === false ? (
+                    <small> · component configuration not recorded</small>
+                  ) : null}
                 </td>
                 {statRows(resolution, {garageRank}).filter(({key}) => key !== 'rank')
-                  .map(stat => <td key={stat.key}>{stat.display}</td>)}
+                  .map((stat) => {
+                    const delta = deltaByKey?.[stat.key];
+                    const formatted = delta?.formatted || (delta ? formatDelta(delta.delta, stat.key) : null);
+                    return (
+                      <td key={stat.key} data-stat={stat.key}>
+                        {stat.display}
+                        {formatted ? (
+                          <small className={`vehicle-delta ${formatted.tone === 'positive' ? 'positive' : formatted.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs="gold-max">
+                            {' '}{formatted.text}
+                          </small>
+                        ) : null}
+                      </td>
+                    );
+                  })}
                 <td><div className="collection-table-actions">
                   <button type="button" onClick={() => onEdit(car)}>Edit</button>
                   <button type="button" aria-pressed={selection.includes(carId)} disabled={p.locked === true}

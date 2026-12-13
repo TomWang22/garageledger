@@ -3,9 +3,12 @@ import {compareValue, modeUsesOppositeBaseline, resolveCompareSide} from './comp
 import {confirmationStatus} from './confirmation-provenance.js';
 import {deltaPlan, formatDelta, statRows} from './stat-display.js';
 import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
+import {
+  comparisonFromCalculatedEvo,
+  resolveEvoGoldMaxDeltaPresentation,
+} from './evo-gold-max-delta.js';
 
 const EVO_SOURCE = 'saved_build_evo_calculated';
-const KMH_PER_MPH = 1.609344;
 
 /**
  * Coarse provenance for Compare cards/rows: calculated EVO vs Standard calculated
@@ -53,38 +56,12 @@ export const COMPARE_PROVENANCE_LABELS = Object.freeze({
   unavailable: 'Unavailable',
 });
 
-function kmhToMph(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.round((value / KMH_PER_MPH) * 100) / 100
-    : null;
-}
-
 /**
- * Original gold-max (EVO reference stock) vs saved EVO Tuned, with signed deltas.
- * Null unless the shared resolver produced a calculable EVO result.
+ * Original gold-max vs displayed/calculated EVO performance, with signed deltas.
+ * Calculated path uses saved.evo; Manual/Imported use compatible stock baseline.
  */
 export function evoTunedComparison(savedBuild) {
-  const evo = savedBuild?.evo;
-  if (evo?.available !== true || !evo.baseline || !evo.tuned) return null;
-  const pairs = [
-    ['rank', evo.baseline.rank, evo.tuned.rank],
-    ['top_speed_mph', kmhToMph(evo.baseline.topSpeed), kmhToMph(evo.tuned.topSpeed)],
-    ['acceleration', evo.baseline.acceleration, evo.tuned.acceleration],
-    ['handling', evo.baseline.handling, evo.tuned.handling],
-    ['nitro', evo.baseline.nitro, evo.tuned.nitro],
-  ];
-  const label = Object.fromEntries(metrics.map(([key, text]) => [key, text]));
-  return {
-    provider: evo.provenance?.provider ?? null,
-    version: evo.provenance?.version ?? null,
-    archetype: evo.tuned.archetype?.id ?? null,
-    rows: pairs.map(([key, goldMax, tuned]) => {
-      const delta = typeof goldMax === 'number' && typeof tuned === 'number'
-        ? Math.round((tuned - goldMax) * 100) / 100
-        : null;
-      return {key, label: label[key] ?? key, goldMax, tuned, delta, formatted: formatDelta(delta, key)};
-    }),
-  };
+  return comparisonFromCalculatedEvo(savedBuild);
 }
 
 export const EVO_DELTA_DISCLOSURE =
@@ -285,10 +262,18 @@ export function compareCardResolution(car, catalog, mode, {
     confirmation: configurationStatus(car, side),
     verification: verificationStatus(source),
     provenanceKind: compareProvenanceKind({source}),
-    evoComparison: source === EVO_SOURCE ? evoTunedComparison(side.savedBuild) : null,
+    evoComparison: null,
     savedBuild: side.savedBuild ?? null,
   };
   resolution.garageRank = compareGarageRank(car, resolution);
+  const presentation = resolveEvoGoldMaxDeltaPresentation({
+    car,
+    resolution,
+    garageRank: resolution.garageRank,
+  });
+  resolution.evoComparison = presentation && !presentation.withheld
+    ? presentation
+    : (source === EVO_SOURCE ? evoTunedComparison(side.savedBuild) : null);
   return resolution;
 }
 

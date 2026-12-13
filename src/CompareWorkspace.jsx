@@ -50,24 +50,27 @@ function providerName(provider) {
   }
 }
 
-/** Original gold-max (reference) vs saved EVO Tuned for one car — signed deltas, not a second config. */
+/** Original gold-max vs displayed/calculated EVO performance — signed deltas, not a second config. */
 function EvoTunedVsGoldMax({comparison, compact = false}) {
-  if (!comparison) return null;
+  if (!comparison?.rows?.length) return null;
   const source = `${providerName(comparison.provider)}${comparison.version ? ` @ ${comparison.version}` : ''}`;
+  const title = comparison.title || 'EVO Tuned';
+  const calculated = comparison.sourceKind === 'evo_calculated';
   if (compact) {
     const rank = comparison.rows.find((row) => row.key === 'rank');
     return (
-      <div className="muted compare-evo-summary" data-evo-compare="summary">
-        EVO Tuned vs original gold-max rank: {rank?.formatted?.text ?? '—'} · {source}
+      <div className="muted compare-evo-summary" data-evo-compare="summary" data-source-kind={comparison.sourceKind || undefined}>
+        {title} vs original gold-max rank: {rank?.formatted?.text ?? '—'}
+        {source && source !== '—' ? ` · ${source}` : ''}
       </div>
     );
   }
   return (
-    <details className="compare-evo-detail" data-evo-compare="detail">
-      <summary>EVO Tuned vs original gold-max</summary>
+    <details className="compare-evo-detail" data-evo-compare="detail" data-source-kind={comparison.sourceKind || undefined}>
+      <summary>{title} vs original gold-max</summary>
       <table className="cb-evo-table">
         <thead>
-          <tr><th scope="col">Metric</th><th scope="col">Original gold-max</th><th scope="col">EVO Tuned</th><th scope="col">Delta</th></tr>
+          <tr><th scope="col">Metric</th><th scope="col">Original gold-max</th><th scope="col">Displayed</th><th scope="col">Delta</th></tr>
         </thead>
         <tbody>
           {comparison.rows.map((row) => (
@@ -81,8 +84,10 @@ function EvoTunedVsGoldMax({comparison, compact = false}) {
         </tbody>
       </table>
       <p className="muted">
-        Calculated from the saved EVO configuration ({source}{comparison.archetype ? ` · ${comparison.archetype} archetype` : ''}).
-        Original gold-max is a catalog reference, not installed performance. Not verified in-game.
+        {calculated
+          ? `Calculated from the saved EVO configuration (${source}${comparison.archetype ? ` · ${comparison.archetype} archetype` : ''}).`
+          : `${title}${comparison.componentsRecorded === false ? ' · component configuration not recorded' : ''} · not EVO calculated.`}
+        {' '}Original gold-max is a catalog reference, not installed performance. Not verified in-game.
       </p>
     </details>
   );
@@ -258,6 +263,8 @@ function CompareResults({
                   garageRank={resolution.garageRank || null}
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}
                   showEvoChanges={false}
+                  car={c}
+                  evoGoldMaxComparison={resolution.evoComparison}
                 />
                 <div className="vehicle-card-actions">
                   <button type="button" onClick={() => onRemove?.(c.raw.carId)}>Remove</button>
