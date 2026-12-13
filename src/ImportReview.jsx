@@ -4,6 +4,49 @@ import {AcquisitionReview} from './AcquisitionReview.jsx';
 import {Review, Sources} from './Workspaces.jsx';
 import {ingest, empty} from './model.js';
 import {attachCapture} from './display-capture.js';
+import {evoReviewItems} from './evo-review.js';
+
+function EvoReview({cars, catalog, onReviewEvo}) {
+  const items = evoReviewItems(cars, catalog);
+  return (
+    <article className="evo-review" aria-label="EVO review">
+      <h2>EVO review</h2>
+      <p className="muted">
+        Imported EVO flags and imported ranks are historical. They are never read as equipped EVO components or an EVO Tuned rank.
+        Review mapped vehicles in Custom Build to record the active mode, provider, and components.
+      </p>
+      {items.length ? (
+        <div className="scroll">
+          <table>
+            <thead><tr><th>Car</th><th>Needs review</th><th>Action</th></tr></thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.carId} data-car-id={item.carId}>
+                  <td>{item.name}</td>
+                  <td>
+                    <ul className="evo-review-issues">
+                      {item.issues.map((issue) => <li key={issue.kind} data-issue={issue.kind}>{issue.text}</li>)}
+                    </ul>
+                    {item.importedRankNote ? <small className="muted">{item.importedRankNote}</small> : null}
+                  </td>
+                  <td>
+                    {item.mapped && onReviewEvo ? (
+                      <button type="button" onClick={() => onReviewEvo(item.car)}>Review EVO in Custom Build</button>
+                    ) : (
+                      <span className="muted">No EVO reference loaded — nothing to map yet.</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty-state">No unresolved EVO flags or catalog capability conflicts.</p>
+      )}
+    </article>
+  );
+}
 
 export function ImportReview({
   state,
@@ -20,9 +63,11 @@ export function ImportReview({
   setTab,
   reviewItems,
   setReviewItems,
+  catalog = state.catalog,
+  onReviewEvo = null,
 }) {
   const [section, setSection] = useState('Acquire');
-  const sections = ['Acquire', 'Review queue', 'File import', 'Sources', 'History'];
+  const sections = ['Acquire', 'Review queue', 'EVO review', 'File import', 'Sources', 'History'];
 
   return (
     <article className="import-review">
@@ -87,6 +132,8 @@ export function ImportReview({
           }}
         />
       )}
+
+      {section === 'EVO review' && <EvoReview cars={cars} catalog={catalog} onReviewEvo={onReviewEvo} />}
 
       {section === 'File import' && (
         <article>
