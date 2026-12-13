@@ -50,10 +50,10 @@ function shelbyDoc() {
   };
 }
 
-test('product gate: editor on, cross-workspace Auto off', () => {
+test('product gate: editor on, Stage D cross-workspace surfaces on', () => {
   assert.equal(evoEditorEnabled(), true);
-  assert.equal(EVO_PRODUCT_GATE.collectionAuto, false);
-  assert.equal(evoCrossWorkspaceActivationEnabled(), false);
+  assert.equal(EVO_PRODUCT_GATE.collectionAuto, true);
+  assert.equal(evoCrossWorkspaceActivationEnabled(), true);
 });
 
 test('initialEvoDraft preserves saved configuration and does not infer equipped from raw.evo', () => {
