@@ -179,16 +179,21 @@ test('empty garage yields zero tallies without throwing', () => {
   assert.equal(t.candidates.total, 0);
 });
 
-test('labels use PR #31 evidence names and reject unknown categories', () => {
+test('labels use PR #31 evidence names; unknown sources classify safely as unavailable', () => {
   assert.equal(performanceLabel('reference_endpoint'), 'Exact reference endpoint');
   assert.equal(performanceLabel('installed_calculation'), 'Installed-configuration calculation');
   assert.equal(performanceLabel('reference_estimate'), 'Reference-profile estimate');
   assert.equal(performanceLabel('tracker'), 'Tracker');
+  assert.equal(performanceLabel('saved_build_calculated'), 'Saved-build calculated');
+  assert.equal(performanceLabel('saved_build_estimated'), 'Saved-build estimated');
+  assert.equal(performanceLabel('manual'), 'Manual entry');
   assert.equal(candidateLabel('unsupported'), 'Unsupported configuration');
   assert.equal(confirmationLabel(CONFIRMATION_STATUSES.PENDING), 'Pending your confirmation');
-  assert.throws(() => performanceCategory('reference_stock'));
-  assert.throws(() => performanceCategory('calculated'));
-  assert.throws(() => performanceLabel('calculated'));
+  assert.equal(performanceCategory('reference_stock'), 'unavailable');
+  assert.equal(performanceCategory('calculated'), 'unavailable');
+  assert.equal(performanceCategory('saved_build_calculated'), 'saved_build_calculated');
+  assert.equal(performanceCategory('saved_build_estimated'), 'saved_build_estimated');
+  assert.match(performanceLabel('totally_unknown_bucket'), /Unrecognized/);
 });
 
 test('Analytics presents progression first and keeps performance evidence in collapsed diagnostics', () => {

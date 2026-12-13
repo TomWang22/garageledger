@@ -205,6 +205,24 @@ async function assertInvestmentRemaining(page, creditsExact) {
   await page.getByRole('button', {name: 'My Garage', exact: true}).click();
 }
 
+async function assertHomeAndAnalyticsShell(page, url, pageErrors) {
+  await page.goto(`${url}/app`, {waitUntil: 'domcontentloaded'});
+  await expect(page.getByRole('heading', {name: 'Your garage. Your next move.'})).toBeVisible();
+  await expect(page.locator('[data-route-error]')).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Open My Garage'})).toBeVisible();
+  await page.getByRole('button', {name: 'Analytics', exact: true}).click();
+  await expect(page.getByRole('heading', {name: 'Analytics', level: 1})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Garage progression'})).toBeVisible();
+  await expect(page.locator('[data-route-error]')).toHaveCount(0);
+  const diagnostics = page.locator('details.overview-diagnostics');
+  if (await diagnostics.count()) {
+    await diagnostics.locator('summary').click();
+    await expect(page.getByText('Performance data', {exact: false})).toBeVisible();
+  }
+  expect(pageErrors, `uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+  await page.getByRole('button', {name: 'My Garage', exact: true}).click();
+}
+
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
 
 test('disposable: Kimera save → PostgreSQL → reload → Collection/Compare/Investment', async ({page}) => {
@@ -216,6 +234,8 @@ test('disposable: Kimera save → PostgreSQL → reload → Collection/Compare/I
   const db = await createIsolatedSchema();
   let api;
   let vite;
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(String(error?.message || error)));
   try {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
@@ -224,7 +244,7 @@ test('disposable: Kimera save → PostgreSQL → reload → Collection/Compare/I
       configFile: join(process.cwd(), 'vite.config.js'),
       envFile: false,
       define: {'import.meta.env.VITE_GL_API_URL': JSON.stringify(api.base)},
-      cacheDir: 'node_modules/.vite-pr58-kimera',
+      cacheDir: 'node_modules/.vite-pr59-kimera',
       server: {host: '127.0.0.1', port, strictPort: true, hmr: false},
     });
     await vite.listen();
@@ -311,6 +331,10 @@ test('disposable: Kimera save → PostgreSQL → reload → Collection/Compare/I
       await assertInvestmentRemaining(page, 540_000);
     });
 
+    await test.step('Authenticated Home (/app) and Analytics stay mounted after saved-build reload', async () => {
+      await assertHomeAndAnalyticsShell(page, url, pageErrors);
+    });
+
     await test.step('Add one acceleration EIP, persist, reload → 3081 / 80.58 Estimated / 360,000', async () => {
       const dialog = await openEditor(page, KIMERA);
       const ui = editor(dialog);
@@ -341,6 +365,7 @@ test('disposable: Kimera save → PostgreSQL → reload → Collection/Compare/I
         nitroEstimated: true,
       });
       await assertInvestmentRemaining(page, 360_000);
+      await assertHomeAndAnalyticsShell(page, url, pageErrors);
     });
   } finally {
     await vite?.close();

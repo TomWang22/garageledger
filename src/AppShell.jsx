@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {AccountMenu} from './AccountMenu.jsx';
+import {AppRouteErrorBoundary} from './AppRouteErrorBoundary.jsx';
 import {Wordmark} from './BrandMark.jsx';
 
 function LabBanner({kind, workspaceId}) {
@@ -96,7 +97,9 @@ export function AppShell({page, pages, onNav, identity, account, saveChip, onBac
         )}
         <LabBanner kind={bannerKind} workspaceId={workspaceId}/>
         {notice && <div role="status" className="notice">{notice}</div>}
-        {children}
+        <AppRouteErrorBoundary onOpenHome={() => navigate('Home')}>
+          {children}
+        </AppRouteErrorBoundary>
       </main>
     </div>
   );

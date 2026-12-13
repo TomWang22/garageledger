@@ -10,6 +10,7 @@ import {
   buildHomeSummary,
   buildHomeTallies,
 } from './authenticated-home-cards.js';
+import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 
 function HomeArt({kind}) {
   if (kind === 'garage') {
@@ -135,7 +136,11 @@ export function AuthenticatedHome({
   hydrateMeta = null,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
-  const talliesSlice = useMemo(() => buildHomeTallies({cars, catalog}), [cars, catalog]);
+  const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
+  const talliesSlice = useMemo(
+    () => buildHomeTallies({cars, catalog, estimateEnabled}),
+    [cars, catalog, estimateEnabled],
+  );
   const summary = useMemo(() => buildHomeSummary({cars, talliesSlice}), [cars, talliesSlice]);
   const cards = useMemo(() => buildHomeCards({cars, talliesSlice}), [cars, talliesSlice]);
   const displayCards = useMemo(() => cardsForStatus(garageStatus, cards), [garageStatus, cards]);
