@@ -100,6 +100,10 @@ async function main() {
   if (outDir.startsWith(root) && !outDir.includes(`${path.sep}private${path.sep}`)) {
     throw new Error('Refusing to write acquisition output into the public tree; use --out under private/ or GarageLedger-Backups');
   }
+  // Raw provider JSON must stay outside the public tree (private/ is gitignored).
+  if (cacheDir.startsWith(root) && !cacheDir.includes(`${path.sep}private${path.sep}`)) {
+    throw new Error('Refusing raw EVO cache inside the public tree; use --cache under /tmp, private/, or GarageLedger-Backups');
+  }
 
   const {a9Path, asecDir} = await ensureCache({cacheDir, fetchRemote});
   const asecVehicles = Object.keys(ASEC_EVO_IDENTITY_BY_ID)
