@@ -436,6 +436,109 @@ test('choosing a source then Save persists performance_source', (t) => {
   assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
 });
 
+/**
+ * Acceptance matrix for performance-source Save (canConfirm / sourceSelectionChanged).
+ * Changing the source alone is a valid configuration change. Dedicated unset fixtures
+ * keep first-open chooser coverage; seeded preferences cover restore/revert rows.
+ */
+test('acceptance: Unset → Calculated enables Confirm save', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
+  assert.ok([...ui.find('[aria-label="Performance source mode"]').querySelectorAll('button')]
+    .every((b) => b.getAttribute('aria-checked') === 'false'));
+  ui.chooseSource('calculated');
+  ui.click('Save configuration');
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
+});
+
+test('acceptance: Unset → Imported enables Confirm save', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
+  ui.chooseSource('imported');
+  ui.click('Save configuration');
+  assert.ok(ui.find('.cb-confirm'));
+  assert.match(ui.find('.cb-confirm').textContent, /Performance source: save Imported/);
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  assert.equal(commits[0].cars[0].raw.performance_source, 'imported');
+});
+
+test('acceptance: Calculated → Manual enables Confirm save', (t) => {
+  const commits = [];
+  const ui = mount(t, {
+    commits,
+    vehicle: car({star: 4, performance_source: 'calculated'}),
+    performanceSource: 'unset',
+  });
+  ui.chooseSource('manual');
+  ui.click('Save configuration');
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  assert.equal(commits[0].cars[0].raw.performance_source, 'manual');
+});
+
+test('acceptance: Imported → Calculated enables Confirm save', (t) => {
+  const commits = [];
+  const ui = mount(t, {
+    commits,
+    vehicle: car({star: 4, performance_source: 'imported'}),
+    performanceSource: 'unset',
+  });
+  ui.chooseSource('calculated');
+  ui.click('Save configuration');
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
+});
+
+test('acceptance: change source then revert disables Save (Nothing changed)', (t) => {
+  const commits = [];
+  const ui = mount(t, {
+    commits,
+    vehicle: car({star: 4, performance_source: 'calculated'}),
+    performanceSource: 'unset',
+  });
+  ui.chooseSource('imported');
+  ui.chooseSource('calculated');
+  ui.click('Save configuration');
+  assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
+  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(commits.length, 0);
+});
+
+test('acceptance: change source then Cancel preserves previous selection', (t) => {
+  const commits = [];
+  const closes = [];
+  const ui = mount(t, {
+    commits,
+    closes,
+    vehicle: car({star: 4, performance_source: 'imported'}),
+    performanceSource: 'unset',
+  });
+  ui.chooseSource('calculated');
+  ui.click('Cancel');
+  assert.equal(commits.length, 0);
+  assert.equal(closes.length, 1);
+  assert.deepEqual(ui.state, ui.before);
+  assert.equal(ui.state.cars[0].raw.performance_source, 'imported');
+});
+
+test('acceptance: saved source restores after commit reopen', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
+  ui.chooseSource('imported');
+  ui.click('Save configuration');
+  ui.click('Confirm save');
+  const saved = commits[0].cars[0];
+  assert.equal(saved.raw.performance_source, 'imported');
+  const again = mount(t, {vehicle: saved, performanceSource: 'unset'});
+  const group = again.find('[aria-label="Performance source mode"]');
+  assert.equal([...group.querySelectorAll('button')].find((b) => b.textContent === 'Imported').getAttribute('aria-checked'), 'true');
+  assert.equal([...group.querySelectorAll('button')].find((b) => b.textContent === 'Calculated').getAttribute('aria-checked'), 'false');
+});
+
 test('source-only Manual selection keeps prior manual_performance revision stamp', (t) => {
   const commits = [];
   const vehicle = car({star: 4, performance_source: 'calculated'});
@@ -464,7 +567,11 @@ test('source-only Manual selection keeps prior manual_performance revision stamp
 test('source-only preference Save does not invent a fresh Collection candidate', (t) => {
   const commits = [];
   const vehicle = car({star: 4, performance_source: 'calculated'});
-  assert.equal(vehicle.quickCandidate, undefined);
+  vehicle.status = 'verified';
+  vehicle.current = {rank: 2844, top_speed_mph: 194, acceleration: 50, handling: 40, nitro: 30};
+  vehicle.quickCandidate = {revision: 1, release: 'old', stats: {rank: 1}, marker: 'keep'};
+  const priorCandidate = structuredClone(vehicle.quickCandidate);
+  const priorCurrent = structuredClone(vehicle.current);
   const ui = mount(t, {commits, vehicle, performanceSource: 'unset'});
   ui.chooseSource('imported');
   ui.click('Advanced configuration');
@@ -475,8 +582,13 @@ test('source-only preference Save does not invent a fresh Collection candidate',
   ui.click('Save configuration');
   ui.click('Confirm save');
   assert.equal(commits.length, 1);
-  assert.equal(commits[0].cars[0].raw.performance_source, 'imported');
-  assert.equal(commits[0].cars[0].quickCandidate, undefined);
+  const saved = commits[0].cars[0];
+  assert.equal(saved.raw.performance_source, 'imported');
+  assert.deepEqual(saved.quickCandidate, priorCandidate);
+  assert.equal(saved.status, 'verified', 'source-only must not stale matched observations');
+  assert.deepEqual(saved.current, priorCurrent);
+  assert.equal(saved.raw.manualRank, 2844);
+  assert.equal(saved.revision, 3);
 });
 
 test('confirmation summarizes stars, EIP and part changes; confirming saves parts only', (t) => {
