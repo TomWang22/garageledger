@@ -52,6 +52,11 @@ try {
   if (authTables[0].present) {
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, sessions, login_attempts TO garageledger_app`);
   }
+  const {rows: evoTables} = await client.query(`SELECT to_regclass('public.evo_reference_pointers') IS NOT NULL AS present`);
+  if (evoTables[0].present) {
+    // Runtime reads EVO pointers only; activation/rollback run as the owner role.
+    await client.query(`GRANT SELECT ON evo_reference_pointers, evo_reference_pointer_events TO garageledger_app`);
+  }
   await client.query(`
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO garageledger_app
   `);

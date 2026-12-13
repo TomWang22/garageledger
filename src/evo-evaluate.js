@@ -193,7 +193,7 @@ export function evaluateProductionEvo({
     provider: referenceBundle?.provider ?? referenceSelection?.provider ?? null,
     car_id: referenceBundle?.car_id ?? referenceSelection?.car_id ?? null,
     asec_id: referenceBundle?.asec_id ?? referenceSelection?.asec_id ?? null,
-    release_id: referenceSelection?.release_id ?? null,
+    release_id: referenceSelection?.release_id ?? referenceBundle?.acquisition?.release_id ?? null,
     version: referenceSelection?.version ?? referenceBundle?.acquisition?.acquired_at ?? null,
     schema: referenceBundle?.schema ?? null,
     source_url: referenceBundle?.acquisition?.source_url ?? null,
@@ -210,6 +210,13 @@ export function evaluateProductionEvo({
   if (referenceSelection?.provider && referenceBundle.provider
     && referenceSelection.provider !== referenceBundle.provider) {
     return unavailable('reference_provider_mismatch', {provenance});
+  }
+
+  // A pinned catalog release is identity, not drift: no allow_version_drift escape.
+  const pinnedRelease = referenceSelection?.release_id;
+  if (pinnedRelease != null && pinnedRelease !== ''
+    && String(pinnedRelease) !== String(referenceBundle.acquisition?.release_id ?? '')) {
+    return unavailable('incompatible_reference_release', {provenance});
   }
 
   if (referenceSelection?.version && referenceBundle.acquisition?.acquired_at
