@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
@@ -228,9 +228,9 @@ export function ConfigurationEditor({
   const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
   const [assistSearching, setAssistSearching] = useState(false);
   const [assistResults, setAssistResults] = useState(null);
-  const [assistResultsStale, setAssistResultsStale] = useState(false);
   const assistSearchGen = useRef(0);
   const assistSearchFingerprint = useRef(null);
+  const assistPrevContextKey = useRef(null);
   const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
@@ -457,14 +457,21 @@ export function ConfigurationEditor({
     assistObserved,
   ]);
 
-  useEffect(() => {
-    if (!assistResults && !assistSearching) return;
-    if (assistSearchFingerprint.current != null && assistSearchFingerprint.current !== assistContextKey) {
-      setAssistResultsStale(true);
-      assistSearchGen.current += 1;
-      setAssistSearching(false);
-    }
-  }, [assistContextKey, assistResults, assistSearching]);
+  // Derived stale flag — no mount effect (editor open stays a no-op).
+  if (assistPrevContextKey.current !== assistContextKey) {
+    assistPrevContextKey.current = assistContextKey;
+    if (assistSearching || assistResults) assistSearchGen.current += 1;
+  }
+  const assistResultsStale = Boolean(
+    assistResults
+    && assistSearchFingerprint.current
+    && assistSearchFingerprint.current !== assistContextKey,
+  );
+
+  function invalidateAssistSearch() {
+    assistSearchGen.current += 1;
+    setAssistSearching(false);
+  }
 
   function edited() {
     setMessage('');
@@ -607,6 +614,7 @@ export function ConfigurationEditor({
       mode={performanceMode}
       needsChooser={needsSourceChooser}
       onChange={(value) => {
+        invalidateAssistSearch();
         setPerformanceMode(normalizePerformanceMode(value));
         setMessage('');
       }}
@@ -749,6 +757,7 @@ export function ConfigurationEditor({
                 setMessage(result.note || `Provider selection blocked: ${result.reason}`);
                 return;
               }
+              invalidateAssistSearch();
               updateEvo(result.draft);
             }}
           />
@@ -796,7 +805,6 @@ export function ConfigurationEditor({
               const fingerprint = assistContextKey;
               setAssistSearching(true);
               setAssistResults(null);
-              setAssistResultsStale(false);
               assistSearchFingerprint.current = fingerprint;
               // Defer so the Searching… label paints before the sync enumeration.
               window.setTimeout(() => {
@@ -819,13 +827,14 @@ export function ConfigurationEditor({
                   });
                   if (gen !== assistSearchGen.current) return;
                   setAssistResults(results);
-                  setAssistResultsStale(false);
                   setMessage('Assisted reconstruction suggestions ready — not applied. Accept a candidate explicitly.');
                 } catch (error) {
                   if (gen !== assistSearchGen.current) return;
                   setMessage(error?.message || 'Assisted reconstruction failed.');
                 } finally {
-                  if (gen === assistSearchGen.current) setAssistSearching(false);
+                  setAssistSearching((active) => (
+                    gen === assistSearchGen.current ? false : active
+                  ));
                 }
               }, 0);
             }}
