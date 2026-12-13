@@ -8,7 +8,7 @@ import {
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
 import {collectionSourceIsUnverified} from './collection-source-taxonomy.js';
-import {evoRecordedInstalled} from './collection-evo.js';
+import {evoActiveIndicator, evoRecordedInstalled} from './collection-evo.js';
 import {localAccountRequestInit} from './local-account.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
@@ -160,6 +160,7 @@ export function VehicleCard({
   const name = car?.raw?.car || 'Vehicle';
   const carId = car?.raw?.carId;
   const hasLocal = Boolean(registry?.byCarId?.[carId]?.localOverride);
+  const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
   return (
     <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={carId || undefined}>
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
@@ -167,6 +168,16 @@ export function VehicleCard({
       <div className="vehicle-card-meta">
         {evoRecordedInstalled(car) ? (
           <span className="vehicle-evo" title="EVO installation recorded by import">Installed (import)</span>
+        ) : null}
+        {activeConfig ? (
+          <span
+            className="vehicle-evo-mode"
+            data-evo-mode={activeConfig.mode}
+            data-evo-calculable={activeConfig.calculable == null ? undefined : String(activeConfig.calculable)}
+            title={activeConfig.title}
+          >
+            {activeConfig.label}
+          </span>
         ) : null}
         {rankDisclosure ? (
           <span className="vehicle-source" title="Garage-rank sort source">
