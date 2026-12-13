@@ -1,12 +1,16 @@
 /**
- * Stage C: player-facing EVO editor hierarchy + disposable fixture reference.
- * Injects window.__GL_EVO_REFERENCE_INDEX__ — does not publish operator catalogs.
- * Collection Auto EVO remains gated (no allowEvoProduction on Collection).
+ * Stage C: player-facing EVO editor + disposable authenticated PG workflow.
+ *
+ * Synthetic fixtures only. The 5★ / 8-EIP package is a disposable gold-max math
+ * fixture — not the operator's real 4★ Shelby garage configuration.
+ * Do not publish catalogs. Collection Auto EVO stays gated.
  */
 import {expect, test} from '@playwright/test';
+import {randomBytes} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createServer} from 'vite';
+import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
 import {empty, ingest} from '../src/model.js';
 import {normalizeAsecEvoDocument, buildEvoReferenceDocument} from '../src/evo-reference.js';
 import {
@@ -15,8 +19,10 @@ import {
   setEquipped,
   setReferenceSelection,
 } from '../src/evo-configuration.js';
+import {EVO_PRODUCT_GATE} from '../src/evo-product-gate.js';
 
 const CAR = 'ford-shelby-gt350r';
+const DISPLAY = 'Synthetic Shelby EVO fixture (5★ gold-max package — not operator 4★)';
 const SCREENSHOTS = process.env.GL_EVO_EDITOR_SCREENSHOTS || '';
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
@@ -122,12 +128,12 @@ function shelbyReference() {
   };
 }
 
-function garageState({withEvoConfig = false, gold = true} = {}) {
+function garageState({gold = true} = {}) {
   const state = ingest(empty(), {
     a9garage_export: 1,
     cars: [{
       carId: CAR,
-      car: 'Ford Shelby GT350R (fixture)',
+      car: DISPLAY,
       manualRank: 2548,
       star: 5,
       upgStar: 5,
@@ -140,23 +146,6 @@ function garageState({withEvoConfig = false, gold = true} = {}) {
   for (const car of state.cars) {
     car.maxStars = 5;
     car.parts = gold ? goldParts() : {};
-    if (withEvoConfig) {
-      let config = createEvoConfiguration({carId: CAR, catalogCapability: true, historicalRawEvo: true});
-      config = setReferenceSelection(config, {
-        provider: 'asec', mode: 'asec_only', car_id: CAR, version: 'fixture-t0',
-      });
-      config = setActiveMode(config, 'evo');
-      for (const [category, id] of Object.entries({
-        engine: 'engine_overload',
-        drivetrain: 'drivetrain_overload1',
-        nitroSys: 'nitroSys_stock',
-        nitroGainSys: 'nitroGainSys_stock',
-        specialPack: 'specialPack_stock',
-      })) {
-        config = setEquipped(config, category, id);
-      }
-      car.evo_configuration = config;
-    }
   }
   return state;
 }
@@ -164,8 +153,7 @@ function garageState({withEvoConfig = false, gold = true} = {}) {
 function evoIndex() {
   const asec = normalizeAsecEvoDocument(shelbyRaw(), {asecId: 21, acquiredAt: 'fixture-t0'});
   const doc = buildEvoReferenceDocument({asecVehicles: [asec], a9Vehicles: [], acquiredAt: 'fixture-t0'});
-  const row = doc.vehicles[0];
-  return {[CAR]: row};
+  return {[CAR]: doc.vehicles[0]};
 }
 
 async function mockApi(page, baseURL, state) {
@@ -186,76 +174,264 @@ async function mockApi(page, baseURL, state) {
   });
 }
 
-async function capture(dialog, name) {
+async function capture(target, name) {
   if (!SCREENSHOTS) return;
   await mkdir(SCREENSHOTS, {recursive: true});
-  await dialog.screenshot({path: join(SCREENSHOTS, `${name}.png`), animations: 'disabled'});
+  await target.screenshot({path: join(SCREENSHOTS, `${name}.png`), animations: 'disabled'});
 }
 
-test.use({viewport: {width: 1440, height: 1100}, trace: 'off'});
+async function captureFullSheet(page, name) {
+  if (!SCREENSHOTS) return;
+  const viewport = page.viewportSize();
+  await page.setViewportSize({width: viewport.width, height: 4200});
+  await capture(page.getByRole('dialog'), name);
+  await page.setViewportSize(viewport);
+}
 
-test('EVO editor hierarchy, Shelby tuned result, cancel preserves prior state', async ({page, baseURL}) => {
-  test.setTimeout(90_000);
-  const state = garageState({withEvoConfig: false, gold: true});
-  const index = evoIndex();
-  await mockApi(page, baseURL, state);
-  await page.addInitScript((payload) => {
-    window.__GL_EVO_REFERENCE_INDEX__ = payload;
-  }, index);
-
-  const pageErrors = [];
-  page.on('pageerror', (error) => pageErrors.push(String(error)));
-
-  await page.goto('/app/garage');
-  await expect(page.locator(`article.vehicle-card[data-car-id="${CAR}"]`)).toBeVisible();
-  await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-
-  await expect(dialog.getByRole('radiogroup', {name: 'Performance source mode'})).toBeVisible();
-  await expect(dialog.getByRole('region', {name: 'Active configuration'})).toBeVisible();
+async function selectTunedCastIron(dialog) {
   await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-  await expect(dialog.getByRole('region', {name: 'EVO reference'})).toBeVisible();
   await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
   await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
   await dialog.getByLabel('Transmission / drivetrain equipped').selectOption('drivetrain_overload1');
   await dialog.getByLabel('Nitro system equipped').selectOption('nitroSys_stock');
   await dialog.getByLabel('Nitro gain system equipped').selectOption('nitroGainSys_stock');
   await dialog.getByLabel('Special pack equipped').selectOption('specialPack_stock');
+}
 
+async function expectPerformanceSummary(dialog) {
   const compare = dialog.getByRole('region', {name: 'EVO performance comparison'});
+  await expect(compare).toContainText(/2,?548/);
   await expect(compare).toContainText(/2,?698/);
   await expect(compare).toContainText('51.97');
-  await expect(compare).toContainText('heavy');
+  await expect(compare).toContainText(/Heavy/i);
+  await expect(compare).toContainText('Original gold-max');
+  await expect(compare).toContainText('Weight', {ignoreCase: true});
   await expect(compare).not.toContainText(/2,?898/);
-  await capture(dialog, 'evo-editor-shelby-tuned');
+  await expect(compare).not.toContainText('topSpeed.ground');
+}
 
-  await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
-  await expect(dialog).toBeHidden();
-
-  await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
-  const reopened = page.getByRole('dialog');
-  await expect(
-    reopened.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'Standard'}),
-  ).toBeChecked();
-  expect(pageErrors).toEqual([]);
+test('product gate keeps Collection Auto EVO off', () => {
+  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(false);
+  expect(EVO_PRODUCT_GATE.compare).toBe(false);
+  expect(EVO_PRODUCT_GATE.investment).toBe(false);
+  expect(EVO_PRODUCT_GATE.homeAnalytics).toBe(false);
 });
 
-test('missing gold-max shows reconciliation; incomplete EVO withholds tuned rank', async ({page, baseURL}) => {
-  test.setTimeout(90_000);
-  const state = garageState({withEvoConfig: false, gold: false});
-  await mockApi(page, baseURL, state);
-  await page.addInitScript((payload) => {
-    window.__GL_EVO_REFERENCE_INDEX__ = payload;
-  }, evoIndex());
+test.use({viewport: {width: 1440, height: 1100}, trace: 'off'});
 
-  await page.goto('/app/garage');
-  await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-  await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
-  await expect(dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'})).toBeVisible();
-  await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
-  await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toContainText('Tuned performance unavailable');
-  await capture(dialog, 'evo-editor-gold-max-reconcile');
+test.describe('offline visual + workflow', () => {
+  test('desktop: complete EVO workflow with performance summary', async ({page, baseURL}) => {
+    test.setTimeout(90_000);
+    const pageErrors = [];
+    const routeErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(String(error)));
+    page.on('response', (response) => {
+      if (response.status() >= 500) routeErrors.push(`${response.status()} ${response.url()}`);
+    });
+
+    await mockApi(page, baseURL, garageState({gold: true}));
+    await page.addInitScript((payload) => {
+      window.__GL_EVO_REFERENCE_INDEX__ = payload;
+    }, evoIndex());
+
+    await page.goto('/app/garage');
+    await expect(page.getByText('Synthetic Shelby EVO fixture', {exact: false})).toBeVisible();
+    await expect(page.getByText('not operator 4★', {exact: false})).toBeVisible();
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading', {name: DISPLAY})).toBeVisible();
+    await expect(dialog.locator('footer')).not.toContainText('Unconfirmed');
+
+    await selectTunedCastIron(dialog);
+    await expect(dialog.getByRole('radiogroup', {name: 'EVO provider'})).toContainText('original gold-max rank');
+    await expect(dialog.getByLabel('Engine equipped')).not.toContainText('Unknown (not stock)');
+    await expect(dialog.getByLabel('Engine equipped').locator('option[value=""]')).toHaveText('Not recorded');
+    await expectPerformanceSummary(dialog);
+    await captureFullSheet(page, 'desktop-evo-complete-workflow');
+
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'Standard'}).click();
+    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toHaveCount(0);
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
+    await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
+
+    await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+    await expect(dialog).toBeHidden();
+    const nav = page.getByRole('navigation', {name: 'Garage sections'});
+    await nav.getByRole('button', {name: 'Home', exact: true}).click();
+    await nav.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await expect(page.locator(`article.vehicle-card[data-car-id="${CAR}"]`)).toBeVisible();
+    expect(pageErrors).toEqual([]);
+    expect(routeErrors).toEqual([]);
+  });
+
+  test('mobile: complete EVO workflow with performance summary', async ({page, baseURL}) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({width: 390, height: 844});
+    await mockApi(page, baseURL, garageState({gold: true}));
+    await page.addInitScript((payload) => {
+      window.__GL_EVO_REFERENCE_INDEX__ = payload;
+    }, evoIndex());
+    await page.goto('/app/garage');
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    const dialog = page.getByRole('dialog');
+    await selectTunedCastIron(dialog);
+    await expectPerformanceSummary(dialog);
+    await captureFullSheet(page, 'mobile-evo-complete-workflow');
+  });
+
+  test('gold-max reconciliation requires explicit action', async ({page, baseURL}) => {
+    test.setTimeout(90_000);
+    await mockApi(page, baseURL, garageState({gold: false}));
+    await page.addInitScript((payload) => {
+      window.__GL_EVO_REFERENCE_INDEX__ = payload;
+    }, evoIndex());
+    await page.goto('/app/garage');
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
+    await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
+    await expect(dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'})).toBeVisible();
+    await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
+    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toContainText('Tuned performance unavailable');
+    await captureFullSheet(page, 'desktop-evo-gold-max-reconcile');
+  });
+});
+
+test('authenticated disposable PG: save, reload, switch, cancel, navigation', async ({page}) => {
+  test.skip(!process.env.GL_DB_PASSWORD || Number(process.env.GL_DB_PORT) !== 5556,
+    'Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
+  test.setTimeout(180_000);
+  expect(EVO_PRODUCT_GATE.collectionAuto).toBe(false);
+
+  const db = await createIsolatedSchema();
+  let api;
+  let vite;
+  const pageErrors = [];
+  const routeErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(String(error)));
+  page.on('response', (response) => {
+    if (response.status() >= 500) routeErrors.push(`${response.status()} ${response.url()}`);
+  });
+
+  try {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}`;
+    api = await startApi(db.schema, {GL_ALLOWED_ORIGINS: url});
+    vite = await createServer({
+      configFile: join(process.cwd(), 'vite.config.js'),
+      envFile: false,
+      define: {'import.meta.env.VITE_GL_API_URL': JSON.stringify(api.base)},
+      cacheDir: 'node_modules/.vite-evo-stage-c',
+      server: {host: '127.0.0.1', port, strictPort: true, hmr: false},
+    });
+    await vite.listen();
+
+    const username = `evo_${randomBytes(4).toString('hex')}`;
+    const password = randomBytes(20).toString('hex');
+    const fixture = garageState({gold: false});
+    const index = evoIndex();
+
+    await page.addInitScript((payload) => {
+      window.__GL_EVO_REFERENCE_INDEX__ = payload;
+    }, index);
+
+    await page.goto(`${url}/setup`, {waitUntil: 'domcontentloaded'});
+    await page.getByLabel('Username', {exact: true}).fill(username);
+    await page.getByLabel('Password', {exact: true}).fill(password);
+    await page.getByLabel('Bootstrap token', {exact: true}).fill(BOOTSTRAP_TOKEN);
+    await page.getByRole('button', {name: 'Create owner account'}).click();
+    await expect(page).toHaveURL(`${url}/app`);
+
+    const putStatus = await page.evaluate(async ({apiBase, state}) => {
+      const me = await (await fetch(`${apiBase}/auth/me`, {credentials: 'include'})).json();
+      const put = await fetch(`${apiBase}/workspace`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': me.csrfToken},
+        body: JSON.stringify({revision: 0, state}),
+      });
+      return put.status;
+    }, {apiBase: api.base, state: fixture});
+    expect(putStatus).toBe(200);
+
+    await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+    await expect(page.getByText('not operator 4★', {exact: false})).toBeVisible();
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    let dialog = page.getByRole('dialog');
+
+    // Explicit gold-max reconciliation
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
+    await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
+    await dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'}).click();
+
+    // Provider + components
+    await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
+    await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
+    await dialog.getByLabel('Transmission / drivetrain equipped').selectOption('drivetrain_overload1');
+    await dialog.getByLabel('Nitro system equipped').selectOption('nitroSys_stock');
+    await dialog.getByLabel('Nitro gain system equipped').selectOption('nitroGainSys_stock');
+    await dialog.getByLabel('Special pack equipped').selectOption('specialPack_stock');
+    await expectPerformanceSummary(dialog);
+    await captureFullSheet(page, 'auth-evo-complete-before-save');
+
+    // Save without attestation
+    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
+    await expect(dialog.getByRole('group', {name: 'Confirm save'})).toBeVisible();
+    await expect(dialog.getByRole('group', {name: 'Confirm save'})).toContainText('EVO configuration');
+    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
+    await expect(dialog).toBeHidden();
+
+    // Persist to PostgreSQL (Settings)
+    await page.goto(`${url}/app/settings`, {waitUntil: 'domcontentloaded'});
+    await page.getByRole('button', {name: 'Connect / inspect'}).click();
+    const savePg = page.getByRole('button', {name: 'Save to PostgreSQL'});
+    await expect(savePg).toBeEnabled();
+    page.once('dialog', (d) => d.accept());
+    await savePg.click();
+    await expect(page.locator('.save-chip')).toHaveText('Saved');
+
+    // Reload from PostgreSQL
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+    await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'})).toBeChecked();
+    await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
+    await expectPerformanceSummary(dialog);
+
+    // Standard/EVO switching retains equipped
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'Standard'}).click();
+    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toHaveCount(0);
+    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
+    await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
+
+    // Cancel discards unsaved ownership tweak
+    await dialog.locator('details.cb-evo-extra').first().locator('summary').click();
+    await dialog.getByLabel('Engine ownership').selectOption('owned');
+    await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+    await expect(dialog).toBeHidden();
+    await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
+    dialog = page.getByRole('dialog');
+    await dialog.locator('details.cb-evo-extra').first().locator('summary').click();
+    await expect(dialog.getByLabel('Engine ownership')).toHaveValue('unknown');
+    await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+
+    // Navigation
+    const nav = page.getByRole('navigation', {name: 'Garage sections'});
+    await nav.getByRole('button', {name: 'Home', exact: true}).click();
+    await nav.getByRole('button', {name: 'Analytics', exact: true}).click();
+    await nav.getByRole('button', {name: 'Compare', exact: true}).click();
+    await nav.getByRole('button', {name: 'Investment', exact: true}).click();
+    await nav.getByRole('button', {name: 'My Garage', exact: true}).click();
+    await expect(page.locator(`article.vehicle-card[data-car-id="${CAR}"]`)).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+    expect(routeErrors).toEqual([]);
+  } finally {
+    await vite?.close();
+    await api?.stop();
+    await db.drop();
+  }
 });

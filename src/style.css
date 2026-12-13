@@ -744,8 +744,15 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
   margin:var(--gl-space-3) 0;border:1px solid var(--gl-border);border-radius:var(--gl-radius);
   padding:var(--gl-space-3);background:var(--gl-surface-2)
 }
-.cb-evo-category{margin:var(--gl-space-2) 0;padding-top:var(--gl-space-2);border-top:1px solid var(--gl-border)}
+.cb-evo-category{margin:6px 0;padding-top:6px;border-top:1px solid var(--gl-border)}
 .cb-evo-category:first-of-type{border-top:0;padding-top:0}
+.cb-evo-category-row{display:grid;gap:4px}
+.cb-evo-equip{margin:0}
+.cb-evo-stock-note{margin:2px 0 0;font-size:var(--gl-font-sm)}
+.cb-evo-extra{margin:4px 0 0;font-size:var(--gl-font-sm)}
+.cb-evo-extra summary{cursor:pointer;color:var(--gl-muted)}
+.cb-evo-part-detail{margin:6px 0 0}
+.cb-evo-part-detail ul{margin:4px 0;padding-left:1.1rem}
 .cb-evo-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .cb-evo-table th,.cb-evo-table td{padding:4px 6px;text-align:left;border-bottom:1px solid var(--gl-border)}
 .evo-delta-buff{color:var(--gl-positive)}

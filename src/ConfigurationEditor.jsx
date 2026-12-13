@@ -718,6 +718,13 @@ export function ConfigurationEditor({
   const advancedPanel = step === 'advanced' && (
         <section className="cb-advanced" aria-label="Advanced configuration">
           <h3>Advanced configuration</h3>
+          <p className="muted" title={confirmation.title}>
+            Configuration evidence: {confirmation.label}.
+            {changes.changed && car.configurationConfirmation?.kind
+              ? ' The saved confirmation describes the previous configuration.'
+              : ''}
+            {' '}Ordinary Save does not attest in-game observations.
+          </p>
           <ObservationsSection
             targets={targets}
             observation={{
@@ -920,12 +927,6 @@ export function ConfigurationEditor({
       </div>
       {buildTab && <footer className="config-actions">
         {message ? <p role="alert" className="config-error">{message}</p> : null}
-        <div className="cb-save-notes">
-          <p className="muted" title={confirmation.title}>
-            Confirmation: {confirmation.label}.
-            {changes.changed && car.configurationConfirmation?.kind ? ' The saved confirmation describes the previous configuration.' : ''}
-          </p>
-        </div>
         {confirming ? (
           <SaveConfirmation
             changes={changes}

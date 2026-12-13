@@ -20,6 +20,17 @@ const CATEGORY_LABELS = Object.freeze({
   specialPack: 'Special pack',
 });
 
+const EFFECT_LABELS = Object.freeze({
+  weight: {label: 'Weight', unit: 'kg', digits: 0},
+  rank: {label: 'Rank', unit: null, digits: 0},
+  'topSpeed.ground': {label: 'Top speed', unit: 'km/h', digits: 2},
+  'accel.ground': {label: 'Acceleration', unit: null, digits: 2},
+  'handling.main': {label: 'Handling', unit: null, digits: 2},
+  'nitro.basic': {label: 'Nitro', unit: null, digits: 2},
+});
+
+const PRIMARY_EFFECT_KEYS = Object.freeze(Object.keys(EFFECT_LABELS));
+
 function deltaClass(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'evo-delta-neutral';
   return value > 0 ? 'evo-delta-buff' : 'evo-delta-debuff';
@@ -28,15 +39,68 @@ function deltaClass(value) {
 function formatSigned(value, digits = 2) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   if (value === 0) return '0';
-  const body = Number.isInteger(value) ? String(value) : value.toFixed(digits);
+  const body = Number.isInteger(value) && digits === 0
+    ? String(value)
+    : value.toFixed(digits);
   return value > 0 ? `+${body}` : body;
 }
 
+function formatEffectLine(key, value) {
+  const meta = EFFECT_LABELS[key];
+  if (!meta || typeof value !== 'number') return null;
+  const signed = formatSigned(value, meta.digits);
+  return meta.unit ? `${meta.label}: ${signed} ${meta.unit}` : `${meta.label}: ${signed}`;
+}
+
 function primaryEffectsList(effects = {}) {
-  const keys = ['weight', 'rank', 'topSpeed.ground', 'accel.ground', 'handling.main', 'nitro.basic'];
-  return keys
-    .filter((key) => typeof effects[key] === 'number')
-    .map((key) => `${key}: ${formatSigned(effects[key])}`);
+  return PRIMARY_EFFECT_KEYS
+    .map((key) => formatEffectLine(key, effects[key]))
+    .filter(Boolean);
+}
+
+function optionLabel(part) {
+  const name = part.name || part.id;
+  if (part.stock) return `${name} · stock`;
+  const compact = [];
+  if (typeof part.effects?.rank === 'number') compact.push(`rank ${formatSigned(part.effects.rank, 0)}`);
+  if (typeof part.effects?.weight === 'number') compact.push(`${formatSigned(part.effects.weight, 0)} kg`);
+  return compact.length ? `${name} · ${compact.join(', ')}` : name;
+}
+
+function sourceAvailabilityText(compatibility, bundles) {
+  const asec = !!bundles?.asec;
+  const a9 = !!bundles?.a9garage;
+  const status = compatibility?.status;
+  switch (status) {
+    case 'identical':
+      return 'ASEC and A9Garage both available and match on primary stats. Choose one explicitly — they are not auto-merged.';
+    case 'primary_aligned':
+      return 'ASEC and A9Garage both available; primary stats align. Choose one explicitly — they are not auto-merged.';
+    case 'asec_only':
+      return asec
+        ? 'ASEC catalog available for this vehicle. A9Garage is not available here.'
+        : 'No EVO catalog source is available for this vehicle.';
+    case 'a9_only':
+      return a9
+        ? 'A9Garage catalog available for this vehicle. ASEC is not available here.'
+        : 'No EVO catalog source is available for this vehicle.';
+    case 'divergent':
+      return 'ASEC and A9Garage both available but differ. Choose one explicitly — conflicts are never auto-merged.';
+    default: {
+      if (asec && a9) {
+        return 'ASEC and A9Garage both available. Choose one explicitly — they are not auto-merged.';
+      }
+      if (asec) return 'ASEC catalog available for this vehicle. A9Garage is not available here.';
+      if (a9) return 'A9Garage catalog available for this vehicle. ASEC is not available here.';
+      return 'No EVO catalog source is loaded for this vehicle.';
+    }
+  }
+}
+
+function goldMaxRankLabel(bundle) {
+  const rank = bundle?.stock?.rank;
+  if (rank == null) return 'unavailable';
+  return `original gold-max rank ${formatRank(rank)}`;
 }
 
 export function ActiveConfigurationSection({
@@ -53,10 +117,11 @@ export function ActiveConfigurationSection({
     <section className="cb-evo-active" aria-label="Active configuration">
       <h3>Active configuration</h3>
       <p className="muted">
-        Independent of Calculated / Imported / Manual. Catalog-capable: {catalogCapable ? 'yes' : 'no'}
-        {historicalRawEvo ? ' · historical EVO flag' : ''}
-        {unlock && unlock !== 'unknown' ? ` · unlock ${unlock}` : ''}
-        {gatedA9Only ? ' · A9-only eligibility gated' : ''}
+        Independent of Calculated / Imported / Manual.
+        {catalogCapable ? ' Catalog-capable.' : ''}
+        {historicalRawEvo ? ' Historical EVO flag present.' : ''}
+        {unlock && unlock !== 'unknown' ? ` Unlock: ${unlock}.` : ''}
+        {gatedA9Only ? ' A9-only eligibility gated.' : ''}
       </p>
       <div className="cb-mode-row" role="radiogroup" aria-label="Standard or EVO Tuned">
         {['standard', 'evo'].map((value) => (
@@ -138,12 +203,7 @@ export function EvoReferenceSelectionSection({
       <p className="muted">
         Explicit provider selection. Conflicts are never auto-merged. Selection persists only on Save.
       </p>
-      {compatibility?.status ? (
-        <p className="muted">
-          Bundle compatibility: {compatibility.status}
-          {compatibility.semantic_primary_compatible ? ' (semantic primary-compatible)' : ''}
-        </p>
-      ) : null}
+      <p className="muted">{sourceAvailabilityText(compatibility, bundles)}</p>
       {gatedPolicy ? (
         <p role="status" className="config-warn">
           {gatedPolicy.car_id}: A9-only vehicle policy gated. Catalog retained; selection disabled until operator policy.
@@ -158,7 +218,7 @@ export function EvoReferenceSelectionSection({
             disabled={disabled || !asec || !!gatedPolicy}
             onChange={() => onSelectProvider('asec')}
           />
-          <span>ASEC{asec ? ` · stock rank ${asec.stock?.rank ?? '—'}` : ' · unavailable'}</span>
+          <span>ASEC{asec ? ` · ${goldMaxRankLabel(asec)}` : ' · unavailable'}</span>
         </label>
         <label className="cb-chip">
           <input
@@ -168,7 +228,7 @@ export function EvoReferenceSelectionSection({
             disabled={disabled || !a9 || !!gatedPolicy}
             onChange={() => onSelectProvider('a9garage')}
           />
-          <span>A9Garage{a9 ? ` · stock rank ${a9.stock?.rank ?? '—'}` : ' · unavailable'}</span>
+          <span>A9Garage{a9 ? ` · ${goldMaxRankLabel(a9)}` : ' · unavailable'}</span>
         </label>
       </div>
       {selection?.version ? <p className="muted">Selected version: {selection.version}</p> : null}
@@ -195,61 +255,62 @@ export function EvoComponentEditorSection({
   return (
     <section className="cb-evo-components" aria-label="EVO components">
       <h3>EVO components</h3>
-      <p className="muted">Stock is selectable and distinct from unknown. Ownership is never inferred from flags.</p>
+      <p className="muted">
+        Stock is selectable and distinct from not recorded. Ownership is never inferred from flags.
+      </p>
       {EVO_SOURCE_CATEGORIES.map((category) => {
         const parts = bundle.parts?.[category] ?? [];
         const stock = parts.find((part) => part.stock);
         const selected = equipped?.[category] ?? null;
         const missing = isUnknownSelection(selected);
+        const selectedPart = parts.find((candidate) => candidate.id === selected) ?? null;
         return (
           <div key={category} className="cb-evo-category">
-            <h4>{CATEGORY_LABELS[category] ?? category}</h4>
-            {missing ? <p role="status" className="config-warn">Missing selection</p> : null}
-            <label className="cb-field">
-              <span className="cb-field-label">Equipped</span>
-              <select
-                aria-label={`${CATEGORY_LABELS[category]} equipped`}
-                disabled={disabled}
-                value={selected ?? ''}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  onEquip(category, value === '' ? null : value);
-                }}
-              >
-                <option value="">Unknown (not stock)</option>
-                {parts.map((part) => (
-                  <option key={part.id} value={part.id}>
-                    {part.name || part.id}
-                    {part.stock ? ' · stock' : ''}
-                    {primaryEffectsList(part.effects).length
-                      ? ` · ${primaryEffectsList(part.effects).join(', ')}`
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="cb-evo-category-row">
+              <label className="cb-field cb-evo-equip">
+                <span className="cb-field-label">
+                  {CATEGORY_LABELS[category] ?? category}
+                  {missing ? <span className="config-warn"> · not recorded</span> : null}
+                </span>
+                <select
+                  aria-label={`${CATEGORY_LABELS[category]} equipped`}
+                  disabled={disabled}
+                  value={selected ?? ''}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    onEquip(category, value === '' ? null : value);
+                  }}
+                >
+                  <option value="">Not recorded</option>
+                  {parts.map((part) => (
+                    <option key={part.id} value={part.id}>{optionLabel(part)}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
             {selected && stock ? (
-              <p className="muted">
+              <p className="muted cb-evo-stock-note">
                 {isStockSelection(selected, stock.id) ? 'Stock selected' : 'Non-stock selected'}
               </p>
             ) : null}
             {selected ? (
-              <label className="cb-field">
-                <span className="cb-field-label">Ownership</span>
-                <select
-                  aria-label={`${CATEGORY_LABELS[category]} ownership`}
-                  disabled={disabled}
-                  value={ownershipState({ownership}, category, selected)}
-                  onChange={(event) => onOwnership(category, selected, event.target.value)}
-                >
-                  <option value="unknown">Unknown</option>
-                  <option value="owned">Owned</option>
-                  <option value="unowned">Unowned</option>
-                </select>
-              </label>
-            ) : null}
-            {selected ? (
-              <ComponentDetail part={parts.find((candidate) => candidate.id === selected)} />
+              <details className="cb-evo-extra">
+                <summary>Ownership and effects</summary>
+                <label className="cb-field">
+                  <span className="cb-field-label">Ownership</span>
+                  <select
+                    aria-label={`${CATEGORY_LABELS[category]} ownership`}
+                    disabled={disabled}
+                    value={ownershipState({ownership}, category, selected)}
+                    onChange={(event) => onOwnership(category, selected, event.target.value)}
+                  >
+                    <option value="unknown">Unknown</option>
+                    <option value="owned">Owned</option>
+                    <option value="unowned">Unowned</option>
+                  </select>
+                </label>
+                <ComponentDetail part={selectedPart} />
+              </details>
             ) : null}
           </div>
         );
@@ -261,23 +322,41 @@ export function EvoComponentEditorSection({
 function ComponentDetail({part}) {
   if (!part) return null;
   const costs = part.costs || {};
+  const effects = primaryEffectsList(part.effects);
   return (
     <div className="cb-evo-part-detail">
-      <p>{part.description || 'No description.'}</p>
-      <ul>
-        {primaryEffectsList(part.effects).map((line) => <li key={line}>{line}</li>)}
-        {typeof part.effects?.weight === 'number' ? (
-          <li>Weight change: {formatSigned(part.effects.weight)} (neutral display)</li>
-        ) : null}
-      </ul>
+      {part.description ? <p>{part.description}</p> : null}
+      {effects.length ? (
+        <ul>
+          {effects.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      ) : null}
       <p className="muted">
-        Costs: ticket {JSON.stringify(costs.ticket ?? '—')} · eip {JSON.stringify(costs.eip ?? '—')} · credits {JSON.stringify(costs.credits ?? '—')}
+        Acquisition (where known): ticket {formatCost(costs.ticket)} · EIP {formatCost(costs.eip)} · credits {formatCost(costs.credits)}
       </p>
       {(part.unsupported_effects || []).length ? (
-        <p className="muted">Unsupported / retained raw effects: {part.unsupported_effects.map((row) => row.key).join(', ')}</p>
+        <p className="muted">
+          Unsupported metrics remain unavailable
+          ({[...new Set(part.unsupported_effects.map((row) => humanUnsupportedKey(row.key)))].join(', ')}).
+        </p>
       ) : null}
     </div>
   );
+}
+
+function formatCost(value) {
+  if (value == null) return '—';
+  if (Array.isArray(value)) return value.join('/');
+  if (typeof value === 'number' || typeof value === 'string') return String(value);
+  return '—';
+}
+
+function humanUnsupportedKey(key) {
+  if (typeof key !== 'string') return 'other';
+  if (key.startsWith('accel.air')) return 'acceleration (air)';
+  if (key.includes('nitro') && key.includes('topSpeed')) return 'nitro top-speed boost';
+  if (key.includes('speedCoeff')) return 'drivetrain speed curve';
+  return key.replaceAll('.', ' ');
 }
 
 export function EvoPerformanceComparisonSection({
@@ -298,11 +377,11 @@ export function EvoPerformanceComparisonSection({
         <h3>EVO performance</h3>
         <p role="status" className="config-warn">
           Tuned performance unavailable: {evaluation.reason || 'incomplete configuration'}.
-          Standard gold-max is not substituted for an unknown tuned rank.
+          Original gold-max is not substituted for an unknown tuned rank.
         </p>
         {evaluation.baseline ? (
           <p className="muted">
-            Reference-only gold-max baseline rank {formatRank(evaluation.baseline.rank)} (not installed tuned performance).
+            Reference-only original gold-max rank {formatRank(evaluation.baseline.rank)} (not installed tuned performance).
           </p>
         ) : null}
       </section>
@@ -311,24 +390,28 @@ export function EvoPerformanceComparisonSection({
   const {baseline, tuned, deltas} = evaluation;
   const rows = [
     {label: 'Rank', base: baseline.rank, tuned: tuned.rank, delta: deltas.rank, format: formatRank},
-    {label: 'Top speed (ground km/h)', base: baseline.topSpeed, tuned: tuned.topSpeed, delta: deltas.topSpeed},
+    {label: 'Top speed (km/h)', base: baseline.topSpeed, tuned: tuned.topSpeed, delta: deltas.topSpeed},
     {label: 'Acceleration', base: baseline.acceleration, tuned: tuned.acceleration, delta: deltas.acceleration},
     {label: 'Handling', base: baseline.handling, tuned: tuned.handling, delta: deltas.handling},
     {label: 'Nitro', base: baseline.nitro, tuned: tuned.nitro, delta: deltas.nitro},
     {label: 'Weight (kg)', base: baseline.weight, tuned: tuned.weight, delta: deltas.weight, neutral: true},
   ];
+  const archetype = tuned.archetype?.id
+    ? tuned.archetype.id.charAt(0).toUpperCase() + tuned.archetype.id.slice(1)
+    : '—';
   return (
     <section className="cb-evo-compare" aria-label="EVO performance comparison">
       <h3>EVO performance</h3>
       <p className="muted">
-        Archetype {tuned.archetype?.id ?? '—'} · provenance {evaluation.provenance?.provider ?? '—'}
+        Archetype {archetype}
+        {evaluation.provenance?.provider ? ` · source ${evaluation.provenance.provider}` : ''}
         {evaluation.provenance?.version ? ` @ ${evaluation.provenance.version}` : ''}
       </p>
       <table className="cb-evo-table">
         <thead>
           <tr>
             <th scope="col">Metric</th>
-            <th scope="col">Gold-max baseline</th>
+            <th scope="col">Original gold-max</th>
             <th scope="col">EVO tuned</th>
             <th scope="col">Delta</th>
           </tr>
@@ -348,7 +431,8 @@ export function EvoPerformanceComparisonSection({
       </table>
       {(evaluation.metrics?.unsupported || []).length ? (
         <p className="muted">
-          Unsupported / non-primary metrics remain unavailable: {[...new Set(evaluation.metrics.unsupported.map((row) => row.key))].join(', ')}
+          Unsupported metrics remain unavailable
+          ({[...new Set(evaluation.metrics.unsupported.map((row) => humanUnsupportedKey(row.key)))].join(', ')}).
         </p>
       ) : null}
     </section>
