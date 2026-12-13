@@ -8,13 +8,19 @@ import {
   setReferenceSelection,
 } from '../src/evo-configuration.js';
 import {
+  blankEvoConfiguration,
   evoDraftChanged,
+  evoEditorReadiness,
+  evoIncomplete,
   goldMaxStatus,
   initialEvoDraft,
   selectEvoProvider,
+  setAllEvoComponentsToStock,
   setEvoActiveMode,
+  setEvoOwnership,
 } from '../src/evo-editor.js';
 import {EVO_PRODUCT_GATE, evoCrossWorkspaceActivationEnabled, evoEditorEnabled} from '../src/evo-product-gate.js';
+import {shelbyBundle} from './helpers/evo-shelby-fixture.js';
 
 function shelbyDoc() {
   return {
@@ -126,4 +132,51 @@ test('explicit provider selection persists only via returned draft', () => {
 test('gold-max status does not auto-install parts', () => {
   const status = goldMaxStatus({}, null);
   assert.equal(status.ok, false);
+});
+
+test('setAllEvoComponentsToStock fills stock ids without touching ownership', () => {
+  const draft = blankEvoConfiguration('ford-shelby-gt350r');
+  const owned = setEvoOwnership(draft, 'engine', 'engine_overload', 'owned');
+  assert.equal(evoIncomplete(setEvoActiveMode(owned, 'evo')), true);
+  const result = setAllEvoComponentsToStock(owned, shelbyBundle());
+  assert.equal(result.ok, true);
+  for (const category of ['engine', 'drivetrain', 'nitroSys', 'nitroGainSys', 'specialPack']) {
+    assert.equal(typeof result.draft.equipped[category], 'string');
+    assert.match(result.draft.equipped[category], /stock/i);
+  }
+  assert.equal(result.draft.ownership?.engine?.engine_overload, 'owned');
+  assert.equal(result.draft.ownership?.engine?.engine_stock, undefined);
+});
+
+test('evoEditorReadiness lists remaining requirements until calculable', () => {
+  const draft = blankEvoConfiguration('ford-shelby-gt350r');
+  const early = evoEditorReadiness({
+    performanceSource: null,
+    goldMaxOk: false,
+    draft,
+    bundle: null,
+    evaluation: null,
+  });
+  assert.equal(early.ready, false);
+  assert.ok(early.remaining.some((row) => row.id === 'performance_source'));
+  assert.ok(early.remaining.some((row) => row.id === 'gold_max'));
+  assert.ok(early.remaining.some((row) => row.id === 'reference'));
+  assert.ok(early.remaining.some((row) => row.id === 'components'));
+
+  const stocked = setAllEvoComponentsToStock(draft, shelbyBundle());
+  const selected = selectEvoProvider(stocked.draft, {
+    carId: 'ford-shelby-gt350r',
+    provider: 'asec',
+    bundles: {asec: shelbyBundle()},
+  });
+  const ready = evoEditorReadiness({
+    performanceSource: 'calculated',
+    goldMaxOk: true,
+    draft: selected.draft,
+    bundle: shelbyBundle(),
+    evaluation: {available: true, tuned: {rank: 2698}},
+  });
+  assert.equal(ready.ready, true);
+  assert.equal(ready.calculable, true);
+  assert.equal(ready.tunedRank, 2698);
 });

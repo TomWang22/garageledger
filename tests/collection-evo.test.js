@@ -71,6 +71,7 @@ test('vehicle cards and table show the active configuration indicator', () => {
 test('vehicle cards disclose recorded EVO as imported, not confirmed', () => {
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
   assert.match(card, /evoRecordedInstalled\(car\)/);
-  assert.match(card, /Installed \(import\)/);
+  assert.match(card, /Imported EVO flag/);
+  assert.doesNotMatch(card, /Installed \(import\)/);
   assert.doesNotMatch(card, /EVO operator-confirmed/);
 });

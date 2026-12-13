@@ -57,9 +57,13 @@ export function deltaAriaLabel({text, tone}) {
 
 /**
  * MPH-first stat rows. Unknown values render as an em dash.
- * Imported rank is a separate row only when manualRank is set and calculated rank is absent.
+ *
+ * Canonical Rank uses `garageRank` (from resolveGarageRank) when provided so
+ * Auto can show a historical import in Rank with Imported provenance. There is
+ * never a separate Imported rank attribute row — storage keeps manualRank for
+ * Advanced / evidence only.
  */
-export function statRows(resolution) {
+export function statRows(resolution, {garageRank = null} = {}) {
   const stats = resolution?.stats;
   const rows = ROW_ORDER.map((key) => {
     const {label} = METRIC[key];
@@ -72,20 +76,19 @@ export function statRows(resolution) {
       value: known ? value : null,
       display,
       unknown: !known,
+      provenance: null,
+      provenanceNote: null,
     };
   });
   const rank = rows.find((row) => row.key === 'rank');
-  const manualRank = resolution?.manualRank;
-  if (manualRank != null && rank?.unknown) {
-    const known = Number.isInteger(manualRank);
-    rows.push({
-      key: 'manualRank',
-      label: 'Imported rank',
-      value: known ? manualRank : null,
-      display: known ? (formatRank(manualRank) ?? '—') : '—',
-      unknown: !known,
-      imported: true,
-    });
+  if (rank && garageRank && knownNumber(garageRank.rank)) {
+    rank.value = garageRank.rank;
+    rank.display = formatRank(garageRank.rank) ?? '—';
+    rank.unknown = false;
+    rank.provenance = garageRank.label || null;
+    rank.provenanceNote = garageRank.source === 'imported_manual_rank'
+      ? 'Historical imported performance — not independently verified against the displayed configuration.'
+      : null;
   }
   return rows;
 }
@@ -94,27 +97,21 @@ function unresolved(resolution) {
   return !resolution || resolution.stats == null || resolution.source === 'unavailable';
 }
 
-function blankRankIsImported(rows, value) {
-  return value == null && rows.some((row) => row.key === 'manualRank');
-}
-
 /**
  * Per-metric subject − baseline. Unresolved pairs stay null and surface a warning
- * instead of a signed delta. Imported rank is never differenced, and an
- * intentionally blank rank is not unresolved evidence.
+ * instead of a signed delta.
  */
-export function deltaPlan(subject, baseline) {
+export function deltaPlan(subject, baseline, {
+  garageRank = null,
+  baselineGarageRank = null,
+} = {}) {
   if (!baseline) return {warning: null, deltas: {}};
-  const subjectRows = statRows(subject);
-  const baseRows = statRows(baseline);
+  const subjectRows = statRows(subject, {garageRank});
+  const baseRows = statRows(baseline, {garageRank: baselineGarageRank});
   const blocked = unresolved(subject) || unresolved(baseline);
   const deltas = {};
   let withheld = false;
   for (const row of subjectRows) {
-    if (row.key === 'manualRank') {
-      deltas.manualRank = null;
-      continue;
-    }
     const base = baseRows.find((item) => item.key === row.key);
     if (row.value == null && base?.value == null) {
       deltas[row.key] = null;
@@ -127,11 +124,7 @@ export function deltaPlan(subject, baseline) {
     }
     if (row.value == null || base?.value == null) {
       deltas[row.key] = null;
-      const subjectImported = row.key === 'rank' && blankRankIsImported(subjectRows, row.value);
-      const baselineImported = row.key === 'rank' && blankRankIsImported(baseRows, base?.value);
-      if ((row.value == null && !subjectImported) || (base?.value == null && !baselineImported)) {
-        withheld = true;
-      }
+      withheld = true;
       continue;
     }
     deltas[row.key] = row.value - base.value;

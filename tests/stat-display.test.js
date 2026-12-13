@@ -82,26 +82,36 @@ test('statRows are MPH-first with tabular precision and an em dash for unknown',
   assert.ok(unknown.every((row) => row.display === '—' && row.value == null));
 });
 
-test('statRows labels imported rank only when manual rank is set and calculated rank is absent', () => {
-  const rows = statRows({
+test('statRows never adds a separate Imported rank attribute; garageRank fills canonical Rank', () => {
+  const bare = statRows({
     source: 'tracker',
     stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
     manualRank: 900,
   });
-  assert.equal(rows.find((row) => row.key === 'top_speed_mph').display, '205 mph');
-  assert.equal(rows.find((row) => row.key === 'rank').display, '—');
-  const imported = rows.at(-1);
-  assert.equal(imported.key, 'manualRank');
-  assert.equal(imported.label, 'Imported rank');
-  assert.equal(imported.display, '900');
-  assert.equal(imported.imported, true);
+  assert.equal(bare.find((row) => row.key === 'top_speed_mph').display, '205 mph');
+  assert.equal(bare.find((row) => row.key === 'rank').display, '—');
+  assert.equal(bare.some((row) => row.label === 'Imported rank' || row.key === 'manualRank'), false);
 
-  const absent = statRows({
+  const aligned = statRows({
     source: 'tracker',
     stats: {rank: null, top_speed_mph: 205, acceleration: 72, handling: 42, nitro: 32},
-    manualRank: null,
-  });
-  assert.equal(absent.some((row) => row.label === 'Imported rank'), false);
+    manualRank: 900,
+  }, {garageRank: {rank: 900, source: 'imported_manual_rank', label: 'Imported'}});
+  const rank = aligned.find((row) => row.key === 'rank');
+  assert.equal(rank.display, '900');
+  assert.equal(rank.provenance, 'Imported');
+  assert.match(rank.provenanceNote, /Historical imported/);
+  assert.equal(aligned.some((row) => row.key === 'manualRank'), false);
+});
+
+test('explicit Calculated withhold stays blank even when manualRank exists in storage', () => {
+  const rows = statRows({
+    source: 'unavailable',
+    stats: null,
+    manualRank: 3064,
+  }, {garageRank: {rank: null, source: 'unknown', label: 'Unknown', importedManualRank: 3064}});
+  assert.equal(rows.find((row) => row.key === 'rank').display, '—');
+  assert.equal(rows.some((row) => row.key === 'manualRank'), false);
 });
 
 test('deltaPlan compares finite metric pairs and withholds unresolved evidence with a warning', () => {
@@ -137,13 +147,13 @@ test('deltaPlan compares finite metric pairs and withholds unresolved evidence w
       manualRank: 900,
     },
     baseline,
+    {garageRank: {rank: 900, source: 'imported_manual_rank', label: 'Imported'}},
   );
   assert.equal(partial.deltas.top_speed_mph, -5);
   assert.equal(partial.deltas.acceleration, 72 - 80.5);
   assert.equal(partial.deltas.handling, -13);
   assert.equal(partial.deltas.nitro, -8);
-  assert.equal(partial.deltas.rank, null);
-  assert.equal(partial.deltas.manualRank, null);
+  assert.equal(partial.deltas.rank, 900 - 2800);
   assert.equal(partial.warning, null);
 
   const missingRank = deltaPlan(

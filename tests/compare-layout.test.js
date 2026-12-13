@@ -173,17 +173,15 @@ test('removing the baseline announces the garage-order replacement, including bu
   assert.doesNotMatch(status(), /baseline changed/i);
 });
 
-test('Table and Heatmap disclose imported rank separately without a delta', async (t) => {
+test('Table and Heatmap show imported rank in the canonical Rank cell with Imported provenance', async (t) => {
   const {el, click} = await mountCompare(t, 5);
   for (const view of ['Table', 'Heatmap']) {
     await click(view);
     const row = [...el.querySelectorAll('tbody tr')].find((r) => r.cells[0].textContent.startsWith('epsilon'));
     const rank = row.cells[2];
-    assert.equal(rank.querySelector('b').textContent, '—');
-    assert.match(rank.textContent, /Imported rank: 1,500/);
-    assert.equal(rank.querySelector('[aria-label]'), null);
-    assert.equal(rank.className, '');
-    assert.equal([...el.querySelectorAll('tbody td')].filter((cell) => cell.textContent.includes('Imported rank:')).length, 1);
+    assert.equal(rank.querySelector('b').textContent, '1,500');
+    assert.match(rank.textContent, /Imported/);
+    assert.equal(rank.textContent.includes('Imported rank:'), false);
   }
 });
 

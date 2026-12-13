@@ -165,7 +165,7 @@ test('Auto compare exposes source, verification, and configuration confirmation 
   assert.equal(tracker.manualRank, 1200);
 });
 
-test('Auto compare allows numeric mixed-source deltas with disclosure and keeps unknown rank null', () => {
+test('Auto compare shows historical import in Rank when tracker evidence is selected', () => {
   const {alpha, beta} = twoCars();
   beta.status = 'missing';
   beta.current = null;
@@ -173,15 +173,15 @@ test('Auto compare allows numeric mixed-source deltas with disclosure and keeps 
   const row = compareLayoutRow(beta, alpha, {}, 'auto_vs_auto');
   assert.equal(row.source, 'tracker');
   assert.equal(row.cells.top_speed_mph.delta, -10);
-  assert.equal(row.cells.rank.value, null);
-  assert.equal(row.cells.rank.delta, null);
+  assert.equal(row.cells.rank.value, 1200);
+  assert.equal(row.cells.rank.provenance, 'Imported');
   assert.equal(row.deltaDisclosure, MIXED_SOURCE_DELTA_DISCLOSURE);
 
   const sameSource = compareLayoutRow(alpha, alpha, {}, 'auto_vs_auto');
   assert.equal(sameSource.deltaDisclosure, null);
 });
 
-test('compareLayoutRow withholds imported tracker rank deltas and still differences performance', () => {
+test('compareLayoutRow differences imported tracker ranks in the canonical Rank field', () => {
   const {alpha, beta} = twoCars();
   const rawRank = compareDelta(
     compareValue(alpha, {}, 'tracker_vs_tracker', 'rank').value,
@@ -192,13 +192,13 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
   const row = compareLayoutRow(alpha, beta, {}, 'tracker_vs_tracker');
   assert.equal(row.warning, null);
   assert.equal(row.isBaseline, false);
-  assert.equal(row.importedRank.label, 'Imported rank');
-  assert.equal(row.importedRank.display, '1,500');
-  assert.equal(row.cells.rank.value, null);
-  assert.equal(row.cells.rank.display, '—');
-  assert.equal(row.cells.rank.delta, null);
-  assert.equal(row.cells.rank.formatted, null);
-  assert.equal(row.cells.rank.heat, '');
+  assert.equal(row.importedRank, null);
+  assert.equal(row.garageRank.source, 'imported_manual_rank');
+  assert.equal(row.cells.rank.value, 1500);
+  assert.equal(row.cells.rank.display, '1,500');
+  assert.equal(row.cells.rank.provenance, 'Imported');
+  assert.equal(row.cells.rank.delta, 300);
+  assert.deepEqual(row.cells.rank.formatted, {text: '+300', tone: 'positive'});
   assert.equal(row.cells.top_speed_mph.delta, 20);
   assert.deepEqual(row.cells.top_speed_mph.formatted, {text: '+20', tone: 'positive'});
   assert.equal(row.cells.top_speed_mph.heat, 'heatplus');
@@ -208,14 +208,13 @@ test('compareLayoutRow withholds imported tracker rank deltas and still differen
 
   const opposite = compareLayoutRow(beta, alpha, {}, 'tracker_vs_tracker');
   assert.equal(opposite.warning, null);
-  assert.equal(opposite.cells.rank.delta, null);
-  assert.equal(opposite.cells.rank.heat, '');
+  assert.equal(opposite.cells.rank.delta, -300);
   assert.equal(opposite.cells.top_speed_mph.delta, -20);
   assert.equal(opposite.cells.top_speed_mph.heat, 'heatminus');
 
   const baselineRow = compareLayoutRow(beta, beta, {}, 'tracker_vs_tracker');
   assert.equal(baselineRow.isBaseline, true);
-  assert.equal(baselineRow.importedRank.display, '1,200');
+  assert.equal(baselineRow.cells.rank.display, '1,200');
   assert.equal(baselineRow.cells.rank.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.delta, null);
   assert.equal(baselineRow.cells.top_speed_mph.formatted, null);

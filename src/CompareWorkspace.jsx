@@ -255,6 +255,7 @@ function CompareResults({
                 </div>
                 <StatDisplay
                   resolution={resolution}
+                  garageRank={resolution.garageRank || null}
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}
                 />
                 <div className="vehicle-card-actions">
@@ -305,11 +306,9 @@ function CompareResults({
                           {cell.estimated ? <div className="muted" style={{fontSize: 11}}>Estimated</div> : null}
                           <div className="muted" style={{fontSize: 11}}>{layout.basis}</div>
                           {layout.note ? <div className="muted" style={{fontSize: 10}}>{layout.note}</div> : null}
-                          {k === 'rank' && layout.importedRank && (
-                            <div className="muted compare-imported-rank">
-                              {layout.importedRank.label}: {layout.importedRank.display}
-                            </div>
-                          )}
+                          {k === 'rank' && cell.provenance ? (
+                            <div className="muted compare-rank-provenance">{cell.provenance}</div>
+                          ) : null}
                           {cell.formatted && (
                             <div
                               className={deltaClass(cell.formatted.tone)}
