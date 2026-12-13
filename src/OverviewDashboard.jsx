@@ -7,6 +7,7 @@ import {
   CANDIDATE_CATEGORIES,
   PERFORMANCE_CATEGORIES,
   candidateLabel,
+  evoDisclosureTallies,
   overviewTallies,
   performanceHint,
   performanceLabel,
@@ -126,6 +127,28 @@ function Resources({summary}) {
   );
 }
 
+const EVO_AXES = [
+  ['capable', 'Catalog-capable', 'EVO reference or catalog marks the car EVO-capable.'],
+  ['historicalFlag', 'Historical EVO flag', 'Imported roster flag only — not equipped components.'],
+  ['unlocked', 'Unlocked (recorded)', 'You recorded EVO as unlocked.'],
+  ['active', 'EVO Tuned active', 'Saved active configuration is EVO Tuned.'],
+  ['equipped', 'Fully equipped', 'Every EVO component slot recorded.'],
+  ['calculable', 'Calculable', 'Saved EVO Tuned result resolves here (gold-max + loaded reference).'],
+];
+
+function EvoDisclosure({tally}) {
+  return (
+    <dl className="overview-resources overview-evo-axes" aria-label="EVO evidence">
+      {EVO_AXES.map(([key, label, hint]) => (
+        <div key={key} data-evo-axis={key} title={hint}>
+          <dt>{label}</dt>
+          <dd>{tally[key]}<small>/{tally.total}</small></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function Performance({performance, candidates}) {
   const rows = PERFORMANCE_CATEGORIES.map((k) => ({key: k, value: performance[k], label: performanceLabel(k), hint: performanceHint(k)}));
   const stored = CANDIDATE_CATEGORIES.filter((k) => candidates[k] > 0);
@@ -169,6 +192,10 @@ export function OverviewDashboard({
   const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const tallies = useMemo(() => garageProgressionTallies({cars, records, catalog}), [cars, records, catalog]);
   const resources = useMemo(() => garageResourceSummary({cars, records, catalog}), [cars, records, catalog]);
+  const evoTally = useMemo(
+    () => evoDisclosureTallies({cars, catalog, estimateEnabled}),
+    [cars, catalog, estimateEnabled],
+  );
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const diagnostics = useMemo(
     () => (diagnosticsOpen ? overviewTallies({cars, records, catalog, estimateEnabled}) : null),
@@ -224,6 +251,11 @@ export function OverviewDashboard({
           <h2>EVO status</h2>
           <MetricList metrics={metrics.evo} onOpenCollection={onOpenCollection}/>
           <MetricLink metric={metrics.goldMaxWithoutEvo} onOpenCollection={onOpenCollection}/>
+          <EvoDisclosure tally={evoTally}/>
+          <p className="muted overview-foot">
+            Installed counts above come from the imported flag. Capable, unlocked, equipped, and calculable are separate:
+            a flag never implies equipped components, and equipped is not calculable without gold-max and a loaded EVO reference.
+          </p>
         </article>
         <article className="overview-card">
           <h2>Blueprint progression</h2>

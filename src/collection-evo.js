@@ -1,8 +1,30 @@
 import {evoReasonLabel} from './evo-reasons.js';
+import {getEvoVehicleRow} from './evo-reference-index.js';
 
 /** Historical import flag only — never implies equipped components. */
 export function evoRecordedInstalled(car) {
   return car?.raw?.evo === true;
+}
+
+function hasBundle(row) {
+  return row?.bundles?.asec != null || row?.bundles?.a9garage != null;
+}
+
+/**
+ * Catalog capability evidence for one car, kept separate from the personal flag.
+ * `catalog` is the standard reference catalog; `lookup` the EVO reference index.
+ */
+export function evoCatalogCapability(car, catalog, lookup = getEvoVehicleRow) {
+  const carId = car?.raw?.carId;
+  const ref = carId ? catalog?.[carId] : null;
+  const indexed = hasBundle(lookup(carId));
+  const flag = ref?.evo_supported ?? ref?.raw?.evo_supported;
+  const catalogFlag = flag === true ? true : flag === false ? false : null;
+  return {
+    indexed,
+    catalogFlag,
+    capable: indexed || catalogFlag === true || car?.evo_configuration?.catalog_capability === true,
+  };
 }
 
 /**
