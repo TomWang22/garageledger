@@ -301,7 +301,7 @@ export function CollectionPage({
                 onCommit={onCommit} />
             </div>
             <p className="muted">Catalog policy is saved for this workspace in this browser. A new browser starts with Strict merged.</p>
-            {sortKey === 'garage_rank' && <p className="muted">Garage rank uses Verified, then Imported, then installed calculation or exact reference, then an estimate. Missing ranks stay last within each class.</p>}
+            {sortKey === 'garage_rank' && <p className="muted">Garage rank follows the active Collection mode: Verified when present, then config-compatible Manual, then saved-build / installed calculation, then compatible historical import. Stock and Gold-max use reference ranks only. Missing ranks stay last within each class.</p>}
             {offerRecovery && (
               <div className="collection-recovery" data-policy-recovery="asec">
                 <span>No saved policy. Show ASEC-stamped candidates?</span>

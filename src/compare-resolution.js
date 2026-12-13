@@ -109,8 +109,17 @@ function heatClass(tone) {
  * Tracker rank is the preserved manual rank, so the rank stat stays empty
  * and StatDisplay can label it as imported.
  */
-export function compareCardResolution(car, catalog, mode, {asBaseline = false} = {}) {
-  const side = resolveCompareSide(car, catalog, asBaseline ? 'baseline' : 'subject', mode);
+export function compareCardResolution(car, catalog, mode, {
+  asBaseline = false,
+  estimateEnabled = false,
+} = {}) {
+  const side = resolveCompareSide(
+    car,
+    catalog,
+    asBaseline ? 'baseline' : 'subject',
+    mode,
+    {estimateEnabled},
+  );
   const manualRank = side.manualRank ?? car?.raw?.manualRank ?? null;
   const withheld = !asBaseline && subjectMustBeVerified(mode) && side.basis !== 'verified_current';
   if (withheld || !side.stats) {
@@ -118,7 +127,7 @@ export function compareCardResolution(car, catalog, mode, {asBaseline = false} =
   }
 
   const stats = Object.fromEntries(metrics.map(([key]) => {
-    const cell = compareValue(car, catalog, mode, key, {asBaseline});
+    const cell = compareValue(car, catalog, mode, key, {asBaseline, estimateEnabled});
     return [key, cell.value ?? null];
   }));
   if (typeof side.basis === 'string' && side.basis.startsWith('tracker_')) stats.rank = null;
@@ -133,6 +142,7 @@ export function compareCardResolution(car, catalog, mode, {asBaseline = false} =
     basis: side.basis ?? null,
     note: side.note ?? null,
     disclosure: side.disclosure ?? null,
+    estimatedMetrics: side.estimatedMetrics ?? null,
     confirmation: configurationStatus(car, side),
     verification: verificationStatus(source),
   };
@@ -153,28 +163,50 @@ export function mixedSourceDeltaDisclosure(subject, baseline) {
  * One table or heatmap row. Cells use compareCardResolution and deltaPlan,
  * the same evidence the cards render, so imported tracker rank is not a signed delta.
  */
-export function compareLayoutRow(car, baseline, catalog, mode) {
+export function compareLayoutRow(car, baseline, catalog, mode, {estimateEnabled = false} = {}) {
   const opposite = modeUsesOppositeBaseline(mode);
   const isBaseline = !!(baseline && car?.raw?.carId && car.raw.carId === baseline.raw?.carId);
-  const subject = compareCardResolution(car, catalog, mode, {asBaseline: isBaseline && opposite});
+  const subject = compareCardResolution(car, catalog, mode, {
+    asBaseline: isBaseline && opposite,
+    estimateEnabled,
+  });
   const baseResolution = !baseline || isBaseline
     ? null
-    : compareCardResolution(baseline, catalog, mode, {asBaseline: opposite});
+    : compareCardResolution(baseline, catalog, mode, {
+      asBaseline: opposite,
+      estimateEnabled,
+    });
   const plan = deltaPlan(subject, baseResolution);
-  const deltaDisclosure = mode === 'auto_vs_auto'
+  const estimatedInputs = Boolean(
+    subject?.source === 'saved_build_estimated'
+    || subject?.source === 'reference_estimate'
+    || Object.values(subject?.estimatedMetrics || {}).some(Boolean)
+    || baseResolution?.source === 'saved_build_estimated'
+    || baseResolution?.source === 'reference_estimate'
+    || Object.values(baseResolution?.estimatedMetrics || {}).some(Boolean),
+  );
+  const mixedDisclosure = mode === 'auto_vs_auto'
     ? mixedSourceDeltaDisclosure(subject, baseResolution)
     : null;
+  const estimateDisclosure = estimatedInputs
+    ? 'Deltas include estimated inputs — not independently exact.'
+    : null;
+  const deltaDisclosure = [mixedDisclosure, estimateDisclosure].filter(Boolean).join(' ') || null;
   const rows = statRows(subject);
   const cells = {};
   for (const [key] of metrics) {
     const row = rows.find((item) => item.key === key);
     const delta = Object.hasOwn(plan.deltas, key) ? plan.deltas[key] : null;
     const formatted = formatDelta(delta, key);
+    const estimated = subject?.estimatedMetrics?.[key] === true
+      || (subject?.source === 'saved_build_estimated' && key !== 'rank')
+      || (subject?.source === 'reference_estimate' && key !== 'rank');
     cells[key] = {
       value: row?.value ?? null,
       display: row?.display ?? '—',
       delta,
       formatted,
+      estimated,
       heat: formatted ? heatClass(formatted.tone) : '',
     };
   }
@@ -183,6 +215,8 @@ export function compareLayoutRow(car, baseline, catalog, mode) {
     importedRank: rows.find((row) => row.imported) ?? null,
     warning: plan.warning,
     deltaDisclosure,
+    estimatedInputs,
+    estimatedMetrics: subject.estimatedMetrics ?? null,
     source: subject.source,
     label: subject.label,
     confirmation: subject.confirmation,

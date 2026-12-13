@@ -377,8 +377,9 @@ export function PerformanceSourceSection({mode, onChange, importedSummary, manua
         ))}
       </div>
       <p className="muted cb-perf-source-note">
-        Catalog policy stays separate. Calculated is a Custom Build preview only — not Collection/Auto/Compare rank.
-        Imported values are retained independently. Manual entry does not require an in-game observation declaration.
+        Catalog policy stays separate. After save, Calculated configuration supplies Collection Auto/Calculated and Compare
+        via derive-at-read resolution — not as verified in-game evidence. Imported values are retained independently.
+        Manual entry does not require an in-game observation declaration.
         Optional in-game confirmation remains a separate attestation on save.
       </p>
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}

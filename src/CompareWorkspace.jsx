@@ -14,6 +14,7 @@ import {
   readCompareMode,
   writeCompareMode,
 } from './compare-modes.js';
+import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {metrics} from './model.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -49,8 +50,10 @@ function CompareResults({
   onRemove,
   registry,
   storage,
+  workspaceId = null,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
+  const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const [mode, setMode] = useState(() => readCompareMode(prefStorage));
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
@@ -63,7 +66,7 @@ function CompareResults({
   const baseline = selected.find((c) => c.raw.carId === baselineId) || selected[0] || null;
   const opposite = modeUsesOppositeBaseline(mode);
   const baselineResolution = baseline
-    ? compareCardResolution(baseline, catalog, mode, {asBaseline: opposite})
+    ? compareCardResolution(baseline, catalog, mode, {asBaseline: opposite, estimateEnabled})
     : null;
 
   function chooseMode(next) {
@@ -73,6 +76,7 @@ function CompareResults({
   function sorted() {
     const sortValue = (car) => compareValue(car, catalog, mode, sortKey, {
       asBaseline: opposite && car.raw.carId === baseline?.raw.carId,
+      estimateEnabled,
     }).value;
     return [...selected].sort((a, b) => {
       const av = sortValue(a);
@@ -157,10 +161,23 @@ function CompareResults({
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
             const asBaseline = isBaseline && opposite;
-            const resolution = compareCardResolution(c, catalog, mode, {asBaseline});
-            const deltaDisclosure = mode === 'auto_vs_auto' && !isBaseline
+            const resolution = compareCardResolution(c, catalog, mode, {asBaseline, estimateEnabled});
+            const mixedDisclosure = mode === 'auto_vs_auto' && !isBaseline
               ? mixedSourceDeltaDisclosure(resolution, baselineResolution)
               : null;
+            const estimatedInputs = Boolean(
+              resolution?.estimatedMetrics
+                && Object.values(resolution.estimatedMetrics).some(Boolean),
+            ) || Boolean(
+              baselineResolution?.estimatedMetrics
+                && Object.values(baselineResolution.estimatedMetrics).some(Boolean),
+            );
+            const deltaDisclosure = [
+              mixedDisclosure,
+              !isBaseline && estimatedInputs
+                ? 'Deltas include estimated inputs — not independently exact.'
+                : null,
+            ].filter(Boolean).join(' ') || null;
             return (
               <article key={c.raw.carId} className="vehicle-card" data-car-id={c.raw.carId} data-baseline={isBaseline || undefined}>
                 <VehicleArtwork carId={c.raw.carId} size="compare" alt={c.raw.car} registry={registry} />
@@ -203,7 +220,7 @@ function CompareResults({
             </thead>
             <tbody>
               {sorted().map((c) => {
-                const layout = compareLayoutRow(c, baseline, catalog, mode);
+                const layout = compareLayoutRow(c, baseline, catalog, mode, {estimateEnabled});
                 return (
                   <tr key={c.raw.carId} data-baseline={layout.isBaseline || undefined}>
                     <td>
@@ -224,7 +241,8 @@ function CompareResults({
                       const heat = tab === 'Heatmap' ? cell.heat : '';
                       return (
                         <td key={k} className={heat}>
-                          <b>{cell.display}</b>
+                          <b aria-label={cell.estimated ? `Estimated ${cell.display}` : undefined}>{cell.display}</b>
+                          {cell.estimated ? <div className="muted" style={{fontSize: 11}}>Estimated</div> : null}
                           <div className="muted" style={{fontSize: 11}}>{layout.basis}</div>
                           {layout.note ? <div className="muted" style={{fontSize: 10}}>{layout.note}</div> : null}
                           {k === 'rank' && layout.importedRank && (
@@ -233,7 +251,15 @@ function CompareResults({
                             </div>
                           )}
                           {cell.formatted && (
-                            <div className={deltaClass(cell.formatted.tone)} role="img" aria-label={deltaAriaLabel(cell.formatted)}>
+                            <div
+                              className={deltaClass(cell.formatted.tone)}
+                              role="img"
+                              aria-label={
+                                layout.estimatedInputs
+                                  ? `${deltaAriaLabel(cell.formatted)} (includes estimated inputs)`
+                                  : deltaAriaLabel(cell.formatted)
+                              }
+                            >
                               {cell.formatted.text}
                             </div>
                           )}
@@ -275,6 +301,7 @@ export function CompareWorkspace(props) {
           onRemove={slot.onRemove}
           registry={registry}
           storage={props.storage}
+          workspaceId={props.workspaceId}
         />
       )}
     </ComparePage>

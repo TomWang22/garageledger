@@ -135,13 +135,18 @@ test('supported exact endpoint rank is used for Auto and Calculated; Tracker use
     fromResolution: true,
   };
 
-  for (const displayMode of ['Auto', 'Stock', 'Gold-max']) {
-    assert.deepEqual(
-      resolveGarageRank(subject, {catalog, displayMode}),
-      expectedCalc,
-      displayMode,
-    );
-  }
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), expectedCalc);
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Calculated'}), expectedCalc);
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Stock'}), {
+    rank: 1000,
+    source: 'stock_reference',
+    label: 'Stock reference',
+  });
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Gold-max'}), {
+    rank: 2000,
+    source: 'gold_max_reference',
+    label: 'Gold-max reference',
+  });
   assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Tracker'}), {
     rank: 1800,
     source: 'imported_manual_rank',
@@ -178,12 +183,28 @@ test('supported installed-configuration rank is used for Auto and Calculated', (
     label: 'Installed calc',
     fromResolution: true,
   };
-  for (const displayMode of ['Auto', 'Calculated', 'Stock', 'Gold-max']) {
+  for (const displayMode of ['Auto', 'Calculated']) {
     assert.deepEqual(resolveGarageRank(subject, {
       catalog: {'car-1': ref},
       displayMode,
     }), expected, displayMode);
   }
+  assert.deepEqual(resolveGarageRank(subject, {
+    catalog: {'car-1': ref},
+    displayMode: 'Stock',
+  }), {
+    rank: 1000,
+    source: 'stock_reference',
+    label: 'Stock reference',
+  });
+  assert.deepEqual(resolveGarageRank(subject, {
+    catalog: {'car-1': ref},
+    displayMode: 'Gold-max',
+  }), {
+    rank: 2000,
+    source: 'gold_max_reference',
+    label: 'Gold-max reference',
+  });
 });
 
 test('reference estimate is used only when the active display mode exposes it', () => {
@@ -214,13 +235,18 @@ test('stale or non-finite evidence is missing rather than promoted', () => {
   assert.equal(resolveGarageRank(infinite, {catalog, displayMode: 'Auto'}).source, 'unknown');
 });
 
-test('gold-max reference rank stays a separate key and never fills garage rank', () => {
+test('gold-max reference fills garage rank only under Gold-max mode, never Auto', () => {
   const subject = car();
 
-  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Gold-max'}), {
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), {
     rank: null,
     source: 'unknown',
     label: 'Unknown',
+  });
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Gold-max'}), {
+    rank: 2000,
+    source: 'gold_max_reference',
+    label: 'Gold-max reference',
   });
   assert.deepEqual(resolveGoldMaxReferenceRank(subject, {catalog}), {
     rank: 2000,
@@ -239,6 +265,7 @@ test('rank source labels remain stable and explicit', () => {
     exact_reference_endpoint: 'Exact reference',
     reference_estimate: 'Estimate',
     imported_manual_rank: 'Imported',
+    stock_reference: 'Stock reference',
     gold_max_reference: 'Gold-max reference',
     unknown: 'Unknown',
   });

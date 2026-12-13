@@ -200,8 +200,14 @@ export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = 
   }
 }
 
-export function compareValue(car, catalog, mode, metric, {asBaseline = false} = {}) {
-  const side = resolveCompareSide(car, catalog, asBaseline ? 'baseline' : 'subject', mode);
+export function compareValue(car, catalog, mode, metric, {asBaseline = false, estimateEnabled = false} = {}) {
+  const side = resolveCompareSide(
+    car,
+    catalog,
+    asBaseline ? 'baseline' : 'subject',
+    mode,
+    {estimateEnabled},
+  );
   if (!side.stats) {
     return {value: null, basis: side.basis, substituted: false, note: side.note};
   }

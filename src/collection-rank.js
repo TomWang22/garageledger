@@ -16,6 +16,7 @@ export const GARAGE_RANK_SOURCE_LABELS = Object.freeze({
   exact_reference_endpoint: 'Exact reference',
   reference_estimate: 'Estimate',
   imported_manual_rank: 'Imported',
+  stock_reference: 'Stock reference',
   gold_max_reference: 'Gold-max reference',
   unknown: 'Unknown',
 });
@@ -88,9 +89,20 @@ export function resolveGarageRank(car, {
     return result(null, 'unknown');
   }
 
+  if (mode === 'Stock') {
+    const stockRank = referenceSide(car, catalog, 'stock').stats?.rank;
+    return finite(stockRank)
+      ? result(stockRank, 'stock_reference')
+      : result(null, 'unknown');
+  }
+
+  if (mode === 'Gold-max') {
+    return resolveGoldMaxReferenceRank(car, {catalog});
+  }
+
   const shown = resolution || resolveCollectionStats(car, {
     catalog,
-    mode: mode === 'Stock' || mode === 'Gold-max' ? 'Auto' : mode,
+    mode,
     estimateEnabled,
   });
 
@@ -105,7 +117,7 @@ export function resolveGarageRank(car, {
     return result(null, 'unknown', {importedManualRank: car?.raw?.manualRank ?? null});
   }
 
-  // Auto (and Stock/Gold-max garage-rank disclosure): prefer shown resolution rank.
+  // Auto: prefer shown resolution rank (same result as visible Collection cells).
   if (finite(shown?.stats?.rank)) {
     return result(shown.stats.rank, sourceFromResolution(shown), {fromResolution: true});
   }
