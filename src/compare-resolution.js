@@ -2,6 +2,100 @@ import {metrics} from './model.js';
 import {compareValue, modeUsesOppositeBaseline, resolveCompareSide} from './compare-modes.js';
 import {confirmationStatus} from './confirmation-provenance.js';
 import {deltaPlan, formatDelta, statRows} from './stat-display.js';
+import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
+
+const EVO_SOURCE = 'saved_build_evo_calculated';
+const KMH_PER_MPH = 1.609344;
+
+/**
+ * Coarse provenance for Compare cards/rows: calculated EVO vs Standard calculated
+ * vs estimates vs imports vs references. Unknown sources stay unavailable.
+ */
+export function compareProvenanceKind(resolution) {
+  const source = resolution?.source;
+  switch (source) {
+    case EVO_SOURCE:
+      return 'evo_calculated';
+    case 'calculated':
+    case 'saved_build_calculated':
+    case 'installed_calculation':
+    case 'reference_endpoint':
+      return 'calculated';
+    case 'saved_build_estimated':
+    case 'reference_estimate':
+      return 'estimated';
+    case 'tracker':
+      return 'imported';
+    case 'manual':
+      return 'manual';
+    case 'verified':
+      return 'verified';
+    case 'reference_stock':
+    case 'reference_gold_max':
+    case 'reference':
+      return 'reference';
+    case 'mixed':
+      return 'mixed';
+    default:
+      return 'unavailable';
+  }
+}
+
+export const COMPARE_PROVENANCE_LABELS = Object.freeze({
+  evo_calculated: 'EVO Tuned calculated (unverified)',
+  calculated: 'Standard calculated (unverified)',
+  estimated: 'Estimate (unverified)',
+  imported: 'Imported tracker display',
+  manual: 'Manual entry',
+  verified: 'Verified in-game',
+  reference: 'Catalog reference',
+  mixed: 'Mixed evidence',
+  unavailable: 'Unavailable',
+});
+
+function kmhToMph(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.round((value / KMH_PER_MPH) * 100) / 100
+    : null;
+}
+
+/**
+ * Original gold-max (EVO reference stock) vs saved EVO Tuned, with signed deltas.
+ * Null unless the shared resolver produced a calculable EVO result.
+ */
+export function evoTunedComparison(savedBuild) {
+  const evo = savedBuild?.evo;
+  if (evo?.available !== true || !evo.baseline || !evo.tuned) return null;
+  const pairs = [
+    ['rank', evo.baseline.rank, evo.tuned.rank],
+    ['top_speed_mph', kmhToMph(evo.baseline.topSpeed), kmhToMph(evo.tuned.topSpeed)],
+    ['acceleration', evo.baseline.acceleration, evo.tuned.acceleration],
+    ['handling', evo.baseline.handling, evo.tuned.handling],
+    ['nitro', evo.baseline.nitro, evo.tuned.nitro],
+  ];
+  const label = Object.fromEntries(metrics.map(([key, text]) => [key, text]));
+  return {
+    provider: evo.provenance?.provider ?? null,
+    version: evo.provenance?.version ?? null,
+    archetype: evo.tuned.archetype?.id ?? null,
+    rows: pairs.map(([key, goldMax, tuned]) => {
+      const delta = typeof goldMax === 'number' && typeof tuned === 'number'
+        ? Math.round((tuned - goldMax) * 100) / 100
+        : null;
+      return {key, label: label[key] ?? key, goldMax, tuned, delta, formatted: formatDelta(delta, key)};
+    }),
+  };
+}
+
+export const EVO_DELTA_DISCLOSURE =
+  'Deltas compare an EVO Tuned calculation with a non-EVO source — not a like-for-like configuration.';
+
+export function evoDeltaDisclosure(subject, baseline) {
+  if (!subject?.stats || !baseline?.stats) return null;
+  const subjectEvo = subject.source === EVO_SOURCE;
+  const baselineEvo = baseline.source === EVO_SOURCE;
+  return subjectEvo !== baselineEvo ? EVO_DELTA_DISCLOSURE : null;
+}
 
 function subjectMustBeVerified(mode) {
   switch (mode) {
@@ -84,6 +178,8 @@ function unavailable(car, side, manualRank, basis) {
     disclosure: side?.disclosure ?? null,
     confirmation: configurationStatus(car, side),
     verification: verificationStatus(source),
+    provenanceKind: 'unavailable',
+    evoComparison: null,
   };
 }
 
@@ -112,13 +208,14 @@ function heatClass(tone) {
 export function compareCardResolution(car, catalog, mode, {
   asBaseline = false,
   estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
 } = {}) {
   const side = resolveCompareSide(
     car,
     catalog,
     asBaseline ? 'baseline' : 'subject',
     mode,
-    {estimateEnabled},
+    {estimateEnabled, evoGate},
   );
   const manualRank = side.manualRank ?? car?.raw?.manualRank ?? null;
   const withheld = !asBaseline && subjectMustBeVerified(mode) && side.basis !== 'verified_current';
@@ -127,7 +224,7 @@ export function compareCardResolution(car, catalog, mode, {
   }
 
   const stats = Object.fromEntries(metrics.map(([key]) => {
-    const cell = compareValue(car, catalog, mode, key, {asBaseline, estimateEnabled});
+    const cell = compareValue(car, catalog, mode, key, {asBaseline, estimateEnabled, evoGate});
     return [key, cell.value ?? null];
   }));
   if (typeof side.basis === 'string' && side.basis.startsWith('tracker_')) stats.rank = null;
@@ -145,6 +242,8 @@ export function compareCardResolution(car, catalog, mode, {
     estimatedMetrics: side.estimatedMetrics ?? null,
     confirmation: configurationStatus(car, side),
     verification: verificationStatus(source),
+    provenanceKind: compareProvenanceKind({source}),
+    evoComparison: source === EVO_SOURCE ? evoTunedComparison(side.savedBuild) : null,
   };
 }
 
@@ -163,18 +262,23 @@ export function mixedSourceDeltaDisclosure(subject, baseline) {
  * One table or heatmap row. Cells use compareCardResolution and deltaPlan,
  * the same evidence the cards render, so imported tracker rank is not a signed delta.
  */
-export function compareLayoutRow(car, baseline, catalog, mode, {estimateEnabled = false} = {}) {
+export function compareLayoutRow(car, baseline, catalog, mode, {
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+} = {}) {
   const opposite = modeUsesOppositeBaseline(mode);
   const isBaseline = !!(baseline && car?.raw?.carId && car.raw.carId === baseline.raw?.carId);
   const subject = compareCardResolution(car, catalog, mode, {
     asBaseline: isBaseline && opposite,
     estimateEnabled,
+    evoGate,
   });
   const baseResolution = !baseline || isBaseline
     ? null
     : compareCardResolution(baseline, catalog, mode, {
       asBaseline: opposite,
       estimateEnabled,
+      evoGate,
     });
   const plan = deltaPlan(subject, baseResolution);
   const estimatedInputs = Boolean(
@@ -191,7 +295,11 @@ export function compareLayoutRow(car, baseline, catalog, mode, {estimateEnabled 
   const estimateDisclosure = estimatedInputs
     ? 'Deltas include estimated inputs — not independently exact.'
     : null;
-  const deltaDisclosure = [mixedDisclosure, estimateDisclosure].filter(Boolean).join(' ') || null;
+  const deltaDisclosure = [
+    mixedDisclosure,
+    evoDeltaDisclosure(subject, baseResolution),
+    estimateDisclosure,
+  ].filter(Boolean).join(' ') || null;
   const rows = statRows(subject);
   const cells = {};
   for (const [key] of metrics) {
@@ -219,6 +327,8 @@ export function compareLayoutRow(car, baseline, catalog, mode, {estimateEnabled 
     estimatedMetrics: subject.estimatedMetrics ?? null,
     source: subject.source,
     label: subject.label,
+    provenanceKind: subject.provenanceKind,
+    evoComparison: subject.evoComparison,
     confirmation: subject.confirmation,
     verification: subject.verification,
     basis: subject.basis ?? null,
