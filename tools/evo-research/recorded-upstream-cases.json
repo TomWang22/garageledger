@@ -1,0 +1,4011 @@
+{
+  "captured": "2026-12-12",
+  "method": "Primary bars were produced by executing the A9 function _evoComputeBuildStats from https://a9garage.pages.dev/evo.js and the ASEC viewer combine statements from https://asec.tools/assets/index-CC3GMf2c.js against the public catalogs. They are not synthetic fixtures.",
+  "cases": [
+    {
+      "id": "shelby-stock",
+      "car": "Ford Shelby GT350R",
+      "class": "D",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "all five stock parts",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1661,
+          "rank": 2548,
+          "topSpeed": {
+            "ground": 299.9,
+            "air": 387,
+            "time": 10.23
+          },
+          "accel": {
+            "ground": 75.06,
+            "air": 2.2
+          },
+          "handling": {
+            "main": 58.97,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 52.93,
+            "nitro": {
+              "topSpeedBoost": 13.1
+            },
+            "explosive": {
+              "topSpeedBoost": 13.1
+            },
+            "perfect": {
+              "topSpeedBoost": 13.1
+            },
+            "shock": {
+              "topSpeedBoost": 13.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1391,
+            "maxWeight": 1541,
+            "handling": 7,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1542,
+            "maxWeight": 1781,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1782,
+            "maxWeight": 2051,
+            "handling": -7,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2052,
+            "maxWeight": 2231,
+            "handling": -12,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "V8 5.2L \"Voodoo\"",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 2548,
+        "handling": 58.97,
+        "acceleration": 75.06,
+        "topSpeed": 299.9,
+        "nitro": 52.93,
+        "weight": 1661,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 2548,
+        "handling": 58.97
+      },
+      "published": null
+    },
+    {
+      "id": "shelby-cast-iron-heavy-dt",
+      "car": "Ford Shelby GT350R",
+      "class": "D",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "Cast Iron engine + Heavyweight DT; naive 2898/58.97 rejected",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1661,
+          "rank": 2548,
+          "topSpeed": {
+            "ground": 299.9,
+            "air": 387,
+            "time": 10.23
+          },
+          "accel": {
+            "ground": 75.06,
+            "air": 2.2
+          },
+          "handling": {
+            "main": 58.97,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 52.93,
+            "nitro": {
+              "topSpeedBoost": 13.1
+            },
+            "explosive": {
+              "topSpeedBoost": 13.1
+            },
+            "perfect": {
+              "topSpeedBoost": 13.1
+            },
+            "shock": {
+              "topSpeedBoost": 13.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1391,
+            "maxWeight": 1541,
+            "handling": 7,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1542,
+            "maxWeight": 1781,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1782,
+            "maxWeight": 2051,
+            "handling": -7,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2052,
+            "maxWeight": 2231,
+            "handling": -12,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_overload",
+              "type": "overload",
+              "name": "V8 5.2L \"Voodoo\" Cast Iron",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "topSpeed.ground": 3.3
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_overload1",
+              "type": "overload",
+              "name": "Heavyweight DT Pack",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "accel.ground": 4.5
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_overload",
+        "drivetrain": "drivetrain_overload1",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 2698,
+        "handling": 51.97,
+        "acceleration": 79.56,
+        "topSpeed": 303.2,
+        "nitro": 52.93,
+        "weight": 1886,
+        "archetype": "heavy"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 2898,
+        "handling": 58.97
+      },
+      "published": null
+    },
+    {
+      "id": "shelby-cast-iron-heavy-dt-asec",
+      "car": "Ford Shelby GT350R",
+      "class": "D",
+      "source": "asec",
+      "kind": "mixed",
+      "note": "same ids on ASEC 21",
+      "impl": "asec",
+      "catalog": {
+        "stock": {
+          "weight": 1661,
+          "rank": 2548,
+          "topSpeed": {
+            "ground": 299.9,
+            "air": 387,
+            "time": 10.23
+          },
+          "accel": {
+            "ground": 75.06,
+            "air": 2.2
+          },
+          "handling": {
+            "main": 58.97,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 52.93,
+            "nitro": {
+              "topSpeedBoost": 13.1
+            },
+            "explosive": {
+              "topSpeedBoost": 13.1
+            },
+            "perfect": {
+              "topSpeedBoost": 13.1
+            },
+            "shock": {
+              "topSpeedBoost": 13.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1391,
+            "maxWeight": 1541,
+            "handling": 7,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1542,
+            "maxWeight": 1781,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1782,
+            "maxWeight": 2051,
+            "handling": -7,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2052,
+            "maxWeight": 2231,
+            "handling": -12,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_overload",
+              "type": "overload",
+              "name": "V8 5.2L \"Voodoo\" Cast Iron",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "topSpeed.ground": 3.3,
+                "topSpeed.air": 3.27
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_overload1",
+              "type": "overload",
+              "name": "Heavyweight DT Pack",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "topSpeed.time": -0.87,
+                "accel.ground": 4.5
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_overload",
+        "drivetrain": "drivetrain_overload1",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 2698,
+        "handling": 51.97,
+        "acceleration": 79.56,
+        "topSpeed": 303.2,
+        "nitro": 52.93,
+        "weight": 1886,
+        "archetype": "heavy"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 2898,
+        "handling": 58.97
+      },
+      "published": null
+    },
+    {
+      "id": "camaro-stock",
+      "car": "Chevrolet Camaro LT",
+      "class": "D",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "stock",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1520,
+          "rank": 1546,
+          "topSpeed": {
+            "ground": 284.1,
+            "air": 367.91,
+            "time": 12.33
+          },
+          "accel": {
+            "ground": 64.81,
+            "air": 1.88
+          },
+          "handling": {
+            "main": 48.39,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.29,
+            "nitro": {
+              "topSpeedBoost": 12.6
+            },
+            "explosive": {
+              "topSpeedBoost": 12.6
+            },
+            "perfect": {
+              "topSpeedBoost": 12.6
+            },
+            "shock": {
+              "topSpeedBoost": 12.6
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1100,
+            "maxWeight": 1370,
+            "handling": 10,
+            "rank": 300
+          },
+          {
+            "id": "normal",
+            "minWeight": 1371,
+            "maxWeight": 1760,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1761,
+            "maxWeight": 2250,
+            "handling": -10,
+            "rank": -300
+          },
+          {
+            "id": "overload",
+            "minWeight": 2251,
+            "maxWeight": 2360,
+            "handling": -17.5,
+            "rank": -450
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "2.0L Turbocharged Inline-4",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 1546,
+        "handling": 48.39,
+        "acceleration": 64.81,
+        "topSpeed": 284.1,
+        "nitro": 63.29,
+        "weight": 1520,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 1546,
+        "handling": 48.39
+      },
+      "published": null
+    },
+    {
+      "id": "camaro-lightest",
+      "car": "Chevrolet Camaro LT",
+      "class": "D",
+      "source": "a9",
+      "kind": "boundary",
+      "note": "lightest preset sits on light min 1100",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1520,
+          "rank": 1546,
+          "topSpeed": {
+            "ground": 284.1,
+            "air": 367.91,
+            "time": 12.33
+          },
+          "accel": {
+            "ground": 64.81,
+            "air": 1.88
+          },
+          "handling": {
+            "main": 48.39,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.29,
+            "nitro": {
+              "topSpeedBoost": 12.6
+            },
+            "explosive": {
+              "topSpeedBoost": 12.6
+            },
+            "perfect": {
+              "topSpeedBoost": 12.6
+            },
+            "shock": {
+              "topSpeedBoost": 12.6
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1100,
+            "maxWeight": 1370,
+            "handling": 10,
+            "rank": 300
+          },
+          {
+            "id": "normal",
+            "minWeight": 1371,
+            "maxWeight": 1760,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1761,
+            "maxWeight": 2250,
+            "handling": -10,
+            "rank": -300
+          },
+          {
+            "id": "overload",
+            "minWeight": 2251,
+            "maxWeight": 2360,
+            "handling": -17.5,
+            "rank": -450
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_light",
+              "type": "light",
+              "name": "2.0L Turbocharged Inline-4 Titanium",
+              "effects": {
+                "weight": -105,
+                "rank": 50,
+                "topSpeed.ground": 0.5
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_light",
+              "type": "light",
+              "name": "Magnesium Alloy Early Gearbox",
+              "effects": {
+                "weight": -90,
+                "rank": 25,
+                "accel.ground": 0.72
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_light1",
+              "type": "light",
+              "name": "Quicklaunch - Normal Nitro",
+              "effects": {
+                "weight": -75,
+                "rank": 75,
+                "nitro.basic": 2.15
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_light",
+              "type": "light",
+              "name": "Combined KERS",
+              "effects": {
+                "weight": -60,
+                "rank": 50,
+                "nitro.basic": 1.45
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_light1",
+              "type": "light",
+              "name": "Heavyweight Reduction Pack",
+              "effects": {
+                "weight": -90
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_light",
+        "drivetrain": "drivetrain_light",
+        "nitroSys": "nitroSys_light1",
+        "nitroGainSys": "nitroGainSys_light",
+        "specialPack": "specialPack_light1"
+      },
+      "upstream": {
+        "rank": 2046,
+        "handling": 58.39,
+        "acceleration": 65.53,
+        "topSpeed": 284.6,
+        "nitro": 66.89,
+        "weight": 1100,
+        "archetype": "light"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 1746,
+        "handling": 48.39
+      },
+      "published": {
+        "top_speed": 284.6,
+        "acceleration": 65.53,
+        "handling": 58.39,
+        "nitro": 66.89,
+        "weight_kg": 1100,
+        "archetype": "Light",
+        "rank_delta": 500,
+        "final_rank": 2046,
+        "weight_delta": -420,
+        "time_to_top_speed": 12.07,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 7.85,
+            "accelBoost": 460,
+            "topSpeedBoost": 12.6
+          },
+          "explosive": {
+            "time": 3.93,
+            "accelBoost": 1330,
+            "topSpeedBoost": 12.6
+          },
+          "perfect": {
+            "time": 5.23,
+            "accelBoost": 815,
+            "topSpeedBoost": 12.6
+          },
+          "shock": {
+            "time": 2.94,
+            "accelBoost": 4815,
+            "topSpeedBoost": 12.6
+          }
+        }
+      }
+    },
+    {
+      "id": "camaro-leave-light",
+      "car": "Chevrolet Camaro LT",
+      "class": "D",
+      "source": "a9",
+      "kind": "archetype-transition",
+      "note": "swap Lightweight-edge drivetrain for Heavyweight DT; part rank rises and final rank falls",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1520,
+          "rank": 1546,
+          "topSpeed": {
+            "ground": 284.1,
+            "air": 367.91,
+            "time": 12.33
+          },
+          "accel": {
+            "ground": 64.81,
+            "air": 1.88
+          },
+          "handling": {
+            "main": 48.39,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.29,
+            "nitro": {
+              "topSpeedBoost": 12.6
+            },
+            "explosive": {
+              "topSpeedBoost": 12.6
+            },
+            "perfect": {
+              "topSpeedBoost": 12.6
+            },
+            "shock": {
+              "topSpeedBoost": 12.6
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1100,
+            "maxWeight": 1370,
+            "handling": 10,
+            "rank": 300
+          },
+          {
+            "id": "normal",
+            "minWeight": 1371,
+            "maxWeight": 1760,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1761,
+            "maxWeight": 2250,
+            "handling": -10,
+            "rank": -300
+          },
+          {
+            "id": "overload",
+            "minWeight": 2251,
+            "maxWeight": 2360,
+            "handling": -17.5,
+            "rank": -450
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_light",
+              "type": "light",
+              "name": "2.0L Turbocharged Inline-4 Titanium",
+              "effects": {
+                "weight": -105,
+                "rank": 50,
+                "topSpeed.ground": 0.5
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_overload1",
+              "type": "overload",
+              "name": "Heavyweight DT Pack",
+              "effects": {
+                "weight": 225,
+                "rank": 250,
+                "accel.ground": 7.15
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_light1",
+              "type": "light",
+              "name": "Quicklaunch - Normal Nitro",
+              "effects": {
+                "weight": -75,
+                "rank": 75,
+                "nitro.basic": 2.15
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_light",
+              "type": "light",
+              "name": "Combined KERS",
+              "effects": {
+                "weight": -60,
+                "rank": 50,
+                "nitro.basic": 1.45
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_light1",
+              "type": "light",
+              "name": "Heavyweight Reduction Pack",
+              "effects": {
+                "weight": -90
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_light",
+        "drivetrain": "drivetrain_overload1",
+        "nitroSys": "nitroSys_light1",
+        "nitroGainSys": "nitroGainSys_light",
+        "specialPack": "specialPack_light1"
+      },
+      "upstream": {
+        "rank": 1971,
+        "handling": 48.39,
+        "acceleration": 71.96,
+        "topSpeed": 284.6,
+        "nitro": 66.89,
+        "weight": 1415,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 1971,
+        "handling": 48.39
+      },
+      "published": null
+    },
+    {
+      "id": "nsx-stock",
+      "car": "Acura 2017 NSX",
+      "class": "C",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "stock",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1725,
+          "rank": 3199,
+          "topSpeed": {
+            "ground": 323.5,
+            "air": 415.14,
+            "time": 8.43
+          },
+          "accel": {
+            "ground": 84.32,
+            "air": 2.45
+          },
+          "handling": {
+            "main": 63.02,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 54.67,
+            "nitro": {
+              "topSpeedBoost": 13.8
+            },
+            "explosive": {
+              "topSpeedBoost": 13.8
+            },
+            "perfect": {
+              "topSpeedBoost": 13.8
+            },
+            "shock": {
+              "topSpeedBoost": 13.8
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1425,
+            "maxWeight": 1605,
+            "handling": 8.5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1606,
+            "maxWeight": 1830,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1831,
+            "maxWeight": 2115,
+            "handling": -6.5,
+            "rank": -150
+          },
+          {
+            "id": "overload",
+            "minWeight": 2116,
+            "maxWeight": 2310,
+            "handling": -13,
+            "rank": -300
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "V6 Biturbo Hybrid",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3199,
+        "handling": 63.02,
+        "acceleration": 84.32,
+        "topSpeed": 323.5,
+        "nitro": 54.67,
+        "weight": 1725,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3199,
+        "handling": 63.02
+      },
+      "published": null
+    },
+    {
+      "id": "nsx-cast-iron",
+      "car": "Acura 2017 NSX",
+      "class": "C",
+      "source": "a9",
+      "kind": "individual",
+      "note": "Cast Iron engine alone crosses into Heavy",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1725,
+          "rank": 3199,
+          "topSpeed": {
+            "ground": 323.5,
+            "air": 415.14,
+            "time": 8.43
+          },
+          "accel": {
+            "ground": 84.32,
+            "air": 2.45
+          },
+          "handling": {
+            "main": 63.02,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 54.67,
+            "nitro": {
+              "topSpeedBoost": 13.8
+            },
+            "explosive": {
+              "topSpeedBoost": 13.8
+            },
+            "perfect": {
+              "topSpeedBoost": 13.8
+            },
+            "shock": {
+              "topSpeedBoost": 13.8
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1425,
+            "maxWeight": 1605,
+            "handling": 8.5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1606,
+            "maxWeight": 1830,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1831,
+            "maxWeight": 2115,
+            "handling": -6.5,
+            "rank": -150
+          },
+          {
+            "id": "overload",
+            "minWeight": 2116,
+            "maxWeight": 2310,
+            "handling": -13,
+            "rank": -300
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_overload",
+              "type": "overload",
+              "name": "V6 Biturbo Hybrid Cast Iron",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "topSpeed.ground": 6
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_overload",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3249,
+        "handling": 56.52,
+        "acceleration": 84.32,
+        "topSpeed": 329.5,
+        "nitro": 54.67,
+        "weight": 1845,
+        "archetype": "heavy"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3399,
+        "handling": 63.02
+      },
+      "published": null
+    },
+    {
+      "id": "enzo-stock",
+      "car": "Ferrari Enzo Ferrari",
+      "class": "B",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "stock",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1255,
+          "rank": 4009,
+          "topSpeed": {
+            "ground": 364.8,
+            "air": 482.82,
+            "time": 14.7
+          },
+          "accel": {
+            "ground": 75.29,
+            "air": 2.21
+          },
+          "handling": {
+            "main": 64.95,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 72.26,
+            "nitro": {
+              "topSpeedBoost": 15
+            },
+            "explosive": {
+              "topSpeedBoost": 15
+            },
+            "perfect": {
+              "topSpeedBoost": 15
+            },
+            "shock": {
+              "topSpeedBoost": 15
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 985,
+            "maxWeight": 1090,
+            "handling": 5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1091,
+            "maxWeight": 1390,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1391,
+            "maxWeight": 1675,
+            "handling": -5,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1676,
+            "maxWeight": 1960,
+            "handling": -9.5,
+            "rank": -400
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "6.0L Naturally Aspirated V12",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 4009,
+        "handling": 64.95,
+        "acceleration": 75.29,
+        "topSpeed": 364.8,
+        "nitro": 72.26,
+        "weight": 1255,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4009,
+        "handling": 64.95
+      },
+      "published": null
+    },
+    {
+      "id": "enzo-negative-tire",
+      "car": "Ferrari Enzo Ferrari",
+      "class": "B",
+      "source": "a9",
+      "kind": "negative",
+      "note": "Street Drag Tires handling.main is negative",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1255,
+          "rank": 4009,
+          "topSpeed": {
+            "ground": 364.8,
+            "air": 482.82,
+            "time": 14.7
+          },
+          "accel": {
+            "ground": 75.29,
+            "air": 2.21
+          },
+          "handling": {
+            "main": 64.95,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 72.26,
+            "nitro": {
+              "topSpeedBoost": 15
+            },
+            "explosive": {
+              "topSpeedBoost": 15
+            },
+            "perfect": {
+              "topSpeedBoost": 15
+            },
+            "shock": {
+              "topSpeedBoost": 15
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 985,
+            "maxWeight": 1090,
+            "handling": 5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1091,
+            "maxWeight": 1390,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1391,
+            "maxWeight": 1675,
+            "handling": -5,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1676,
+            "maxWeight": 1960,
+            "handling": -9.5,
+            "rank": -400
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "6.0L Naturally Aspirated V12",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_overload2",
+              "type": "overload",
+              "name": "Street Drag Tires",
+              "effects": {
+                "weight": 120,
+                "rank": 150,
+                "topSpeed.ground": 6.2,
+                "handling.main": -2.5,
+                "handling.steer": 7.5,
+                "topSpeed.air": 8.72
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_overload2"
+      },
+      "upstream": {
+        "rank": 4159,
+        "handling": 62.45,
+        "acceleration": 75.29,
+        "topSpeed": 371,
+        "nitro": 72.26,
+        "weight": 1375,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4159,
+        "handling": 62.45
+      },
+      "published": null
+    },
+    {
+      "id": "zr1-stock",
+      "car": "Chevrolet Corvette ZR1",
+      "class": "A",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "stock",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1519,
+          "rank": 3876,
+          "topSpeed": {
+            "ground": 355.4,
+            "air": 467.05,
+            "time": 11.07
+          },
+          "accel": {
+            "ground": 82.03,
+            "air": 2.42
+          },
+          "handling": {
+            "main": 60.09,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 76.33,
+            "nitro": {
+              "topSpeedBoost": 14.7
+            },
+            "explosive": {
+              "topSpeedBoost": 14.7
+            },
+            "perfect": {
+              "topSpeedBoost": 14.7
+            },
+            "shock": {
+              "topSpeedBoost": 14.7
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1204,
+            "maxWeight": 1414,
+            "handling": 11.75,
+            "rank": 300
+          },
+          {
+            "id": "normal",
+            "minWeight": 1415,
+            "maxWeight": 1774,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1775,
+            "maxWeight": 2149,
+            "handling": -11.75,
+            "rank": -300
+          },
+          {
+            "id": "overload",
+            "minWeight": 2150,
+            "maxWeight": 2329,
+            "handling": -17.75,
+            "rank": -450
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "V8 6.2 Supercharged",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3876,
+        "handling": 60.09,
+        "acceleration": 82.03,
+        "topSpeed": 355.4,
+        "nitro": 76.33,
+        "weight": 1519,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3876,
+        "handling": 60.09
+      },
+      "published": null
+    },
+    {
+      "id": "zr1-max-handling",
+      "car": "Chevrolet Corvette ZR1",
+      "class": "A",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "max handling preset, light edge 1414",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1519,
+          "rank": 3876,
+          "topSpeed": {
+            "ground": 355.4,
+            "air": 467.05,
+            "time": 11.07
+          },
+          "accel": {
+            "ground": 82.03,
+            "air": 2.42
+          },
+          "handling": {
+            "main": 60.09,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 76.33,
+            "nitro": {
+              "topSpeedBoost": 14.7
+            },
+            "explosive": {
+              "topSpeedBoost": 14.7
+            },
+            "perfect": {
+              "topSpeedBoost": 14.7
+            },
+            "shock": {
+              "topSpeedBoost": 14.7
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1204,
+            "maxWeight": 1414,
+            "handling": 11.75,
+            "rank": 300
+          },
+          {
+            "id": "normal",
+            "minWeight": 1415,
+            "maxWeight": 1774,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1775,
+            "maxWeight": 2149,
+            "handling": -11.75,
+            "rank": -300
+          },
+          {
+            "id": "overload",
+            "minWeight": 2150,
+            "maxWeight": 2329,
+            "handling": -17.75,
+            "rank": -450
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "V8 6.2 Supercharged",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_light1",
+              "type": "light",
+              "name": "Heavyweight Reduction Pack",
+              "effects": {
+                "weight": -105,
+                "rank": 0
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_light1"
+      },
+      "upstream": {
+        "rank": 4176,
+        "handling": 71.84,
+        "acceleration": 82.03,
+        "topSpeed": 355.4,
+        "nitro": 76.33,
+        "weight": 1414,
+        "archetype": "light"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3876,
+        "handling": 60.09
+      },
+      "published": {
+        "top_speed": 355.4,
+        "acceleration": 82.03,
+        "handling": 71.84,
+        "nitro": 76.33,
+        "weight_kg": 1414,
+        "archetype": "Light",
+        "rank_delta": 300,
+        "final_rank": 4176,
+        "weight_delta": -105,
+        "time_to_top_speed": 11.07,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 8.41,
+            "accelBoost": 380,
+            "topSpeedBoost": 14.7
+          },
+          "explosive": {
+            "time": 4.2,
+            "accelBoost": 1745,
+            "topSpeedBoost": 14.7
+          },
+          "perfect": {
+            "time": 5.61,
+            "accelBoost": 1135,
+            "topSpeedBoost": 14.7
+          },
+          "shock": {
+            "time": 3.15,
+            "accelBoost": 5300,
+            "topSpeedBoost": 14.7
+          }
+        }
+      }
+    },
+    {
+      "id": "chiron-stock",
+      "car": "Bugatti Chiron",
+      "class": "S",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "stock",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 2000,
+          "rank": 4755,
+          "topSpeed": {
+            "ground": 443.4,
+            "air": 570.44,
+            "time": 15.94
+          },
+          "accel": {
+            "ground": 84.4,
+            "air": 2.5
+          },
+          "handling": {
+            "main": 45.62,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.63,
+            "nitro": {
+              "topSpeedBoost": 24.1
+            },
+            "explosive": {
+              "topSpeedBoost": 24.1
+            },
+            "perfect": {
+              "topSpeedBoost": 24.1
+            },
+            "shock": {
+              "topSpeedBoost": 24.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1600,
+            "maxWeight": 1800,
+            "handling": 4,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1801,
+            "maxWeight": 2300,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 2301,
+            "maxWeight": 2800,
+            "handling": -4,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2801,
+            "maxWeight": 3200,
+            "handling": -8.75,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "W16 8.0L Quad Turbocharged",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 4755,
+        "handling": 45.62,
+        "acceleration": 84.4,
+        "topSpeed": 443.4,
+        "nitro": 63.63,
+        "weight": 2000,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4755,
+        "handling": 45.62
+      },
+      "published": null
+    },
+    {
+      "id": "chiron-light-dt-a9",
+      "car": "Bugatti Chiron",
+      "class": "S",
+      "source": "a9",
+      "kind": "individual",
+      "note": "Lightweight DT Pack as published by A9",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 2000,
+          "rank": 4755,
+          "topSpeed": {
+            "ground": 443.4,
+            "air": 570.44,
+            "time": 15.94
+          },
+          "accel": {
+            "ground": 84.4,
+            "air": 2.5
+          },
+          "handling": {
+            "main": 45.62,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.63,
+            "nitro": {
+              "topSpeedBoost": 24.1
+            },
+            "explosive": {
+              "topSpeedBoost": 24.1
+            },
+            "perfect": {
+              "topSpeedBoost": 24.1
+            },
+            "shock": {
+              "topSpeedBoost": 24.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1600,
+            "maxWeight": 1800,
+            "handling": 4,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1801,
+            "maxWeight": 2300,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 2301,
+            "maxWeight": 2800,
+            "handling": -4,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2801,
+            "maxWeight": 3200,
+            "handling": -8.75,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "W16 8.0L Quad Turbocharged",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_light",
+              "type": "light",
+              "name": "Lightweight DT Pack",
+              "effects": {
+                "weight": -120,
+                "rank": 50,
+                "accel.ground": 1.25
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_light",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 4805,
+        "handling": 45.62,
+        "acceleration": 85.65,
+        "topSpeed": 443.4,
+        "nitro": 63.63,
+        "weight": 1880,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4805,
+        "handling": 45.62
+      },
+      "published": null
+    },
+    {
+      "id": "chiron-light-dt-asec",
+      "car": "Bugatti Chiron",
+      "class": "S",
+      "source": "asec",
+      "kind": "individual",
+      "note": "same part id on ASEC 272; weight and rank disagree with A9",
+      "impl": "asec",
+      "catalog": {
+        "stock": {
+          "weight": 2000,
+          "rank": 4755,
+          "topSpeed": {
+            "ground": 443.4,
+            "air": 570.44,
+            "time": 15.94
+          },
+          "accel": {
+            "ground": 84.4,
+            "air": 2.5
+          },
+          "handling": {
+            "main": 45.62,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 63.63,
+            "nitro": {
+              "topSpeedBoost": 24.1
+            },
+            "explosive": {
+              "topSpeedBoost": 24.1
+            },
+            "perfect": {
+              "topSpeedBoost": 24.1
+            },
+            "shock": {
+              "topSpeedBoost": 24.1
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1600,
+            "maxWeight": 1800,
+            "handling": 4,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1801,
+            "maxWeight": 2300,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 2301,
+            "maxWeight": 2800,
+            "handling": -4,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2801,
+            "maxWeight": 3200,
+            "handling": -8.75,
+            "rank": -400
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "W16 8.0L Quad Turbocharged",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_light",
+              "type": "light",
+              "name": "Lightweight DT Pack",
+              "effects": {
+                "weight": 40,
+                "rank": 100,
+                "accel.ground": 1.25
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_light",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 4855,
+        "handling": 45.62,
+        "acceleration": 85.65,
+        "topSpeed": 443.4,
+        "nitro": 63.63,
+        "weight": 2040,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4855,
+        "handling": 45.62
+      },
+      "published": null
+    },
+    {
+      "id": "p1-stock",
+      "car": "McLaren P1",
+      "class": "A",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "A9 only; no ASEC evo file",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1395,
+          "rank": 3602,
+          "topSpeed": {
+            "ground": 364.6,
+            "air": 482.49,
+            "time": 10.77
+          },
+          "accel": {
+            "ground": 83.64,
+            "air": 2.48
+          },
+          "handling": {
+            "main": 47.53,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 62.89,
+            "nitro": {
+              "topSpeedBoost": 15
+            },
+            "explosive": {
+              "topSpeedBoost": 15
+            },
+            "perfect": {
+              "topSpeedBoost": 15
+            },
+            "shock": {
+              "topSpeedBoost": 15
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1050,
+            "maxWeight": 1365,
+            "handling": 4,
+            "rank": 150
+          },
+          {
+            "id": "normal",
+            "minWeight": 1366,
+            "maxWeight": 1575,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1576,
+            "maxWeight": 1845,
+            "handling": -4,
+            "rank": -150
+          },
+          {
+            "id": "overload",
+            "minWeight": 1846,
+            "maxWeight": 1935,
+            "handling": -6.5,
+            "rank": -250
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "M838TQ V8 3.8L",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "STANDARD DRIVETRAIN UNIT",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "basic nitro gain kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "EMPTY",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3602,
+        "handling": 47.53,
+        "acceleration": 83.64,
+        "topSpeed": 364.6,
+        "nitro": 62.89,
+        "weight": 1395,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3602,
+        "handling": 47.53
+      },
+      "published": null
+    },
+    {
+      "id": "p1-max-handling",
+      "car": "McLaren P1",
+      "class": "A",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "published max handling",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1395,
+          "rank": 3602,
+          "topSpeed": {
+            "ground": 364.6,
+            "air": 482.49,
+            "time": 10.77
+          },
+          "accel": {
+            "ground": 83.64,
+            "air": 2.48
+          },
+          "handling": {
+            "main": 47.53,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 62.89,
+            "nitro": {
+              "topSpeedBoost": 15
+            },
+            "explosive": {
+              "topSpeedBoost": 15
+            },
+            "perfect": {
+              "topSpeedBoost": 15
+            },
+            "shock": {
+              "topSpeedBoost": 15
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1050,
+            "maxWeight": 1365,
+            "handling": 4,
+            "rank": 150
+          },
+          {
+            "id": "normal",
+            "minWeight": 1366,
+            "maxWeight": 1575,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1576,
+            "maxWeight": 1845,
+            "handling": -4,
+            "rank": -150
+          },
+          {
+            "id": "overload",
+            "minWeight": 1846,
+            "maxWeight": 1935,
+            "handling": -6.5,
+            "rank": -250
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "M838TQ V8 3.8L",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_light",
+              "type": "light",
+              "name": "Lightweight DT Pack",
+              "effects": {
+                "weight": -60,
+                "rank": 50,
+                "accel.ground": 1.5
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_light1",
+              "type": "light",
+              "name": "Longshot - Normal Nitro",
+              "effects": {
+                "weight": -60,
+                "rank": 50,
+                "nitro.basic": 1.5
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_light1",
+              "type": "light",
+              "name": "Barrel-Roll Inertia Flywheel",
+              "effects": {
+                "weight": -60,
+                "rank": 50,
+                "nitro.basic": 1.5
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_overload2",
+              "type": "overload",
+              "name": "Semi-Slick Tire",
+              "effects": {
+                "weight": 135,
+                "rank": 150,
+                "handling.main": 4,
+                "handling.steer": -15
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_light",
+        "nitroSys": "nitroSys_light1",
+        "nitroGainSys": "nitroGainSys_light1",
+        "specialPack": "specialPack_overload2"
+      },
+      "upstream": {
+        "rank": 4052,
+        "handling": 55.53,
+        "acceleration": 85.14,
+        "topSpeed": 364.6,
+        "nitro": 65.89,
+        "weight": 1350,
+        "archetype": "light"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3902,
+        "handling": 51.53
+      },
+      "published": {
+        "top_speed": 364.6,
+        "acceleration": 85.14,
+        "handling": 55.53,
+        "nitro": 65.89,
+        "weight_kg": 1350,
+        "archetype": "Light",
+        "rank_delta": 450,
+        "final_rank": 4052,
+        "weight_delta": -45,
+        "time_to_top_speed": 10.48,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 6.16,
+            "accelBoost": 280,
+            "topSpeedBoost": 15
+          },
+          "explosive": {
+            "time": 2.91,
+            "accelBoost": 1555,
+            "topSpeedBoost": 15
+          },
+          "perfect": {
+            "time": 3.88,
+            "accelBoost": 920,
+            "topSpeedBoost": 15
+          },
+          "shock": {
+            "time": 2.18,
+            "accelBoost": 4890,
+            "topSpeedBoost": 15
+          }
+        }
+      }
+    },
+    {
+      "id": "porsche-stock",
+      "car": "Porsche 911 Carrera RS 3.8",
+      "class": "D",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "A9 only; no ASEC evo file",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1210,
+          "rank": 2339,
+          "topSpeed": {
+            "ground": 296.9,
+            "air": 383.22,
+            "time": 11.71
+          },
+          "accel": {
+            "ground": 70.52,
+            "air": 2.06
+          },
+          "handling": {
+            "main": 65.24,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 35.55,
+            "nitro": {
+              "topSpeedBoost": 13
+            },
+            "explosive": {
+              "topSpeedBoost": 13
+            },
+            "perfect": {
+              "topSpeedBoost": 13
+            },
+            "shock": {
+              "topSpeedBoost": 13
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 990,
+            "maxWeight": 1180,
+            "handling": 12,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1181,
+            "maxWeight": 1420,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1421,
+            "maxWeight": 1630,
+            "handling": -12,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1631,
+            "maxWeight": 1780,
+            "handling": -21,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "M64/04 FLAT-SIX 3.8L",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "STANDARD DRIVETRAIN UNIT",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "basic nitro gain kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "EMPTY",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 2339,
+        "handling": 65.24,
+        "acceleration": 70.52,
+        "topSpeed": 296.9,
+        "nitro": 35.55,
+        "weight": 1210,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 2339,
+        "handling": 65.24
+      },
+      "published": null
+    },
+    {
+      "id": "porsche-max-rank",
+      "car": "Porsche 911 Carrera RS 3.8",
+      "class": "D",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "max rank preset final_rank 2939, Light",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1210,
+          "rank": 2339,
+          "topSpeed": {
+            "ground": 296.9,
+            "air": 383.22,
+            "time": 11.71
+          },
+          "accel": {
+            "ground": 70.52,
+            "air": 2.06
+          },
+          "handling": {
+            "main": 65.24,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 35.55,
+            "nitro": {
+              "topSpeedBoost": 13
+            },
+            "explosive": {
+              "topSpeedBoost": 13
+            },
+            "perfect": {
+              "topSpeedBoost": 13
+            },
+            "shock": {
+              "topSpeedBoost": 13
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 990,
+            "maxWeight": 1180,
+            "handling": 12,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1181,
+            "maxWeight": 1420,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1421,
+            "maxWeight": 1630,
+            "handling": -12,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1631,
+            "maxWeight": 1780,
+            "handling": -21,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_light",
+              "type": "light",
+              "name": "M64/04 3.8L FLAT-SIX TITANIUM",
+              "effects": {
+                "weight": -50,
+                "rank": 50,
+                "topSpeed.ground": 1.5
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_light",
+              "type": "light",
+              "name": "LIGHTWEIGHT DT PACK",
+              "effects": {
+                "weight": -50,
+                "rank": 50,
+                "accel.ground": 1.75
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_light1",
+              "type": "light",
+              "name": "LONGSHOT - NORMAL NITRO",
+              "effects": {
+                "weight": -40,
+                "rank": 50,
+                "nitro.basic": 2.75
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_light1",
+              "type": "light",
+              "name": "AIR TIME INERTIA FLYWHEEL",
+              "effects": {
+                "weight": -50,
+                "rank": 50,
+                "nitro.basic": 2.75
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_overload1",
+              "type": "overload",
+              "name": "FULL SUCK TIRE",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "topSpeed.ground": 2.8,
+                "handling.main": 6,
+                "topSpeed.air": 2.77,
+                "handling.steer": -5
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_light",
+        "drivetrain": "drivetrain_light",
+        "nitroSys": "nitroSys_light1",
+        "nitroGainSys": "nitroGainSys_light1",
+        "specialPack": "specialPack_overload1"
+      },
+      "upstream": {
+        "rank": 2939,
+        "handling": 83.24,
+        "acceleration": 72.27,
+        "topSpeed": 301.2,
+        "nitro": 41.05,
+        "weight": 1140,
+        "archetype": "light"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 2739,
+        "handling": 71.24
+      },
+      "published": {
+        "top_speed": 301.2,
+        "acceleration": 72.27,
+        "handling": 83.24,
+        "nitro": 41.05,
+        "weight_kg": 1140,
+        "archetype": "Light",
+        "rank_delta": 600,
+        "final_rank": 2939,
+        "weight_delta": -70,
+        "time_to_top_speed": 11.21,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 4.55,
+            "accelBoost": 260,
+            "topSpeedBoost": 13
+          },
+          "explosive": {
+            "time": 2,
+            "accelBoost": 1195,
+            "topSpeedBoost": 13
+          },
+          "perfect": {
+            "time": 2.66,
+            "accelBoost": 755,
+            "topSpeedBoost": 13
+          },
+          "shock": {
+            "time": 1.5,
+            "accelBoost": 4800,
+            "topSpeedBoost": 13
+          }
+        }
+      }
+    },
+    {
+      "id": "porsche-arch-heavy",
+      "car": "Porsche 911 Carrera RS 3.8",
+      "class": "D",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "different parts and Heavy archetype, same final rank 2939",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1210,
+          "rank": 2339,
+          "topSpeed": {
+            "ground": 296.9,
+            "air": 383.22,
+            "time": 11.71
+          },
+          "accel": {
+            "ground": 70.52,
+            "air": 2.06
+          },
+          "handling": {
+            "main": 65.24,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 35.55,
+            "nitro": {
+              "topSpeedBoost": 13
+            },
+            "explosive": {
+              "topSpeedBoost": 13
+            },
+            "perfect": {
+              "topSpeedBoost": 13
+            },
+            "shock": {
+              "topSpeedBoost": 13
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 990,
+            "maxWeight": 1180,
+            "handling": 12,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1181,
+            "maxWeight": 1420,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1421,
+            "maxWeight": 1630,
+            "handling": -12,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1631,
+            "maxWeight": 1780,
+            "handling": -21,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_light",
+              "type": "light",
+              "name": "M64/04 3.8L FLAT-SIX TITANIUM",
+              "effects": {
+                "weight": -50,
+                "rank": 50,
+                "topSpeed.ground": 1.5
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_overload1",
+              "type": "overload",
+              "name": "EARLY E-UPGRADE",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "accel.ground": 6.75
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_overload1",
+              "type": "overload",
+              "name": "HEAVYCORE - NORMAL NITRO",
+              "effects": {
+                "weight": 100,
+                "rank": 150,
+                "nitro.basic": 8.25
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_overload1",
+              "type": "overload",
+              "name": "HEAVYWEIGHT FLYWHEELS KIT",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "nitro.basic": 11
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_overload1",
+              "type": "overload",
+              "name": "FULL SUCK TIRE",
+              "effects": {
+                "weight": 120,
+                "rank": 200,
+                "topSpeed.ground": 2.8,
+                "handling.main": 6,
+                "topSpeed.air": 2.77,
+                "handling.steer": -5
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_light",
+        "drivetrain": "drivetrain_overload1",
+        "nitroSys": "nitroSys_overload1",
+        "nitroGainSys": "nitroGainSys_overload1",
+        "specialPack": "specialPack_overload1"
+      },
+      "upstream": {
+        "rank": 2939,
+        "handling": 59.24,
+        "acceleration": 77.27,
+        "topSpeed": 301.2,
+        "nitro": 54.8,
+        "weight": 1620,
+        "archetype": "heavy"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3139,
+        "handling": 71.24
+      },
+      "published": {
+        "top_speed": 301.2,
+        "acceleration": 77.27,
+        "handling": 59.24,
+        "nitro": 54.8,
+        "weight_kg": 1620,
+        "archetype": "Heavy",
+        "rank_delta": 600,
+        "final_rank": 2939,
+        "weight_delta": 410,
+        "time_to_top_speed": 9.86,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 4.81,
+            "accelBoost": 1260,
+            "topSpeedBoost": 17.2
+          },
+          "explosive": {
+            "time": 2,
+            "accelBoost": 1195,
+            "topSpeedBoost": 13
+          },
+          "perfect": {
+            "time": 2.66,
+            "accelBoost": 755,
+            "topSpeedBoost": 13
+          },
+          "shock": {
+            "time": 1.5,
+            "accelBoost": 4800,
+            "topSpeedBoost": 13
+          }
+        }
+      }
+    },
+    {
+      "id": "c11-stock",
+      "car": "Mercedes-Benz C11",
+      "class": "S",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "steer base is the string 40.0%",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 905,
+          "rank": 4506,
+          "topSpeed": {
+            "ground": 414.7,
+            "air": 556.44,
+            "time": 17.39
+          },
+          "accel": {
+            "ground": 79.49,
+            "air": "2.34"
+          },
+          "handling": {
+            "main": 56.98,
+            "steer": "40.0%"
+          },
+          "nitro": {
+            "basic": 58.2,
+            "nitro": {
+              "topSpeedBoost": 21
+            },
+            "explosive": {
+              "topSpeedBoost": 21
+            },
+            "perfect": {
+              "topSpeedBoost": 21
+            },
+            "shock": {
+              "topSpeedBoost": 21
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 725,
+            "maxWeight": 795,
+            "handling": 7.5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 796,
+            "maxWeight": 995,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 996,
+            "maxWeight": 1185,
+            "handling": -7.5,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1186,
+            "maxWeight": 1375,
+            "handling": -15,
+            "rank": -400
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "M119 V8 5.0L",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "STANDARD DRIVETRAIN UNIT",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "basic nitro gain kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "EMPTY",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 4506,
+        "handling": 56.98,
+        "acceleration": 79.49,
+        "topSpeed": 414.7,
+        "nitro": 58.2,
+        "weight": 905,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 4506,
+        "handling": 56.98
+      },
+      "published": null
+    },
+    {
+      "id": "c11-arch-heavy",
+      "car": "Mercedes-Benz C11",
+      "class": "S",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "full slick tire steer delta has no numeric base; rank still matches",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 905,
+          "rank": 4506,
+          "topSpeed": {
+            "ground": 414.7,
+            "air": 556.44,
+            "time": 17.39
+          },
+          "accel": {
+            "ground": 79.49,
+            "air": "2.34"
+          },
+          "handling": {
+            "main": 56.98,
+            "steer": "40.0%"
+          },
+          "nitro": {
+            "basic": 58.2,
+            "nitro": {
+              "topSpeedBoost": 21
+            },
+            "explosive": {
+              "topSpeedBoost": 21
+            },
+            "perfect": {
+              "topSpeedBoost": 21
+            },
+            "shock": {
+              "topSpeedBoost": 21
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 725,
+            "maxWeight": 795,
+            "handling": 7.5,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 796,
+            "maxWeight": 995,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 996,
+            "maxWeight": 1185,
+            "handling": -7.5,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 1186,
+            "maxWeight": 1375,
+            "handling": -15,
+            "rank": -400
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_light",
+              "type": "light",
+              "name": "M119 V8 5.0L TITANIUM",
+              "effects": {
+                "weight": -30,
+                "rank": 50,
+                "topSpeed.ground": 1.4
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_normal",
+              "type": "normal",
+              "name": "TITANIUM EARLY GEARBOX",
+              "effects": {
+                "weight": 20,
+                "rank": 100,
+                "accel.ground": 1.75
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_overload1",
+              "type": "overload",
+              "name": "heavycore - explosive nitro",
+              "effects": {
+                "weight": 110,
+                "rank": 200,
+                "nitro.basic": 9
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_overload1",
+              "type": "overload",
+              "name": "ADVANCED KERS KIT",
+              "effects": {
+                "weight": 80,
+                "rank": 150,
+                "nitro.basic": 6.75
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_heavy3",
+              "type": "overload",
+              "name": "full slick tire",
+              "effects": {
+                "weight": 80,
+                "rank": 150,
+                "topSpeed.ground": 1.8,
+                "handling.main": 3,
+                "topSpeed.air": 0.99,
+                "handling.steer": -15
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_light",
+        "drivetrain": "drivetrain_normal",
+        "nitroSys": "nitroSys_overload1",
+        "nitroGainSys": "nitroGainSys_overload1",
+        "specialPack": "specialPack_heavy3"
+      },
+      "upstream": {
+        "rank": 4956,
+        "handling": 52.48,
+        "acceleration": 81.24,
+        "topSpeed": 417.9,
+        "nitro": 73.95,
+        "weight": 1165,
+        "archetype": "heavy"
+      },
+      "skipped": [
+        {
+          "partId": "specialPack_heavy3",
+          "key": "handling.steer",
+          "reason": "no numeric base"
+        }
+      ],
+      "naive": {
+        "rank": 5156,
+        "handling": 59.98
+      },
+      "published": {
+        "top_speed": 417.9,
+        "acceleration": 81.24,
+        "handling": 52.48,
+        "nitro": 73.95,
+        "weight_kg": 1165,
+        "archetype": "Heavy",
+        "rank_delta": 450,
+        "final_rank": 4956,
+        "weight_delta": 260,
+        "time_to_top_speed": 14.92,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 4.82,
+            "accelBoost": 205,
+            "topSpeedBoost": 21
+          },
+          "explosive": {
+            "time": 2.66,
+            "accelBoost": 1135,
+            "topSpeedBoost": 28.8
+          },
+          "perfect": {
+            "time": 3.21,
+            "accelBoost": 525,
+            "topSpeedBoost": 21
+          },
+          "shock": {
+            "time": 1.81,
+            "accelBoost": 2600,
+            "topSpeedBoost": 21
+          }
+        }
+      }
+    },
+    {
+      "id": "murci-stock-a9",
+      "car": "Lamborghini Murcielago LP 640 Roadster",
+      "class": "B",
+      "source": "a9",
+      "kind": "all-stock",
+      "note": "A9 stock rank",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1665,
+          "rank": 3792,
+          "topSpeed": {
+            "ground": 354.1,
+            "air": 464.78,
+            "time": 13
+          },
+          "accel": {
+            "ground": 77.54,
+            "air": 2.28
+          },
+          "handling": {
+            "main": 67.18,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 61.13,
+            "nitro": {
+              "topSpeedBoost": 14.7
+            },
+            "explosive": {
+              "topSpeedBoost": 14.7
+            },
+            "perfect": {
+              "topSpeedBoost": 14.7
+            },
+            "shock": {
+              "topSpeedBoost": 14.7
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1320,
+            "maxWeight": 1440,
+            "handling": 12,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1441,
+            "maxWeight": 1815,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1816,
+            "maxWeight": 2220,
+            "handling": -12,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2221,
+            "maxWeight": 2445,
+            "handling": -21,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "6.5L Naturally Aspirated V12",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3792,
+        "handling": 67.18,
+        "acceleration": 77.54,
+        "topSpeed": 354.1,
+        "nitro": 61.13,
+        "weight": 1665,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3792,
+        "handling": 67.18
+      },
+      "published": null
+    },
+    {
+      "id": "murci-stock-asec",
+      "car": "Lamborghini Murcielago LP 640 Roadster",
+      "class": "B",
+      "source": "asec",
+      "kind": "all-stock",
+      "note": "ASEC stock rank 3934; only the rank baseline differs",
+      "impl": "asec",
+      "catalog": {
+        "stock": {
+          "weight": 1665,
+          "rank": 3934,
+          "topSpeed": {
+            "ground": 354.1,
+            "air": 464.78,
+            "time": 13
+          },
+          "accel": {
+            "ground": 77.54,
+            "air": 2.28
+          },
+          "handling": {
+            "main": 67.18,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 61.13,
+            "nitro": {
+              "topSpeedBoost": 14.7
+            },
+            "explosive": {
+              "topSpeedBoost": 14.7
+            },
+            "perfect": {
+              "topSpeedBoost": 14.7
+            },
+            "shock": {
+              "topSpeedBoost": 14.7
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 1320,
+            "maxWeight": 1440,
+            "handling": 12,
+            "rank": 200
+          },
+          {
+            "id": "normal",
+            "minWeight": 1441,
+            "maxWeight": 1815,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1816,
+            "maxWeight": 2220,
+            "handling": -12,
+            "rank": -200
+          },
+          {
+            "id": "overload",
+            "minWeight": 2221,
+            "maxWeight": 2445,
+            "handling": -21,
+            "rank": -350
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_stock",
+              "type": "stock",
+              "name": "6.5L Naturally Aspirated V12",
+              "effects": {}
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_stock",
+              "type": "stock",
+              "name": "Standard Drivetrain Unit",
+              "effects": {}
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_stock",
+              "type": "stock",
+              "name": "Basic System",
+              "effects": {}
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_stock",
+              "type": "stock",
+              "name": "Basic Nitro Gain Kit",
+              "effects": {}
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_stock",
+              "type": "stock",
+              "name": "Empty",
+              "effects": {}
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_stock",
+        "drivetrain": "drivetrain_stock",
+        "nitroSys": "nitroSys_stock",
+        "nitroGainSys": "nitroGainSys_stock",
+        "specialPack": "specialPack_stock"
+      },
+      "upstream": {
+        "rank": 3934,
+        "handling": 67.18,
+        "acceleration": 77.54,
+        "topSpeed": 354.1,
+        "nitro": 61.13,
+        "weight": 1665,
+        "archetype": "normal"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 3934,
+        "handling": 67.18
+      },
+      "published": null
+    },
+    {
+      "id": "valkyrie-overload-a9",
+      "car": "Aston Martin Valkyrie",
+      "class": "S",
+      "source": "a9",
+      "kind": "mixed",
+      "note": "A9 overload archetype rank is -375",
+      "impl": "a9",
+      "catalog": {
+        "stock": {
+          "weight": 1260,
+          "rank": 4488,
+          "topSpeed": {
+            "ground": 378.2,
+            "air": 505.54,
+            "time": 13.78
+          },
+          "accel": {
+            "ground": 80.3,
+            "air": 2.37
+          },
+          "handling": {
+            "main": 77.91,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 76.7,
+            "nitro": {
+              "topSpeedBoost": 15.4
+            },
+            "explosive": {
+              "topSpeedBoost": 15.4
+            },
+            "perfect": {
+              "topSpeedBoost": 15.4
+            },
+            "shock": {
+              "topSpeedBoost": 15.4
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 990,
+            "maxWeight": 1140,
+            "handling": 13,
+            "rank": 175
+          },
+          {
+            "id": "normal",
+            "minWeight": 1141,
+            "maxWeight": 1365,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1366,
+            "maxWeight": 1575,
+            "handling": -13,
+            "rank": -175
+          },
+          {
+            "id": "overload",
+            "minWeight": 1576,
+            "maxWeight": 1830,
+            "handling": -28,
+            "rank": -375
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_overload",
+              "type": "overload",
+              "name": "6.5L Naturally Aspirated V12 Cast Iron",
+              "effects": {
+                "weight": 180,
+                "rank": 225,
+                "topSpeed.ground": 11.1
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_heavy1",
+              "type": "heavy",
+              "name": "Improved DT Pack",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "accel.ground": 3.3
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_heavy1",
+              "type": "heavy",
+              "name": "Heavycore - Universal",
+              "effects": {
+                "weight": 90,
+                "rank": 150,
+                "nitro.basic": 8.5
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_heavy1",
+              "type": "heavy",
+              "name": "Advanced Flywheels Kit",
+              "effects": {
+                "weight": 90,
+                "rank": 150,
+                "nitro.basic": 8.5
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_heavy2",
+              "type": "heavy",
+              "name": "Semi-Slick Tire",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "topSpeed.ground": 6,
+                "handling.main": 3.8,
+                "handling.steer": -10
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_overload",
+        "drivetrain": "drivetrain_heavy1",
+        "nitroSys": "nitroSys_heavy1",
+        "nitroGainSys": "nitroGainSys_heavy1",
+        "specialPack": "specialPack_heavy2"
+      },
+      "upstream": {
+        "rank": 4938,
+        "handling": 53.71,
+        "acceleration": 83.6,
+        "topSpeed": 395.3,
+        "nitro": 93.7,
+        "weight": 1830,
+        "archetype": "overload"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 5313,
+        "handling": 81.71
+      },
+      "published": {
+        "top_speed": 395.3,
+        "acceleration": 83.6,
+        "handling": 53.71,
+        "nitro": 93.7,
+        "weight_kg": 1830,
+        "archetype": "Overload",
+        "rank_delta": 450,
+        "final_rank": 4938,
+        "weight_delta": 570,
+        "time_to_top_speed": 12.13,
+        "nitro_breakdown": {
+          "nitro": {
+            "time": 9.09,
+            "accelBoost": 395,
+            "topSpeedBoost": 19.1
+          },
+          "explosive": {
+            "time": 4.35,
+            "accelBoost": 1625,
+            "topSpeedBoost": 20.9
+          },
+          "perfect": {
+            "time": 5.71,
+            "accelBoost": 1040,
+            "topSpeedBoost": 19.1
+          },
+          "shock": {
+            "time": 3.16,
+            "accelBoost": 4670,
+            "topSpeedBoost": 20.9
+          }
+        }
+      }
+    },
+    {
+      "id": "valkyrie-overload-asec",
+      "car": "Aston Martin Valkyrie",
+      "class": "S",
+      "source": "asec",
+      "kind": "mixed",
+      "note": "same part indexes; ASEC overload archetype rank is -250",
+      "impl": "asec",
+      "catalog": {
+        "stock": {
+          "weight": 1260,
+          "rank": 4488,
+          "topSpeed": {
+            "ground": 378.2,
+            "air": 505.54,
+            "time": 13.78
+          },
+          "accel": {
+            "ground": 80.3,
+            "air": 2.37
+          },
+          "handling": {
+            "main": 77.91,
+            "steer": 40
+          },
+          "nitro": {
+            "basic": 76.7,
+            "nitro": {
+              "topSpeedBoost": 15.4
+            },
+            "explosive": {
+              "topSpeedBoost": 15.4
+            },
+            "perfect": {
+              "topSpeedBoost": 15.4
+            },
+            "shock": {
+              "topSpeedBoost": 15.4
+            }
+          }
+        },
+        "archetypes": [
+          {
+            "id": "light",
+            "minWeight": 990,
+            "maxWeight": 1140,
+            "handling": 13,
+            "rank": 175
+          },
+          {
+            "id": "normal",
+            "minWeight": 1141,
+            "maxWeight": 1365,
+            "handling": 0,
+            "rank": 0
+          },
+          {
+            "id": "heavy",
+            "minWeight": 1366,
+            "maxWeight": 1575,
+            "handling": -13,
+            "rank": -175
+          },
+          {
+            "id": "overload",
+            "minWeight": 1576,
+            "maxWeight": 1830,
+            "handling": -28,
+            "rank": -250
+          }
+        ],
+        "parts": {
+          "engine": [
+            {
+              "id": "engine_overload",
+              "type": "overload",
+              "name": "6.5L Naturally Aspirated V12 Cast Iron",
+              "effects": {
+                "weight": 180,
+                "rank": 225,
+                "topSpeed.ground": 11.1
+              }
+            }
+          ],
+          "drivetrain": [
+            {
+              "id": "drivetrain_heavy1",
+              "type": "heavy",
+              "name": "Improved DT Pack",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "accel.ground": 3.3
+              }
+            }
+          ],
+          "nitroSys": [
+            {
+              "id": "nitroSys_heavy1",
+              "type": "heavy",
+              "name": "Heavycore - Universal",
+              "effects": {
+                "weight": 90,
+                "rank": 150,
+                "nitro.basic": 8.5
+              }
+            }
+          ],
+          "nitroGainSys": [
+            {
+              "id": "nitroGainSys_heavy1",
+              "type": "heavy",
+              "name": "Advanced Flywheels Kit",
+              "effects": {
+                "weight": 90,
+                "rank": 150,
+                "nitro.basic": 8.5
+              }
+            }
+          ],
+          "specialPack": [
+            {
+              "id": "specialPack_heavy2",
+              "type": "heavy",
+              "name": "Semi-Slick Tire",
+              "effects": {
+                "weight": 105,
+                "rank": 150,
+                "topSpeed.ground": 6,
+                "handling.main": 3.8,
+                "handling.steer": -10
+              }
+            }
+          ]
+        }
+      },
+      "equipped": {
+        "engine": "engine_overload",
+        "drivetrain": "drivetrain_heavy1",
+        "nitroSys": "nitroSys_heavy1",
+        "nitroGainSys": "nitroGainSys_heavy1",
+        "specialPack": "specialPack_heavy2"
+      },
+      "upstream": {
+        "rank": 5063,
+        "handling": 53.71,
+        "acceleration": 83.6,
+        "topSpeed": 395.3,
+        "nitro": 93.7,
+        "weight": 1830,
+        "archetype": "overload"
+      },
+      "skipped": [],
+      "naive": {
+        "rank": 5313,
+        "handling": 81.71
+      },
+      "published": null
+    }
+  ]
+}

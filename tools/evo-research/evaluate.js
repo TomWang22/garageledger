@@ -18,7 +18,20 @@ export const EVO_CATEGORIES = Object.freeze([
 
 const CURVE_KEYS = ['speedCoeff', 'accelTable', 'accelCurve'];
 
+// Rank and the four primary bars. A missing numeric base here fails closed.
+// Other numeric leaves are side stats. Upstream rank math never reads them,
+// so a missing or non-numeric base must not withhold the build.
+const REQUIRED_LEAVES = new Set([
+  'weight',
+  'rank',
+  'topSpeed.ground',
+  'accel.ground',
+  'handling.main',
+  'nitro.basic',
+]);
+
 function round2(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   return Math.round(value * 100) / 100;
 }
 
@@ -48,6 +61,7 @@ function emptyOutcome(status, extra = {}) {
     partHandlingSum: null,
     naive: null,
     drivetrainCurve: null,
+    skipped: extra.skipped ?? [],
   };
 }
 
@@ -159,16 +173,20 @@ export function evaluateEvo(catalog, equipped, options = {}) {
   const stats = clone(catalog.stock);
   let partRankSum = 0;
   let partHandlingSum = 0;
+  const skipped = [];
   for (const part of Object.values(resolved.parts)) {
     for (const [key, value] of Object.entries(part.effects ?? {})) {
       if (key === 'realAirBuff' || CURVE_KEYS.includes(key)) continue;
-      if (typeof value !== 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
         return emptyOutcome('unsupported_effect', {reason: `${part.id} ${key}`});
       }
       if (key === 'rank') partRankSum += value;
       if (key === 'handling.main') partHandlingSum += value;
       if (!addLeaf(stats, key, value)) {
-        return emptyOutcome('unsupported_effect', {reason: `no numeric base for ${key}`});
+        if (REQUIRED_LEAVES.has(key)) {
+          return emptyOutcome('unsupported_effect', {reason: `no numeric base for ${key}`});
+        }
+        skipped.push({partId: part.id, key, reason: 'no numeric base'});
       }
     }
   }
@@ -183,7 +201,7 @@ export function evaluateEvo(catalog, equipped, options = {}) {
   let labFallback = false;
   if (selected.status === 'ambiguous_archetype') {
     return {
-      ...emptyOutcome('ambiguous_archetype', {weight}),
+      ...emptyOutcome('ambiguous_archetype', {weight, skipped}),
       partRankSum,
       partHandlingSum,
       naive,
@@ -193,7 +211,7 @@ export function evaluateEvo(catalog, equipped, options = {}) {
   if (selected.status === 'out_of_range') {
     if (mode === 'unknown') {
       return {
-        ...emptyOutcome('out_of_range', {weight}),
+        ...emptyOutcome('out_of_range', {weight, skipped}),
         partRankSum,
         partHandlingSum,
         naive,
@@ -239,5 +257,6 @@ export function evaluateEvo(catalog, equipped, options = {}) {
     partHandlingSum,
     naive,
     drivetrainCurve: curveFrom(resolved.parts.drivetrain),
+    skipped,
   };
 }

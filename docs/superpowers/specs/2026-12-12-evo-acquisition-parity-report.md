@@ -1,5 +1,7 @@
 # EVO acquisition parity — Stream C research
 
+**Decisions in** `docs/superpowers/specs/2026-12-12-evo-decision-ready-report.md`. This note is the Shelby-first pass that report extends.
+
 **Status:** research only. No catalog publish, no personal mutation, no editor wiring.  
 **Base:** main `1f20df5`.  
 **Date:** 2026-12-12.  
