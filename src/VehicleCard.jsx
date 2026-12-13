@@ -161,13 +161,21 @@ export function VehicleCard({
   const carId = car?.raw?.carId;
   const hasLocal = Boolean(registry?.byCarId?.[carId]?.localOverride);
   const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
+  const showConfigChip = config.className.includes('pending') || config.className.includes('unconfirmed');
   return (
-    <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={carId || undefined}>
+    <article
+      className={selected ? 'vehicle-card is-selected' : 'vehicle-card'}
+      data-car-id={carId || undefined}
+      data-resolution-source={resolution?.source || undefined}
+      data-resolution-label={resolution?.label || undefined}
+    >
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} displayClass={displayClass} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
       <div className="vehicle-card-meta">
         {evoRecordedInstalled(car) ? (
-          <span className="vehicle-evo" title="EVO installation recorded by import">Installed (import)</span>
+          <span className="vehicle-evo" title="Imported EVO flag — not confirmed equipped tuning">
+            Imported EVO flag
+          </span>
         ) : null}
         {activeConfig ? (
           <span
@@ -179,15 +187,7 @@ export function VehicleCard({
             {activeConfig.label}
           </span>
         ) : null}
-        {rankDisclosure ? (
-          <span className="vehicle-source" title="Garage-rank sort source">
-            {rankDisclosure.rank == null ? 'Rank unavailable' : `Rank ${rankDisclosure.rank}`}
-            {' · '}{rankDisclosure.label}
-          </span>
-        ) : null}
-        <span className="vehicle-source" title={source.title}>{source.label}</span>
-        {source.unverified ? <span className="vehicle-source-note">Unverified</span> : null}
-        {source.disclosure ? <span className="vehicle-source-note">{source.disclosure}</span> : null}
+        {/* Rank number lives only in StatDisplay; avoid duplicate Rank N · label badges. */}
         {source.stale ? (
           <span
             className="vehicle-source-note"
@@ -196,9 +196,11 @@ export function VehicleCard({
             Stale tracker
           </span>
         ) : null}
-        <span className={config.className} title={config.title}>{config.label}</span>
+        {showConfigChip ? (
+          <span className={config.className} title={config.title}>{config.label}</span>
+        ) : null}
       </div>
-      <StatDisplay resolution={resolution} />
+      <StatDisplay resolution={resolution} garageRank={rankDisclosure} />
       <div className="vehicle-card-actions">
         <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}
           title={car?.raw?.locked ? 'Compare is available for unlocked vehicles' : undefined}

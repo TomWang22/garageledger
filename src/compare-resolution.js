@@ -167,7 +167,7 @@ function configurationStatus(car, side) {
 
 function unavailable(car, side, manualRank, basis) {
   const source = side?.source || 'unavailable';
-  return {
+  const resolution = {
     source,
     stats: null,
     label: side?.label || 'Unavailable',
@@ -181,6 +181,8 @@ function unavailable(car, side, manualRank, basis) {
     provenanceKind: 'unavailable',
     evoComparison: null,
   };
+  resolution.garageRank = compareGarageRank(car, resolution);
+  return resolution;
 }
 
 function heatClass(tone) {
@@ -198,12 +200,52 @@ function heatClass(tone) {
   }
 }
 
+function finiteRank(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/**
+ * Align Compare Rank with resolveGarageRank policy: Auto/Tracker imports fill
+ * the canonical Rank field (Imported provenance). Explicit calculated withhold
+ * stays blank — never a separate Imported rank attribute.
+ */
+export function compareGarageRank(car, subject) {
+  if (finiteRank(subject?.stats?.rank)) {
+    return {rank: subject.stats.rank, source: subject.source, label: subject.label};
+  }
+  const imported = subject?.manualRank ?? car?.raw?.manualRank ?? null;
+  const basis = typeof subject?.basis === 'string' ? subject.basis : '';
+  // Explicit Calculated channel only — Auto bases like auto_saved_build_calculated
+  // must not blank Rank; Collection may still promote a compatible import.
+  const calculatedWithhold = !basis.startsWith('auto_')
+    && (basis.includes('calculated') || basis.includes('missing_calculated'));
+  if (calculatedWithhold) {
+    return {
+      rank: null,
+      source: 'unknown',
+      label: 'Unknown',
+      importedManualRank: finiteRank(imported) ? imported : null,
+    };
+  }
+  const autoOrTrackerImport = subject?.source === 'tracker'
+    || basis.includes('tracker')
+    || basis.startsWith('auto_')
+    || basis === 'auto_unavailable';
+  if (autoOrTrackerImport && finiteRank(imported)) {
+    return {rank: imported, source: 'imported_manual_rank', label: 'Imported'};
+  }
+  return {
+    rank: null,
+    source: 'unknown',
+    label: 'Unknown',
+    importedManualRank: finiteRank(imported) ? imported : null,
+  };
+}
+
 /**
  * StatDisplay resolution for one compare card.
  * Values come from compareValue so calculated and tracker evidence stay on
  * collection-display's revision and reference checks.
- * Tracker rank is the preserved manual rank, so the rank stat stays empty
- * and StatDisplay can label it as imported.
  */
 export function compareCardResolution(car, catalog, mode, {
   asBaseline = false,
@@ -230,7 +272,7 @@ export function compareCardResolution(car, catalog, mode, {
   if (typeof side.basis === 'string' && side.basis.startsWith('tracker_')) stats.rank = null;
 
   const source = side.source || sourceForBasis(side.basis);
-  return {
+  const resolution = {
     source,
     stats,
     label: side.label || labelFor(source),
@@ -244,7 +286,10 @@ export function compareCardResolution(car, catalog, mode, {
     verification: verificationStatus(source),
     provenanceKind: compareProvenanceKind({source}),
     evoComparison: source === EVO_SOURCE ? evoTunedComparison(side.savedBuild) : null,
+    savedBuild: side.savedBuild ?? null,
   };
+  resolution.garageRank = compareGarageRank(car, resolution);
+  return resolution;
 }
 
 export const MIXED_SOURCE_DELTA_DISCLOSURE =
@@ -280,7 +325,12 @@ export function compareLayoutRow(car, baseline, catalog, mode, {
       estimateEnabled,
       evoGate,
     });
-  const plan = deltaPlan(subject, baseResolution);
+  const garageRank = compareGarageRank(car, subject);
+  const baseGarageRank = baseResolution ? compareGarageRank(baseline, baseResolution) : null;
+  const plan = deltaPlan(subject, baseResolution, {
+    garageRank,
+    baselineGarageRank: baseGarageRank,
+  });
   const estimatedInputs = Boolean(
     subject?.source === 'saved_build_estimated'
     || subject?.source === 'reference_estimate'
@@ -300,11 +350,23 @@ export function compareLayoutRow(car, baseline, catalog, mode, {
     evoDeltaDisclosure(subject, baseResolution),
     estimateDisclosure,
   ].filter(Boolean).join(' ') || null;
-  const rows = statRows(subject);
+  const rows = statRows(subject, {garageRank});
   const cells = {};
   for (const [key] of metrics) {
     const row = rows.find((item) => item.key === key);
-    const delta = Object.hasOwn(plan.deltas, key) ? plan.deltas[key] : null;
+    // Rank deltas use garage-aligned values only when both sides share import-or-not provenance.
+    let delta = Object.hasOwn(plan.deltas, key) ? plan.deltas[key] : null;
+    if (key === 'rank') {
+      if (baseGarageRank && finiteRank(garageRank.rank) && finiteRank(baseGarageRank.rank)) {
+        const subjectImported = garageRank.source === 'imported_manual_rank';
+        const baselineImported = baseGarageRank.source === 'imported_manual_rank';
+        delta = subjectImported === baselineImported
+          ? garageRank.rank - baseGarageRank.rank
+          : null;
+      } else if (garageRank.source === 'imported_manual_rank' || baseGarageRank?.source === 'imported_manual_rank') {
+        delta = null;
+      }
+    }
     const formatted = formatDelta(delta, key);
     const estimated = subject?.estimatedMetrics?.[key] === true
       || (subject?.source === 'saved_build_estimated' && key !== 'rank')
@@ -316,11 +378,13 @@ export function compareLayoutRow(car, baseline, catalog, mode, {
       formatted,
       estimated,
       heat: formatted ? heatClass(formatted.tone) : '',
+      provenance: key === 'rank' ? (row?.provenance || garageRank.label) : null,
     };
   }
   return {
     isBaseline,
-    importedRank: rows.find((row) => row.imported) ?? null,
+    garageRank,
+    importedRank: null,
     warning: plan.warning,
     deltaDisclosure,
     estimatedInputs,

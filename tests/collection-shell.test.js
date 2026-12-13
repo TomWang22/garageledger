@@ -136,8 +136,11 @@ describe('Collection card progression', () => {
     assert.match(text, /Upgrade reference · Stock/);
     assert.doesNotMatch(text, /Profile 0|Owned2|Ready/);
     assert.match(markup, /var\(--gl-class-b\)/);
-    assert.match(text, /Rank 1234 · Imported/);
-    assert.match(text, /Installed \(import\)/);
+    assert.match(text, /Rank\s*1,?234/);
+    assert.match(text, /Imported/);
+    assert.match(text, /Imported EVO flag/);
+    assert.doesNotMatch(text, /Rank 1234 · Imported/);
+    assert.doesNotMatch(text, /Imported rank/);
   });
 
   test('zeros, unknown and stale inventory give different reports for the same cost', () => {
@@ -677,12 +680,14 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.match(applyBody, /applyCandidateRefresh\(state,/);
   assert.equal(dialog.slice(previewAt, applyAt).includes('applyCandidateRefresh('), false);
   assert.equal(dialog.includes('state.catalog'), false);
-  assert.match(card, />Unverified</);
+  assert.doesNotMatch(card, />Unverified</);
+  assert.match(card, /data-resolution-source/);
+  assert.match(card, /data-resolution-label/);
   assert.match(card, /Stale tracker/);
   // Card labels come from confirmationStatus ('Pending confirmation' is asserted in configuration-evidence tests).
   assert.match(card, /confirmationStatus\(car\?\.configurationConfirmation\?\.kind\)/);
   assert.match(card, /CONFIRMATION_STATUSES\.PENDING/);
-  assert.match(card, /source\.disclosure/);
+  assert.match(card, /garageRank=\{rankDisclosure\}/);
   assert.match(card, /rankDisclosure/);
   assert.match(page, /rankDisclosure=\{garageRank\}/);
   assert.doesNotMatch(page, /rankDisclosure=\{sortKey === 'garage_rank'/);

@@ -393,6 +393,18 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .vehicle-delta:empty{display:none}
 .vehicle-delta{min-height:1em}
 .vehicle-delta-warning{grid-column:1 / -1;margin:4px 0 0;font-size:var(--gl-font-xs);color:var(--gl-muted)}
+.vehicle-rank-provenance,.vehicle-rank-note{grid-column:1 / -1;font-size:var(--gl-font-xs)}
+.evo-goldmax-changes{grid-column:1 / -1;display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
+.evo-goldmax-changes-title{margin:0;font-size:var(--gl-font-sm)}
+.evo-goldmax-changes-grid{display:grid;gap:4px;margin:0}
+.evo-goldmax-change{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums}
+.evo-goldmax-change dt{margin:0;color:var(--gl-muted);font-size:var(--gl-font-xs)}
+.evo-goldmax-change dd{margin:0;display:flex;gap:6px;align-items:baseline;justify-content:flex-end;flex-wrap:wrap}
+.cb-evo-readiness{margin:0 0 var(--gl-space-3);padding:var(--gl-space-2);border:1px solid var(--gl-border);border-radius:8px}
+.cb-evo-readiness-list{margin:8px 0 0;padding-left:1.25rem}
+.cb-evo-readiness-list li{margin:4px 0}
+.cb-evo-readiness-list button.linkish{margin-left:8px;background:none;border:none;color:var(--gl-info);text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.cb-evo-ready{color:var(--gl-info);margin:0}
 .vehicle-card-actions{display:flex;gap:8px;margin-top:auto;padding-top:var(--gl-space-2)}
 .vehicle-card-actions button{flex:1}
 .artwork-controls{display:flex;flex-direction:column;gap:6px;margin-top:8px}

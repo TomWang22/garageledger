@@ -58,7 +58,10 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                     </span>
                   </div>
                 </th>
-                <td>{garageRank.rank ?? '—'}<small>{garageRank.label}</small></td>
+                <td data-stat="rank">
+                  {garageRank.rank ?? '—'}
+                  {garageRank.label ? <small className="muted"> · {garageRank.label}</small> : null}
+                </td>
                 <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
                 <td>{upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—'}</td>
@@ -73,7 +76,7 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                   {resolution.source === 'tracker' && resolution.staleTracker && <small>Stale tracker</small>}
                   {resolution.disclosure && <small>{resolution.disclosure}</small>}
                 </td>
-                {statRows(resolution).filter(({key}) => key !== 'rank' && key !== 'manualRank')
+                {statRows(resolution, {garageRank}).filter(({key}) => key !== 'rank')
                   .map(stat => <td key={stat.key}>{stat.display}</td>)}
                 <td><div className="collection-table-actions">
                   <button type="button" onClick={() => onEdit(car)}>Edit</button>
