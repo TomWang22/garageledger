@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {formatCredits} from './asphalt-format.js';
 import {classAccent, classBadgeProps} from './class-colors.js';
+import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {garageProgressionTallies, garageResourceSummary} from './garage-progression.js';
 import {
   CANDIDATE_CATEGORIES,
@@ -154,12 +155,25 @@ function Performance({performance, candidates}) {
  * Personal collection dashboard. Read-only: every action navigates; nothing here
  * confirms, calculates, or writes garage data.
  */
-export function OverviewDashboard({cars, records, catalog, catalogLabel, onOpen, onOpenCollection}) {
+export function OverviewDashboard({
+  cars,
+  records,
+  catalog,
+  catalogLabel,
+  onOpen,
+  onOpenCollection,
+  workspaceId = null,
+  storage = null,
+}) {
+  const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
+  const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const tallies = useMemo(() => garageProgressionTallies({cars, records, catalog}), [cars, records, catalog]);
   const resources = useMemo(() => garageResourceSummary({cars, records, catalog}), [cars, records, catalog]);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  const diagnostics = useMemo(() => diagnosticsOpen ? overviewTallies({cars, records, catalog}) : null,
-    [cars, records, catalog, diagnosticsOpen]);
+  const diagnostics = useMemo(
+    () => (diagnosticsOpen ? overviewTallies({cars, records, catalog, estimateEnabled}) : null),
+    [cars, records, catalog, diagnosticsOpen, estimateEnabled],
+  );
   if (!tallies.ownership.tracked) {
     return (
       <section className="overview">

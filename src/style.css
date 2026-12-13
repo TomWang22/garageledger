@@ -929,6 +929,10 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 [data-segment="unconfirmed"],[data-segment="unavailable"]{background:#4a566b}
 [data-segment="installed_calculation"]{background:#5ec8e8}
 [data-segment="reference_endpoint"]{background:var(--gl-info)}
+[data-segment="saved_build_calculated"]{background:#4db8d8}
+[data-segment="saved_build_estimated"]{background:repeating-linear-gradient(135deg,#5ec8e8 0 3px,#2a6a7a 3px 6px)}
+[data-segment="manual"]{background:#d4a574}
+[data-segment="mixed"]{background:#8a9bb0}
 [data-segment="tracker"]{background:#b49cff}
 [data-segment="reference_estimate"]{background:repeating-linear-gradient(135deg,var(--gl-gold) 0 3px,#8a6a2a 3px 6px)}
 .overview-diagnostics,.invest-details{border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);background:var(--gl-surface-2);margin:0}
