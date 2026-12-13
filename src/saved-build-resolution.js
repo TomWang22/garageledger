@@ -13,7 +13,12 @@ import {
 } from './custom-build-view.js';
 import {partsCompleteness, COMPLETENESS} from './configuration-evidence.js';
 import {calculateReferenceRank, installedFromParts} from './reference-rank.js';
-import {evoResolveSavedBuildEnabled} from './evo-product-gate.js';
+import {
+  EVO_PRODUCT_GATE,
+  evoResolveSavedBuildEnabled,
+  evoSurfaceEnabled,
+} from './evo-product-gate.js';
+import {getEvoVehicleRow} from './evo-reference-index.js';
 import {
   equippedForEvaluator,
   isEvoConfigurationIncomplete,
@@ -271,6 +276,47 @@ export function resolveSavedBuild(car, catalog = {}, {
   });
   cacheSet(cacheKey, result);
   return result;
+}
+
+export function evoActiveOnCar(car) {
+  return car?.evo_configuration?.active_mode === 'evo';
+}
+
+/**
+ * Reference bundle for the car's saved provider selection. Never guesses a
+ * provider and never merges ASEC / A9Garage bundles.
+ */
+export function evoReferenceBundleForCar(car, lookup = getEvoVehicleRow) {
+  const provider = car?.evo_configuration?.reference_selection?.provider;
+  if (provider !== 'asec' && provider !== 'a9garage') return null;
+  return lookup(car?.raw?.carId)?.bundles?.[provider] ?? null;
+}
+
+/**
+ * Shared cross-workspace entry point (Collection, Compare, Investment, Home).
+ * Standard cars resolve exactly as resolveSavedBuild. Active EVO cars resolve
+ * through the production path only when the surface gate is on; otherwise the
+ * resolver withholds (evo_cross_workspace_gated). Incomplete EVO or a missing
+ * reference bundle withholds — never a silent gold-max substitute.
+ *
+ * @param {object} car
+ * @param {object} catalog
+ * @param {{surface?: 'collection'|'compare'|'investment'|'homeAnalytics', estimateEnabled?: boolean, gate?: object}} [options]
+ */
+export function resolveSavedBuildForWorkspace(car, catalog = {}, {
+  surface = 'collection',
+  estimateEnabled = false,
+  gate = EVO_PRODUCT_GATE,
+} = {}) {
+  const enabled = estimateEnabled === true;
+  if (!evoActiveOnCar(car) || !evoSurfaceEnabled(surface, gate)) {
+    return resolveSavedBuild(car, catalog, {estimateEnabled: enabled});
+  }
+  return resolveSavedBuild(car, catalog, {
+    estimateEnabled: enabled,
+    allowEvoProduction: true,
+    evoReferenceBundle: evoReferenceBundleForCar(car),
+  });
 }
 
 function resolveActiveEvoSavedBuild(car, {

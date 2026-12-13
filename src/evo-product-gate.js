@@ -28,6 +28,30 @@ export function evoResolveSavedBuildEnabled() {
   return EVO_PRODUCT_GATE.resolveSavedBuild === true;
 }
 
+/** Cross-workspace surfaces that may show calculated EVO Tuned results. */
+export const EVO_WORKSPACE_SURFACES = Object.freeze(['collection', 'compare', 'investment', 'homeAnalytics']);
+
+/**
+ * Per-surface Stage D gate. `gate` is injectable so tests can exercise both
+ * withheld and activated paths without mutating the frozen product gate.
+ */
+export function evoSurfaceEnabled(surface, gate = EVO_PRODUCT_GATE) {
+  switch (surface) {
+    case 'collection':
+      return gate?.collectionAuto === true;
+    case 'compare':
+      return gate?.compare === true;
+    case 'investment':
+      return gate?.investment === true;
+    case 'homeAnalytics':
+      return gate?.homeAnalytics === true;
+    default: {
+      const unknown = surface;
+      throw new Error('Unknown EVO workspace surface: ' + unknown);
+    }
+  }
+}
+
 export function evoCrossWorkspaceActivationEnabled() {
   return EVO_PRODUCT_GATE.collectionAuto === true
     && EVO_PRODUCT_GATE.compare === true

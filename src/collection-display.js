@@ -17,8 +17,10 @@ import {actual, metrics} from './model.js';
 import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
 import {EVIDENCE_CLASSES, classifyCandidateEvidence, evidenceLabel, COMPLETENESS} from './configuration-evidence.js';
-import {resolveSavedBuild} from './saved-build-resolution.js';
+import {evoActiveOnCar, resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
 import {readManualPerformance} from './performance-source.js';
+import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
+import {evoReasonLabel} from './evo-reasons.js';
 
 export const COLLECTION_DISPLAY_MODES = ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max'];
 export const COLLECTION_MODE_PREF_KEY = 'garageledger.ui.collectionMode.v1';
@@ -302,23 +304,60 @@ export function manualPerformanceCompatible(car) {
   return Number.isInteger(revision) && revision === car?.revision;
 }
 
-function savedBuildOptions(estimateEnabled) {
-  return {estimateEnabled: estimateEnabled === true};
+function savedBuildOptions({estimateEnabled = false, surface = 'collection', evoGate = EVO_PRODUCT_GATE} = {}) {
+  return {estimateEnabled: estimateEnabled === true, surface, gate: evoGate};
 }
 
-function fromSavedBuild(car, catalog, {estimateEnabled = false, explicit = false} = {}) {
-  const saved = resolveSavedBuild(car, catalog, savedBuildOptions(estimateEnabled));
+const EVO_SOURCE = 'saved_build_evo_calculated';
+
+function evoWithheld(saved) {
+  return saved?.evo?.active === true && saved.evo.available !== true;
+}
+
+/** Player-facing note when an active EVO Tuned configuration has no calculable result. */
+export function evoWithheldDisclosure(saved) {
+  if (!evoWithheld(saved)) return null;
+  return `EVO Tuned withheld — ${evoReasonLabel(saved.evo.reason ?? saved.unsupportedReasons?.[0])}.`;
+}
+
+function providerLabel(provider) {
+  switch (provider) {
+    case 'asec':
+      return 'ASEC';
+    case 'a9garage':
+      return 'A9Garage';
+    default:
+      return 'EVO reference';
+  }
+}
+
+function evoTunedDisclosure(saved) {
+  if (saved?.evo?.available !== true) return null;
+  const baseline = saved.evo.baseline?.rank;
+  const provenance = saved.evo.provenance;
+  const source = `EVO Tuned · ${providerLabel(provenance?.provider)}${provenance?.version ? ` @ ${provenance.version}` : ''}`;
+  return Number.isFinite(baseline)
+    ? `${source} · original gold-max rank ${baseline.toLocaleString('en-US')} (reference)`
+    : source;
+}
+
+function fromSavedBuild(car, catalog, {explicit = false, ...options} = {}) {
+  const saved = resolveSavedBuildForWorkspace(car, catalog, savedBuildOptions(options));
   if (!saved?.ok) {
     if (!explicit) return null;
+    const withheld = evoWithheld(saved);
     return pack(car, {
       source: 'unavailable',
       stats: null,
-      label: saved?.unsupportedReasons?.length ? 'Unsupported configuration' : 'Unavailable',
-      provenance: 'saved_build_unsupported',
+      label: withheld
+        ? 'EVO Tuned withheld'
+        : (saved?.unsupportedReasons?.length ? 'Unsupported configuration' : 'Unavailable'),
+      provenance: withheld ? 'saved_build_evo_withheld' : 'saved_build_unsupported',
       incomplete: true,
       savedBuild: saved,
       metricBases: null,
       estimatedMetrics: null,
+      disclosure: evoWithheldDisclosure(saved),
     });
   }
   const stats = {
@@ -341,6 +380,20 @@ function fromSavedBuild(car, catalog, {estimateEnabled = false, explicit = false
     ]),
   );
   const anyEstimated = Object.values(estimatedMetrics).some(Boolean);
+  const anyEvo = Object.values(metricBases).includes(EVO_SOURCE);
+  if (anyEvo) {
+    return pack(car, {
+      source: EVO_SOURCE,
+      stats: pickStats(stats),
+      label: 'EVO calculated',
+      provenance: 'saved_build_evo_calculated_unverified',
+      incomplete: isIncomplete(stats),
+      savedBuild: saved,
+      metricBases,
+      estimatedMetrics,
+      disclosure: evoTunedDisclosure(saved),
+    });
+  }
   return pack(car, {
     source: anyEstimated ? 'saved_build_estimated' : 'saved_build_calculated',
     stats: pickStats(stats),
@@ -365,14 +418,18 @@ function finiteMetric(value) {
  * Legacy installed/exact quickCandidate still wins when supported (PR #31).
  * Otherwise per-metric: config-compatible manual → saved-build → tracker.
  */
-function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
-  const candidate = classifiedCandidate(car, catalog);
+function fromAutoPerMetric(car, catalog, options = {}) {
+  // Active EVO Tuned: Standard-derived candidates describe the gold-max package,
+  // not the tuned car, so they never stand in for a withheld EVO result.
+  const evoActive = evoActiveOnCar(car);
+  const candidate = evoActive ? null : classifiedCandidate(car, catalog);
   const legacyInstalled = fromCandidate(car, candidate, INSTALLED_CLASSES);
   if (legacyInstalled) return legacyInstalled;
   const legacyExact = fromCandidate(car, candidate, EXACT_CLASSES);
   if (legacyExact) return legacyExact;
 
-  const saved = resolveSavedBuild(car, catalog, savedBuildOptions(estimateEnabled));
+  const saved = resolveSavedBuildForWorkspace(car, catalog, savedBuildOptions(options));
+  const withheldDisclosure = evoWithheldDisclosure(saved);
   const tracker = fromTracker(car, catalog);
   const manualOk = manualPerformanceCompatible(car);
   const manual = manualOk ? readManualPerformance(car) : null;
@@ -421,7 +478,7 @@ function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
   if (manual && Number.isInteger(manual.rank)) {
     stats.rank = manual.rank;
     metricBases.rank = 'manual_performance';
-  } else if (saved?.rank && Number.isInteger(saved.rank.value)) {
+  } else if (saved?.rank && finiteMetric(saved.rank.value)) {
     stats.rank = saved.rank.value;
     metricBases.rank = saved.rank.basis;
   } else if (legacy?.stats && Number.isInteger(legacy.stats.rank)) {
@@ -432,6 +489,17 @@ function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
   }
 
   if (filled === 0 && stats.rank == null) {
+    if (withheldDisclosure) {
+      return pack(car, {
+        source: 'unavailable',
+        stats: null,
+        label: 'EVO Tuned withheld',
+        provenance: 'saved_build_evo_withheld',
+        incomplete: true,
+        savedBuild: saved,
+        disclosure: withheldDisclosure,
+      });
+    }
     return fromCandidate(car, candidate, ESTIMATE_CLASSES);
   }
 
@@ -452,6 +520,10 @@ function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
     source = 'saved_build_estimated';
     label = 'Calculated (estimated)';
     provenance = 'saved_build_estimated_unverified';
+  } else if (bases.has(EVO_SOURCE)) {
+    source = EVO_SOURCE;
+    label = 'EVO calculated';
+    provenance = 'saved_build_evo_calculated_unverified';
   } else if (bases.has('saved_build_calculated') || bases.has('installed_calculation') || bases.has('reference_endpoint')) {
     source = bases.has('reference_endpoint') ? 'reference_endpoint' : 'saved_build_calculated';
     label = source === 'reference_endpoint' ? evidenceLabel(EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT) : 'Calculated';
@@ -471,27 +543,40 @@ function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
     savedBuild: saved,
     metricBases,
     estimatedMetrics,
-    disclosure: bases.size > 1 ? 'Per-metric evidence; sources disclosed individually.' : null,
+    disclosure: [
+      bases.size > 1 ? 'Per-metric evidence; sources disclosed individually.' : null,
+      source === EVO_SOURCE ? evoTunedDisclosure(saved) : withheldDisclosure,
+    ].filter(Boolean).join(' ') || null,
   });
 }
 
+/**
+ * @param {object} car
+ * @param {{mode: string, catalog?: object, estimateEnabled?: boolean, savedBuild?: object|null,
+ *   surface?: 'collection'|'compare'|'investment'|'homeAnalytics', evoGate?: object}} options
+ */
 export function resolveCollectionStats(car, {
   mode,
   catalog,
   estimateEnabled = false,
   savedBuild = null,
+  surface = 'collection',
+  evoGate = EVO_PRODUCT_GATE,
 } = {}) {
+  const savedOptions = {estimateEnabled, surface, evoGate};
   switch (mode) {
     case 'Auto': {
       const verified = fromVerified(car, {requireComplete: true});
       if (verified) return verified;
-      return fromAutoPerMetric(car, catalog, {estimateEnabled}) || unavailable(car);
+      return fromAutoPerMetric(car, catalog, savedOptions) || unavailable(car);
     }
     case 'Calculated': {
       // Explicit Calculated: saved-build only — never silent import/manual substitution.
       void savedBuild;
-      const built = fromSavedBuild(car, catalog, {estimateEnabled, explicit: true});
+      const built = fromSavedBuild(car, catalog, {...savedOptions, explicit: true});
       if (built && built.source !== 'unavailable') return built;
+      // Active EVO withheld: the Standard candidate is not the tuned car.
+      if (built && evoActiveOnCar(car)) return built;
       // Legacy quickCandidate only when saved-build cannot resolve (older cars).
       const candidate = classifiedCandidate(car, catalog);
       return fromCandidate(car, candidate, SHOWABLE_CLASSES)

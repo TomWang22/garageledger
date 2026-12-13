@@ -4,8 +4,9 @@ import {
   resolveCollectionStats,
   verifiedObservationSide,
 } from './collection-display.js';
-import {resolveSavedBuild} from './saved-build-resolution.js';
+import {resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
 import {readManualPerformance} from './performance-source.js';
+import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
 
 export const GARAGE_RANK_SOURCE_LABELS = Object.freeze({
   verified_current: 'Verified',
@@ -41,7 +42,23 @@ function currentVerifiedRank(car) {
   return verified.stats.rank;
 }
 
+/** Saved-build rank basis → garage-rank source (Standard vs EVO Tuned). */
+function savedRankSource(basis) {
+  switch (basis) {
+    case 'saved_build_evo_calculated':
+      return 'saved_build_evo_calculated';
+    case 'saved_build_estimated':
+      return 'saved_build_estimated';
+    case 'saved_build_calculated':
+      return 'saved_build_calculated';
+    default:
+      return 'saved_build_calculated';
+  }
+}
+
 function sourceFromResolution(resolution) {
+  const rankBasis = resolution?.metricBases?.rank;
+  if (rankBasis === 'saved_build_evo_calculated') return 'saved_build_evo_calculated';
   switch (resolution?.source) {
     case 'saved_build_estimated':
       return 'saved_build_estimated';
@@ -75,8 +92,15 @@ export function resolveGarageRank(car, {
   displayMode = 'Auto',
   estimateEnabled = false,
   resolution = null,
+  surface = 'collection',
+  evoGate = EVO_PRODUCT_GATE,
 } = {}) {
   const mode = displayMode || 'Auto';
+  const savedFor = (shown) => shown?.savedBuild || resolveSavedBuildForWorkspace(car, catalog, {
+    surface,
+    estimateEnabled: estimateEnabled === true,
+    gate: evoGate,
+  });
 
   const verifiedRank = currentVerifiedRank(car);
   if (verifiedRank !== null) return result(verifiedRank, 'verified_current');
@@ -107,15 +131,17 @@ export function resolveGarageRank(car, {
     catalog,
     mode,
     estimateEnabled,
+    surface,
+    evoGate,
   });
 
   if (mode === 'Calculated') {
     if (finite(shown?.stats?.rank)) {
       return result(shown.stats.rank, sourceFromResolution(shown), {fromResolution: true});
     }
-    const saved = shown?.savedBuild || resolveSavedBuild(car, catalog, {estimateEnabled: estimateEnabled === true});
+    const saved = savedFor(shown);
     if (finite(saved?.rank?.value)) {
-      return result(saved.rank.value, 'saved_build_calculated');
+      return result(saved.rank.value, savedRankSource(saved.rank.basis));
     }
     return result(null, 'unknown', {importedManualRank: car?.raw?.manualRank ?? null});
   }
@@ -130,9 +156,9 @@ export function resolveGarageRank(car, {
     if (finite(manual.rank)) return result(manual.rank, 'manual_performance');
   }
 
-  const saved = shown?.savedBuild || resolveSavedBuild(car, catalog, {estimateEnabled: estimateEnabled === true});
+  const saved = savedFor(shown);
   if (finite(saved?.rank?.value)) {
-    return result(saved.rank.value, 'saved_build_calculated');
+    return result(saved.rank.value, savedRankSource(saved.rank.basis));
   }
 
   const imported = car?.raw?.manualRank;
