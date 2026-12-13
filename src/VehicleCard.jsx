@@ -163,7 +163,12 @@ export function VehicleCard({
   const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
   const showConfigChip = config.className.includes('pending') || config.className.includes('unconfirmed');
   return (
-    <article className={selected ? 'vehicle-card is-selected' : 'vehicle-card'} data-car-id={carId || undefined}>
+    <article
+      className={selected ? 'vehicle-card is-selected' : 'vehicle-card'}
+      data-car-id={carId || undefined}
+      data-resolution-source={resolution?.source || undefined}
+      data-resolution-label={resolution?.label || undefined}
+    >
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} displayClass={displayClass} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
       <div className="vehicle-card-meta">
