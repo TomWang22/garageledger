@@ -681,6 +681,8 @@ test('collection host previews before apply and does not grow main.jsx', () => {
   assert.equal(dialog.slice(previewAt, applyAt).includes('applyCandidateRefresh('), false);
   assert.equal(dialog.includes('state.catalog'), false);
   assert.doesNotMatch(card, />Unverified</);
+  assert.match(card, /data-resolution-source/);
+  assert.match(card, /data-resolution-label/);
   assert.match(card, /Stale tracker/);
   // Card labels come from confirmationStatus ('Pending confirmation' is asserted in configuration-evidence tests).
   assert.match(card, /confirmationStatus\(car\?\.configurationConfirmation\?\.kind\)/);
