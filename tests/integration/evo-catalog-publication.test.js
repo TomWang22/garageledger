@@ -15,6 +15,7 @@ import {EVO_RELEASE_UNAVAILABLE, buildEvoReleases} from '../../src/evo-catalog-r
 import {
   EvoCatalogError,
   activateEvoRelease,
+  deactivateEvoRelease,
   evoReleaseSha256,
   listEvoReleases,
   loadEvoVehicleRowFromCatalog,
@@ -57,6 +58,7 @@ async function withSchema(fn) {
   const db = await createIsolatedSchema();
   try {
     await db.pool.query(readFileSync(new URL('../../db/006_evo_catalog_publication.sql', import.meta.url), 'utf8'));
+    await db.pool.query(readFileSync(new URL('../../db/007_evo_pointer_deactivate.sql', import.meta.url), 'utf8'));
     await fn(db);
   } finally {
     await db.drop();
@@ -231,6 +233,67 @@ test('API serves EVO rows per car and keeps them out of /catalog', {skip: !enabl
       assert.equal((await fetch(`${api.base}/catalog/evo-reference/${SHELBY_ID}`, {method: 'POST'})).status, 405);
     } finally {
       await api.stop();
+    }
+  });
+});
+
+test('deactivate clears default pointers for each provider without erasing releases or pins', {skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556'}, async () => {
+  await withSchema(async ({pool}) => {
+    const client = await pool.connect();
+    try {
+      const published = await publishEvoReleases(client, buildEvoReleases(fixtureDoc(V1)), publishOptions);
+      const byProvider = Object.fromEntries(published.map((row) => [row.provider, row.release_id]));
+      assert.equal((await listEvoReleases(client)).activated, false);
+
+      for (const provider of ['asec-evo', 'a9garage-evo']) {
+        const releaseId = byProvider[provider];
+        const source = provider === 'asec-evo' ? 'asec' : 'a9garage';
+
+        // Missing pointer: safe idempotent no-op.
+        const idle = await deactivateEvoRelease(client, {provider, actor: 'stage-preact'});
+        assert.equal(idle.status, 'already_inactive');
+
+        await activateEvoRelease(client, {provider, releaseId, actor: 'stage-preact'});
+        let loaded = await loadEvoVehicleRowFromCatalog(client, SHELBY_ID);
+        assert.equal(loaded.row.releases[source].release_id, releaseId);
+
+        const deactivated = await deactivateEvoRelease(client, {provider, actor: 'stage-preact', note: 'lifecycle'});
+        assert.equal(deactivated.status, 'deactivated');
+        assert.equal(deactivated.from_release_id, releaseId);
+        assert.equal((await listEvoReleases(client)).pointers.find((p) => p.provider === provider), undefined);
+
+        const unpinned = await loadEvoVehicleRowFromCatalog(client, SHELBY_ID);
+        assert.equal(unpinned.row?.bundles?.[source] ?? null, null, 'no default active reference');
+
+        // Immutable release still serves via explicit pin.
+        const pinned = await loadEvoVehicleRowFromCatalog(client, SHELBY_ID, {[source]: releaseId});
+        assert.equal(pinned.row.releases[source].release_id, releaseId);
+
+        // Reactivate then deactivate again (idempotent second deactivate).
+        await activateEvoRelease(client, {provider, releaseId, actor: 'stage-preact'});
+        assert.equal((await deactivateEvoRelease(client, {provider, actor: 'stage-preact'})).status, 'deactivated');
+        assert.equal((await deactivateEvoRelease(client, {provider, actor: 'stage-preact'})).status, 'already_inactive');
+      }
+
+      // Rollback between retained releases still works after a deactivate cycle.
+      const asec = byProvider['asec-evo'];
+      const v2 = buildEvoReleases(fixtureDoc(V2, {engineRank: 260}), ['asec']);
+      const [{release_id: asecV2}] = await publishEvoReleases(client, v2, publishOptions);
+      await activateEvoRelease(client, {provider: 'asec-evo', releaseId: asec, actor: 'stage-preact'});
+      await activateEvoRelease(client, {provider: 'asec-evo', releaseId: asecV2, actor: 'stage-preact'});
+      const rolled = await rollbackEvoRelease(client, {provider: 'asec-evo', actor: 'stage-preact'});
+      assert.equal(rolled.release.release_id, asec);
+
+      const {rows: events} = await client.query(
+        `SELECT action, from_release_id::text AS from_id, to_release_id::text AS to_id
+         FROM evo_reference_pointer_events WHERE provider = 'asec-evo' ORDER BY id`);
+      assert.ok(events.some((e) => e.action === 'deactivate' && e.from_id === asec && e.to_id == null));
+      assert.ok(events.some((e) => e.action === 'rollback'));
+
+      // Releases retained.
+      assert.equal((await counts(client)).releases >= 3, true);
+    } finally {
+      client.release();
     }
   });
 });
