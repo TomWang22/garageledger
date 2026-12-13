@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   DEFAULT_SORT_PREFERENCE,
   collectionClassCounts,
@@ -81,6 +81,9 @@ export function CollectionPage({
   artworkCsrf = null,
   policyRecoveryDismissed,
   onPolicyRecoveryDismissed,
+  /** One-shot request (e.g. Import & Review EVO CTA) to open the Custom Build editor for a car. */
+  openEditId = null,
+  onOpenEditConsumed,
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
@@ -90,6 +93,11 @@ export function CollectionPage({
   const [evoOnly, setEvoOnly] = useState(false);
   const [progressionFilter, setProgressionFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
+  useEffect(() => {
+    if (!openEditId) return;
+    setEditingId(openEditId);
+    onOpenEditConsumed?.();
+  }, [openEditId, onOpenEditConsumed]);
   const [inventoryView, setInventoryView] = useState(null);
   const inventoryDrafts = useState(() => new Map());
   const scopeKey = completionFilter ? `${completionFilter.kind}:${completionFilter.classFilter ?? ''}` : null;
