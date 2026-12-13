@@ -80,6 +80,7 @@ import {isPersonalWorkspaceId} from './workspace-slot.js';
 import {evoEditorEnabled} from './evo-product-gate.js';
 import {
   ActiveConfigurationSection,
+  EvoAssistedReconstructionSection,
   EvoComponentEditorSection,
   EvoGoldMaxReconciliationSection,
   EvoPerformanceComparisonSection,
@@ -101,9 +102,14 @@ import {
   setEvoUnlock,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
-import {equippedForEvaluator} from './evo-configuration.js';
+import {equippedForEvaluator, setEquipped} from './evo-configuration.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
+import {
+  applyReverseMatchCandidateToDraft,
+  normalizeObservedPerformance,
+  reverseMatchEvoEquipmentByProvider,
+} from './evo-reverse-match.js';
 import {resolveSavedBuild} from './saved-build-resolution.js';
 import {formatDelta} from './stat-display.js';
 
@@ -220,6 +226,11 @@ export function ConfigurationEditor({
     || referenceEvoSupported(catalog?.[car?.raw?.carId]);
   const [evoDraft, setEvoDraft] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
   const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
+  const [assistSearching, setAssistSearching] = useState(false);
+  const [assistResults, setAssistResults] = useState(null);
+  const assistSearchGen = useRef(0);
+  const assistSearchFingerprint = useRef(null);
+  const assistPrevContextKey = useRef(null);
   const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
@@ -344,6 +355,14 @@ export function ConfigurationEditor({
     });
   }, [sourceDraftChosen, performanceMode, car, catalog, referenceRank, performanceRows]);
 
+  const assistObserved = useMemo(() => normalizeObservedPerformance({
+    rank: modeDisplay.rank,
+    top_speed_mph: modeDisplay.stats?.top_speed_mph,
+    acceleration: modeDisplay.stats?.acceleration,
+    handling: modeDisplay.stats?.handling,
+    nitro: modeDisplay.stats?.nitro,
+  }), [modeDisplay]);
+
   function setEstimatePreference(next) {
     setEstimateOn(writeEstimatePreference(next, workspaceId, prefStorage));
   }
@@ -421,6 +440,38 @@ export function ConfigurationEditor({
         || (selectedBundle ? 'evo_configuration_incomplete' : 'evo_reference_missing'),
     };
   }, [evoUiEnabled, activeEvoMode, evoPanelEvaluation, goldMax.ok, selectedBundle]);
+
+  const assistContextKey = useMemo(() => JSON.stringify({
+    mode: performanceMode,
+    provider: evoDraft?.reference_selection?.provider ?? null,
+    release: evoDraft?.reference_selection?.release_id ?? null,
+    version: evoDraft?.reference_selection?.version ?? null,
+    goldOk: goldMax.ok === true,
+    observed: assistObserved,
+  }), [
+    performanceMode,
+    evoDraft?.reference_selection?.provider,
+    evoDraft?.reference_selection?.release_id,
+    evoDraft?.reference_selection?.version,
+    goldMax.ok,
+    assistObserved,
+  ]);
+
+  // Derived stale flag — no mount effect (editor open stays a no-op).
+  if (assistPrevContextKey.current !== assistContextKey) {
+    assistPrevContextKey.current = assistContextKey;
+    if (assistSearching || assistResults) assistSearchGen.current += 1;
+  }
+  const assistResultsStale = Boolean(
+    assistResults
+    && assistSearchFingerprint.current
+    && assistSearchFingerprint.current !== assistContextKey,
+  );
+
+  function invalidateAssistSearch() {
+    assistSearchGen.current += 1;
+    setAssistSearching(false);
+  }
 
   function edited() {
     setMessage('');
@@ -563,6 +614,7 @@ export function ConfigurationEditor({
       mode={performanceMode}
       needsChooser={needsSourceChooser}
       onChange={(value) => {
+        invalidateAssistSearch();
         setPerformanceMode(normalizePerformanceMode(value));
         setMessage('');
       }}
@@ -705,6 +757,7 @@ export function ConfigurationEditor({
                 setMessage(result.note || `Provider selection blocked: ${result.reason}`);
                 return;
               }
+              invalidateAssistSearch();
               updateEvo(result.draft);
             }}
           />
@@ -725,6 +778,88 @@ export function ConfigurationEditor({
               }
               updateEvo(result.draft);
               setMessage(result.note || 'All EVO components set to stock.');
+            }}
+          />
+          <EvoAssistedReconstructionSection
+            visible={performanceMode === 'manual' || performanceMode === 'imported'}
+            canSearch={goldMax.ok === true && !!(evoVehicleRow?.bundles?.asec || evoVehicleRow?.bundles?.a9garage)}
+            searching={assistSearching}
+            results={assistResults}
+            resultsStale={assistResultsStale}
+            observed={assistObserved}
+            searchBlockedReason={
+              goldMax.ok !== true
+                ? 'Confirm compatible gold-max standard parts before reverse matching.'
+                : !(evoVehicleRow?.bundles?.asec || evoVehicleRow?.bundles?.a9garage)
+                  ? 'No EVO provider catalog available for this vehicle.'
+                  : null
+            }
+            onCancelSearch={() => {
+              assistSearchGen.current += 1;
+              setAssistSearching(false);
+              setMessage('Assisted reconstruction search cancelled.');
+            }}
+            onSearch={() => {
+              const target = assistObserved;
+              const gen = ++assistSearchGen.current;
+              const fingerprint = assistContextKey;
+              setAssistSearching(true);
+              setAssistResults(null);
+              assistSearchFingerprint.current = fingerprint;
+              // Defer so the Searching… label paints before the sync enumeration.
+              window.setTimeout(() => {
+                if (gen !== assistSearchGen.current) return;
+                try {
+                  const expected = goldMax.expected ?? maxPartsFromReference(reference);
+                  const results = reverseMatchEvoEquipmentByProvider({
+                    bundles: evoVehicleRow?.bundles ?? {},
+                    target,
+                    standardParts: draftParts,
+                    expectedGoldMaxParts: expected,
+                    referenceSelectionByProvider: {
+                      asec: evoDraft?.reference_selection?.provider === 'asec'
+                        ? evoDraft.reference_selection
+                        : {provider: 'asec', mode: 'asec_only', car_id: carId},
+                      a9garage: evoDraft?.reference_selection?.provider === 'a9garage'
+                        ? evoDraft.reference_selection
+                        : {provider: 'a9garage', mode: 'a9_only', car_id: carId},
+                    },
+                  });
+                  if (gen !== assistSearchGen.current) return;
+                  setAssistResults(results);
+                  setMessage('Assisted reconstruction suggestions ready — not applied. Accept a candidate explicitly.');
+                } catch (error) {
+                  if (gen !== assistSearchGen.current) return;
+                  setMessage(error?.message || 'Assisted reconstruction failed.');
+                } finally {
+                  setAssistSearching((active) => (
+                    gen === assistSearchGen.current ? false : active
+                  ));
+                }
+              }, 0);
+            }}
+            onAcceptCandidate={(provider, candidate) => {
+              if (assistResultsStale) {
+                setMessage('Suggestions are stale — search again before applying.');
+                return;
+              }
+              const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
+              if (selectedProvider !== provider) {
+                setMessage(
+                  `Select the ${provider === 'a9garage' ? 'A9Garage' : 'ASEC'} reference explicitly before applying that suggestion. Provider is not switched automatically.`,
+                );
+                return;
+              }
+              const applied = applyReverseMatchCandidateToDraft(evoDraft, candidate, {setEquipped});
+              if (!applied.ok) {
+                setMessage(applied.reason || 'Could not apply candidate equipment.');
+                return;
+              }
+              // Equipped ids only — ownership, Manual performance, and source unchanged.
+              updateEvo(applied.draft);
+              setMessage(
+                `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
+              );
             }}
           />
           <EvoPerformanceComparisonSection
