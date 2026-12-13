@@ -11,6 +11,7 @@ import {
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {formatRank} from './asphalt-format.js';
+import {evoReasonLabel} from './evo-reasons.js';
 
 const CATEGORY_LABELS = Object.freeze({
   engine: 'Engine',
@@ -173,7 +174,7 @@ export function EvoGoldMaxReconciliationSection({
         Historical EVO flag without a recorded gold-max installed package. Review the catalog gold-max reference
         (reference-only — not actual installed performance), then explicitly apply the Full gold-max draft if eligible.
       </p>
-      <p role="status">Reason: {check.reason}</p>
+      <p role="status">Reason: {evoReasonLabel(check.reason)}</p>
       <button
         type="button"
         className="btn"
@@ -376,7 +377,7 @@ export function EvoPerformanceComparisonSection({
       <section className="cb-evo-compare" aria-label="EVO performance comparison">
         <h3>EVO performance</h3>
         <p role="status" className="config-warn">
-          Tuned performance unavailable: {evaluation.reason || 'incomplete configuration'}.
+          Tuned performance unavailable: {evoReasonLabel(evaluation.reason || (!goldMaxOk ? 'standard_parts_not_gold_max' : null))}.
           Original gold-max is not substituted for an unknown tuned rank.
         </p>
         {evaluation.baseline ? (
