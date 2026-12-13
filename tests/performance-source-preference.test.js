@@ -97,12 +97,51 @@ test('performance-source-only save persists selection when parts are unchanged',
   assert.equal(readExplicitPerformanceSource(state.cars[0]), 'imported');
 });
 
+test('source-only save does not stale observations, wipe imported rank, or bump revision', () => {
+  let state = carState();
+  state.cars[0].parts = seededParts;
+  state.cars[0].raw.upgStar = 5;
+  state.cars[0].status = 'verified';
+  state.cars[0].current = {
+    rank: 3064,
+    top_speed_mph: 194,
+    acceleration: 50,
+    handling: 40,
+    nitro: 30,
+  };
+  state.cars[0].revision = 7;
+  state.cars[0].quickCandidate = {
+    revision: 7,
+    release: 'asec:fixture',
+    stats: {rank: 2800},
+    marker: 'keep',
+  };
+  const priorCandidate = structuredClone(state.cars[0].quickCandidate);
+  const priorCurrent = structuredClone(state.cars[0].current);
+  state = confirmCustomBuildWithPerformance({
+    state,
+    carId: 'kimera-evo37',
+    partsDraft: {parts: seededParts, profile: 5, ownedStars: 5},
+    observationDraft: null,
+    performanceMode: 'imported',
+    manualValues: null,
+    persistPerformanceSource: true,
+    writeManualPerformanceIfUnchanged: false,
+  });
+  const car = state.cars[0];
+  assert.equal(readExplicitPerformanceSource(car), 'imported');
+  assert.equal(car.status, 'verified', 'source-only must not mark observations stale');
+  assert.deepEqual(car.current, priorCurrent);
+  assert.equal(car.raw.manualRank, 3064, 'imported rank channel untouched');
+  assert.equal(car.revision, 7, 'configuration revision unchanged');
+  assert.deepEqual(car.quickCandidate, priorCandidate, 'existing candidate preserved');
+});
+
 test('Cancel path: draft mode change without confirmCustomBuild leaves saved selection unset', () => {
   const state = carState();
-  // Simulate editor draft only — no persistence API called.
-  const draftMode = 'manual';
-  assert.equal(draftMode, 'manual');
+  // Persistence helpers are never called — only a draft selection exists in memory.
   assert.equal(readExplicitPerformanceSource(state.cars[0]), null);
+  assert.equal(hasExplicitPerformanceSource(state.cars[0]), false);
 });
 
 test('switching saved selection requires a new Save; prior value remains until then', () => {
