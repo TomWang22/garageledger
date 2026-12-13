@@ -357,11 +357,28 @@ const MODE_LABELS = {
   manual: 'Manual',
 };
 
-/** Display mode is independent of catalog policy. Switching modes does not write. */
-export function PerformanceSourceSection({mode, onChange, importedSummary, manualEditor}) {
+const MODE_HINTS = {
+  calculated: 'From the upgrade counts you record',
+  imported: 'Last tracker / import snapshot (historical)',
+  manual: 'Numbers you type',
+};
+
+/**
+ * Performance source is independent of catalog policy.
+ * Draft changes do not write until Save. Cancel discards the draft.
+ * When needsChooser, no mode is selected until the player picks one.
+ */
+export function PerformanceSourceSection({
+  mode,
+  onChange,
+  importedSummary,
+  manualEditor,
+  needsChooser = false,
+}) {
+  const chosen = mode === 'calculated' || mode === 'imported' || mode === 'manual';
   return (
     <section className="cb-perf-source" aria-label="Performance source">
-      <h3>Performance source</h3>
+      <h3>{needsChooser && !chosen ? 'How should performance be shown?' : 'Performance source'}</h3>
       <div className="cb-status-chips" role="radiogroup" aria-label="Performance source mode">
         {PERFORMANCE_MODES.map((value) => (
           <button
@@ -376,12 +393,18 @@ export function PerformanceSourceSection({mode, onChange, importedSummary, manua
           </button>
         ))}
       </div>
-      <p className="muted cb-perf-source-note">
-        Catalog policy stays separate. After save, Calculated configuration supplies Collection Auto/Calculated and Compare
-        via derive-at-read resolution — not as verified in-game evidence. Imported values are retained independently.
-        Manual entry does not require an in-game observation declaration.
-        Optional in-game confirmation remains a separate attestation on save.
-      </p>
+      {needsChooser && !chosen ? (
+        <ul className="muted cb-perf-source-hints">
+          {PERFORMANCE_MODES.map((value) => (
+            <li key={value}><strong>{MODE_LABELS[value]}</strong> — {MODE_HINTS[value]}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted cb-perf-source-note">
+          Catalog policy stays separate. Save stores this choice for this vehicle; Cancel leaves the saved choice unchanged.
+          Collection Auto still works when no choice is saved.
+        </p>
+      )}
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
       {mode === 'manual' ? manualEditor : null}
     </section>
@@ -528,6 +551,7 @@ function observedSummary(values) {
 export function SaveConfirmation({
   changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
   manualChanged = false,
+  performanceSourceChanged = false,
   performanceMode = 'calculated',
   calculatorSummary = null,
   remaining = null,
@@ -535,12 +559,18 @@ export function SaveConfirmation({
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
-  const canConfirm = changes.changed || (allowObservationAttestation && record) || manualChanged;
+  const canConfirm = changes.changed
+    || (allowObservationAttestation && record)
+    || manualChanged
+    || performanceSourceChanged;
   const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
       <h3>Save configuration?</h3>
       <ul className="cb-confirm-summary">
+        {performanceSourceChanged ? (
+          <li>Performance source: save {MODE_LABELS[performanceMode] || performanceMode} for this vehicle.</li>
+        ) : null}
         <li>
           Owned stars: {changes.stars.changed
             ? `${starsText(changes.stars.before)} → ${starsText(changes.stars.after)}`

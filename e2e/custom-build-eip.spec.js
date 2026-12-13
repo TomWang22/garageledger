@@ -1,6 +1,10 @@
 /**
- * Custom Build player-first sheet: owned stars → upgrade status → EIPs → performance → cost →
- * collapsed observations → single "Save configuration" with Option A confirmation.
+ * Custom Build source-first sheet: performance source → owned stars → upgrade status →
+ * Calculated panels (or EIP rows) → cost → collapsed observations → "Save configuration".
+ *
+ * Fixtures that exercise save/hierarchy seed an explicit performance_source (usually Calculated).
+ * First-open chooser behavior lives in custom-build-perf-modes.spec.js — do not assume unset
+ * vehicles already have Calculated selected.
  *
  * Offline tests route-mock the API and assert zero writes. The save/reload test uses a disposable
  * account in a disposable schema on PostgreSQL 5556 (skipped without GL_DB_PASSWORD).
@@ -19,9 +23,9 @@ const ASYM = 'asym-gt';
 const KIMERA = 'kimera-evo37';
 const SCREENSHOTS = process.env.GL_CUSTOM_BUILD_SCREENSHOTS || '';
 const PRIMARY_SECTIONS = [
+  'Performance source',
   'Owned stars',
   'Upgrade status',
-  'Performance source',
   'Build summary',
   'Attribute calculator',
   'Cost targets',
@@ -100,10 +104,11 @@ function asymReference() {
 }
 
 function garageState() {
+  // Explicit saved preference — not a silent UI default. Unset chooser coverage is in perf-modes.
   const state = ingest(empty(), {a9garage_export: 1, cars: [
-    {carId: ASYM, car: 'Asymmetric GT (synthetic)', manualRank: 2400, star: 3, upgStar: 3, locked: false},
-    {carId: KIMERA, car: 'Kimera EVO37 (synthetic)', manualRank: 2844, star: 5, upgStar: 4, locked: false},
-    {carId: 'plain', car: 'Plain Example (no reference)', manualRank: 900, star: 2, upgStar: 0, locked: false},
+    {carId: ASYM, car: 'Asymmetric GT (synthetic)', manualRank: 2400, star: 3, upgStar: 3, locked: false, performance_source: 'calculated'},
+    {carId: KIMERA, car: 'Kimera EVO37 (synthetic)', manualRank: 2844, star: 5, upgStar: 4, locked: false, performance_source: 'calculated'},
+    {carId: 'plain', car: 'Plain Example (no reference)', manualRank: 900, star: 2, upgStar: 0, locked: false, performance_source: 'calculated'},
   ]});
   state.catalog = {[ASYM]: asymReference(), [KIMERA]: kimeraReference()};
   for (const car of state.cars) car.maxStars = state.catalog[car.raw.carId]?.max_stars ?? 4;
@@ -204,11 +209,18 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
   await expect(dialog.getByRole('heading', {name: 'Asymmetric GT (synthetic)'})).toBeVisible();
   await expect(dialog.locator('.cb-subtitle')).toHaveText('Custom Build · 3★ / 5★ · Class C');
 
-  await test.step('Primary hierarchy is configuration first; reference profile and candidates stay in Advanced', async () => {
-    const order = await dialog.locator('.cb-primary').evaluate((primary, labels) => labels
-      .map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)])
-      .sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-      .map(([label]) => label), PRIMARY_SECTIONS);
+  await test.step('Primary hierarchy is source-first; reference profile and candidates stay in Advanced', async () => {
+    await expect(dialog.getByRole('radio', {name: 'Calculated'})).toHaveAttribute('aria-checked', 'true');
+    const order = await dialog.locator('.cb-primary').evaluate((primary, labels) => {
+      const present = labels.map((label) => {
+        const node = primary.querySelector(`[aria-label="${label}"]`);
+        if (!node) throw new Error(`Missing primary section: ${label}`);
+        return [label, node];
+      });
+      return present
+        .sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+        .map(([label]) => label);
+    }, PRIMARY_SECTIONS);
     expect(order).toEqual(PRIMARY_SECTIONS);
     const primary = dialog.locator('.cb-primary');
     await expect(primary).not.toContainText(/candidate/i);

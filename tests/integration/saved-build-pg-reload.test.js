@@ -114,6 +114,7 @@ test('integration: Kimera saved-build survives PostgreSQL PUT/GET and resolves C
     const car = payload.state.cars.find((item) => item.raw.carId === first.carId);
     assert.ok(car);
     assert.equal(car.raw.manualRank, 3064);
+    assert.equal(car.raw.performance_source, 'calculated');
     assert.equal(car.parts.top_speed.epic, 2);
     assert.equal(car.parts.acceleration.epic, 0);
 

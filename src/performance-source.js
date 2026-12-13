@@ -39,6 +39,68 @@ export function normalizePerformanceMode(value) {
   }
 }
 
+/**
+ * Explicit Custom Build performance-source preference.
+ * Missing / invalid → null (unset). Never silently treat unset as Calculated.
+ * Collection Auto resolution stays independent of this editor preference.
+ */
+export function readExplicitPerformanceSource(car) {
+  const raw = car?.raw?.performance_source;
+  switch (raw) {
+    case 'calculated':
+    case 'imported':
+    case 'manual':
+      return raw;
+    default:
+      return null;
+  }
+}
+
+export function hasExplicitPerformanceSource(car) {
+  return readExplicitPerformanceSource(car) != null;
+}
+
+/**
+ * Editor open state for performance source.
+ * needsChooser when no vehicle-specific saved selection exists.
+ * draftMode is null until the player chooses (or when restoring a saved mode).
+ */
+export function editorPerformanceSourceState(car) {
+  const savedMode = readExplicitPerformanceSource(car);
+  if (savedMode == null) {
+    return Object.freeze({
+      savedMode: null,
+      draftMode: null,
+      needsChooser: true,
+    });
+  }
+  return Object.freeze({
+    savedMode,
+    draftMode: savedMode,
+    needsChooser: false,
+  });
+}
+
+/**
+ * Persist an explicit performance_source on the car. Does not rewrite imported,
+ * manual_performance, observations, or parts. Invalid modes are rejected.
+ */
+export function writeExplicitPerformanceSource(state, carId, mode) {
+  const normalized = mode === 'calculated' || mode === 'imported' || mode === 'manual'
+    ? mode
+    : null;
+  if (normalized == null) throw new Error('Choose Calculated, Imported, or Manual before saving.');
+  const car = findCar(state, carId);
+  if (!car) throw new Error('Car unavailable');
+  const next = clone(state);
+  const target = findCar(next, carId);
+  replaceOwnershipRaw(target, {
+    ...target.raw,
+    performance_source: normalized,
+  });
+  return next;
+}
+
 export function emptyManualPerformance() {
   return Object.freeze({
     rank: null,
@@ -268,7 +330,16 @@ export function writeManualPerformance(state, carId, values) {
 /**
  * Custom Build save for performance modes. Mode switching / Cancel must call
  * nothing here — only explicit Save configuration.
+ *
+ * When `persistPerformanceSource` is true (default), the active mode is stored
+ * as raw.performance_source. Vehicles without a prior selection are not migrated
+ * until this save path runs.
  */
+function sameManualPayload(stored, values) {
+  const current = readManualPerformance({raw: {manual_performance: stored}});
+  return STAT_KEYS.every((key) => (current[key] ?? null) === (values?.[key] ?? null));
+}
+
 export function confirmCustomBuildWithPerformance({
   state,
   carId,
@@ -277,8 +348,18 @@ export function confirmCustomBuildWithPerformance({
   performanceMode,
   manualValues,
   recordInGameConfirmation = false,
+  persistPerformanceSource = true,
+  writeManualPerformanceIfUnchanged = true,
 }) {
-  const plan = savePersistencePlan(performanceMode, {recordInGameConfirmation});
+  const explicitMode = performanceMode === 'calculated'
+    || performanceMode === 'imported'
+    || performanceMode === 'manual'
+    ? performanceMode
+    : null;
+  if (persistPerformanceSource && explicitMode == null) {
+    throw new Error('Choose Calculated, Imported, or Manual before saving.');
+  }
+  const plan = savePersistencePlan(explicitMode ?? performanceMode, {recordInGameConfirmation});
   let next = state;
   if (plan.confirmMode === 'parts_and_stats') {
     next = confirmCustomBuild({
@@ -298,15 +379,24 @@ export function confirmCustomBuildWithPerformance({
         mode: 'parts_only',
       });
     } catch (error) {
-      // Manual-only (or empty) saves: parts_only refuses unchanged parts.
-      if (!(plan.writesManualPerformance && error?.message === 'No configuration changes to record')) {
+      // Manual-only / source-only saves: parts_only refuses unchanged parts.
+      const allowEmpty = plan.writesManualPerformance
+        || (persistPerformanceSource && explicitMode != null);
+      if (!(allowEmpty && error?.message === 'No configuration changes to record')) {
         throw error;
       }
       next = state;
     }
   }
   if (plan.writesManualPerformance) {
-    next = writeManualPerformance(next, carId, manualValues);
+    const car = findCar(next, carId);
+    const unchanged = sameManualPayload(car?.raw?.manual_performance, manualValues?.values ?? manualValues);
+    if (writeManualPerformanceIfUnchanged || !unchanged) {
+      next = writeManualPerformance(next, carId, manualValues);
+    }
+  }
+  if (persistPerformanceSource) {
+    next = writeExplicitPerformanceSource(next, carId, explicitMode);
   }
   return next;
 }

@@ -38,6 +38,8 @@ function seedGarage() {
         evo: false,
         oc: false,
         manualRank: 3064,
+        // Explicit editor preference so Save is not blocked by the first-open chooser.
+        performance_source: 'calculated',
       },
       {
         carId: BASELINE,
@@ -46,6 +48,7 @@ function seedGarage() {
         star: 1,
         upgStar: 1,
         manualRank: 1000,
+        performance_source: 'calculated',
       },
     ],
   });
