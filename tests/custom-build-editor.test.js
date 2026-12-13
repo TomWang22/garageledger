@@ -45,7 +45,9 @@ function reference() {
   };
 }
 
-function car({star = 5, upgStar = Math.min(star, 4), locked = false} = {}) {
+function car({star = 5, upgStar = Math.min(star, 4), locked = false, performance_source = undefined} = {}) {
+  const raw = {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked, star, upgStar, manualRank: 2844};
+  if (performance_source != null) raw.performance_source = performance_source;
   return {
     active: true,
     revision: 3,
@@ -56,7 +58,7 @@ function car({star = 5, upgStar = Math.min(star, 4), locked = false} = {}) {
     maxStars: 5,
     build: 'Unknown',
     evoParts: {},
-    raw: {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked, star, upgStar, manualRank: 2844},
+    raw,
     parts: {},
   };
 }
@@ -81,6 +83,13 @@ function memoryStorage(seed = {}) {
   };
 }
 
+/**
+ * performanceSource fixture:
+ * - 'calculated' | 'imported' | 'manual': seed a saved preference on the vehicle when
+ *   none exists, so the editor restores it (explicit fixture, not a silent UI default).
+ * - 'unset': leave the first-open chooser (no chip selected; no saved preference).
+ * Tests that exercise draft chooser→Save must pass performanceSource:'unset' and call chooseSource.
+ */
 function mount(t, {
   vehicle = car(),
   catalog = {[ID]: reference()},
@@ -89,7 +98,15 @@ function mount(t, {
   collection = false,
   prefStorage = memoryStorage(),
   workspaceId = 'fixture',
+  performanceSource = 'calculated',
 } = {}) {
+  if (
+    performanceSource !== 'unset'
+    && (performanceSource === 'calculated' || performanceSource === 'imported' || performanceSource === 'manual')
+    && vehicle.raw?.performance_source == null
+  ) {
+    vehicle = {...vehicle, raw: {...vehicle.raw, performance_source: performanceSource}};
+  }
   const state = {schema: 'garageledger-1', cars: [vehicle], imports: [], catalog: {}};
   const before = structuredClone(state);
   const el = document.body.appendChild(document.createElement('div'));
@@ -128,7 +145,19 @@ function mount(t, {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
     field.dispatchEvent(new window.Event('input', {bubbles: true}));
   });
-  return {state, before, el, dialog, find, byLabel, button, click, select, statusOptions, status, type, commits, closes};
+  const chooseSource = (mode) => {
+    const group = find('[aria-label="Performance source mode"]');
+    const chip = [...group.querySelectorAll('button')].find((b) => b.textContent === ({
+      calculated: 'Calculated',
+      imported: 'Imported',
+      manual: 'Manual',
+    }[mode]));
+    act(() => chip.click());
+  };
+  return {
+    state, before, el, dialog, find, byLabel, button, click, select, statusOptions, status, type,
+    chooseSource, commits, closes,
+  };
 }
 
 const ownedStars = (ui) => ui.find('[aria-label="Owned stars"] output').textContent;
@@ -136,14 +165,23 @@ const installedMax = (ui, attribute) => ui.find(`li[data-attribute="${attribute}
 const recordBox = (ui) => [...ui.find('.cb-confirm').querySelectorAll('label')]
   .find((label) => label.textContent.includes('freshly observed'))?.querySelector('input');
 
-test('primary Custom Build follows the configuration-first hierarchy', (t) => {
-  const ui = mount(t, {vehicle: car({star: 4})});
+test('primary Custom Build follows the source-first hierarchy after an explicit Calculated choice', (t) => {
+  const ui = mount(t, {vehicle: car({star: 4}), performanceSource: 'unset'});
   assert.equal(ui.find('small').textContent, 'CUSTOM BUILD');
   const primary = ui.find('.cb-primary');
+  const source = primary.querySelector('[aria-label="Performance source"]');
+  const stars = primary.querySelector('[aria-label="Owned stars"]');
+  assert.ok(source && stars);
+  assert.ok(source.compareDocumentPosition(stars) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Performance source above Owned stars');
+  assert.match(source.textContent, /How should performance be shown/);
+  assert.equal(primary.querySelector('[aria-label="Build summary"]'), null, 'Calculated panels wait for an explicit choice');
+  assert.equal(primary.querySelector('[aria-label="Attribute calculator"]'), null);
+
+  ui.chooseSource('calculated');
   const sections = [
+    'Performance source',
     'Owned stars',
     'Upgrade status',
-    'Performance source',
     'Build summary',
     'Attribute calculator',
     'Cost targets',
@@ -178,6 +216,31 @@ test('primary Custom Build follows the configuration-first hierarchy', (t) => {
   assert.equal(ui.byLabel('Nitro epic'), null, 'zero-slot cells stay N/A');
   ui.click('Custom Build');
   assert.equal(ui.find('.cb-advanced'), null);
+});
+
+test('first-open chooser stays unset until Save; Cancel does not migrate to Calculated', (t) => {
+  const commits = [];
+  const closes = [];
+  const ui = mount(t, {vehicle: car({star: 4}), commits, closes, performanceSource: 'unset'});
+  const group = ui.find('[aria-label="Performance source mode"]');
+  assert.ok([...group.querySelectorAll('button')].every((b) => b.getAttribute('aria-checked') === 'false'));
+  ui.chooseSource('imported');
+  assert.equal([...group.querySelectorAll('button')].find((b) => b.textContent === 'Imported').getAttribute('aria-checked'), 'true');
+  ui.click('Cancel');
+  assert.equal(commits.length, 0);
+  assert.equal(closes.length, 1);
+  assert.equal(ui.before.cars[0].raw.performance_source, undefined, 'no silent Calculated migration');
+});
+
+test('saved performance source is restored on reopen', (t) => {
+  const ui = mount(t, {
+    vehicle: car({star: 4, performance_source: 'imported'}),
+    performanceSource: 'unset',
+  });
+  const group = ui.find('[aria-label="Performance source mode"]');
+  assert.equal([...group.querySelectorAll('button')].find((b) => b.textContent === 'Imported').getAttribute('aria-checked'), 'true');
+  assert.equal([...group.querySelectorAll('button')].find((b) => b.textContent === 'Calculated').getAttribute('aria-checked'), 'false');
+  assert.match(ui.find('[aria-label="Imported performance"]').textContent, /Imported/);
 });
 
 const statusLabels = (ui) => ui.statusOptions().map((b) => b.textContent);
@@ -341,12 +404,31 @@ test('Collection cards, table, and editor show catalog Class D when Kimera was s
 
 test('Save configuration with no changes does not mutate or open a confirmation', (t) => {
   const commits = [];
-  const ui = mount(t, {commits});
+  // Restored explicit selection — draft matches saved; nothing else edited.
+  const ui = mount(t, {
+    commits,
+    vehicle: car({performance_source: 'calculated'}),
+    performanceSource: 'unset',
+  });
   ui.click('Save configuration');
   assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
   assert.equal(ui.find('.cb-confirm'), null);
   assert.equal(commits.length, 0);
   assert.deepEqual(ui.state, ui.before);
+});
+
+test('choosing a source then Save persists performance_source', (t) => {
+  const commits = [];
+  const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
+  ui.chooseSource('calculated');
+  ui.click('Save configuration');
+  const confirm = ui.find('.cb-confirm');
+  assert.ok(confirm, 'explicit source choice must open save confirmation');
+  assert.match(confirm.textContent, /Performance source: save Calculated/);
+  assert.equal(ui.button('Confirm save').disabled, false);
+  ui.click('Confirm save');
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
 });
 
 test('confirmation summarizes stars, EIP and part changes; confirming saves parts only', (t) => {

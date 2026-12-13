@@ -757,6 +757,7 @@ export function ConfigurationEditor({
             onRecord={setRecordObs}
             staleSavedObservation={staleSavedObservation}
             manualChanged={performanceMode === 'manual' && manualEdited}
+            performanceSourceChanged={sourceSelectionChanged}
             performanceMode={sourceDraftChosen ? normalizePerformanceMode(performanceMode) : 'calculated'}
             calculatorSummary={calculatorSummary}
             remaining={remainingCost}
