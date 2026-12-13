@@ -160,3 +160,61 @@ test('integration: Kimera saved-build survives PostgreSQL PUT/GET and resolves C
     await db.drop();
   }
 });
+
+test('integration: source-only preference survives PostgreSQL PUT/GET without staling observation', async (t) => {
+  if (!process.env.GL_DB_PASSWORD || Number(process.env.GL_DB_PORT) !== 5556) {
+    t.skip('Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
+    return;
+  }
+  const db = await createIsolatedSchema();
+  const api = await startApi(db.schema);
+  try {
+    const {cookie, csrf} = await createOwner(api.base);
+    const seeded = buildWorkspace(EPICS_2021);
+    const carId = seeded.carId;
+    let state = seeded.state;
+    const car0 = state.cars.find((item) => item.raw.carId === carId);
+    car0.status = 'verified';
+    car0.current = {
+      rank: 3064,
+      top_speed_mph: 185,
+      acceleration: 80.18,
+      handling: 78.18,
+      nitro: 56.41,
+    };
+    const revisionBefore = car0.revision;
+    const parts = car0.parts;
+    state = confirmCustomBuildWithPerformance({
+      state,
+      carId,
+      partsDraft: {parts, profile: 5, ownedStars: 5},
+      observationDraft: null,
+      performanceMode: 'imported',
+      persistPerformanceSource: true,
+      writeManualPerformanceIfUnchanged: false,
+    });
+    assert.equal(state.cars.find((item) => item.raw.carId === carId).raw.performance_source, 'imported');
+    assert.equal(state.cars.find((item) => item.raw.carId === carId).status, 'verified');
+    assert.equal(state.cars.find((item) => item.raw.carId === carId).revision, revisionBefore);
+
+    const put = await fetch(`${api.base}/workspace`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie,
+        'X-CSRF-Token': csrf,
+      },
+      body: JSON.stringify({revision: 0, state}),
+    });
+    assert.equal(put.status, 200, await put.text());
+    const get = await (await fetch(`${api.base}/workspace`, {headers: {cookie}})).json();
+    const restored = get.state.cars.find((item) => item.raw.carId === carId);
+    assert.equal(restored.raw.performance_source, 'imported');
+    assert.equal(restored.status, 'verified');
+    assert.equal(restored.raw.manualRank, 3064);
+    assert.equal(restored.revision, revisionBefore);
+  } finally {
+    await api.stop();
+    await db.drop();
+  }
+});
