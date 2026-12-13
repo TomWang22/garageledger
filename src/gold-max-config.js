@@ -129,7 +129,16 @@ function isGoldMaxConfirmation(car) {
   return GOLD_MAX_PROVENANCE_KINDS.includes(car.configurationConfirmation?.kind);
 }
 
-export function goldMaxConfigurationEligibility(car, catalog = {}) {
+function inEvoCohort(car) {
+  return car?.raw?.evo === true || car?.evo_configuration != null;
+}
+
+/**
+ * `evoReconciliation` is the EVO personal-reconciliation path: an imported EVO
+ * flag and its imported rank headline are historical, so they neither block nor
+ * authorize confirmation there. Every other gate still applies.
+ */
+export function goldMaxConfigurationEligibility(car, catalog = {}, {evoReconciliation = false} = {}) {
   const reasons = [];
   if (!car?.active || car.raw?.locked) reasons.push('inactive_or_locked');
   const ref = catalog?.[car.raw?.carId];
@@ -139,8 +148,12 @@ export function goldMaxConfigurationEligibility(car, catalog = {}) {
   } else if (car.raw.star !== maxStars || car.raw.upgStar !== maxStars) {
     reasons.push('not_owned_upg_max');
   }
-  if (car.raw?.manualRank != null) reasons.push('manual_rank_present');
-  if (car.raw?.evo) reasons.push('evo_modifier');
+  if (evoReconciliation) {
+    if (!inEvoCohort(car)) reasons.push('not_evo_cohort');
+  } else {
+    if (car.raw?.manualRank != null) reasons.push('manual_rank_present');
+    if (car.raw?.evo) reasons.push('evo_modifier');
+  }
   if (car.raw?.oc) reasons.push('overclock_modifier');
   if (car.raw?.noEip) reasons.push('no_eip_flagged_separate_preset');
   if (GOLD_MAX_BULK_DEFERRED_IDS.has(car.raw?.carId)) {
@@ -172,6 +185,7 @@ export function confirmGoldMaxConfigurations(state, ids, catalog = {}, options =
   if (!GOLD_MAX_PROVENANCE_KINDS.includes(provenanceKind)) {
     throw new Error(`Unsupported gold-max provenance kind: ${provenanceKind}`);
   }
+  const evoReconciliation = options.evoReconciliation === true;
   const selected = [...new Set(ids || [])];
   const confirmed = [];
   const rejected = [];
@@ -190,7 +204,7 @@ export function confirmGoldMaxConfigurations(state, ids, catalog = {}, options =
       idempotent.push(id);
       continue;
     }
-    const eligibility = goldMaxConfigurationEligibility(car, catalog);
+    const eligibility = goldMaxConfigurationEligibility(car, catalog, {evoReconciliation});
     if (!eligibility.ok) {
       rejected.push({id, reasons: eligibility.reasons});
       continue;
@@ -220,6 +234,7 @@ export function confirmGoldMaxConfigurations(state, ids, catalog = {}, options =
       prior_revision: beforeRev,
       prior_parts: priorParts,
       catalog_confirmed_zero_eip_slots: zeroEip,
+      ...(evoReconciliation ? {evo_reconciliation: true} : {}),
       note: zeroEip
         ? 'User-confirmed standard-max installed parts (catalog-confirmed zero EIP slots). Not independently verified in-game spending or performance.'
         : 'User-confirmed gold-max installed standard stages/import parts. Does not invent EIP effects or verify current performance.',
