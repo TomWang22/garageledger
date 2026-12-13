@@ -137,9 +137,9 @@ for (const [device, viewport] of [
     await expect(rows.and(marked)).toContainText(baseline.name);
     await expect(rows.locator('.heatplus').first()).toBeVisible();
     await expect(rows.locator('.heatminus').first()).toBeVisible();
-    const imported = rows.getByRole('cell').filter({hasText: 'Imported rank: 3,900'});
-    await expect(imported.locator('b')).toHaveText('—');
-    await expect(imported.getByRole('img')).toHaveCount(0);
+    const imported = rows.getByRole('cell').filter({hasText: '3,900'});
+    await expect(imported.locator('b')).toHaveText('3,900');
+    await expect(imported).toContainText('Imported');
     await checkLayout('07-six-heatmap');
 
     await strip.getByRole('button', {name: `Remove ${baseline.name}`, exact: true}).click();

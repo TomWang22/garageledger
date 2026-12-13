@@ -157,8 +157,9 @@ async function assertCollectionKimera(page, {
   accelerationEstimated = false,
 }) {
   const kimera = card(page, KIMERA);
-  await expect(kimera.getByText(`Rank ${rank} · Calculated`, {exact: true})).toBeVisible();
+  // Canonical Rank field only — no redundant "Rank N · Calculated" badge.
   await expect(kimera.locator('[data-stat="rank"] b')).toHaveText(rank.toLocaleString('en-US'));
+  await expect(kimera.locator('[data-stat="rank"]')).toContainText(/Calculated/i);
   await expect(kimera.locator('[data-stat="top_speed_mph"] b')).toHaveText(new RegExp(`^${speed}(\\s*mph)?$`));
   await expect(kimera.locator('[data-stat="acceleration"] b')).toHaveText(String(acceleration));
   if (accelerationEstimated) {

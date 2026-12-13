@@ -237,12 +237,47 @@ export function EvoReferenceSelectionSection({
   );
 }
 
+export function EvoReadinessSection({readiness, onJump}) {
+  if (!readiness) return null;
+  const {requirements, remaining, calculable, tunedRank} = readiness;
+  return (
+    <section className="cb-evo-readiness" aria-label="EVO readiness">
+      <h3>EVO readiness</h3>
+      {calculable ? (
+        <p role="status" className="cb-evo-ready">
+          Calculable — tuned rank {formatRank(tunedRank)}.
+        </p>
+      ) : (
+        <p role="status" className="config-warn">
+          {remaining.length
+            ? `${remaining.length} requirement${remaining.length === 1 ? '' : 's'} remaining before tuned performance is available.`
+            : 'Tuned performance unavailable.'}
+        </p>
+      )}
+      <ol className="cb-evo-readiness-list">
+        {requirements.map((row) => (
+          <li key={row.id} data-ready={row.ready ? 'true' : 'false'}>
+            <strong>{row.ready ? 'Ready' : 'Needed'}:</strong> {row.label}
+            <span className="muted"> — {row.detail}</span>
+            {!row.ready && onJump ? (
+              <button type="button" className="linkish" onClick={() => onJump(row.id)}>
+                {row.action}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function EvoComponentEditorSection({
   bundle,
   equipped,
   ownership,
   onEquip,
   onOwnership,
+  onSetAllStock,
   disabled,
 }) {
   if (!bundle) {
@@ -259,6 +294,19 @@ export function EvoComponentEditorSection({
       <p className="muted">
         Stock is selectable and distinct from not recorded. Ownership is never inferred from flags.
       </p>
+      {typeof onSetAllStock === 'function' ? (
+        <p>
+          <button
+            type="button"
+            className="btn"
+            disabled={disabled}
+            onClick={onSetAllStock}
+          >
+            Set all EVO components to stock
+          </button>
+          <span className="muted"> Explicit action only — ownership stays unchanged.</span>
+        </p>
+      ) : null}
       {EVO_SOURCE_CATEGORIES.map((category) => {
         const parts = bundle.parts?.[category] ?? [];
         const stock = parts.find((part) => part.stock);
