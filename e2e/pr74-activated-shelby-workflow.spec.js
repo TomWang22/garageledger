@@ -194,7 +194,7 @@ test('PR74 disposable: 4★ Shelby Cast Iron vs activated releases 42/43', async
     await dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Calculated/i}).click();
 
     // Explicit gold-max (never automatic).
-    await dialog.getByRole('button', {name: 'Apply Full gold-max draft (explicit)'}).click();
+    await dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'}).click();
 
     // Both activated providers available; select ASEC explicitly.
     const providerGroup = dialog.getByRole('radiogroup', {name: 'EVO provider'});

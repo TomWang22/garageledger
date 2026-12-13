@@ -1,7 +1,10 @@
 import React from 'react';
 import {deltaAriaLabel, deltaPlan, formatDelta, statRows} from './stat-display.js';
 import {formatRank, formatStat} from './asphalt-format.js';
-import {metrics} from './model.js';
+import {
+  EVO_GOLD_MAX_DELTA_SOURCE_KIND,
+  resolveEvoGoldMaxDeltaPresentation,
+} from './evo-gold-max-delta.js';
 
 function deltaClass(tone) {
   switch (tone) {
@@ -23,48 +26,33 @@ function evoDeltaTone(delta) {
   return delta > 0 ? 'positive' : 'negative';
 }
 
-function kmhToMph(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.round(value * 0.621371 * 10) / 10
-    : null;
-}
-
-/**
- * Gold-max → tuned rows from saved.evo (same arithmetic as compare evoTunedComparison).
- * Kept local to avoid a circular import with compare-resolution.js.
- */
-function evoTunedComparisonFromSaved(savedBuild) {
-  const evo = savedBuild?.evo;
-  if (evo?.available !== true || !evo.baseline || !evo.tuned) return null;
-  const pairs = [
-    ['rank', evo.baseline.rank, evo.tuned.rank],
-    ['top_speed_mph', kmhToMph(evo.baseline.topSpeed), kmhToMph(evo.tuned.topSpeed)],
-    ['acceleration', evo.baseline.acceleration, evo.tuned.acceleration],
-    ['handling', evo.baseline.handling, evo.tuned.handling],
-    ['nitro', evo.baseline.nitro, evo.tuned.nitro],
-  ];
-  const label = Object.fromEntries(metrics.map(([key, text]) => [key, text]));
-  return {
-    archetype: evo.tuned.archetype?.id ?? null,
-    rows: pairs.map(([key, goldMax, tuned]) => {
-      const delta = typeof goldMax === 'number' && typeof tuned === 'number'
-        ? Math.round((tuned - goldMax) * 100) / 100
-        : null;
-      return {key, label: label[key] ?? key, goldMax, tuned, delta, formatted: formatDelta(delta, key)};
-    }),
-  };
-}
-
-/** Compact gold-max → tuned changes from saved.evo (no new arithmetic). */
+/** Compact gold-max → displayed changes (calculated or Manual/Imported). */
 function EvoGoldMaxChanges({comparison}) {
+  if (comparison?.withheld) {
+    return (
+      <div className="evo-goldmax-changes" data-evo-changes="withheld" data-reason={comparison.reason || undefined}>
+        <p className="muted" role="status">
+          {comparison.reason === 'gold_max_baseline_conflict'
+            ? 'Original gold-max baselines disagree across providers — select a compatible EVO reference before deltas can display.'
+            : 'Original gold-max reference unavailable — deltas withheld.'}
+        </p>
+      </div>
+    );
+  }
   if (!comparison?.rows?.length) return null;
   const archetype = comparison.archetype
     ? comparison.archetype.charAt(0).toUpperCase() + comparison.archetype.slice(1)
     : null;
+  const title = comparison.title || 'Performance';
+  const calculated = comparison.sourceKind === EVO_GOLD_MAX_DELTA_SOURCE_KIND.evo_calculated;
   return (
-    <div className="evo-goldmax-changes" data-evo-changes="gold-max">
+    <div
+      className="evo-goldmax-changes"
+      data-evo-changes="gold-max"
+      data-source-kind={comparison.sourceKind || undefined}
+    >
       <p className="evo-goldmax-changes-title">
-        EVO Tuned{archetype ? ` · ${archetype}` : ''}
+        {title}{archetype && calculated ? ` · ${archetype}` : ''}
         <span className="muted"> · changes from original gold-max</span>
       </p>
       <dl className="evo-goldmax-changes-grid">
@@ -97,6 +85,19 @@ function EvoGoldMaxChanges({comparison}) {
           );
         })}
       </dl>
+      {!calculated ? (
+        <p className="muted">
+          {comparison.sourceKind === EVO_GOLD_MAX_DELTA_SOURCE_KIND.manual
+            ? 'Manual provenance'
+            : comparison.sourceKind === EVO_GOLD_MAX_DELTA_SOURCE_KIND.imported
+              ? 'Imported provenance'
+              : 'Displayed performance'}
+          {comparison.componentsRecorded === false
+            ? ' · component configuration not recorded'
+            : null}
+          . Not EVO calculated.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -107,21 +108,31 @@ export function StatDisplay({
   garageRank = null,
   showEvoChanges = true,
   compactProvenance = true,
+  car = null,
+  evoGoldMaxComparison = null,
 }) {
   const rows = statRows(resolution, {garageRank});
   const plan = deltaPlan(resolution, deltaBase, {garageRank});
-  const evoComparison = showEvoChanges ? evoTunedComparisonFromSaved(resolution?.savedBuild) : null;
+  const comparison = showEvoChanges
+    ? (evoGoldMaxComparison ?? (car
+      ? resolveEvoGoldMaxDeltaPresentation({car, resolution, garageRank})
+      : null))
+    : null;
+  const calculatedComparison = comparison
+    && !comparison.withheld
+    && comparison.sourceKind === EVO_GOLD_MAX_DELTA_SOURCE_KIND.evo_calculated;
   const wholeEstimated = resolution?.source === 'reference_estimate'
     || resolution?.source === 'saved_build_estimated'
     || String(resolution?.provenance || '').includes('estimate');
   const estimatedInputs = wholeEstimated
     || Object.values(resolution?.estimatedMetrics || {}).some(Boolean);
 
-  if (evoComparison) {
+  // Complete Calculated EVO: gold-max → tuned change grid is the primary presentation.
+  if (calculatedComparison) {
     const provenance = garageRank?.label || resolution?.label || 'EVO calculated';
     return (
       <div className="stat-display" data-presentation="evo-tuned">
-        <EvoGoldMaxChanges comparison={evoComparison} />
+        <EvoGoldMaxChanges comparison={comparison} />
         {compactProvenance ? (
           <p className="muted vehicle-rank-provenance">{provenance}</p>
         ) : null}
@@ -129,10 +140,23 @@ export function StatDisplay({
     );
   }
 
+  // Manual / Imported / incomplete: keep absolute stats; attach gold-max deltas on rows.
+  const goldMaxDeltas = comparison && !comparison.withheld && comparison.rows
+    ? Object.fromEntries(comparison.rows.map((row) => [row.key, row.delta]))
+    : null;
+
   return (
-    <div className="stat-display">
+    <div
+      className="stat-display"
+      data-presentation={comparison && !comparison.withheld ? 'evo-displayed-delta' : undefined}
+    >
       {rows.map((row) => {
-        const formatted = formatDelta(plan.deltas[row.key], row.key);
+        const compareDelta = plan.deltas[row.key];
+        const goldDelta = goldMaxDeltas ? goldMaxDeltas[row.key] : null;
+        const formatted = formatDelta(
+          compareDelta != null ? compareDelta : goldDelta,
+          row.key,
+        );
         const rowEstimated = !row.unknown && (
           resolution?.estimatedMetrics?.[row.key] === true
           || (wholeEstimated && row.key !== 'rank')
@@ -158,8 +182,11 @@ export function StatDisplay({
                 aria-label={
                   estimatedInputs
                     ? `${deltaAriaLabel(formatted)} (includes estimated inputs)`
-                    : deltaAriaLabel(formatted)
+                    : goldMaxDeltas && compareDelta == null
+                      ? `${deltaAriaLabel(formatted)} versus original gold-max`
+                      : deltaAriaLabel(formatted)
                 }
+                data-delta-vs={goldMaxDeltas && compareDelta == null ? 'gold-max' : undefined}
               >
                 {formatted.text}
               </small>
@@ -169,6 +196,17 @@ export function StatDisplay({
           </div>
         );
       })}
+      {comparison?.withheld ? <EvoGoldMaxChanges comparison={comparison} /> : null}
+      {goldMaxDeltas ? (
+        <p className="muted vehicle-rank-provenance" data-evo-delta-note="gold-max">
+          {comparison.title}
+          {' · changes from original gold-max'}
+          {comparison.componentsRecorded === false ? ' · component configuration not recorded' : ''}
+          {comparison.sourceKind !== EVO_GOLD_MAX_DELTA_SOURCE_KIND.evo_calculated
+            ? ' · not EVO calculated'
+            : ''}
+        </p>
+      ) : null}
       {plan.warning ? <p className="vehicle-delta-warning">{plan.warning}</p> : null}
       {estimatedInputs && deltaBase ? (
         <p className="vehicle-delta-warning">Deltas include estimated inputs — not independently exact.</p>

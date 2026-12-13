@@ -154,34 +154,70 @@ export function EvoGoldMaxReconciliationSection({
   visible,
   reference,
   parts,
-  onApplyDraft,
+  onConfirmGoldMaxAndUnlock,
   applyBlockedReason,
+  unlock = 'unknown',
+  previewChanges = null,
 }) {
   if (!visible) return null;
   const expected = maxPartsFromReference(reference);
   const check = isCompatibleGoldMaxStandard(parts, expected);
-  if (check.ok) {
+  if (check.ok && unlock === 'unlocked') {
     return (
       <section className="cb-evo-reconcile" aria-label="Gold-max reconciliation">
-        <p className="muted">Compatible gold-max standard configuration is recorded.</p>
+        <p className="muted">Compatible gold-max standard configuration and EVO unlock are recorded.</p>
       </section>
     );
   }
+  if (check.ok && unlock !== 'unlocked') {
+    return (
+      <section className="cb-evo-reconcile" aria-label="Gold-max reconciliation">
+        <h3>Gold-max reconciliation</h3>
+        <p className="muted">
+          Compatible gold-max parts are recorded. Confirm EVO unlock explicitly — historical import flags are not unlock evidence.
+        </p>
+        <button
+          type="button"
+          className="btn"
+          disabled={!!applyBlockedReason}
+          onClick={onConfirmGoldMaxAndUnlock}
+        >
+          Confirm EVO unlock
+        </button>
+        {applyBlockedReason ? <p className="muted">{applyBlockedReason}</p> : null}
+      </section>
+    );
+  }
+  const changes = Array.isArray(previewChanges) ? previewChanges : [];
   return (
     <section className="cb-evo-reconcile" aria-label="Gold-max reconciliation">
       <h3>Gold-max reconciliation</h3>
       <p className="muted">
-        Historical EVO flag without a recorded gold-max installed package. Review the catalog gold-max reference
-        (reference-only — not actual installed performance), then explicitly apply the Full gold-max draft if eligible.
+        Confirm the full compatible gold-max standard package and EVO unlock in one action.
+        Historical EVO flags are not unlock evidence and do not auto-install parts.
       </p>
       <p role="status">Reason: {evoReasonLabel(check.reason)}</p>
+      {changes.length ? (
+        <details className="cb-evo-goldmax-preview">
+          <summary>Preview standard stage / common / rare / epic changes ({changes.length})</summary>
+          <ul>
+            {changes.map((row) => (
+              <li key={`${row.metric}-${row.kind}`}>
+                {row.metric} {row.kind}: {row.from == null ? '—' : row.from} → {row.to}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="muted">Preview unavailable until a catalog gold-max package is resolved.</p>
+      )}
       <button
         type="button"
         className="btn"
         disabled={!!applyBlockedReason}
-        onClick={onApplyDraft}
+        onClick={onConfirmGoldMaxAndUnlock}
       >
-        Apply Full gold-max draft (explicit)
+        Confirm standard gold-max configuration and EVO unlock
       </button>
       {applyBlockedReason ? <p className="muted">{applyBlockedReason}</p> : null}
     </section>
