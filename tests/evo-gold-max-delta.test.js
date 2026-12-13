@@ -192,3 +192,47 @@ test('Standard active mode does not produce gold-max EVO deltas', () => {
   });
   assert.equal(comparison, null);
 });
+
+test('Manual display stays Manual even when saved.evo is calculable', () => {
+  const car = incompleteManualCar();
+  const resolution = {
+    source: 'manual',
+    stats: {...MANUAL_SHELBY},
+    label: 'Manual',
+    savedBuild: {
+      evo: {
+        active: true,
+        available: true,
+        baseline: {
+          rank: 2548, topSpeed: 299.9, acceleration: 75.06, handling: 58.97, nitro: 52.93,
+        },
+        tuned: {
+          rank: 2698, topSpeed: 303.2, acceleration: 79.56, handling: 51.97, nitro: 52.93,
+          archetype: {id: 'heavy'},
+        },
+        provenance: {provider: 'asec', version: 'fixture-t0'},
+      },
+    },
+  };
+  const comparison = resolveEvoGoldMaxDeltaPresentation({
+    car,
+    resolution,
+    lookup: shelbyLookup(),
+  });
+  assert.equal(comparison.sourceKind, EVO_GOLD_MAX_DELTA_SOURCE_KIND.manual);
+  assert.equal(comparison.rows.find((r) => r.key === 'rank').formatted.text, '+500');
+  assert.notEqual(comparison.rows.find((r) => r.key === 'rank').tuned, 2698);
+});
+
+test('explicit provider with missing bundle withholds instead of falling through', () => {
+  const car = incompleteManualCar();
+  const lookup = () => ({
+    car_id: SHELBY_ID,
+    bundles: {asec: null, a9garage: shelbyBundle()},
+    unavailable: {},
+  });
+  // Car selects asec; only a9garage present — must not use a9 stock silently.
+  const baseline = resolveCompatibleGoldMaxBaseline(car, lookup);
+  assert.equal(baseline.ok, false);
+  assert.equal(baseline.reason, 'gold_max_reference_missing');
+});
