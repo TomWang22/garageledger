@@ -1,28 +1,24 @@
 /**
  * Shared Collection display-mode evidence resolver.
- * Auto preference order (approved, PR #31):
+ * Auto preference order (PR #31 + PR #58 saved-build):
  *   1. compatible verified current observation (complete)
- *   2. supported installed-configuration calculation
- *   3. package-consistent exact reference endpoint (confirmation status disclosed)
- *   4. revision-aligned tracker observation
- *   5. reference-profile estimate (unknown installed configuration disclosed)
- *   6. unavailable
- * Candidates are classified by configuration-evidence.js. An empty-parts candidate is only ever
- * a reference-profile estimate, so Auto ranks it below tracker; explicit Calculated still shows it.
- * Calculation evidence, configuration completeness, confirmation provenance, verification, and
- * freshness stay independent axes on the resolution.
- * Stock and Gold-max are explicit reference modes and are never Auto fill-ins.
- * One source per result — stat fields are never mixed across candidate, tracker,
- * verified, or reference.
+ *   2. per-metric: config-compatible manual_performance → saved-build calc/estimate
+ *      → legacy installed/exact quickCandidate → revision-aligned tracker → unavailable
+ *   3. legacy reference-profile estimate only when no per-metric saved-build/tracker fill
+ * Explicit Calculated uses saved-build only (never silent import/manual substitution).
+ * Explicit Tracker / Verified / Stock / Gold-max remain single-source modes.
+ * Per-metric unavailable must not blank other supported metrics.
+ * Stock and Gold-max are never Auto fill-ins.
  *
- * Compare still treats calculated candidates as revision-aligned only. The shared
- * revision and reference helpers live here so that check is not forked; Collection
- * adds the catalog release check via compatibleQuickCandidate.
+ * Compare/Collection share revision helpers; Collection adds catalog release checks via
+ * compatibleQuickCandidate for the legacy candidate path.
  */
 import {actual, metrics} from './model.js';
 import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
 import {EVIDENCE_CLASSES, classifyCandidateEvidence, evidenceLabel, COMPLETENESS} from './configuration-evidence.js';
+import {resolveSavedBuild} from './saved-build-resolution.js';
+import {readManualPerformance} from './performance-source.js';
 
 export const COLLECTION_DISPLAY_MODES = ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max'];
 export const COLLECTION_MODE_PREF_KEY = 'garageledger.ui.collectionMode.v1';
@@ -300,18 +296,203 @@ function fromReference(car, catalog, kind) {
   });
 }
 
-export function resolveCollectionStats(car, {mode, catalog} = {}) {
+/** Manual channel is Auto-eligible only when stamped for the current configuration revision. */
+export function manualPerformanceCompatible(car) {
+  const revision = car?.raw?.manual_performance?.configuration_revision;
+  return Number.isInteger(revision) && revision === car?.revision;
+}
+
+function savedBuildOptions(estimateEnabled) {
+  return {estimateEnabled: estimateEnabled === true};
+}
+
+function fromSavedBuild(car, catalog, {estimateEnabled = false, explicit = false} = {}) {
+  const saved = resolveSavedBuild(car, catalog, savedBuildOptions(estimateEnabled));
+  if (!saved?.ok) {
+    if (!explicit) return null;
+    return pack(car, {
+      source: 'unavailable',
+      stats: null,
+      label: saved?.unsupportedReasons?.length ? 'Unsupported configuration' : 'Unavailable',
+      provenance: 'saved_build_unsupported',
+      incomplete: true,
+      savedBuild: saved,
+      metricBases: null,
+      estimatedMetrics: null,
+    });
+  }
+  const stats = {
+    rank: saved.rank?.value ?? null,
+    top_speed_mph: saved.metrics.top_speed_mph.value,
+    acceleration: saved.metrics.acceleration.value,
+    handling: saved.metrics.handling.value,
+    nitro: saved.metrics.nitro.value,
+  };
+  const metricBases = Object.fromEntries(STAT_KEYS.map((key) => {
+    if (key === 'rank') {
+      return [key, saved.rank ? saved.rank.basis : 'unavailable'];
+    }
+    return [key, saved.metrics[key]?.basis ?? 'unavailable'];
+  }));
+  const estimatedMetrics = Object.fromEntries(
+    ['top_speed_mph', 'acceleration', 'handling', 'nitro'].map((key) => [
+      key,
+      saved.metrics[key]?.estimated === true,
+    ]),
+  );
+  const anyEstimated = Object.values(estimatedMetrics).some(Boolean);
+  return pack(car, {
+    source: anyEstimated ? 'saved_build_estimated' : 'saved_build_calculated',
+    stats: pickStats(stats),
+    label: anyEstimated ? 'Calculated (estimated)' : 'Calculated',
+    provenance: anyEstimated
+      ? 'saved_build_estimated_unverified'
+      : 'saved_build_calculated_unverified',
+    incomplete: isIncomplete(stats),
+    savedBuild: saved,
+    metricBases,
+    estimatedMetrics,
+    disclosure: null,
+  });
+}
+
+function finiteMetric(value) {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/**
+ * Auto assembly after verified-complete is absent.
+ * Legacy installed/exact quickCandidate still wins when supported (PR #31).
+ * Otherwise per-metric: config-compatible manual → saved-build → tracker.
+ */
+function fromAutoPerMetric(car, catalog, {estimateEnabled = false} = {}) {
+  const candidate = classifiedCandidate(car, catalog);
+  const legacyInstalled = fromCandidate(car, candidate, INSTALLED_CLASSES);
+  if (legacyInstalled) return legacyInstalled;
+  const legacyExact = fromCandidate(car, candidate, EXACT_CLASSES);
+  if (legacyExact) return legacyExact;
+
+  const saved = resolveSavedBuild(car, catalog, savedBuildOptions(estimateEnabled));
+  const tracker = fromTracker(car, catalog);
+  const manualOk = manualPerformanceCompatible(car);
+  const manual = manualOk ? readManualPerformance(car) : null;
+  const legacy = null;
+
+  const stats = {rank: null, top_speed_mph: null, acceleration: null, handling: null, nitro: null};
+  const metricBases = {};
+  const estimatedMetrics = {
+    top_speed_mph: false,
+    acceleration: false,
+    handling: false,
+    nitro: false,
+  };
+  let filled = 0;
+
+  for (const key of ['top_speed_mph', 'acceleration', 'handling', 'nitro']) {
+    if (manual && finiteMetric(manual[key])) {
+      stats[key] = manual[key];
+      metricBases[key] = 'manual_performance';
+      filled += 1;
+      continue;
+    }
+    const cell = saved?.metrics?.[key];
+    if (cell && finiteMetric(cell.value)) {
+      stats[key] = cell.value;
+      metricBases[key] = cell.basis;
+      estimatedMetrics[key] = cell.estimated === true;
+      filled += 1;
+      continue;
+    }
+    if (legacy?.stats && finiteMetric(legacy.stats[key])) {
+      stats[key] = legacy.stats[key];
+      metricBases[key] = legacy.source || 'installed_calculation';
+      filled += 1;
+      continue;
+    }
+    if (tracker?.stats && finiteMetric(tracker.stats[key])) {
+      stats[key] = tracker.stats[key];
+      metricBases[key] = 'tracker';
+      filled += 1;
+      continue;
+    }
+    metricBases[key] = 'unavailable';
+  }
+
+  if (manual && Number.isInteger(manual.rank)) {
+    stats.rank = manual.rank;
+    metricBases.rank = 'manual_performance';
+  } else if (saved?.rank && Number.isInteger(saved.rank.value)) {
+    stats.rank = saved.rank.value;
+    metricBases.rank = saved.rank.basis;
+  } else if (legacy?.stats && Number.isInteger(legacy.stats.rank)) {
+    stats.rank = legacy.stats.rank;
+    metricBases.rank = legacy.source || 'installed_calculation';
+  } else {
+    metricBases.rank = 'unavailable';
+  }
+
+  if (filled === 0 && stats.rank == null) {
+    return fromCandidate(car, candidate, ESTIMATE_CLASSES);
+  }
+
+  const bases = new Set(Object.values(metricBases).filter((b) => b && b !== 'unavailable'));
+  const anyEstimated = Object.values(estimatedMetrics).some(Boolean);
+  let source = 'saved_build_calculated';
+  let label = 'Calculated';
+  let provenance = 'saved_build_auto_unverified';
+  if (bases.size === 1 && bases.has('manual_performance')) {
+    source = 'manual';
+    label = 'Manual';
+    provenance = 'manual_performance';
+  } else if (bases.size === 1 && bases.has('tracker')) {
+    source = 'tracker';
+    label = 'Tracker';
+    provenance = 'tracker_displayed_unverified';
+  } else if (anyEstimated || bases.has('saved_build_estimated')) {
+    source = 'saved_build_estimated';
+    label = 'Calculated (estimated)';
+    provenance = 'saved_build_estimated_unverified';
+  } else if (bases.has('saved_build_calculated') || bases.has('installed_calculation') || bases.has('reference_endpoint')) {
+    source = bases.has('reference_endpoint') ? 'reference_endpoint' : 'saved_build_calculated';
+    label = source === 'reference_endpoint' ? evidenceLabel(EVIDENCE_CLASSES.EXACT_REFERENCE_ENDPOINT) : 'Calculated';
+    provenance = `${source}_unverified`;
+  } else if (bases.has('manual_performance')) {
+    source = 'mixed';
+    label = 'Mixed evidence';
+    provenance = 'auto_mixed_unverified';
+  }
+
+  return pack(car, {
+    source,
+    stats: pickStats(stats),
+    label,
+    provenance,
+    incomplete: isIncomplete(stats),
+    savedBuild: saved,
+    metricBases,
+    estimatedMetrics,
+    disclosure: bases.size > 1 ? 'Per-metric evidence; sources disclosed individually.' : null,
+  });
+}
+
+export function resolveCollectionStats(car, {
+  mode,
+  catalog,
+  estimateEnabled = false,
+  savedBuild = null,
+} = {}) {
   switch (mode) {
     case 'Auto': {
-      const candidate = classifiedCandidate(car, catalog);
-      return fromVerified(car, {requireComplete: true})
-        || fromCandidate(car, candidate, INSTALLED_CLASSES)
-        || fromCandidate(car, candidate, EXACT_CLASSES)
-        || fromTracker(car, catalog)
-        || fromCandidate(car, candidate, ESTIMATE_CLASSES)
-        || unavailable(car);
+      const verified = fromVerified(car, {requireComplete: true});
+      if (verified) return verified;
+      return fromAutoPerMetric(car, catalog, {estimateEnabled}) || unavailable(car);
     }
     case 'Calculated': {
+      // Explicit Calculated: saved-build only — never silent import/manual substitution.
+      void savedBuild;
+      const built = fromSavedBuild(car, catalog, {estimateEnabled, explicit: true});
+      if (built && built.source !== 'unavailable') return built;
+      // Legacy quickCandidate only when saved-build cannot resolve (older cars).
       const candidate = classifiedCandidate(car, catalog);
       return fromCandidate(car, candidate, SHOWABLE_CLASSES)
         || unsupportedCandidate(car, candidate)

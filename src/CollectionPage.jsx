@@ -19,6 +19,7 @@ import {
   garageHasAsecAlignedCandidates,
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
+import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
 import {CollectionFilters} from './CollectionFilters.jsx';
 import {CollectionTable} from './CollectionTable.jsx';
@@ -82,6 +83,7 @@ export function CollectionPage({
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
+  const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
   const [view, setView] = useState('comfortable');
   const [evoOnly, setEvoOnly] = useState(false);
@@ -138,8 +140,16 @@ export function CollectionPage({
     [cars, evoOnly],
   );
   const rows = useMemo(
-    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
-    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
+    () => sortCollectionCars(
+      evoFilteredCars,
+      mode,
+      catalog,
+      sortKey,
+      direction,
+      groupingApplies,
+      {estimateEnabled},
+    ),
+    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, estimateEnabled],
   );
   const selectedIds = new Set(selection);
   const visibleIds = new Set(evoFilteredCars.map(car => car.raw.carId));
