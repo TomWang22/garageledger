@@ -108,7 +108,7 @@ test('Collection composes views from the same rows; browsing reset never writes 
   await click('Table');
   assert.deepEqual(ids(), ['one', 'two']);
   const cells = el.querySelector('tbody tr').cells;
-  assert.match(cells[1].textContent, /100Imported/);
+  assert.match(cells[1].textContent, /100\s*·\s*Imported/);
   assert.deepEqual([...cells].slice(2, 7).map(c => c.textContent), ['2/5', '—', 'Stock', '—', 'Installed (import)']);
   assert.deepEqual([...cells].slice(8, 12).map(c => c.textContent), ['—', '—', '—', '—']);
   assert.match(el.querySelector('.collection-results').textContent, /Class S.*Test.*EVO installed.*Below maximum/);

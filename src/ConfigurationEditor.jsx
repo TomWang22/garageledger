@@ -83,16 +83,19 @@ import {
   EvoComponentEditorSection,
   EvoGoldMaxReconciliationSection,
   EvoPerformanceComparisonSection,
+  EvoReadinessSection,
   EvoReferenceSelectionSection,
   a9OnlyGateForCar,
 } from './EvoTuningPanels.jsx';
 import {
   evoDraftChanged,
+  evoEditorReadiness,
   evoIncomplete,
   equipEvoComponent,
   goldMaxStatus,
   initialEvoDraft,
   selectEvoProvider,
+  setAllEvoComponentsToStock,
   setEvoActiveMode,
   setEvoOwnership,
 } from './evo-editor.js';
@@ -384,6 +387,16 @@ export function ConfigurationEditor({
       baseline: evoSavedPreview.evo?.baseline,
     }
     : evoSavedPreview?.evo), [evoEvaluation, evoSavedPreview]);
+  const evoReadiness = useMemo(() => {
+    if (!evoUiEnabled || !activeEvoMode) return null;
+    return evoEditorReadiness({
+      performanceSource: performanceMode,
+      goldMaxOk: goldMax.ok === true,
+      draft: evoDraft,
+      bundle: selectedBundle,
+      evaluation: evoPanelEvaluation,
+    });
+  }, [evoUiEnabled, activeEvoMode, performanceMode, goldMax.ok, evoDraft, selectedBundle, evoPanelEvaluation]);
   // Save confirmation must never present the Standard calculated rank as the tuned rank.
   const evoSaveSummary = useMemo(() => {
     if (!evoUiEnabled || !activeEvoMode) return null;
@@ -647,6 +660,19 @@ export function ConfigurationEditor({
       )}
       {evoUiEnabled && activeEvoMode ? (
         <>
+          <EvoReadinessSection
+            readiness={evoReadiness}
+            onJump={(id) => {
+              const map = {
+                performance_source: '.cb-performance-source, [aria-label="Performance source"]',
+                gold_max: '[aria-label="Gold-max reconciliation"], [aria-label="Upgrade status"]',
+                reference: '[aria-label="EVO reference selection"]',
+                components: '[aria-label="EVO components"]',
+              };
+              const node = document.querySelector(map[id] || '');
+              node?.scrollIntoView?.({behavior: 'smooth', block: 'start'});
+            }}
+          />
           <EvoReferenceSelectionSection
             selection={evoDraft?.reference_selection}
             bundles={evoVehicleRow?.bundles}
@@ -675,6 +701,15 @@ export function ConfigurationEditor({
             onEquip={(category, componentId) => updateEvo(equipEvoComponent(evoDraft, category, componentId))}
             onOwnership={(category, componentId, stateValue) => {
               updateEvo(setEvoOwnership(evoDraft, category, componentId, stateValue));
+            }}
+            onSetAllStock={() => {
+              const result = setAllEvoComponentsToStock(evoDraft, selectedBundle);
+              if (!result.ok) {
+                setMessage(result.reason || 'Could not apply stock preset.');
+                return;
+              }
+              updateEvo(result.draft);
+              setMessage(result.note || 'All EVO components set to stock.');
             }}
           />
           <EvoPerformanceComparisonSection
