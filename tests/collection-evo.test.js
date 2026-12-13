@@ -34,7 +34,7 @@ test('Collection page composes the EVO toggle after incoming filters and before 
   assert.match(page, /EVO installed \(\{evoCount\}\)/);
   assert.match(page, /aria-pressed=\{evoOnly\}/);
   assert.match(page, /evoOnly \? cars\.filter\(evoRecordedInstalled\) : cars/);
-  assert.match(page, /sortCollectionCars\(evoFilteredCars,/);
+  assert.match(page, /sortCollectionCars\(\s*evoFilteredCars,/);
 });
 
 test('vehicle cards disclose recorded EVO as imported, not confirmed', () => {

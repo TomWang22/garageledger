@@ -19,19 +19,34 @@ function deltaClass(tone) {
 export function StatDisplay({resolution, deltaBase}) {
   const rows = statRows(resolution);
   const plan = deltaPlan(resolution, deltaBase);
-  const estimated = resolution?.source === 'reference_estimate'
+  const wholeEstimated = resolution?.source === 'reference_estimate'
+    || resolution?.source === 'saved_build_estimated'
     || String(resolution?.provenance || '').includes('estimate');
+  const estimatedInputs = wholeEstimated
+    || Object.values(resolution?.estimatedMetrics || {}).some(Boolean);
   return (
     <div className="stat-display">
       {rows.map((row) => {
         const formatted = formatDelta(plan.deltas[row.key], row.key === 'manualRank' ? 'rank' : row.key);
+        const rowEstimated = !row.unknown && (
+          resolution?.estimatedMetrics?.[row.key] === true
+          || (wholeEstimated && row.key !== 'manualRank' && row.key !== 'rank')
+        );
         return (
           <div className="stat vehicle-stat" key={row.key} data-stat={row.key}>
             <span>{row.label}</span>
-            <b aria-label={estimated && !row.unknown ? `Estimated ${row.display}` : undefined}>{row.display}</b>
-            {estimated && !row.unknown ? <small className="muted">Estimated</small> : null}
+            <b aria-label={rowEstimated ? `Estimated ${row.display}` : undefined}>{row.display}</b>
+            {rowEstimated ? <small className="muted">Estimated</small> : null}
             {formatted ? (
-              <small className={`vehicle-delta ${deltaClass(formatted.tone)}`} role="img" aria-label={deltaAriaLabel(formatted)}>
+              <small
+                className={`vehicle-delta ${deltaClass(formatted.tone)}`}
+                role="img"
+                aria-label={
+                  estimatedInputs
+                    ? `${deltaAriaLabel(formatted)} (includes estimated inputs)`
+                    : deltaAriaLabel(formatted)
+                }
+              >
                 {formatted.text}
               </small>
             ) : (
@@ -41,6 +56,9 @@ export function StatDisplay({resolution, deltaBase}) {
         );
       })}
       {plan.warning ? <p className="vehicle-delta-warning">{plan.warning}</p> : null}
+      {estimatedInputs && deltaBase ? (
+        <p className="vehicle-delta-warning">Deltas include estimated inputs — not independently exact.</p>
+      ) : null}
     </div>
   );
 }

@@ -175,21 +175,38 @@ export function filterCollectionProgression(cars, catalog, {filter = 'all', stat
  * Returns the sorted cars plus the resolution for each card.
  * Does not mutate the input list.
  */
-export function sortCollectionCars(cars, mode, catalog, sortKey, direction = 'asc', groupByClass = false) {
+export function sortCollectionCars(
+  cars,
+  mode,
+  catalog,
+  sortKey,
+  direction = 'asc',
+  groupByClass = false,
+  {estimateEnabled = false} = {},
+) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
     : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
-  const decorated = (cars || []).map((car, index) => ({
-    car,
-    index,
-    displayClass: progressionClass(car, catalog),
-    progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
-    resolution: resolveCollectionStats(car, {mode, catalog}),
-    garageRank: resolveGarageRank(car, {catalog, displayMode: mode}),
-    goldMaxRank: sortKey === 'gold_max_rank'
-      ? resolveGoldMaxReferenceRank(car, {catalog})
-      : null,
-  }));
+  const decorated = (cars || []).map((car, index) => {
+    const resolution = resolveCollectionStats(car, {mode, catalog, estimateEnabled});
+    const garageRank = resolveGarageRank(car, {
+      catalog,
+      displayMode: mode,
+      estimateEnabled,
+      resolution,
+    });
+    return {
+      car,
+      index,
+      displayClass: progressionClass(car, catalog),
+      progressionValue: progressionKey ? progressionFor(car, catalog)[progressionKey] : null,
+      resolution,
+      garageRank,
+      goldMaxRank: sortKey === 'gold_max_rank'
+        ? resolveGoldMaxReferenceRank(car, {catalog})
+        : null,
+    };
+  });
   const grouped = sortKey !== 'garage'
     && groupByClass
     && new Set(decorated.map(item => item.displayClass)).size > 1;
