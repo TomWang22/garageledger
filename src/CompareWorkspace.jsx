@@ -257,6 +257,7 @@ function CompareResults({
                   resolution={resolution}
                   garageRank={resolution.garageRank || null}
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}
+                  showEvoChanges={false}
                 />
                 <div className="vehicle-card-actions">
                   <button type="button" onClick={() => onRemove?.(c.raw.carId)}>Remove</button>
