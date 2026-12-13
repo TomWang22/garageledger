@@ -185,7 +185,6 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
     'Build summary',
     'Attribute calculator',
     'Cost targets',
-    'Performance observations',
   ].map((label) => [label, primary.querySelector(`[aria-label="${label}"]`)]);
   for (const [label, node] of sections) assert.ok(node, `${label} section present`);
   for (let i = 1; i < sections.length; i++) {
@@ -194,8 +193,7 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
   }
   assert.equal(primary.querySelector('[aria-label="Epic imports"]'), null, 'EIP rows live in the attribute calculator in Calculated mode');
   assert.equal(primary.querySelector('[aria-label="Build performance"]'), null);
-  const observations = ui.find('details[aria-label="Performance observations"]');
-  assert.equal(observations.open, false, 'observations collapsed by default');
+  assert.equal(primary.querySelector('[aria-label="Performance observations"]'), null, 'observations live in Advanced only');
   assert.doesNotMatch(primary.textContent, /candidate/i);
   assert.doesNotMatch(primary.textContent, /reference profile/i);
   assert.equal(ui.byLabel('Selected reference profile'), null, 'reference profile lives in Advanced only');
@@ -208,6 +206,9 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
   assert.deepEqual(tabs, ['Custom Build', 'Advanced configuration', 'Blueprint progression', 'Artwork']);
   ui.click('Advanced configuration');
   const advanced = ui.find('.cb-advanced');
+  const observations = advanced.querySelector('details[aria-label="Performance observations"]');
+  assert.ok(observations, 'observations section is under Advanced');
+  assert.equal(observations.open, false, 'observations collapsed by default');
   assert.ok(ui.byLabel('Selected reference profile'));
   assert.ok([...advanced.querySelectorAll('label')].some((label) => label.textContent.includes('Also write a fresh candidate')));
   assert.ok(advanced.querySelector('[aria-label="Calculated candidate (supported only)"]'));
@@ -364,7 +365,9 @@ test('estimate preference defaults ON, persists false, and never writes into obs
   assert.match(speed.querySelector('[data-field="build"]').textContent, /194\.7/);
   assert.match(speed.querySelector('[data-field="build"]').textContent, /Estimated/);
   assert.doesNotMatch(speed.querySelector('[data-field="build"]').textContent, /≈/);
+  ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '');
+  ui.click('Custom Build');
   act(() => toggle.click());
   assert.equal(toggle.checked, false);
   assert.equal(prefStorage.getItem('garageledger.ui.customBuildEstimates.v1:ws-a'), 'false');
@@ -374,6 +377,7 @@ test('estimate preference defaults ON, persists false, and never writes into obs
 
 test('performance observations pair each observed field with endpoint gaps', (t) => {
   const ui = mount(t, {vehicle: car({star: 4})});
+  ui.click('Advanced configuration');
   const observations = ui.find('[aria-label="Performance observations"]');
   assert.match(observations.querySelector('.cb-source').textContent, /Import rank \(manualRank\)/);
   assert.equal(ui.byLabel('Observed rank').value, '2844');
@@ -527,9 +531,9 @@ test('observations are recorded only from Advanced with explicit freshness confi
   const ui = mount(t, {commits});
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
+  ui.click('Advanced configuration');
   ui.type('Observed rank', '3000');
   ui.type('Observed top speed (mph)', '193.5');
-  ui.click('Advanced configuration');
   ui.click('Save configuration');
   const confirm = ui.find('.cb-confirm');
   assert.match(confirm.textContent, /edited observed values will not be saved/i);
@@ -547,8 +551,8 @@ test('observations are recorded only from Advanced with explicit freshness confi
 test('an observation-only edit needs Advanced attestation before anything saves', (t) => {
   const commits = [];
   const ui = mount(t, {commits});
-  ui.type('Observed rank', '3100');
   ui.click('Advanced configuration');
+  ui.type('Observed rank', '3100');
   ui.click('Save configuration');
   assert.match(ui.find('.cb-confirm').textContent, /No configuration changes/);
   assert.equal(ui.button('Confirm save').disabled, true);
@@ -567,10 +571,14 @@ test('saving parts without observations stales the saved observation and keeps i
   vehicle.status = 'verified';
   vehicle.current = {rank: 2900, top_speed_mph: 194, acceleration: 50, handling: 40, nitro: 30};
   const ui = mount(t, {commits, vehicle});
+  ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Observed rank').value, '2900', 'current observation prefill');
+  ui.click('Custom Build');
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '2');
+  ui.click('Advanced configuration');
   ui.type('Observed rank', '1');
+  ui.click('Custom Build');
   ui.click('Save configuration');
   assert.match(ui.find('.cb-confirm').textContent, /Existing observations are kept and marked stale/i);
   ui.click('Confirm save');
@@ -613,16 +621,21 @@ test('EIP edits are independent of observed performance; unknown stays distinct 
   ui.status('Maxed with custom EIPs');
   assert.equal(ui.byLabel('Top speed EIP count').value, '');
   assert.equal(ui.byLabel('Top speed EIP slot 1: unknown').dataset.status, 'unknown');
+  ui.click('Advanced configuration');
   ui.type('Observed top speed (mph)', '193.5');
+  ui.click('Custom Build');
   ui.type('Top speed EIP count', '1');
   assert.equal(ui.byLabel('Top speed EIP slot 1: installed').dataset.status, 'installed');
   assert.equal(ui.byLabel('Top speed EIP slot 2: missing').dataset.status, 'missing');
   assert.match(ui.find('.cb-eip-total').textContent, /Total installed 1 \/ 2 available · missing 1/);
+  ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
   assert.equal(ui.byLabel('Observed rank').value, '2844');
+  ui.click('Custom Build');
   assert.equal(ui.find('li[data-attribute="acceleration"]').dataset.state, 'na');
   ui.type('Top speed EIP count', '0');
   assert.match(ui.find('.cb-eip-total').textContent, /missing 2/, 'explicit zero is known, not unknown');
+  ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Observed top speed (mph)').value, '193.5');
 });
 
@@ -651,7 +664,9 @@ test('cancel and close never mutate or commit', (t) => {
   const ui = mount(t, {commits, closes});
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
+  ui.click('Advanced configuration');
   ui.type('Observed rank', '3000');
+  ui.click('Custom Build');
   ui.click('Increase owned stars');
   ui.click('Cancel');
   assert.equal(commits.length, 0);
