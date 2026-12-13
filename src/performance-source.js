@@ -128,6 +128,75 @@ export function manualPerformanceHasValues(manual) {
   return STAT_KEYS.some((key) => finiteOrNull(manual?.[key]) != null);
 }
 
+function partsStatusOf(car) {
+  const parts = car?.parts;
+  if (!parts || typeof parts !== 'object' || !Object.keys(parts).length) return 'unknown';
+  const metrics = ['top_speed', 'acceleration', 'handling', 'nitro'];
+  for (const metric of metrics) {
+    const slot = parts[metric];
+    if (!slot || typeof slot !== 'object') return 'partial';
+    for (const kind of ['stage', 'common', 'rare', 'epic']) {
+      if (slot[kind] == null) return 'partial';
+    }
+  }
+  return 'recorded';
+}
+
+function evoComponentsStatusOf(car) {
+  const ep = car?.evoParts;
+  if (!ep || typeof ep !== 'object') return 'unknown';
+  const keys = ['engine', 'transmission', 'nitro', 'nitro_gain', 'special_pack', 'drivetrain', 'nitroSys', 'nitroGainSys', 'specialPack'];
+  const filled = keys.some((key) => ep[key] != null && String(ep[key]).trim() !== '');
+  return filled ? 'recorded' : 'unknown';
+}
+
+/**
+ * Roster / ownership fields that import may supply. Never fabricates installed
+ * regulars, EIPs, or EVO components (A9Garage export does not include them).
+ */
+export function importedConfigurationSummary(car, catalog = {}) {
+  const ref = catalog?.[car?.raw?.carId] ?? null;
+  const ownedStars = Number.isInteger(car?.raw?.star) ? car.raw.star : null;
+  const maxStars = Number.isInteger(ref?.max_stars) ? ref.max_stars : (Number.isInteger(car?.maxStars) ? car.maxStars : null);
+  return Object.freeze({
+    ownedStars,
+    maxStars,
+    upgStar: Number.isInteger(car?.raw?.upgStar) ? car.raw.upgStar : null,
+    evoFlag: car?.raw?.evo === true,
+    ocFlag: car?.raw?.oc === true,
+    partsStatus: partsStatusOf(car),
+    evoComponentsStatus: evoComponentsStatusOf(car),
+    fabricatesParts: false,
+    note: 'A9Garage roster export does not include installed regular upgrades, individual EIP counts, or selected EVO components.',
+  });
+}
+
+/**
+ * For EVO vehicles: keep imported rank distinct from catalog gold-max and from
+ * unknown equipped tuning. Does not infer parts from raw.evo.
+ */
+export function describeImportedEvoContext(car, catalog = {}) {
+  const ref = catalog?.[car?.raw?.carId] ?? null;
+  const evoCapable = ref?.evo_supported === true;
+  const evoUnlocked = car?.raw?.evo === true;
+  const importedRank = positiveRank(car?.raw?.manualRank);
+  const originalGoldMaxRank = positiveRank(ref?.max_stats?.rank);
+  const activeTuning = evoComponentsStatusOf(car) === 'recorded' ? 'recorded' : 'unknown';
+  const parts = [`EVO unlocked: ${evoUnlocked ? 'yes' : 'no'}`];
+  if (evoCapable) parts.push('catalog-capable');
+  if (importedRank != null) parts.push(`imported rank ${importedRank}`);
+  if (originalGoldMaxRank != null) parts.push(`original gold-max rank ${originalGoldMaxRank}`);
+  parts.push(activeTuning === 'unknown' ? 'unknown active tuning configuration' : 'EVO components recorded');
+  return Object.freeze({
+    evoCapable,
+    evoUnlocked,
+    importedRank,
+    originalGoldMaxRank,
+    activeTuning,
+    disclosure: parts.join(' · '),
+  });
+}
+
 /**
  * Historical imported tracker / manualRank channel. Independent of the draft
  * configuration. Never invents numbers from calculated previews.
@@ -155,11 +224,18 @@ export function readImportedPerformance(car, {catalog} = {}) {
     source = 'manualRank';
     sourceLabel = 'Imported rank (manualRank)';
   }
-  const parts = [sourceLabel];
+  const config = importedConfigurationSummary(car, catalog);
+  const parts = ['Historical import snapshot', sourceLabel];
   if (capturedAt) parts.push(`captured ${capturedAt}`);
   if (source === 'tracker' && manualRank != null) parts.push('rank from manualRank');
+  parts.push('not your current installed setup');
   parts.push('independent of draft configuration');
-  parts.push('ASEC/A9Garage catalog endpoints are not personal live performance');
+  parts.push(`parts ${config.partsStatus}`);
+  if (car?.raw?.evo === true) {
+    const evo = describeImportedEvoContext(car, catalog);
+    parts.push(evo.disclosure);
+  }
+  parts.push('catalog reference data is separate and is not personal live performance');
   if (
     speedResolution
     && speedResolution.displayed_label
@@ -171,10 +247,12 @@ export function readImportedPerformance(car, {catalog} = {}) {
   }
   return Object.freeze({
     ...stats,
+    historical: true,
     source,
     sourceLabel,
     capturedAt,
     speedResolution,
+    configuration: config,
     disclosure: `${parts.join(' · ')}.`,
     hasValues: STAT_KEYS.some((key) => finiteOrNull(stats[key]) != null),
   });
@@ -451,7 +529,7 @@ export function performanceDisplayForMode(mode, {
         label: 'Manual',
         stats: {...manual},
         rank: manual.rank,
-        disclosure: 'User-entered values. Not an in-game confirmation unless separately attested.',
+        disclosure: 'Numbers you type. Saving stores them without an in-game check. Optional in-game verification stays under Advanced.',
         editable: true,
         channel: 'manual_performance',
       });

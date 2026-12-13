@@ -28,7 +28,10 @@ export function ImportReview({
     <article className="import-review">
       <p className="muted">
         A9Garage accounts are optional. JSON import, local OCR, catalog build and review share one workspace.
-        Verified observations are never overwritten by candidates.
+        Keep these separate: <strong>Import configuration</strong> (roster flags), <strong>Import performance</strong> (historical snapshot),
+        and <strong>Catalog reference</strong> (ASEC/A9Garage endpoints — not personal live performance).
+        A9Garage roster export does not include installed regular upgrades, individual EIP counts, or selected EVO components — those are never fabricated.
+        Apply only after review; nothing here refreshes personal data on its own.
       </p>
       <div className="tabs" role="tablist">
         {sections.map((s) => (
@@ -88,6 +91,11 @@ export function ImportReview({
       {section === 'File import' && (
         <article>
           <h2>Import garage file</h2>
+          <p className="muted">
+            Import configuration from an A9Garage roster export (stars, locked, EVO/OC flags, imported rank).
+            Import performance from a display capture or retained tracker snapshot (historical — refresh via Acquire / Review queue).
+            Catalog reference data is built separately under Sources and is never treated as personal installed parts.
+          </p>
           <p className="muted">A9Garage export, display capture, V2 snapshot or GarageLedger backup.</p>
           <input
             type="file"
