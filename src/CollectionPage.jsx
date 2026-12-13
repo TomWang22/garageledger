@@ -21,6 +21,7 @@ import {
 } from './catalog-policy-pref.js';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
+import {getEvoVehicleRow} from './evo-reference-index.js';
 import {CollectionFilters} from './CollectionFilters.jsx';
 import {CollectionTable} from './CollectionTable.jsx';
 import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInventoryEditor.jsx';
@@ -390,6 +391,7 @@ export function CollectionPage({
           artworkRegistry={registry}
           onArtworkChange={refreshArtwork}
           prefStorage={prefStorage}
+          evoVehicleRow={getEvoVehicleRow(editing.raw.carId)}
         />
       ) : null}
     </section>

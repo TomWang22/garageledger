@@ -13,6 +13,13 @@ import {
 } from './custom-build-view.js';
 import {partsCompleteness, COMPLETENESS} from './configuration-evidence.js';
 import {calculateReferenceRank, installedFromParts} from './reference-rank.js';
+import {evoResolveSavedBuildEnabled} from './evo-product-gate.js';
+import {
+  equippedForEvaluator,
+  isEvoConfigurationIncomplete,
+} from './evo-configuration.js';
+import {evaluateProductionEvo} from './evo-evaluate.js';
+import {maxPartsFromReference} from './gold-max-config.js';
 
 const METRIC_KEYS = Object.freeze(['top_speed_mph', 'acceleration', 'handling', 'nitro']);
 
@@ -32,6 +39,7 @@ function stableJson(value) {
 }
 
 export function configurationFingerprint(car) {
+  const evoConfiguration = car?.evo_configuration ?? null;
   return stableJson({
     carId: car?.raw?.carId ?? null,
     revision: car?.revision ?? null,
@@ -40,6 +48,9 @@ export function configurationFingerprint(car) {
     parts: car?.parts ?? null,
     evo: car?.raw?.evo === true,
     oc: car?.raw?.oc === true,
+    evo_active_mode: evoConfiguration?.active_mode ?? null,
+    evo_equipped: evoConfiguration?.equipped ?? null,
+    evo_reference: evoConfiguration?.reference_selection ?? null,
   });
 }
 
@@ -88,16 +99,26 @@ export function clearSavedBuildResolutionCache() {
  *
  * @param {object} car
  * @param {object} catalog
- * @param {{estimateEnabled?: boolean}} [options]
+ * @param {{estimateEnabled?: boolean, allowEvoProduction?: boolean, evoReferenceBundle?: object|null, expectedGoldMaxParts?: object|null}} [options]
  */
-export function resolveSavedBuild(car, catalog = {}, {estimateEnabled = false} = {}) {
+export function resolveSavedBuild(car, catalog = {}, {
+  estimateEnabled = false,
+  allowEvoProduction = false,
+  evoReferenceBundle = null,
+  expectedGoldMaxParts = null,
+} = {}) {
   const carId = car?.raw?.carId;
   const reference = carId ? catalog?.[carId] : null;
   const enabled = estimateEnabled === true;
+  const evoConfig = car?.evo_configuration ?? null;
+  const evoActive = evoConfig?.active_mode === 'evo';
+  const allowEvo = allowEvoProduction === true && evoResolveSavedBuildEnabled();
   const cacheKey = [
     configurationFingerprint(car),
     catalogFingerprint(reference),
     enabled ? 'est1' : 'est0',
+    allowEvo ? 'evo1' : 'evo0',
+    evoReferenceBundle?.acquisition?.acquired_at ?? evoReferenceBundle?.provider ?? 'nobundle',
   ].join('|');
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -105,14 +126,18 @@ export function resolveSavedBuild(car, catalog = {}, {estimateEnabled = false} =
   const unsupportedReasons = [];
   if (!car || !carId) unsupportedReasons.push('car_missing');
   if (!reference) unsupportedReasons.push('reference_missing');
-  if (car?.raw?.evo === true || car?.raw?.oc === true) unsupportedReasons.push('modifier_configuration');
+  // Historical raw.evo alone no longer blocks Standard calculated path when
+  // active_mode is standard (or unset). OC remains unsupported.
+  if (car?.raw?.oc === true) unsupportedReasons.push('modifier_configuration');
+  if (evoActive && !allowEvo) unsupportedReasons.push('evo_cross_workspace_gated');
 
   const completeness = partsCompleteness(car?.parts);
   if (completeness === COMPLETENESS.UNKNOWN) unsupportedReasons.push('installed_configuration_unknown');
 
   if (unsupportedReasons.includes('modifier_configuration')
     || unsupportedReasons.includes('car_missing')
-    || unsupportedReasons.includes('reference_missing')) {
+    || unsupportedReasons.includes('reference_missing')
+    || unsupportedReasons.includes('evo_cross_workspace_gated')) {
     const blocked = Object.freeze({
       ok: false,
       unsupportedReasons: Object.freeze([...unsupportedReasons]),
@@ -125,10 +150,28 @@ export function resolveSavedBuild(car, catalog = {}, {estimateEnabled = false} =
         estimateEnabled: enabled,
       }),
       rankValidated: false,
+      evo: evoActive ? Object.freeze({active: true, available: false, reason: unsupportedReasons[0] ?? null}) : null,
     });
     cacheSet(cacheKey, blocked);
     return blocked;
   }
+
+  // Active EVO Tuned path (editor / Stage D with allowEvoProduction).
+  if (evoActive && allowEvo) {
+    const evoResult = resolveActiveEvoSavedBuild(car, {
+      evoConfig,
+      evoReferenceBundle,
+      expectedGoldMaxParts: expectedGoldMaxParts ?? maxPartsFromReference(reference),
+      enabled,
+      reference,
+    });
+    cacheSet(cacheKey, evoResult);
+    return evoResult;
+  }
+
+  // Historical raw.evo with no evo_configuration / standard mode: ordinary
+  // engines must not see the EVO modifier flag (Standard path).
+  const treatAsEvoModifier = false;
 
   const ownedStars = Number.isInteger(car.raw?.star) ? car.raw.star : null;
   const profile = Number.isInteger(car.raw?.upgStar) ? car.raw.upgStar : ownedStars;
@@ -136,7 +179,7 @@ export function resolveSavedBuild(car, catalog = {}, {estimateEnabled = false} =
   const draft = draftFromParts(car.parts, profile ?? 0);
   const regularsComplete = regularsCompleteInDraft(limits, draft);
   const modifiers = {
-    evo: car.raw?.evo === true,
+    evo: treatAsEvoModifier,
     oc: car.raw?.oc === true,
     regularsComplete,
   };
@@ -228,6 +271,126 @@ export function resolveSavedBuild(car, catalog = {}, {estimateEnabled = false} =
   });
   cacheSet(cacheKey, result);
   return result;
+}
+
+function resolveActiveEvoSavedBuild(car, {
+  evoConfig,
+  evoReferenceBundle,
+  expectedGoldMaxParts,
+  enabled,
+  reference,
+}) {
+  const unsupportedReasons = [];
+  if (isEvoConfigurationIncomplete(evoConfig)) {
+    unsupportedReasons.push('evo_configuration_incomplete');
+  }
+  if (!evoReferenceBundle) {
+    unsupportedReasons.push('evo_reference_missing');
+  }
+
+  const production = unsupportedReasons.length
+    ? null
+    : evaluateProductionEvo({
+      referenceBundle: evoReferenceBundle,
+      referenceSelection: evoConfig.reference_selection,
+      standardParts: car.parts,
+      expectedGoldMaxParts,
+      equipped: equippedForEvaluator(evoConfig),
+    });
+
+  if (production && production.available !== true) {
+    unsupportedReasons.push(production.reason ?? 'evo_unavailable');
+  }
+
+  if (unsupportedReasons.length || !production?.available) {
+    return Object.freeze({
+      ok: false,
+      unsupportedReasons: Object.freeze([...new Set(unsupportedReasons)]),
+      metrics: Object.freeze(Object.fromEntries(METRIC_KEYS.map((key) => [key, emptyMetric()]))),
+      rank: null,
+      remaining: null,
+      fingerprints: Object.freeze({
+        configuration: configurationFingerprint(car),
+        catalog: catalogFingerprint(reference),
+        estimateEnabled: enabled,
+      }),
+      rankValidated: false,
+      evo: Object.freeze({
+        active: true,
+        available: false,
+        reason: unsupportedReasons[0] ?? production?.reason ?? null,
+        provenance: production?.provenance ?? null,
+      }),
+    });
+  }
+
+  const tuned = production.tuned;
+  // Evaluator ground top speed is catalog km/h; Collection metric key is mph.
+  const topSpeedMph = typeof tuned.topSpeed === 'number'
+    ? Math.round((tuned.topSpeed / 1.609344) * 100) / 100
+    : null;
+  const metrics = Object.freeze({
+    top_speed_mph: Object.freeze({
+      value: topSpeedMph,
+      basis: 'saved_build_evo_calculated',
+      estimated: false,
+    }),
+    acceleration: Object.freeze({
+      value: typeof tuned.acceleration === 'number' ? tuned.acceleration : null,
+      basis: 'saved_build_evo_calculated',
+      estimated: false,
+    }),
+    handling: Object.freeze({
+      value: typeof tuned.handling === 'number' ? tuned.handling : null,
+      basis: 'saved_build_evo_calculated',
+      estimated: false,
+    }),
+    nitro: Object.freeze({
+      value: typeof tuned.nitro === 'number' ? tuned.nitro : null,
+      basis: 'saved_build_evo_calculated',
+      estimated: false,
+    }),
+  });
+
+  const rank = Number.isInteger(tuned.rank) || typeof tuned.rank === 'number'
+    ? Object.freeze({
+      value: tuned.rank,
+      basis: 'saved_build_evo_calculated',
+      rankValidated: false,
+      target: null,
+      remainingGain: null,
+      disclosure: {
+        mode: 'evo_tuned',
+        archetype: tuned.archetype?.id ?? null,
+        weight: tuned.weight ?? null,
+        baseline_rank: production.baseline?.rank ?? null,
+      },
+    })
+    : null;
+
+  return Object.freeze({
+    ok: rank != null || METRIC_KEYS.some((key) => metrics[key].value != null),
+    unsupportedReasons: Object.freeze([]),
+    metrics,
+    rank,
+    remaining: null,
+    fingerprints: Object.freeze({
+      configuration: configurationFingerprint(car),
+      catalog: catalogFingerprint(reference),
+      estimateEnabled: enabled,
+    }),
+    rankValidated: false,
+    evo: Object.freeze({
+      active: true,
+      available: true,
+      reason: null,
+      baseline: production.baseline,
+      tuned,
+      deltas: production.deltas,
+      provenance: production.provenance,
+      metrics: production.metrics,
+    }),
+  });
 }
 
 export {METRIC_KEYS as SAVED_BUILD_METRIC_KEYS};

@@ -553,6 +553,7 @@ export function SaveConfirmation({
   changes, limits, observation, record, onRecord, staleSavedObservation, onBack, onConfirm,
   manualChanged = false,
   performanceSourceChanged = false,
+  evoConfigurationChanged = false,
   performanceMode = 'calculated',
   calculatorSummary = null,
   remaining = null,
@@ -563,7 +564,8 @@ export function SaveConfirmation({
   const canConfirm = changes.changed
     || (allowObservationAttestation && record)
     || manualChanged
-    || performanceSourceChanged;
+    || performanceSourceChanged
+    || evoConfigurationChanged;
   const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
@@ -571,6 +573,9 @@ export function SaveConfirmation({
       <ul className="cb-confirm-summary">
         {performanceSourceChanged ? (
           <li>Performance source: save {MODE_LABELS[performanceMode] || performanceMode} for this vehicle.</li>
+        ) : null}
+        {evoConfigurationChanged ? (
+          <li>EVO configuration: save active mode, reference selection, ownership, and equipped components.</li>
         ) : null}
         <li>
           Owned stars: {changes.stars.changed

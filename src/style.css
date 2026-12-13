@@ -737,6 +737,20 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cb-calc-metrics>div{min-width:0}
 .cb-calc-metrics dt{font-size:var(--gl-font-xs);color:var(--gl-muted)}
 .cb-calc-metrics dd{margin:1px 0 0;font-size:var(--gl-font-sm)}
+.cb-mode-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.cb-mode-row .cb-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:6px 10px;cursor:pointer}
+.cb-mode-row .cb-chip input{margin:0}
+.cb-evo-active,.cb-evo-reconcile,.cb-evo-reference,.cb-evo-components,.cb-evo-compare{
+  margin:var(--gl-space-3) 0;border:1px solid var(--gl-border);border-radius:var(--gl-radius);
+  padding:var(--gl-space-3);background:var(--gl-surface-2)
+}
+.cb-evo-category{margin:var(--gl-space-2) 0;padding-top:var(--gl-space-2);border-top:1px solid var(--gl-border)}
+.cb-evo-category:first-of-type{border-top:0;padding-top:0}
+.cb-evo-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.cb-evo-table th,.cb-evo-table td{padding:4px 6px;text-align:left;border-bottom:1px solid var(--gl-border)}
+.evo-delta-buff{color:var(--gl-positive)}
+.evo-delta-debuff{color:var(--gl-danger, #c44)}
+.evo-delta-neutral{color:var(--gl-muted)}
 dialog.config-editor .cb-cost h3{margin:0 0 4px}
 .cb-cost-totals{display:grid;gap:4px;margin:0;font-size:var(--gl-font-sm)}
 .cb-cost-totals>div{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:4px 8px}
