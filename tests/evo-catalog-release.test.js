@@ -204,6 +204,15 @@ test('publish plan defaults to dry run and requires explicit confirmation flags'
     /--release-id/);
   assert.equal(resolveEvoPublishPlan(['--rollback', '--confirm-activate', '--provider=a9garage-evo'], {}).provider,
     'a9garage-evo');
+  assert.throws(() => resolveEvoPublishPlan(['--deactivate'], {}), /--provider/);
+  const deactivatePreview = resolveEvoPublishPlan(['--deactivate', '--provider=asec'], {});
+  assert.equal(deactivatePreview.action, 'deactivate');
+  assert.equal(deactivatePreview.confirmDeactivate, false);
+  assert.equal(deactivatePreview.provider, 'asec-evo');
+  const deactivateWrite = resolveEvoPublishPlan(
+    ['--deactivate', '--provider=a9garage', '--confirm-deactivate'], {});
+  assert.equal(deactivateWrite.confirmDeactivate, true);
+  assert.equal(deactivateWrite.provider, 'a9garage-evo');
   assert.throws(() => resolveEvoPublishPlan(['--publish', '--list'], {}), /one action/);
   assert.throws(() => resolveEvoPublishPlan(['--schema=Bad;drop'], {}), /Invalid --schema/);
   assert.throws(() => resolveEvoPublishPlan(['--yolo'], {}), /Unknown flag/);
