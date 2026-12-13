@@ -82,6 +82,7 @@ test('saved EVO pins stay inside their account; the shared catalog leaks no pers
   let api = null;
   try {
     await db.pool.query(readFileSync(new URL('../../db/006_evo_catalog_publication.sql', import.meta.url), 'utf8'));
+    await db.pool.query(readFileSync(new URL('../../db/007_evo_pointer_deactivate.sql', import.meta.url), 'utf8'));
     const pg = await db.pool.connect();
     let v1;
     let v2;
@@ -154,6 +155,21 @@ test('saved EVO pins stay inside their account; the shared catalog leaks no pers
     assert.deepEqual(configs('stage_g_owner'), [[SHELBY_ID, v1.release_id]]);
     assert.deepEqual(configs('stage_g_second'), [['stage-g-second-car', v2.release_id]]);
     assert.equal(snapshot.evo_configurations.length, 2);
+
+    // Orphan account:* workspace without an accounts row cannot be reached by
+    // ordinary authenticated routes (session owner key wins; no login for orphan).
+    const orphanId = 'account:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    await db.pool.query(
+      `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)
+       ON CONFLICT (id) DO UPDATE SET revision = EXCLUDED.revision, state = EXCLUDED.state`,
+      [orphanId, JSON.stringify({cars: [{raw: {carId: 'orphan-secret-car', car: 'Orphan'}}]})],
+    );
+    const peekOrphan = await owner.call(`/workspace?workspace=${encodeURIComponent(orphanId)}`);
+    assert.equal(peekOrphan.status, 200);
+    assert.ok(!peekOrphan.text.includes('orphan-secret-car'), 'session cannot read orphan fixture workspace');
+    assert.deepEqual(savedPins(peekOrphan.body.state), [[SHELBY_ID, v1.release_id]]);
+    const anonOrphan = await client(api.base).call(`/workspace?workspace=${encodeURIComponent(orphanId)}`);
+    assert.equal(anonOrphan.status, 401);
   } finally {
     await api?.stop();
     await db.drop();

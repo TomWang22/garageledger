@@ -1,10 +1,15 @@
 /**
  * Stage E EVO reference catalog storage: atomic publish, retained releases,
- * explicit pointer activation / rollback, and lazy per-car loading.
+ * explicit pointer activation / rollback / deactivate-to-inactive, and lazy
+ * per-car loading.
  *
  * Publication never writes evo_reference_pointers. Loading a pinned release
  * that is missing reports it as unavailable — no fallback to another release
  * or provider.
+ *
+ * Deactivate clears only the runtime default pointer for one provider. Saved
+ * personal `reference_selection.release_id` pins are unrelated and remain
+ * resolvable against retained immutable releases.
  */
 import crypto from 'node:crypto';
 import {
@@ -257,6 +262,53 @@ export function activateEvoRelease(client, {provider, releaseId, actor, note = n
 /** Restore the previous (or an explicitly named retained) release. */
 export function rollbackEvoRelease(client, {provider, releaseId = null, actor, note = null}) {
   return movePointer(client, {provider, releaseId, actor, note, action: 'rollback'});
+}
+
+/**
+ * Clear the runtime default pointer for one provider (inactive). Does not
+ * delete catalog releases or mutate personal configurations / saved pins.
+ * Idempotent when already inactive.
+ */
+export async function deactivateEvoRelease(client, {provider, actor, note = null}) {
+  assertReleaseProvider(provider);
+  if (typeof actor !== 'string' || !actor) throw new EvoCatalogError('actor_required', 'actor required');
+  await client.query('BEGIN');
+  try {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [EVO_PUBLISH_LOCK]);
+    const {rows: [pointer]} = await client.query(
+      `SELECT release_id::text AS release_id, previous_release_id::text AS previous_release_id
+       FROM evo_reference_pointers WHERE provider = $1 FOR UPDATE`,
+      [provider],
+    );
+    if (!pointer) {
+      await client.query('ROLLBACK');
+      return {
+        status: 'already_inactive',
+        provider,
+        release: null,
+        previous_release_id: null,
+        note: 'No active default pointer for this provider. Saved personal release pins are unchanged.',
+      };
+    }
+    await client.query(`DELETE FROM evo_reference_pointers WHERE provider = $1`, [provider]);
+    await client.query(
+      `INSERT INTO evo_reference_pointer_events(provider, action, from_release_id, to_release_id, actor, note)
+       VALUES ($1, 'deactivate', $2, NULL, $3, $4)`,
+      [provider, pointer.release_id, actor, note],
+    );
+    await client.query('COMMIT');
+    return {
+      status: 'deactivated',
+      provider,
+      release: null,
+      previous_release_id: pointer.release_id,
+      from_release_id: pointer.release_id,
+      note: 'Default pointer cleared. Immutable releases retained. Saved personal pins unchanged.',
+    };
+  } catch (error) {
+    await rollbackQuietly(client);
+    throw error;
+  }
 }
 
 /** Release + pointer metadata only (no bundle payload). */

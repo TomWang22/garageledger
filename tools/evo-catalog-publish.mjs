@@ -6,14 +6,19 @@
  * Default is a dry run: fingerprints, provenance and payload sizes only — no
  * database connection. Writes require explicit flags and target disposable PG
  * 5556 unless --operator-db is also given. Auction ETL 5544 is always refused.
- * Publication never moves the runtime pointer; --activate / --rollback are
- * separate, explicitly confirmed actions.
+ * Publication never moves the runtime pointer; --activate / --rollback /
+ * --deactivate are separate, explicitly confirmed actions.
  *
  *   node tools/evo-catalog-publish.mjs                                   # dry run
  *   GL_DB_PORT=5556 node tools/evo-catalog-publish.mjs --publish --confirm-publish --attest-reuse [--schema=gl_evo_x]
  *   node tools/evo-catalog-publish.mjs --list [--schema=...]
  *   node tools/evo-catalog-publish.mjs --activate --provider=asec --release-id=12 --confirm-activate
  *   node tools/evo-catalog-publish.mjs --rollback --provider=asec [--release-id=11] --confirm-activate
+ *   node tools/evo-catalog-publish.mjs --deactivate --provider=asec                 # preview (read-only)
+ *   node tools/evo-catalog-publish.mjs --deactivate --provider=asec --confirm-deactivate
+ *
+ * Deactivate clears only the runtime default pointer. It does not erase saved
+ * personal reference_selection pins or delete immutable catalog releases.
  *
  * Raw provider JSON and the normalized payload stay off-repo; this tool only
  * reads them and writes catalog rows.
@@ -33,6 +38,7 @@ import {
 } from '../src/evo-catalog-release.js';
 import {
   activateEvoRelease,
+  deactivateEvoRelease,
   evoReleaseSha256,
   listEvoReleases,
   publishEvoReleases,
@@ -73,12 +79,12 @@ function normalizeSource(value) {
  */
 export function resolveEvoPublishPlan(argv, env = {}) {
   const {flags, values} = parseArgs(argv);
-  const chosen = ['publish', 'list', 'activate', 'rollback'].filter((name) => flags.has(name));
+  const chosen = ['publish', 'list', 'activate', 'rollback', 'deactivate'].filter((name) => flags.has(name));
   if (chosen.length > 1) throw new Error(`Choose one action, got ${chosen.join(', ')}`);
   const action = chosen[0] ?? 'dry-run';
   const known = new Set([
-    'publish', 'list', 'activate', 'rollback', 'dry-run',
-    'confirm-publish', 'confirm-activate', 'attest-reuse', 'operator-db',
+    'publish', 'list', 'activate', 'rollback', 'deactivate', 'dry-run',
+    'confirm-publish', 'confirm-activate', 'confirm-deactivate', 'attest-reuse', 'operator-db',
   ]);
   for (const flag of flags) if (!known.has(flag)) throw new Error(`Unknown flag --${flag}`);
 
@@ -93,6 +99,7 @@ export function resolveEvoPublishPlan(argv, env = {}) {
     note: values.note ?? null,
     schema: values.schema ?? null,
     db: null,
+    confirmDeactivate: flags.has('confirm-deactivate'),
   };
   if (plan.schema != null && !SCHEMA_NAME.test(plan.schema)) throw new Error(`Invalid --schema ${plan.schema}`);
   if (action === 'dry-run') return plan;
@@ -114,6 +121,10 @@ export function resolveEvoPublishPlan(argv, env = {}) {
     plan.provider = releaseProviderForSource(normalizeSource(values.provider));
     plan.releaseId = values['release-id'] ?? null;
     if (action === 'activate' && plan.releaseId == null) throw new Error('--activate requires --release-id');
+  }
+  if (action === 'deactivate') {
+    if (!values.provider) throw new Error('--deactivate requires --provider');
+    plan.provider = releaseProviderForSource(normalizeSource(values.provider));
   }
   plan.db = {
     host: env.GL_DB_HOST || '127.0.0.1',
@@ -176,8 +187,47 @@ async function withClient(plan, fn) {
   }
 }
 
+async function previewDeactivate(client, plan) {
+  const listed = await listEvoReleases(client);
+  const pointer = (listed.pointers ?? []).find((row) => row.provider === plan.provider) ?? null;
+  return {
+    action: 'deactivate-preview',
+    provider: plan.provider,
+    pointer_changed: false,
+    would_deactivate: pointer != null,
+    current_release_id: pointer?.release_id ?? null,
+    note: pointer
+      ? 'Dry-run: would clear the runtime default pointer. Immutable releases and saved personal pins stay. Re-run with --confirm-deactivate to apply.'
+      : 'Dry-run: provider already inactive. --confirm-deactivate would be a no-op.',
+    distinction: {
+      default_pointer: 'Cleared by deactivate (runtime default for unpinned lookups).',
+      saved_personal_pins: 'Not modified. Explicit reference_selection.release_id still resolves against retained releases.',
+    },
+  };
+}
+
 export async function runEvoPublish(plan) {
   if (plan.action === 'list') return withClient(plan, (client) => listEvoReleases(client));
+  if (plan.action === 'deactivate') {
+    if (!plan.confirmDeactivate) {
+      return withClient(plan, (client) => previewDeactivate(client, plan));
+    }
+    return withClient(plan, async (client) => {
+      const result = await deactivateEvoRelease(client, {
+        provider: plan.provider, actor: plan.actor, note: plan.note,
+      });
+      return {
+        action: 'deactivate',
+        pointer_changed: result.status === 'deactivated',
+        distinction: {
+          default_pointer: 'Runtime default pointer cleared or already inactive.',
+          saved_personal_pins: 'Unchanged. Deactivate does not disable explicitly saved release pins.',
+        },
+        result,
+        target: {port: plan.db.port, schema: plan.schema, operator_db: plan.db.operatorDb},
+      };
+    });
+  }
   if (plan.action === 'activate' || plan.action === 'rollback') {
     const move = plan.action === 'activate' ? activateEvoRelease : rollbackEvoRelease;
     return withClient(plan, (client) => move(client, {
