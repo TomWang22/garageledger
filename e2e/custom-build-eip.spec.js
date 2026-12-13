@@ -1,6 +1,7 @@
 /**
  * Custom Build source-first sheet: performance source → owned stars → upgrade status →
- * Calculated panels (or EIP rows) → cost → collapsed observations → "Save configuration".
+ * Calculated panels (or EIP rows) → cost → "Save configuration".
+ * Ordinary observations live under Advanced (PR #61).
  *
  * Fixtures that exercise save/hierarchy seed an explicit performance_source (usually Calculated).
  * First-open chooser behavior lives in custom-build-perf-modes.spec.js — do not assume unset
@@ -29,7 +30,6 @@ const PRIMARY_SECTIONS = [
   'Build summary',
   'Attribute calculator',
   'Cost targets',
-  'Performance observations',
 ];
 const STATUS_LABELS = [
   'Stock',
@@ -162,6 +162,12 @@ function editor(dialog) {
     confirm: dialog.getByRole('group', {name: 'Confirm save'}),
     alert: dialog.locator('footer [role="alert"]'),
     tab: (name) => dialog.getByRole('group', {name: 'Vehicle editor'}).getByRole('button', {name, exact: true}),
+    openAdvanced: async () => {
+      await dialog.getByRole('group', {name: 'Vehicle editor'}).getByRole('button', {name: 'Advanced configuration', exact: true}).click();
+    },
+    openCustomBuild: async () => {
+      await dialog.getByRole('group', {name: 'Vehicle editor'}).getByRole('button', {name: 'Custom Build', exact: true}).click();
+    },
   };
 }
 
@@ -246,23 +252,25 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.eipTotal).toHaveText('3★ owned · 0 / 4 known installed · 3 attribute(s) not recorded');
   });
 
-  await test.step('Unified calculator defaults estimates ON; observations collapsed with a disclosed source', async () => {
+  await test.step('Unified calculator defaults estimates ON; observations live under Advanced', async () => {
     await expect(ui.summary.getByLabel('Planning estimates (≈)')).toBeChecked();
     await expect(ui.summary).toContainText('≈ values are planning estimates');
     await expect(ui.calculator.locator('li[data-attribute="top_speed"] [data-field="build"]')).toHaveText(/Unknown/);
     // Zero EIP slots keep the EIP row N/A; configured build stays Unknown without regulars.
     await expect(ui.calculator.locator('li[data-attribute="acceleration"]')).toHaveAttribute('data-build', 'unknown');
     await expect(ui.calculator.locator('li[data-attribute="acceleration"] [data-field="build"]')).toHaveText(/Unknown|N\/A/);
-    await expect(ui.observations).not.toHaveAttribute('open', '');
-    await expect(dialog.getByLabel('Observed rank')).toBeHidden();
+    await expect(dialog.locator('.cb-primary').getByLabel('Performance observations')).toHaveCount(0);
     await capture(dialog, '01-desktop-primary-unknown');
     await captureFullSheet(page, '00-desktop-full-hierarchy');
+    await ui.openAdvanced();
+    await expect(ui.observations).not.toHaveAttribute('open', '');
+    await expect(dialog.getByLabel('Observed rank')).toBeHidden();
     await ui.observations.locator('summary').click();
     await expect(dialog.getByLabel('Observed rank')).toHaveValue('2400');
     await expect(ui.observations).toContainText('Observation source: Import rank (manualRank)');
     await expect(ui.observations).toContainText('Gap to gold-max');
     await capture(dialog.locator('.cb-observations'), '06-desktop-observations-expanded');
-    await ui.observations.locator('summary').click();
+    await ui.openCustomBuild();
   });
 
   await test.step('Partial upgrade: regulars maxed, EIPs entered per attribute without touching observations', async () => {
@@ -277,7 +285,9 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(dialog.getByLabel('Handling EIP slot 2: missing')).toBeVisible();
     await expect(ui.eip('handling')).toContainText('2 available · missing 1');
     await expect(ui.eipTotal).toHaveText('3★ owned · 2 / 4 known installed · 1 attribute(s) not recorded');
+    await ui.openAdvanced();
     await expect(dialog.getByLabel('Observed rank')).toHaveValue('2400');
+    await ui.openCustomBuild();
     await capture(dialog, '02-desktop-partial-eips');
   });
 
@@ -398,9 +408,11 @@ test('max-star collapse, missing reference and unknown caps refuse instead of fo
   await kimera.chip('Fully upgraded (gold-max)').click();
   for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('2/2');
   await expect(kimera.eipTotal).toHaveText('5★ owned · Total installed 8 / 8 available · missing 0');
+  await kimera.openAdvanced();
   const observations = page.getByRole('dialog').locator('details.cb-observations');
   await observations.locator('summary').click();
   await expect(observations).not.toContainText('Gap to gold-max');
+  await kimera.openCustomBuild();
   await kimera.chip('Stock').click();
   for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('0/2');
   await kimera.cancel.click();
@@ -411,8 +423,10 @@ test('max-star collapse, missing reference and unknown caps refuse instead of fo
   await expect(page.getByRole('dialog').locator('.cb-preset-note')).toHaveText('Unavailable: Reference missing.');
   await expect(plain.installedMax('top_speed')).toHaveText('unknown/unknown');
   await expect(plain.eip('top_speed')).toContainText('Slot cap unknown');
+  await plain.openAdvanced();
   await plain.observations.locator('summary').click();
   await expect(page.getByRole('dialog').getByLabel('Observed rank')).toHaveValue('900');
+  await plain.openCustomBuild();
   await plain.save.click();
   await expect(plain.alert).toHaveText('Nothing changed — no configuration was saved.');
   await expect(plain.confirm).toHaveCount(0);

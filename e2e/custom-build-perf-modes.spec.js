@@ -160,9 +160,12 @@ test('desktop and mobile: calculated rank, imported values, manual entry', async
   await expect(dialog.getByRole('region', {name: 'Build summary'})).toHaveCount(0);
   await expect(dialog.getByRole('region', {name: 'Attribute calculator'})).toHaveCount(0);
   const imported = dialog.getByRole('region', {name: 'Imported performance'});
+  await expect(imported).toContainText('Imported performance (historical)');
   await expect(imported).toContainText('2,500');
-  await expect(imported).toContainText('Refresh via Import & Review');
+  await expect(imported).toContainText('Refresh / reconcile via Import & Review');
+  await expect(imported).toContainText('Historical import snapshot');
   await expect(imported).toContainText('independent of draft');
+  await expect(imported.getByRole('group', {name: 'Import configuration'})).toBeVisible();
   await capture(dialog, 'pr55-desktop-imported');
 
   await dialog.getByRole('radio', {name: 'Manual'}).click();

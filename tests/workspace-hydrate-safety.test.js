@@ -66,7 +66,7 @@ test('Import & Review CTA wiring reaches existing nav path', () => {
   const editor = fs.readFileSync(new URL('../src/ConfigurationEditor.jsx', import.meta.url), 'utf8');
   const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   const collection = fs.readFileSync(new URL('../src/CollectionPage.jsx', import.meta.url), 'utf8');
-  assert.match(editor, /Refresh via Import/);
+  assert.match(editor, /Refresh \/ reconcile via Import/);
   assert.match(editor, /onOpenImportReview/);
   assert.match(collection, /onOpenImportReview/);
   assert.match(main, /onOpenImportReview=\{\(\)=>\{nav\('Import & Review'\)\}\}/);
