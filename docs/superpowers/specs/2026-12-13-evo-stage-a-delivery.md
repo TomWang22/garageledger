@@ -3,6 +3,8 @@
 **Date:** 2026-12-13  
 **Base:** `eb707537f814dc260d6b6cf727bd2b3d1afe3d4f`  
 **Branch:** `feat/pr64-evo-reference-acquisition`  
+**PR:** https://github.com/TomWang22/garageledger/pull/64  
+**Head:** `4ed8ec095545a0ae5d531b305021171321ca204a`  
 **Status:** Stage A complete for review. **No personal enrichment apply. No Stage B evaluator.**
 
 ## Schema
