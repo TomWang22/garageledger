@@ -11,6 +11,7 @@ import {confirmCustomBuildWithPerformance} from '../src/performance-source.js';
 import {resolveCollectionStats} from '../src/collection-display.js';
 import {resolveGarageRank} from '../src/collection-rank.js';
 import {resolveCompareSide} from '../src/compare-modes.js';
+import {compareCardResolution, compareLayoutRow} from '../src/compare-resolution.js';
 import {draftRemainingCost} from '../src/custom-build-view.js';
 import {statRows} from '../src/stat-display.js';
 
@@ -184,4 +185,43 @@ test('PR58: missing one metric does not blank the whole card', () => {
   assert.ok(resolution.stats);
   assert.equal(resolution.stats.top_speed_mph != null, true);
   assert.equal(resolution.stats.nitro, null);
+});
+
+test('PR58: Compare card/layout honor estimate pref and keep Estimated provenance', () => {
+  const {state: seeded, carId, catalog} = seedState();
+  const state = saveEpics(seeded, carId, EPICS_2021);
+  const car = state.cars.find((item) => item.raw.carId === carId);
+
+  const withEstimates = compareCardResolution(car, catalog, 'calculated_vs_calculated', {
+    estimateEnabled: true,
+  });
+  assert.equal(withEstimates.stats.nitro, 56.41);
+  assert.equal(withEstimates.estimatedMetrics.nitro, true);
+
+  const withoutEstimates = compareCardResolution(car, catalog, 'calculated_vs_calculated', {
+    estimateEnabled: false,
+  });
+  assert.equal(withoutEstimates.stats.nitro, null);
+
+  const layout = compareLayoutRow(car, car, catalog, 'calculated_vs_calculated', {
+    estimateEnabled: true,
+  });
+  assert.equal(layout.cells.nitro.estimated, true);
+  assert.match(layout.deltaDisclosure || '', /estimated inputs/i);
+});
+
+test('PR58: Stock and Gold-max garage rank match reference sides (one effective rank)', () => {
+  const {state: seeded, carId, catalog} = seedState();
+  const state = saveEpics(seeded, carId, EPICS_2021);
+  const car = state.cars.find((item) => item.raw.carId === carId);
+
+  const stockStats = resolveCollectionStats(car, {mode: 'Stock', catalog});
+  const stockRank = resolveGarageRank(car, {catalog, displayMode: 'Stock'});
+  assert.equal(stockRank.rank, stockStats.stats.rank);
+  assert.equal(stockRank.source, 'stock_reference');
+
+  const goldStats = resolveCollectionStats(car, {mode: 'Gold-max', catalog});
+  const goldRank = resolveGarageRank(car, {catalog, displayMode: 'Gold-max'});
+  assert.equal(goldRank.rank, goldStats.stats.rank);
+  assert.equal(goldRank.source, 'gold_max_reference');
 });
