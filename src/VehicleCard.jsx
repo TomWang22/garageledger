@@ -7,6 +7,7 @@ import {
 } from './artwork-import.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
+import {collectionSourceIsUnverified} from './collection-source-taxonomy.js';
 import {evoRecordedInstalled} from './collection-evo.js';
 import {localAccountRequestInit} from './local-account.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -29,21 +30,10 @@ function configurationStatus(car) {
   }
 }
 
-/** Every candidate- and tracker-derived source is unverified; Verified and explicit Reference are not. */
-const UNVERIFIED_SOURCES = new Set([
-  'installed_calculation',
-  'reference_endpoint',
-  'reference_estimate',
-  'tracker',
-  'saved_build_calculated',
-  'saved_build_estimated',
-  'mixed',
-  'manual',
-]);
-
+/** Candidate / tracker / saved-build / manual sources are unverified; Verified is not. */
 function sourceStatus(resolution) {
   const provenance = typeof resolution?.provenance === 'string' ? resolution.provenance : '';
-  const unverified = UNVERIFIED_SOURCES.has(resolution?.source)
+  const unverified = collectionSourceIsUnverified(resolution?.source)
     || provenanceIncludes(resolution?.provenance, 'unverified');
   return {
     label: resolution?.label || 'Unavailable',
