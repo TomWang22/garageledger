@@ -3,7 +3,7 @@
 **Cumulative base (main after #65):** `a84a8ce96e3a8421e2dddf8cd6e6fc78e0d1a2ee`  
 **Branch:** `feat/pr66-evo-editor-resolver`  
 **PR:** https://github.com/TomWang22/garageledger/pull/66  
-**Head:** `69449ad8aea22070b045a34dfe463376fa3dc057`  
+**Head:** `ebf4ddcb3d4afe815d59ed43a6c7cdc9cef980ad`  
 **Status:** Stage C for review. **Stop before merge. No Stage D cross-workspace activation. No catalog publish. No enrichment apply.**
 
 ## Scope shipped
