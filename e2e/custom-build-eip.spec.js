@@ -198,7 +198,7 @@ async function expectPinnedFooter(dialog) {
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
   expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(cancel).toBeInViewport({ratio: 1});
-  await expect(footer.getByText(/confirmation:/i)).toBeInViewport({ratio: 1});
+  await expect(footer.getByRole('button', {name: 'Save configuration', exact: true})).toBeInViewport({ratio: 1});
   expect(await footer.boundingBox()).toEqual(initialFooter);
   const [bodyBounds, footerBounds] = await Promise.all([body.boundingBox(), footer.boundingBox()]);
   expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(footerBounds.y + 1);
@@ -286,8 +286,10 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.eip('handling')).toContainText('2 available · missing 1');
     await expect(ui.eipTotal).toHaveText('3★ owned · 2 / 4 known installed · 1 attribute(s) not recorded');
     await ui.openAdvanced();
+    await expect(dialog.getByText(/Configuration evidence:/i)).toBeVisible();
     await expect(dialog.getByLabel('Observed rank')).toHaveValue('2400');
     await ui.openCustomBuild();
+    await expect(dialog.locator('footer')).not.toContainText(/Confirmation:/i);
     await capture(dialog, '02-desktop-partial-eips');
   });
 
