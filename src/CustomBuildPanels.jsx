@@ -12,6 +12,7 @@ import {
 } from './custom-build-view.js';
 import {PERFORMANCE_MODES} from './performance-source.js';
 import {referenceRankReasonText} from './reference-rank.js';
+import {evoReasonLabel} from './evo-reasons.js';
 
 const ATTRIBUTES = Object.keys(STAT_KEY_BY_ATTRIBUTE);
 const OBSERVATION_BY_KEY = Object.fromEntries(OBSERVATION_FIELDS.map((field) => [field.key, field]));
@@ -558,6 +559,8 @@ export function SaveConfirmation({
   calculatorSummary = null,
   remaining = null,
   allowObservationAttestation = false,
+  /** Active EVO Tuned summary: {available, rank, baselineRank, reason}. Null when Standard is active. */
+  evoTuned = null,
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
@@ -609,7 +612,20 @@ export function SaveConfirmation({
         ) : null}
         {changes.changed ? null : <li>No configuration changes.</li>}
         {manualChanged ? <li>Manual performance: save user-entered values (no in-game confirmation required).</li> : null}
-        {performanceMode === 'calculated' && calculatorSummary?.rank != null ? (
+        {evoTuned?.available === true && evoTuned.rank != null ? (
+          <li>
+            EVO Tuned rank: {evoTuned.rank.toLocaleString('en-US')} (calculated, not verified in-game)
+            {evoTuned.baselineRank != null
+              ? ` · original gold-max ${evoTuned.baselineRank.toLocaleString('en-US')} (reference)`
+              : ''}
+          </li>
+        ) : null}
+        {evoTuned && evoTuned.available !== true ? (
+          <li>
+            EVO Tuned rank withheld: {evoReasonLabel(evoTuned.reason)}. Original gold-max is not substituted.
+          </li>
+        ) : null}
+        {!evoTuned && performanceMode === 'calculated' && calculatorSummary?.rank != null ? (
           <li>
             Calculated rank: {calculatorSummary.rank.toLocaleString('en-US')}
             {calculatorSummary.remainingCredits != null
