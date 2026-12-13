@@ -335,6 +335,11 @@ export function writeManualPerformance(state, carId, values) {
  * as raw.performance_source. Vehicles without a prior selection are not migrated
  * until this save path runs.
  */
+function sameManualPayload(stored, values) {
+  const current = readManualPerformance({raw: {manual_performance: stored}});
+  return STAT_KEYS.every((key) => (current[key] ?? null) === (values?.[key] ?? null));
+}
+
 export function confirmCustomBuildWithPerformance({
   state,
   carId,
@@ -344,8 +349,17 @@ export function confirmCustomBuildWithPerformance({
   manualValues,
   recordInGameConfirmation = false,
   persistPerformanceSource = true,
+  writeManualPerformanceIfUnchanged = true,
 }) {
-  const plan = savePersistencePlan(performanceMode, {recordInGameConfirmation});
+  const explicitMode = performanceMode === 'calculated'
+    || performanceMode === 'imported'
+    || performanceMode === 'manual'
+    ? performanceMode
+    : null;
+  if (persistPerformanceSource && explicitMode == null) {
+    throw new Error('Choose Calculated, Imported, or Manual before saving.');
+  }
+  const plan = savePersistencePlan(explicitMode ?? performanceMode, {recordInGameConfirmation});
   let next = state;
   if (plan.confirmMode === 'parts_and_stats') {
     next = confirmCustomBuild({
@@ -367,7 +381,7 @@ export function confirmCustomBuildWithPerformance({
     } catch (error) {
       // Manual-only / source-only saves: parts_only refuses unchanged parts.
       const allowEmpty = plan.writesManualPerformance
-        || (persistPerformanceSource && PERFORMANCE_MODES.includes(normalizePerformanceMode(performanceMode)));
+        || (persistPerformanceSource && explicitMode != null);
       if (!(allowEmpty && error?.message === 'No configuration changes to record')) {
         throw error;
       }
@@ -375,10 +389,14 @@ export function confirmCustomBuildWithPerformance({
     }
   }
   if (plan.writesManualPerformance) {
-    next = writeManualPerformance(next, carId, manualValues);
+    const car = findCar(next, carId);
+    const unchanged = sameManualPayload(car?.raw?.manual_performance, manualValues?.values ?? manualValues);
+    if (writeManualPerformanceIfUnchanged || !unchanged) {
+      next = writeManualPerformance(next, carId, manualValues);
+    }
   }
   if (persistPerformanceSource) {
-    next = writeExplicitPerformanceSource(next, carId, normalizePerformanceMode(performanceMode));
+    next = writeExplicitPerformanceSource(next, carId, explicitMode);
   }
   return next;
 }

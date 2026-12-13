@@ -402,8 +402,14 @@ export function ConfigurationEditor({
         manualValues: parsedManual,
         recordInGameConfirmation: attest,
         persistPerformanceSource: true,
+        // Source-only Manual saves must not restamp manual_performance revision for Auto.
+        writeManualPerformanceIfUnchanged: manualEdited || changes.changed || attest,
       });
-      const result = writeCandidateAfterSave(written, carId, {catalog, writeCandidate});
+      // Source-only preference saves must not invent a fresh Collection candidate.
+      const result = writeCandidateAfterSave(written, carId, {
+        catalog,
+        writeCandidate: writeCandidate && (changes.changed || attest),
+      });
       if (onCommit(result.state)) onClose?.();
     } catch (error) {
       setMessage(error.message);

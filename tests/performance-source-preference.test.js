@@ -127,3 +127,49 @@ test('switching saved selection requires a new Save; prior value remains until t
   assert.equal(readExplicitPerformanceSource(state.cars[0]), 'manual');
   assert.equal(state.cars[0].raw.manual_performance.rank, 3010);
 });
+
+test('source-only switch to Manual does not restamp empty or unchanged manual_performance', () => {
+  let state = carState();
+  state.cars[0].parts = seededParts;
+  state.cars[0].raw.upgStar = 5;
+  state.cars[0].raw.manual_performance = {
+    rank: 1111,
+    top_speed_mph: 111,
+    acceleration: null,
+    handling: null,
+    nitro: null,
+    source: 'user_entered',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    configuration_revision: 1,
+  };
+  const prior = structuredClone(state.cars[0].raw.manual_performance);
+  state = confirmCustomBuildWithPerformance({
+    state,
+    carId: 'kimera-evo37',
+    partsDraft: {parts: seededParts, profile: 5, ownedStars: 5},
+    observationDraft: null,
+    performanceMode: 'manual',
+    manualValues: parseManualPerformanceText({
+      rank: '1111', top_speed_mph: '111', acceleration: '', handling: '', nitro: '',
+    }),
+    persistPerformanceSource: true,
+    writeManualPerformanceIfUnchanged: false,
+  });
+  assert.equal(readExplicitPerformanceSource(state.cars[0]), 'manual');
+  assert.deepEqual(state.cars[0].raw.manual_performance, prior);
+});
+
+test('omitted or invalid performanceMode cannot persist as Calculated', () => {
+  let state = carState();
+  state.cars[0].parts = seededParts;
+  state.cars[0].raw.upgStar = 5;
+  assert.throws(() => confirmCustomBuildWithPerformance({
+    state,
+    carId: 'kimera-evo37',
+    partsDraft: {parts: seededParts, profile: 5, ownedStars: 5},
+    observationDraft: null,
+    performanceMode: null,
+    persistPerformanceSource: true,
+  }), /Choose Calculated, Imported, or Manual/);
+  assert.equal(readExplicitPerformanceSource(state.cars[0]), null);
+});
