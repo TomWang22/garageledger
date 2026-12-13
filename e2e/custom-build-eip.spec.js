@@ -293,7 +293,7 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.installedMax('top_speed')).toHaveText('1/1');
   });
 
-  await test.step('Option A confirmation summarizes changes; observations need an explicit fresh attestation', async () => {
+  await test.step('Ordinary confirmation summarizes changes without observation attestation (PR #58)', async () => {
     await ui.save.click();
     await expect(ui.confirm).toBeVisible();
     await expect(ui.save).toHaveCount(0);
@@ -303,15 +303,11 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.confirm).toContainText('Handling EIPs: unknown → 1/2');
     await expect(ui.confirm).not.toContainText('Acceleration EIPs');
     await expect(ui.confirm).toContainText(/\d+ regular upgrade fields changed/);
-    await expect(recordBox(ui)).toBeEnabled();
-    await expect(recordBox(ui)).not.toBeChecked();
-    await expect(ui.confirm).toContainText('These prefilled values were observed for the previous configuration.');
-    await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded.');
-    await recordBox(ui).check();
-    await expect(ui.confirm.getByRole('status')).toHaveText('Observations will be recorded as an operator draft (never verified).');
-    await recordBox(ui).uncheck();
+    await expect(recordBox(ui)).toHaveCount(0);
+    await expect(ui.confirm).toContainText('In-game observation attestation is not part of ordinary save');
+    await expect(ui.confirm).toContainText('Save to PostgreSQL separately');
     await expect(ui.confirm.getByRole('button', {name: 'Confirm save'})).toBeEnabled();
-    await capture(dialog, '04-desktop-option-a-confirmation');
+    await capture(dialog, '04-desktop-ordinary-confirmation');
     await ui.confirm.getByRole('button', {name: 'Back to editing'}).click();
     await expect(ui.confirm).toHaveCount(0);
     await expect(ui.save).toBeVisible();
@@ -472,7 +468,7 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       expect(await stored()).toBe(before);
     });
 
-    await test.step('Star up + EIPs + fresh observations saved in one confirmation', async () => {
+    await test.step('Star up + EIPs saved without ordinary observation attestation (PR #58)', async () => {
       const dialog = await openEditor(page, ASYM);
       const ui = editor(dialog);
       await ui.chip('Maxed without EIPs').click();
@@ -482,40 +478,31 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       await expect(ui.installedMax('top_speed')).toHaveText('2/2');
       await ui.eip('handling').getByRole('button', {name: 'Increase Handling EIPs'}).click();
       await expect(ui.installedMax('handling')).toHaveText('1/2');
-      await ui.observations.locator('summary').click();
-      await dialog.getByLabel('Observed rank').fill('2550');
-      await dialog.getByLabel('Observed top speed (mph)').fill('186.4');
       await ui.save.click();
       await expect(ui.confirm.locator('.cb-confirm-summary > li').first()).toHaveText('Owned stars: 3★ → 4★');
       await expect(ui.confirm).toContainText('Top speed EIPs: unknown → 2/2');
       await expect(ui.confirm).toContainText('Handling EIPs: unknown → 1/2');
-      await expect(ui.confirm).not.toContainText('These prefilled values were observed');
-      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded. Your edited observed values will not be saved.');
-      await recordBox(ui).check();
-      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will be recorded as an operator draft (never verified).');
-      await capture(dialog, '10-desktop-confirm-with-fresh-observations');
+      await expect(ui.confirm).toContainText('In-game observation attestation is not part of ordinary save');
+      await expect(ui.confirm).toContainText('Save to PostgreSQL separately');
+      await expect(recordBox(ui)).toHaveCount(0);
+      await capture(dialog, '10-desktop-confirm-without-observation-attestation');
       await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(vehicle(page, ASYM).getByRole('img', {name: '4 of 5 stars owned'})).toBeVisible();
     });
 
-    await test.step('Reopen shows the saved stars, EIPs and draft observation; parts-only save marks it stale', async () => {
+    await test.step('Reopen shows saved stars/EIPs; parts-only save stays attestation-free', async () => {
       const dialog = await openEditor(page, ASYM);
       const ui = editor(dialog);
       await expect(ui.stars).toHaveText('4★ / 5★');
       await expect(ui.installedMax('top_speed')).toHaveText('2/2');
       await expect(ui.installedMax('handling')).toHaveText('1/2');
       await expect(ui.installedMax('acceleration')).toHaveText('unknown/1');
-      await ui.observations.locator('summary').click();
-      await expect(ui.observations).toContainText('Observation source: Current observation (draft)');
-      await expect(dialog.getByLabel('Observed rank')).toHaveValue('2550');
-      await expect(dialog.getByLabel('Observed top speed (mph)')).toHaveValue('186.4');
       await dialog.getByLabel('Acceleration EIP count').fill('1');
       await ui.save.click();
       await expect(ui.confirm.locator('.cb-confirm-summary > li').first()).toHaveText('Owned stars: 4★ (unchanged)');
       await expect(ui.confirm).toContainText('Acceleration EIPs: unknown → 1/1');
-      await expect(ui.confirm).toContainText('These prefilled values were observed for the previous configuration.');
-      await expect(ui.confirm.getByRole('status')).toHaveText('Observations will not be recorded. Your saved observation will be kept but marked stale.');
+      await expect(recordBox(ui)).toHaveCount(0);
       await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     });
@@ -525,8 +512,6 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       const ui = editor(await openEditor(page, ASYM));
       await expect(ui.stars).toHaveText('4★ / 5★');
       await expect(ui.installedMax('acceleration')).toHaveText('1/1');
-      await ui.observations.locator('summary').click();
-      await expect(ui.observations).toContainText('Observation source: Current observation (stale)');
       await ui.cancel.click();
     });
 
@@ -547,8 +532,6 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       expect({ts: car.parts.top_speed.epic, acc: car.parts.acceleration.epic, han: car.parts.handling.epic, nit: car.parts.nitro.epic})
         .toEqual({ts: 2, acc: 1, han: 1, nit: null});
       expect(car.parts.top_speed.common).toBe(2);
-      expect(car.status).toBe('stale');
-      expect(car.current).toMatchObject({rank: 2550, top_speed_mph: 186.4, freshnessConfirmed: true});
       expect(car.raw.manualRank).toBe(2400);
       for (const id of [KIMERA, 'plain']) {
         const saved = state.cars.find((item) => item.raw.carId === id);

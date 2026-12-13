@@ -255,6 +255,8 @@ export function writeManualPerformance(state, carId, values) {
     nitro: finiteOrNull(parsed.values.nitro),
     source: 'user_entered',
     updated_at: new Date().toISOString(),
+    // Auto only prefers manual when it matches the saved configuration revision.
+    configuration_revision: target.revision,
   };
   replaceOwnershipRaw(target, {
     ...target.raw,

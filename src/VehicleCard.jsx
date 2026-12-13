@@ -30,7 +30,16 @@ function configurationStatus(car) {
 }
 
 /** Every candidate- and tracker-derived source is unverified; Verified and explicit Reference are not. */
-const UNVERIFIED_SOURCES = new Set(['installed_calculation', 'reference_endpoint', 'reference_estimate', 'tracker']);
+const UNVERIFIED_SOURCES = new Set([
+  'installed_calculation',
+  'reference_endpoint',
+  'reference_estimate',
+  'tracker',
+  'saved_build_calculated',
+  'saved_build_estimated',
+  'mixed',
+  'manual',
+]);
 
 function sourceStatus(resolution) {
   const provenance = typeof resolution?.provenance === 'string' ? resolution.provenance : '';

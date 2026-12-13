@@ -19,6 +19,7 @@ import {
   garageHasAsecAlignedCandidates,
   shouldOfferAsecRecovery,
 } from './catalog-policy-pref.js';
+import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {ConfigurationEditor} from './ConfigurationEditor.jsx';
 import {CollectionFilters} from './CollectionFilters.jsx';
 import {CollectionTable} from './CollectionTable.jsx';
@@ -82,6 +83,7 @@ export function CollectionPage({
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const [mode, setMode] = useState(() => readCollectionMode(prefStorage));
+  const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const [sortPreference, setSortPreference] = useState(() => readCollectionSortPreference(prefStorage));
   const [view, setView] = useState('comfortable');
   const [evoOnly, setEvoOnly] = useState(false);
@@ -138,8 +140,16 @@ export function CollectionPage({
     [cars, evoOnly],
   );
   const rows = useMemo(
-    () => sortCollectionCars(evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies),
-    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies],
+    () => sortCollectionCars(
+      evoFilteredCars,
+      mode,
+      catalog,
+      sortKey,
+      direction,
+      groupingApplies,
+      {estimateEnabled},
+    ),
+    [evoFilteredCars, mode, catalog, sortKey, direction, groupingApplies, estimateEnabled],
   );
   const selectedIds = new Set(selection);
   const visibleIds = new Set(evoFilteredCars.map(car => car.raw.carId));
@@ -291,7 +301,7 @@ export function CollectionPage({
                 onCommit={onCommit} />
             </div>
             <p className="muted">Catalog policy is saved for this workspace in this browser. A new browser starts with Strict merged.</p>
-            {sortKey === 'garage_rank' && <p className="muted">Garage rank uses Verified, then Imported, then installed calculation or exact reference, then an estimate. Missing ranks stay last within each class.</p>}
+            {sortKey === 'garage_rank' && <p className="muted">Garage rank follows the active Collection mode: Verified when present, then config-compatible Manual, then saved-build / installed calculation, then compatible historical import. Stock and Gold-max use reference ranks only. Missing ranks stay last within each class.</p>}
             {offerRecovery && (
               <div className="collection-recovery" data-policy-recovery="asec">
                 <span>No saved policy. Show ASEC-stamped candidates?</span>
