@@ -2,6 +2,8 @@
 
 **Base (cumulative after #64):** `1c8edb071eedfd3785f066e140295c4dc0b75dba`  
 **Branch:** `feat/pr65-evo-config-evaluator`  
+**PR:** https://github.com/TomWang22/garageledger/pull/65  
+**Head:** `b7f910137aa09b851703d22ca9fb4a5add7a17c6`  
 **Status:** Stage B complete for review. **No editor/Collection EVO output. No personal enrichment apply. No merge yet.**
 
 ## Personal configuration schema
