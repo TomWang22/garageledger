@@ -183,13 +183,25 @@ test('per-vehicle A9-only policy remains gated; catalogs retained', () => {
   assert.equal(policy.status, 'gated');
   assert.equal(policy.a9_catalog_retained, true);
   assert.equal(policy.allow_reference_selection, false);
-  const created = createEvoReferenceSelection({
-    carId: 'mclaren-p1',
+  for (const args of [
+    {carId: 'mclaren-p1', provider: 'a9garage', mode: 'a9_only'},
+    {carId: 'mclaren-p1', provider: 'asec', mode: 'merged_strict'},
+    {carId: 'porsche-911-carrera-rs-3-8', provider: 'a9garage', mode: 'merged_strict'},
+  ]) {
+    const created = createEvoReferenceSelection(args);
+    assert.equal(created.ok, false, JSON.stringify(args));
+    assert.equal(created.reason, 'a9_only_vehicle_policy_gated');
+  }
+  const p1 = normalizeA9EvoDocument(shelbyRawDoc(), {displayName: 'McLaren P1'});
+  const row = buildEvoReferenceDocument({a9Vehicles: [p1], acquiredAt: 't0'}).vehicles[0];
+  const resolved = resolveSelectedEvoReference(row, {
     provider: 'a9garage',
-    mode: 'a9_only',
+    mode: 'merged_strict',
+    car_id: 'mclaren-p1',
   });
-  assert.equal(created.ok, false);
-  assert.equal(created.reason, 'a9_only_vehicle_policy_gated');
+  assert.equal(resolved.status, 'a9_only_vehicle_policy_gated');
+  assert.equal(resolved.bundle, null);
+  assert.ok(resolved.retained_a9_catalog);
 });
 
 test('explicit asec_only selection works for dual-source primary-aligned cars without merging', () => {

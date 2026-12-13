@@ -664,7 +664,8 @@ export function createEvoReferenceSelection({
     }
   }
   const a9Policy = getA9OnlyReferencePolicy(carId);
-  if (provider === 'a9garage' && a9Policy && a9Policy.allow_reference_selection !== true) {
+  // Per-vehicle gate applies to every selection mode/provider until operator enables it.
+  if (a9Policy && a9Policy.allow_reference_selection !== true) {
     return {
       ok: false,
       reason: 'a9_only_vehicle_policy_gated',
@@ -699,6 +700,18 @@ export function resolveSelectedEvoReference(vehicleRow, selection) {
   if (!selection?.provider) {
     return {status: 'missing_selection', bundle: null, compatibility: vehicleRow?.compatibility ?? null};
   }
+  const carId = vehicleRow?.car_id ?? selection.car_id;
+  const a9Policy = getA9OnlyReferencePolicy(carId);
+  if (a9Policy && a9Policy.allow_reference_selection !== true) {
+    return {
+      status: 'a9_only_vehicle_policy_gated',
+      bundle: null,
+      retained_a9_catalog: vehicleRow?.bundles?.a9garage ?? null,
+      policy: a9Policy,
+      compatibility: vehicleRow?.compatibility ?? null,
+      note: 'A9 catalog retained for investigation; selection not enabled for any mode',
+    };
+  }
   const mode = selection.mode === 'merged_strict' ? 'merged_strict'
     : selection.provider === 'asec' ? 'asec_only'
       : 'a9_only';
@@ -712,9 +725,13 @@ export function resolveSelectedEvoReference(vehicleRow, selection) {
         note: 'merged_strict not silently overridden; choose asec_only or a9_only explicitly',
       };
     }
-    if (selection.provider && resolved.bundle?.provider !== selection.provider
-      && resolved.bundle?.provider !== 'asec') {
-      // identical path uses ASEC encoding; accept when selection asked asec
+    if (selection.provider && resolved.bundle?.provider !== selection.provider) {
+      return {
+        status: 'provider_mismatch',
+        bundle: null,
+        compatibility: vehicleRow?.compatibility ?? null,
+        note: 'merged_strict resolved encoding does not match requested provider; do not auto-switch',
+      };
     }
     return {
       status: 'ok',
@@ -736,16 +753,6 @@ export function resolveSelectedEvoReference(vehicleRow, selection) {
       status: 'provider_mismatch',
       bundle: null,
       compatibility: vehicleRow?.compatibility ?? null,
-    };
-  }
-  const a9Policy = getA9OnlyReferencePolicy(vehicleRow?.car_id ?? selection.car_id);
-  if (selection.provider === 'a9garage' && a9Policy && a9Policy.allow_reference_selection !== true) {
-    return {
-      status: 'a9_only_vehicle_policy_gated',
-      bundle: resolved.bundle,
-      policy: a9Policy,
-      compatibility: vehicleRow?.compatibility ?? null,
-      note: 'A9 catalog retained for investigation; selection not enabled',
     };
   }
   return {
