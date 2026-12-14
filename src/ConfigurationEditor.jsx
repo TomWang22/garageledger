@@ -1422,6 +1422,7 @@ export function ConfigurationEditor({
                   ? 'config-ok'
                   : 'muted'
             }
+            data-footer-tone={footerMessage.tone}
           >
             {footerMessage.text}
           </p>
