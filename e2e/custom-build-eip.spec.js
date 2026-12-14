@@ -233,7 +233,11 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(primary).not.toContainText(/reference profile/i);
     await expect(dialog.locator('footer')).not.toContainText(/candidate/i);
     await expect(dialog.getByLabel('Selected reference profile')).toHaveCount(0);
-    await expect(dialog.locator('footer').getByRole('button')).toHaveText(['Cancel', 'Apply to working garage']);
+    await expect(dialog.locator('footer').getByRole('button')).toHaveText([
+      'Cancel',
+      'Apply to working garage',
+      'Save changes',
+    ]);
   });
 
   await test.step('Owned stars, status chips with gates, and unknown / N/A EIP rows', async () => {
