@@ -5,6 +5,7 @@
 import {empty, ingest, metrics} from '../src/model.js';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {fingerprintWorkspaceReferences, mergePreservedReferences, WorkspaceReferenceError} from '../src/workspace-reference-fingerprint.js';
 
 export const STORE_MODES = ['jsonb', 'dual', 'normalized'];
 export const METRICS = metrics.map(([k]) => k);
@@ -788,11 +789,58 @@ export async function deletePersonalData(client, ownerKey) {
   return {deletedOwner: ownerKey};
 }
 
-export async function savePersonalState(pool, ownerKey, revision, state, mode = resolveStoreMode()) {
+export async function savePersonalState(pool, ownerKey, revision, state, mode = resolveStoreMode(), options = {}) {
   const client = await pool.connect();
+  const profile = options.profile === true ? {} : null;
+  const mark = (key, started) => {
+    if (profile) profile[key] = Math.round(performance.now() - started);
+  };
   try {
     await client.query('BEGIN');
     await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
+    let persisted = state;
+    const tResolve = performance.now();
+    if (options.omitUnchangedReferences === true) {
+      const {rows: locked} = await client.query(
+        `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1 FOR UPDATE`,
+        [ownerKey],
+      );
+      const current = locked[0];
+      if (!current) {
+        throw new WorkspaceReferenceError(
+          'FULL_SAVE_REQUIRED',
+          'Server cannot retain catalog references; send a full snapshot',
+          409,
+        );
+      }
+      if (String(current.revision) !== String(revision)) {
+        const err = new Error('Revision conflict; reload before saving');
+        err.code = 'REVISION_CONFLICT';
+        err.current = current.revision;
+        throw err;
+      }
+      persisted = await mergePreservedReferences(state, current.state, options.referenceFingerprint);
+      try {
+        ingest(empty(), persisted);
+      } catch (e) {
+        const err = new Error(e.message);
+        err.code = 'INVALID_SNAPSHOT';
+        err.status = 400;
+        throw err;
+      }
+      if (persisted.catalog == null || typeof persisted.catalog !== 'object' || Array.isArray(persisted.catalog)) {
+        throw new WorkspaceReferenceError(
+          'FULL_SAVE_REQUIRED',
+          'Server cannot retain catalog references; send a full snapshot',
+          409,
+        );
+      }
+    }
+    mark('resolve_ms', tResolve);
+    const tFingerprint = performance.now();
+    const referenceFingerprint = await fingerprintWorkspaceReferences(persisted);
+    mark('fingerprint_ms', tFingerprint);
+    const tDb = performance.now();
     const {rows} = await client.query(
       `INSERT INTO workspaces(id,revision,state)
        SELECT $3,1,$2::jsonb
@@ -803,7 +851,7 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
          updated_at = now()
        WHERE workspaces.revision = $1::bigint
        RETURNING revision::text`,
-      [revision, JSON.stringify(state), ownerKey],
+      [revision, JSON.stringify(persisted), ownerKey],
     );
     if (!rows.length) {
       await client.query('ROLLBACK');
@@ -814,10 +862,11 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
     const nextRev = rows[0].revision;
     let normalized = null;
     if (mode === 'dual' || mode === 'normalized') {
-      normalized = await upsertNormalizedGarage(client, ownerKey, state, Number(nextRev));
+      normalized = await upsertNormalizedGarage(client, ownerKey, persisted, Number(nextRev));
     }
     await client.query('COMMIT');
-    return {revision: nextRev, normalized, store: mode};
+    mark('db_ms', tDb);
+    return {revision: nextRev, normalized, store: mode, referenceFingerprint, profile};
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch { /* ignore */ }
     throw e;

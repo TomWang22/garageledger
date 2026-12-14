@@ -7,6 +7,13 @@ import {apiPathForWorkspace} from './workspace-slot.js';
 
 /** @typedef {'loading'|'ready'|'empty'|'error'} GarageStatus */
 
+/** Last server-acknowledged catalog fingerprint, or null when the server did not send one. */
+export function readReferenceFingerprint(payload) {
+  return typeof payload?.reference_fingerprint === 'string' && payload.reference_fingerprint
+    ? payload.reference_fingerprint
+    : null;
+}
+
 function readCachedState(storageKey) {
   try {
     const raw = localStorage.getItem(storageKey);
@@ -34,6 +41,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   const [db, setDb] = useState({
     dbRevision: null,
     savedGen: null,
+    referenceFingerprint: null,
     loading: true,
   });
   const [busy, setBusy] = useState(false);
@@ -80,7 +88,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       const d = JSON.parse(bodyText);
       if (epoch.current !== started) return;
       if (!d.state) {
-        setDb({dbRevision: null, savedGen: null, noServerCopy: true, loading: false});
+        setDb({dbRevision: null, savedGen: null, referenceFingerprint: readReferenceFingerprint(d), noServerCopy: true, loading: false});
         savedGenRef.current = null;
         // Prefer the in-memory working copy over LS-only flags. Over-budget
         // hydrates leave cars in memory with hasUsableCache=false; never wipe them.
@@ -106,7 +114,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       // Always fetch PG, but never clobber unsaved browser work or a cold LS
       // working copy that still differs from the server revision.
       if (localDiffers && (dirtyLocal || lsHit)) {
-        setDb({dbRevision: d.revision ?? null, savedGen: null, loading: false});
+        setDb({dbRevision: d.revision ?? null, savedGen: null, referenceFingerprint: readReferenceFingerprint(d), loading: false});
         savedGenRef.current = null;
         setGarageError(null);
         setGarageStatus(localSnapshot.cars?.length ? 'ready' : 'empty');
@@ -131,7 +139,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       setState(validated);
       setGeneration(0);
       savedGenRef.current = 0;
-      setDb({dbRevision: d.revision ?? null, savedGen: 0, loading: false});
+      setDb({dbRevision: d.revision ?? null, savedGen: 0, referenceFingerprint: readReferenceFingerprint(d), loading: false});
       setGarageError(null);
       setGarageStatus(validated.cars.length > 0 ? 'ready' : 'empty');
       const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
@@ -229,7 +237,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }
 
   /** Mark the current browser editGeneration as matching a successful PostgreSQL PUT. */
-  function acknowledgePostgresSave(revision) {
+  function acknowledgePostgresSave(revision, meta = {}) {
     const gen = latest.current.editGeneration;
     savedGenRef.current = gen;
     setDb((current) => ({
@@ -239,6 +247,9 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       saveError: null,
       noServerCopy: false,
       dbRevision: revision ?? current.dbRevision,
+      referenceFingerprint: Object.prototype.hasOwnProperty.call(meta, 'referenceFingerprint')
+        ? meta.referenceFingerprint
+        : current.referenceFingerprint,
       savedGen: gen,
     }));
   }
@@ -258,6 +269,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted, acknowledgePostgresSave},
     /** Last acknowledged PostgreSQL revision (null when unknown / no server copy). */
     dbRevision: db.dbRevision ?? null,
+    /** Catalog fingerprint last returned by GET or a successful PUT. */
+    referenceFingerprint: db.referenceFingerprint ?? null,
     /** True when browser editGeneration differs from last successful PostgreSQL save. */
     workspaceDirty,
     garageStatus,
