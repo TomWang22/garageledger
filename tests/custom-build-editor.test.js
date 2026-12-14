@@ -244,7 +244,7 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
   assert.equal(primary.querySelector('[aria-label="Performance observations"]') == null, true, 'observations live in Advanced only');
   assert.doesNotMatch(primary.textContent, /candidate/i);
   assert.doesNotMatch(primary.textContent, /reference profile/i);
-  assert.equal(ui.byLabel('Selected reference profile'), null, 'reference profile lives in Advanced only');
+  assert.equal(ui.byLabel('Selected reference profile') == null, true, 'reference profile lives in Advanced only');
 
   const footer = ui.find('footer');
   assert.doesNotMatch(footer.textContent, /candidate/i);
@@ -262,9 +262,9 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
   assert.ok(advanced.querySelector('[aria-label="Calculated candidate (supported only)"]'));
   assert.ok(ui.byLabel('Top speed stage'), 'existing 4x4 grid is preserved');
   assert.ok(ui.byLabel('Top speed epic'));
-  assert.equal(ui.byLabel('Nitro epic'), null, 'zero-slot cells stay N/A');
+  assert.equal(ui.byLabel('Nitro epic') == null, true, 'zero-slot cells stay N/A');
   ui.click('Custom Build');
-  assert.equal(ui.find('.cb-advanced'), null);
+  assert.equal(ui.find('.cb-advanced') == null, true);
 });
 
 test('first-open chooser stays unset until Save; Cancel does not migrate to Calculated', (t) => {
@@ -353,11 +353,11 @@ test('reducing owned stars keeps parts, lists conflicts, and blocks save until r
   ui.click('Custom Build');
   ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Resolve the 3★ conflicts/);
-  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(ui.find('.cb-confirm') == null, true);
   assert.equal(commits.length, 0);
 
   ui.click('Fit parts to 3★ caps');
-  assert.equal(ui.find('.cb-conflicts'), null);
+  assert.equal(ui.find('.cb-conflicts') == null, true);
   ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Top speed stage').value, '3');
   assert.equal(ui.byLabel('Selected reference profile').value, '3');
@@ -388,7 +388,7 @@ test('EIP rows show installed/max, ± steppers, missing, and N/A for zero slots'
   assert.equal(installedMax(ui, 'acceleration'), 'N/A');
   assert.match(acceleration.textContent, /N\/A · no EIP slots/);
   assert.equal(ui.button('Increase Acceleration EIPs'), undefined);
-  assert.equal(acceleration.querySelector('[aria-label="Acceleration EIP count"]'), null);
+  assert.equal(acceleration.querySelector('[aria-label="Acceleration EIP count"]') == null, true);
 });
 
 test('attribute calculator shows configured/target cells; estimates default ON', (t) => {
@@ -469,7 +469,7 @@ test('Apply to working garage with no changes does not mutate or open a confirma
   });
   ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
-  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(ui.find('.cb-confirm') == null, true);
   assert.equal(commits.length, 0);
   assert.deepEqual(ui.state, ui.before);
 });
@@ -556,7 +556,7 @@ test('acceptance: change source then revert disables Save (Nothing changed)', (t
   ui.chooseSource('calculated');
   ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
-  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(ui.find('.cb-confirm') == null, true);
   assert.equal(commits.length, 0);
 });
 
@@ -680,10 +680,11 @@ test('Back and Cancel from the confirmation are mutation-free; editing closes it
   ui.status('Maxed with custom EIPs');
   ui.click('Apply to working garage');
   ui.click('Back to editing');
-  assert.equal(ui.find('.cb-confirm'), null);
+  assert.equal(ui.find('.cb-confirm') == null, true);
   ui.click('Apply to working garage');
-  ui.type('Top speed EIP count', '0');
-  assert.equal(ui.find('.cb-confirm'), null, 'draft edits invalidate an open confirmation');
+  // Maxed-with-custom-EIP init already zeros unrecorded slots; change to 1 so the draft edits.
+  ui.type('Top speed EIP count', '1');
+  assert.equal(ui.find('.cb-confirm') == null, true, 'draft edits invalidate an open confirmation');
   ui.click('Apply to working garage');
   ui.click('Cancel');
   assert.equal(commits.length, 0);
