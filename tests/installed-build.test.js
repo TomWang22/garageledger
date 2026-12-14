@@ -252,18 +252,26 @@ test('Devel-style: 5★ owned / 6★ max, complete regulars, missing EIPs stay c
     maxStars: 6,
     profiles: {5: profile(5, {epic: 2})},
   }));
-  // Regulars match the 5★ package; epics below package → regulars_complete_custom_eip
-  // unless packageMatchesEndpoint accepts no_eip. Prefer custom when epics incomplete.
-  assert.ok(
-    resolved.kind === 'regulars_complete_custom_eip'
-      || resolved.kind === 'package_fill',
-    `unexpected kind ${resolved.kind}`,
-  );
-  if (resolved.kind === 'regulars_complete_custom_eip') {
-    assert.equal(resolved.installedProfileForCalc, 'custom');
-  }
+  // Must not promote to package_fill at 6★ via coincidental no_eip match above owned.
+  assert.equal(resolved.kind, 'regulars_complete_custom_eip');
+  assert.equal(resolved.installedProfileForCalc, 'custom');
   assert.equal(resolved.owned, 5);
   assert.notEqual(resolved.targets.currentOwnedStarFull, resolved.targets.ultimateMax);
+});
+
+test('package_fill never resolves above owned stars even if max no_eip matches parts', () => {
+  const parts = fill(5, 0);
+  const ref = reference({maxStars: 6, profiles: {5: profile(5, {epic: 2}), 6: profile(6, {epic: 0})}});
+  // Publish no_eip at max so epicsMatchPackage could otherwise claim n=6.
+  ref.no_eip_stats = ref.raw.star_profiles[6].stats;
+  ref.raw.no_eip_stats = ref.no_eip_stats;
+  const resolved = resolveInstalledBuild(car({star: 5, upgStar: null, parts}), ref);
+  assert.notEqual(resolved.installedProfileForCalc, 6);
+  assert.ok(
+    resolved.kind === 'regulars_complete_custom_eip' || resolved.kind === 'arbitrary_custom'
+      || (resolved.kind === 'package_fill' && resolved.installedProfileForCalc <= 5),
+    `unexpected ${resolved.kind}@${resolved.installedProfileForCalc}`,
+  );
 });
 
 test('lower installed regular package must not use owned-star full as calc profile', () => {
