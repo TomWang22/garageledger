@@ -285,6 +285,14 @@ export function resolveSavedBuild(car, catalog = {}, {
         parts: remaining.parts ? Object.freeze({...remaining.parts}) : null,
       })
       : null,
+    // Slice C/D: Collection bars reuse the same installed-build targets (no parallel calc).
+    installedBuild: Object.freeze({
+      kind: installedBuild.kind,
+      owned: installedBuild.owned,
+      packageProfile: installedBuild.packageProfile,
+      installedProfileForCalc: installedBuild.installedProfileForCalc,
+      targets: installedBuild.targets,
+    }),
     fingerprints: Object.freeze({
       configuration: configurationFingerprint(car),
       catalog: catalogFingerprint(reference),

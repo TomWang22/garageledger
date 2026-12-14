@@ -183,7 +183,8 @@ test('disposable: Cancel / Apply WC / Save changes durable / reload', async ({pa
       await page.evaluate(() => localStorage.clear());
       await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
       await expect(card(page, KIMERA).locator('[data-stat="rank"] b')).toHaveText('3,100');
-      await expect(card(page, KIMERA).locator('[data-stat="rank"]')).toContainText(/Manual/i);
+      // Slice D may consolidate shared Manual provenance above the metric rows.
+      await expect(card(page, KIMERA)).toContainText(/Manual/i);
     });
   } finally {
     await vite?.close().catch(() => {});
