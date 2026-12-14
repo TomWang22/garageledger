@@ -24,6 +24,41 @@ function costRows(reference) {
   return Array.isArray(rows) ? rows : null;
 }
 
+function upgradeCostAlternatives(reference) {
+  const lists = [reference?.raw?.conflicts, reference?.conflicts];
+  const conflicts = lists.flatMap((list) => (Array.isArray(list) ? list : []));
+  const hit = conflicts.find((entry) => entry?.path === 'upgrade_costs');
+  if (!hit || !Array.isArray(hit.alternatives)) return [];
+  return hit.alternatives.filter((alt) => Array.isArray(alt?.value) && alt.value.length > 0);
+}
+
+function epicSignature(rows) {
+  const unique = uniqueSlots(rows.filter((row) => row?.kind === 'epic'));
+  if (!unique.ok) return null;
+  return JSON.stringify(unique.rows
+    .map((row) => `${row.metric}|${row.slot}|${row.required_stars}|${row.credits}`)
+    .sort());
+}
+
+/**
+ * Epic price rows that are safe to quote.
+ * A complete merged schedule wins. Otherwise every conflicting provider schedule
+ * must publish the same epic slots and credits. Regular-credit conflicts do not
+ * erase an agreeing epic price. Disagreeing epic prices return no rows.
+ */
+function agreedEpicRows(reference) {
+  const rows = costRows(reference);
+  if (costsCompleteFlag(reference) && Array.isArray(rows) && rows.length) {
+    return rows.filter((row) => row?.kind === 'epic');
+  }
+  const alternatives = upgradeCostAlternatives(reference);
+  if (alternatives.length < 2) return [];
+  const signatures = alternatives.map((alt) => epicSignature(alt.value));
+  if (signatures.some((signature) => signature == null)) return [];
+  if (new Set(signatures).size !== 1) return [];
+  return alternatives[0].value.filter((row) => row?.kind === 'epic');
+}
+
 function costsCompleteFlag(reference) {
   return reference?.raw?.upgrade_costs_complete === true
     || reference?.upgrade_costs_complete === true;
@@ -189,11 +224,10 @@ export function customBuildEipRemaining(parts, reference, options = {}) {
     missing += cap - installed;
   }
 
-  const rows = costRows(reference);
-  const epicRows = Array.isArray(rows) ? rows.filter((row) => row?.kind === 'epic') : [];
+  const epicRows = agreedEpicRows(reference);
   let credits = null;
   let creditsKnown = false;
-  if (costsCompleteFlag(reference) && epicRows.length) {
+  if (epicRows.length) {
     const unique = uniqueSlots(epicRows);
     if (unique.ok) {
       // Every applicable slot 1..cap must have a priced epic row at/before the target star.
@@ -267,10 +301,9 @@ export function attributeEpicRemainingCredits(parts, reference, attribute, optio
   const installed = installedCount(parts, attribute, 'epic');
   if (installed == null || installed > cap) return null;
   if (cap === 0 || installed === cap) return 0;
-  if (!costsCompleteFlag(reference)) return null;
-  const rows = costRows(reference);
-  if (!rows?.length) return null;
-  const unique = uniqueSlots(rows.filter((row) => row?.kind === 'epic' && row?.metric === attribute));
+  const rows = agreedEpicRows(reference).filter((row) => row?.metric === attribute);
+  if (!rows.length) return null;
+  const unique = uniqueSlots(rows);
   if (!unique.ok) return null;
   const priced = new Map();
   for (const row of unique.rows) {

@@ -6,7 +6,7 @@
  * Never infer parts from historical rank; never silently migrate upgStar.
  */
 import {COMPLETENESS, packageMatchesEndpoint, partsCompleteness} from './configuration-evidence.js';
-import {partsThroughProfile} from './schedule-parts.js';
+import {compatiblePackageParts} from './schedule-parts.js';
 import {isStockPartsConfirmedZero} from './stock-config.js';
 
 const STAT_KEYS = ['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'];
@@ -37,7 +37,7 @@ function partsAbsentOrUnknown(parts) {
 
 function regularsMatchPackage(parts, reference, packageStars) {
   if (!Number.isInteger(packageStars) || packageStars < 1) return false;
-  const expected = partsThroughProfile(reference, packageStars, 'none_installed');
+  const expected = compatiblePackageParts(reference, packageStars, 'none_installed')?.parts ?? null;
   if (!expected) return false;
   return PART_METRICS.every((metric) => REGULAR_KINDS.every(
     (kind) => parts?.[metric]?.[kind] === expected[metric]?.[kind],
