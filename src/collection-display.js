@@ -14,13 +14,18 @@
  * compatibleQuickCandidate for the legacy candidate path.
  */
 import {actual, metrics} from './model.js';
-import {preview} from './quick-config.js';
 import {candidateFields} from './display-capture.js';
 import {EVIDENCE_CLASSES, classifyCandidateEvidence, evidenceLabel, COMPLETENESS} from './configuration-evidence.js';
 import {evoActiveOnCar, resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
 import {readManualPerformance} from './performance-source.js';
 import {EVO_PRODUCT_GATE} from './evo-product-gate.js';
 import {evoReasonLabel} from './evo-reasons.js';
+import {
+  endpointDisagreementDisclosure,
+  providerSelectionDisclosure,
+  readGoldMaxReferenceMetrics,
+  readPublishedEndpointMetrics,
+} from './published-endpoint-metrics.js';
 
 export const COLLECTION_DISPLAY_MODES = ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max'];
 export const COLLECTION_MODE_PREF_KEY = 'garageledger.ui.collectionMode.v1';
@@ -107,22 +112,39 @@ export function verifiedObservationSide(car) {
   };
 }
 
+function publishedFieldStatus(stats) {
+  return Object.fromEntries(metrics.map(([key]) => [key, typeof stats?.[key] === 'number' ? 'resolved' : 'unknown']));
+}
+
 export function referenceSide(car, catalog, kind) {
   const ref = catalog?.[car.raw.carId];
+  const selectedProvider = car?.raw?.compatible_endpoint_provider ?? null;
   if (kind === 'stock') {
     if (!ref) return {stats: null, basis: 'missing_reference', complete: false};
-    const result = preview(car, ref, 0, {});
-    const complete = metrics.every(([key]) => typeof result.stats?.[key] === 'number');
-    return {stats: result.stats, basis: 'stock_reference', complete, fieldStatus: result.fieldStatus};
+    const read = readPublishedEndpointMetrics(ref, {endpoint: 'stock', selectedProvider});
+    const complete = metrics.every(([key]) => typeof read.stats?.[key] === 'number');
+    return {
+      stats: read.stats,
+      basis: 'stock_reference',
+      complete,
+      fieldStatus: publishedFieldStatus(read.stats),
+      providerSelection: read.providerSelection,
+      endpointDisagreement: read.endpointDisagreement,
+    };
   }
   if (kind === 'gold_max') {
-    const max = ref?.max_stars ?? car.maxStars;
-    if (!ref || !Number.isInteger(max)) {
-      return {stats: null, basis: 'missing_gold_max_reference', complete: false};
-    }
-    const result = preview(car, ref, max, {});
-    const complete = metrics.every(([key]) => typeof result.stats?.[key] === 'number');
-    return {stats: result.stats, basis: 'gold_max_reference', complete, fieldStatus: result.fieldStatus};
+    if (!ref) return {stats: null, basis: 'missing_gold_max_reference', complete: false};
+    const read = readGoldMaxReferenceMetrics(ref, {selectedProvider});
+    if (!read.ok) return {stats: null, basis: 'missing_gold_max_reference', complete: false};
+    const complete = metrics.every(([key]) => typeof read.stats?.[key] === 'number');
+    return {
+      stats: read.stats,
+      basis: 'gold_max_reference',
+      complete,
+      fieldStatus: publishedFieldStatus(read.stats),
+      providerSelection: read.providerSelection,
+      endpointDisagreement: read.endpointDisagreement,
+    };
   }
   const unknown = kind;
   throw new Error('Unknown reference kind: ' + unknown);
@@ -289,12 +311,18 @@ function fromReference(car, catalog, kind) {
   const side = referenceSide(car, catalog, kind);
   if (!side.stats || STAT_KEYS.every((key) => side.stats[key] == null)) return null;
   const stats = pickStats(side.stats);
+  const endpointNote = [
+    providerSelectionDisclosure(side.providerSelection),
+    endpointDisagreementDisclosure(side.endpointDisagreement),
+  ].filter(Boolean).join(' ');
   return pack(car, {
     source: kind === 'stock' ? 'reference_stock' : 'reference_gold_max',
     stats,
     label: 'Reference',
     provenance: side.basis,
     incomplete: isIncomplete(stats),
+    providerSelection: side.providerSelection ?? null,
+    disclosure: endpointNote || null,
   });
 }
 
@@ -405,7 +433,10 @@ function fromSavedBuild(car, catalog, {explicit = false, ...options} = {}) {
     savedBuild: saved,
     metricBases,
     estimatedMetrics,
-    disclosure: null,
+    providerSelection: saved.providerSelection ?? null,
+    disclosure: providerSelectionDisclosure(saved.providerSelection)
+      || endpointDisagreementDisclosure(saved.endpointDisagreement)
+      || null,
   });
 }
 

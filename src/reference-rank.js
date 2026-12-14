@@ -10,6 +10,7 @@
  */
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 import {compatiblePackageParts} from './schedule-parts.js';
+import {configuredPublishedRank, readGoldMaxReferenceMetrics} from './published-endpoint-metrics.js';
 import {STOCK_PART_METRICS} from './stock-config.js';
 
 export const REFERENCE_RANK_ATTRIBUTES = Object.freeze([...STOCK_PART_METRICS]);
@@ -49,6 +50,8 @@ export function referenceRankReasonText(reason) {
     case 'invalid_import_prerequisites': return 'Imports exceed unlocks for the recorded stage (A9Garage prerequisite)';
     case 'baseline_unavailable': return 'Compatible no-EIP baseline unavailable for this owned-star regular configuration';
     case 'path_disagreement': return 'Compatible absolute rank paths disagree (full rk/pr, no-EIP baseline, and/or same-star subtractive)';
+    case 'endpoint_disagreement': return 'Published endpoints disagree for this metric';
+    case 'published_metric_conflict': return 'Published metric conflicts between compatible providers';
     default: {
       const unreachable = /** @type {never} */ (reason);
       throw new Error(`Unhandled reference-rank reason: ${unreachable}`);
@@ -77,6 +80,8 @@ export const REFERENCE_RANK_REASONS = Object.freeze([
   'invalid_import_prerequisites',
   'baseline_unavailable',
   'path_disagreement',
+  'endpoint_disagreement',
+  'published_metric_conflict',
 ]);
 
 const isCount = (n) => Number.isInteger(n) && n >= 0;
@@ -118,12 +123,8 @@ function stockRankOf(reference) {
 }
 
 function goldRankOf(reference) {
-  const maxStars = reference?.max_stars ?? reference?.raw?.max_stars;
-  if (!Number.isInteger(maxStars)) return null;
-  const fromMax = reference?.max_stats?.rank ?? reference?.raw?.max_stats?.rank;
-  if (Number.isInteger(fromMax)) return fromMax;
-  const profile = profileAt(reference, maxStars);
-  return Number.isInteger(profile?.stats?.rank) ? profile.stats.rank : null;
+  const read = readGoldMaxReferenceMetrics(reference);
+  return Number.isInteger(read.stats.rank) && read.stats.rank > 0 ? read.stats.rank : null;
 }
 
 function maxStarsOf(reference) {
@@ -416,6 +417,8 @@ function withheld(carId, reasons, extras = {}) {
     }),
     rank_validated: false,
     conflicts: Object.freeze(extras.conflicts ?? []),
+    providerSelection: extras.providerSelection ?? null,
+    endpointDisagreement: extras.endpointDisagreement ?? null,
   });
 }
 
@@ -435,6 +438,7 @@ export function calculateReferenceRank({
   packageStars = null,
   evo = false,
   oc = false,
+  selectedProvider = null,
 } = {}) {
   const carId = reference?.car_id ?? reference?.raw?.car_id ?? null;
   const reasons = [];
@@ -573,6 +577,82 @@ export function calculateReferenceRank({
 
   // Published complete-package endpoint needs neither rk nor pr. Resolve it before
   // hard-withholding on table gaps so missing_rk / missing_pr alone cannot block it.
+  const published = configuredPublishedRank(reference, {
+    ownedStars,
+    packageStars,
+    installed,
+    selectedProvider,
+  });
+  if (published.applicable && published.withheldReason) {
+    return withheld(carId, [...new Set([published.withheldReason, ...uniqueReasons])], {
+      target_rank: targetRank,
+      provider: tables.provider,
+      conflicts,
+      relative: null,
+      providerSelection: published.providerSelection,
+      endpointDisagreement: published.endpointDisagreement,
+    });
+  }
+  const publishedRank = published.applicable ? published.rank : null;
+  // source_conflict blocks additive rk/pr estimates. An unconflicted published
+  // endpoint rank is a recorded number, so that flag does not withhold it.
+  const publishedBlocking = new Set([
+    'evo_unsupported',
+    'oc_unsupported',
+    'invalid_exceeds_owned_cap',
+    'invalid_import_prerequisites',
+  ]);
+  const publishedHard = uniqueReasons.filter((reason) => publishedBlocking.has(reason));
+  const additiveAllowed = publishedRank != null
+    && !uniqueReasons.includes('calculation_blocked')
+    && !uniqueReasons.includes('source_conflict')
+    && !uniqueReasons.includes('incompatible_reference')
+    && !!tables.rk
+    && !!tables.pr
+    && stock != null
+    && publishedHard.length === 0;
+  if (publishedRank != null && !additiveAllowed) {
+    if (publishedHard.length) {
+      return withheld(carId, uniqueReasons, {
+        target_rank: targetRank,
+        provider: tables.provider,
+        conflicts,
+        relative,
+        providerSelection: published.providerSelection,
+      });
+    }
+    const remainingGain = Number.isInteger(targetRank) ? targetRank - publishedRank : null;
+    return Object.freeze({
+      status: 'calculated',
+      car_id: carId,
+      predicted_rank: publishedRank,
+      target_rank: targetRank,
+      remaining_rank_gain: remainingGain,
+      components: null,
+      per_eip: null,
+      installed_rank: null,
+      remaining_rank: null,
+      remaining_eip_rank: null,
+      relative_eip_available: false,
+      reasons: Object.freeze([]),
+      invalid_configuration: false,
+      missing_data: false,
+      label: REFERENCE_RANK_LABEL,
+      disclosure: published.disclosure || REFERENCE_RANK_PACKAGE_ENDPOINT_DISCLOSURE,
+      provenance: Object.freeze({
+        provider: tables.provider || 'published_endpoint',
+        model: published.model,
+        rank_validated: false,
+        validation: 'unset',
+        endpoint_stars: Number.isInteger(packageStars) && packageStars > 0 ? packageStars : 0,
+      }),
+      rank_validated: false,
+      conflicts: Object.freeze([]),
+      providerSelection: published.providerSelection,
+      endpointDisagreement: null,
+    });
+  }
+
   const packageEndpointRank = explicitPackageEndpointRank(reference, ownedStars, packageStars, installed);
   const packageSoftGaps = new Set(['missing_rk', 'missing_pr', 'missing_stock_rank']);
   const remainingHard = hardReasons.filter((reason) => !(

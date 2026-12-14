@@ -202,10 +202,11 @@ test('explicit Calculated still shows the estimate even when tracker is present'
   assert.equal(resolve(car, 'Tracker').stats.top_speed_mph, 194.8);
 });
 
-test('explicit Calculated shows exact endpoints and labels unsupported candidates without numbers', () => {
+test('explicit Calculated shows the published package and labels unsupported candidates without numbers', () => {
   const exact = resolve(withTracker(exactCar()), 'Calculated');
-  assert.equal(exact.source, 'reference_endpoint');
-  assert.equal(exact.label, 'Exact reference endpoint');
+  assert.equal(exact.source, 'saved_build_calculated');
+  assert.equal(exact.label, 'Calculated');
+  assert.equal(exact.stats.rank, gold.rank);
 
   const unsupported = exactCar();
   unsupported.parts = stagedParts(3);
