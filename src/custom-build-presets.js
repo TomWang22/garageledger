@@ -107,6 +107,9 @@ function withEpic(regulars, parts, limits, mode) {
       case 'clamp':
         next[attribute].epic = recorded == null ? null : Math.min(recorded, limit);
         break;
+      case 'clamp_or_zero':
+        next[attribute].epic = recorded == null ? 0 : Math.min(recorded, limit);
+        break;
       case 'cap':
         next[attribute].epic = limit;
         break;
@@ -154,9 +157,10 @@ export function applyPlayerPreset(kind, {car, reference} = {}) {
       return ready(withEpic(current.regulars, car?.parts, current.limits, 'preserve'), current.owned, reference);
     }
     case 'maxed_custom_eip': {
+      // Unrecorded EIPs start at 0 so the strip is editable; recorded counts are kept (clamped to caps).
       const current = currentStarContext(car, reference, {epicRequired: true});
       if (!current.ok) return current;
-      return ready(withEpic(current.regulars, car?.parts, current.limits, 'clamp'), current.owned, reference);
+      return ready(withEpic(current.regulars, car?.parts, current.limits, 'clamp_or_zero'), current.owned, reference);
     }
     case 'fully_upgraded_current': {
       const current = currentStarContext(car, reference, {epicRequired: true});
