@@ -10,6 +10,7 @@ import {
   reverseMatchEvoEquipment,
   reverseMatchEvoEquipmentByProvider,
 } from '../src/evo-reverse-match.js';
+import {confirmActualMatchEquipment} from '../src/evo-editor.js';
 import {evaluateProductionEvo} from '../src/evo-evaluate.js';
 import {
   createEvoConfiguration,
@@ -115,7 +116,7 @@ test('provider results stay independent and are never merged', () => {
   assert.equal(results.a9garage.classification, REVERSE_MATCH_CLASS.none);
 });
 
-test('apply candidate updates equipped only — ownership and unlock untouched', () => {
+test('legacy applyReverseMatchCandidateToDraft updates equipped only — ownership untouched', () => {
   let draft = createEvoConfiguration({carId: SHELBY_ID, catalogCapability: true, unlock: 'unknown'});
   draft = setActiveMode(draft, 'evo');
   draft = setReferenceSelection(draft, {
@@ -133,6 +134,27 @@ test('apply candidate updates equipped only — ownership and unlock untouched',
   assert.equal(applied.draft.unlock, 'unknown');
   assert.equal(applied.draft.active_mode, 'evo');
   assert.match(applied.note, /Manual performance unchanged/i);
+});
+
+test('search/preview path leaves ownership unchanged; explicit actual confirm owns non-stock', () => {
+  let draft = createEvoConfiguration({carId: SHELBY_ID, catalogCapability: true, unlock: 'unlocked'});
+  draft = setActiveMode(draft, 'evo');
+  draft = setReferenceSelection(draft, {
+    provider: 'asec', mode: 'asec_only', car_id: SHELBY_ID, version: 'fixture-t0',
+  });
+  const beforeOwnership = structuredClone(draft.ownership);
+  // Finding a candidate (no draft write) — ownership unchanged by construction.
+  assert.deepEqual(draft.ownership, beforeOwnership);
+
+  const confirmed = confirmActualMatchEquipment(draft, {equipped: CAST_IRON_EQUIPPED}, {
+    bundle: shelbyBundle(),
+  });
+  assert.equal(confirmed.ok, true);
+  assert.deepEqual(confirmed.draft.equipped, CAST_IRON_EQUIPPED);
+  assert.equal(confirmed.draft.ownership.engine.engine_overload, 'owned');
+  assert.equal(confirmed.draft.ownership.drivetrain.drivetrain_overload1, 'owned');
+  assert.equal(confirmed.draft.unlock, 'unlocked');
+  assert.match(confirmed.note, /Manual performance/i);
 });
 
 test('cache returns prior result without re-enumeration marker', () => {

@@ -184,13 +184,14 @@ test('disposable: assisted reconstruction suggests 6 Shelby matches; apply keeps
     await expect(assist.locator('[data-provider="asec"]')).toContainText(/Multiple matching candidates/i, {timeout: 30_000});
 
     // Applying A9Garage suggestion while ASEC is selected must not auto-switch provider.
-    await assist.locator('[data-provider="a9garage"]').getByRole('button', {name: /Apply this equipment to draft/i}).first().click();
+    await assist.locator('[data-provider="a9garage"]').getByRole('button', {name: /Confirm as actual installed equipment/i}).first().click();
     await expect(dialog).toContainText(/Select the A9Garage reference explicitly/i);
     await expect(dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/})).toBeChecked();
 
-    await assist.locator('[data-provider="asec"]').getByRole('button', {name: /Apply this equipment to draft/i}).first().click();
+    await assist.locator('[data-provider="asec"]').getByRole('button', {name: /Confirm as actual installed equipment/i}).first().click();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_light');
-    // Manual source remains selected; applying equipment must not switch to Calculated.
+    await expect(dialog).toContainText(/Owned \(equipped\)/);
+    // Manual source remains selected; confirming actual equipment must not switch to Calculated.
     await expect(dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Manual/i})).toBeChecked();
     await expect(dialog.getByRole('region', {name: /Manual performance/i})).toContainText(/3,?048/);
     await expect(dialog).toContainText(/Performance source remains manual/i);

@@ -9,18 +9,30 @@ import {
 } from '../src/evo-configuration.js';
 import {
   blankEvoConfiguration,
+  confirmActualEvoTuned,
+  confirmActualMatchEquipment,
   evoDraftChanged,
   evoEditorReadiness,
   evoIncomplete,
+  equipEvoComponentActual,
   goldMaxStatus,
   initialEvoDraft,
   selectEvoProvider,
   setAllEvoComponentsToStock,
   setEvoActiveMode,
   setEvoOwnership,
+  unequippedOwnedInventory,
 } from '../src/evo-editor.js';
+import {
+  CAST_IRON_EQUIPPED,
+  SHELBY_ID,
+  shelbyBundle,
+  shelbyReference,
+} from './helpers/evo-shelby-fixture.js';
+import {isCompatibleGoldMaxStandard} from '../src/evo-evaluate.js';
+import {maxPartsFromReference} from '../src/gold-max-config.js';
+import {draftPartsFromValues} from '../src/custom-build-view.js';
 import {EVO_PRODUCT_GATE, evoCrossWorkspaceActivationEnabled, evoEditorEnabled} from '../src/evo-product-gate.js';
-import {shelbyBundle} from './helpers/evo-shelby-fixture.js';
 
 function shelbyDoc() {
   return {
@@ -179,4 +191,103 @@ test('evoEditorReadiness lists remaining requirements until calculable', () => {
   assert.equal(ready.ready, true);
   assert.equal(ready.calculable, true);
   assert.equal(ready.tunedRank, 2698);
+});
+
+test('historical raw.evo alone does not unlock or equip via confirmActualEvoTuned gates', () => {
+  const car = {
+    raw: {carId: 'ford-shelby-gt350r', evo: true, star: 4},
+    maxStars: 4,
+  };
+  const draft = initialEvoDraft(car);
+  assert.equal(draft.active_mode, 'standard');
+  assert.equal(draft.unlock, 'unknown');
+  assert.equal(draft.equipped.engine, null);
+  const blocked = confirmActualEvoTuned({
+    evoDraft: draft,
+    car,
+    reference: null,
+    ownedStars: 4,
+    maxStars: 4,
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'reference_missing');
+  assert.equal(draft.active_mode, 'standard');
+});
+
+test('confirmActualEvoTuned discloses star ownership conflicts before apply', () => {
+  const draft = blankEvoConfiguration('giulia');
+  const car = {raw: {carId: 'giulia', star: 3}, maxStars: 5};
+  const result = confirmActualEvoTuned({
+    evoDraft: draft,
+    car,
+    reference: {car_id: 'giulia', max_stars: 5, raw: {upgrade_costs: []}},
+    ownedStars: 3,
+    maxStars: 5,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'star_ownership_conflict');
+  assert.match(result.detail, /5★/);
+});
+
+test('confirmActualEvoTuned applies gold-max package and unlock in one action', () => {
+  const reference = shelbyReference();
+  const car = {
+    raw: {carId: SHELBY_ID, star: 5, evo: true},
+    maxStars: 5,
+    parts: {},
+  };
+  const draft = initialEvoDraft(car);
+  assert.equal(draft.active_mode, 'standard');
+  assert.equal(draft.unlock, 'unknown');
+
+  const result = confirmActualEvoTuned({
+    evoDraft: draft,
+    car,
+    reference,
+    ownedStars: 5,
+    maxStars: 5,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.evoDraft.active_mode, 'evo');
+  assert.equal(result.evoDraft.unlock, 'unlocked');
+  assert.equal(draft.active_mode, 'standard');
+  const parts = draftPartsFromValues(result.partsDraft);
+  const expected = maxPartsFromReference(reference);
+  assert.equal(isCompatibleGoldMaxStandard(parts, expected).ok, true);
+  assert.match(result.note, /Historical import flags were not used/i);
+});
+
+test('equipEvoComponentActual owns non-stock and preserves prior ownership on replace', () => {
+  const bundle = shelbyBundle();
+  let draft = blankEvoConfiguration(SHELBY_ID);
+  draft = equipEvoComponentActual(draft, 'engine', 'engine_overload', {bundle});
+  assert.equal(draft.equipped.engine, 'engine_overload');
+  assert.equal(draft.ownership.engine.engine_overload, 'owned');
+
+  draft = equipEvoComponentActual(draft, 'engine', 'engine_stock', {bundle});
+  assert.equal(draft.equipped.engine, 'engine_stock');
+  assert.equal(draft.ownership.engine.engine_overload, 'owned');
+  assert.equal(draft.ownership.engine.engine_stock, undefined);
+
+  const inventory = unequippedOwnedInventory(draft, bundle);
+  assert.equal(inventory.length, 1);
+  assert.equal(inventory[0].componentId, 'engine_overload');
+});
+
+test('confirmActualMatchEquipment sets equipped+owned without changing unlock or mode', () => {
+  let draft = createEvoConfiguration({carId: SHELBY_ID, catalogCapability: true, unlock: 'unknown'});
+  draft = setActiveMode(draft, 'evo');
+  draft = setReferenceSelection(draft, {
+    provider: 'asec', mode: 'asec_only', car_id: SHELBY_ID, version: 'fixture-t0',
+  });
+  const beforeUnlock = draft.unlock;
+  const applied = confirmActualMatchEquipment(draft, {equipped: CAST_IRON_EQUIPPED}, {bundle: shelbyBundle()});
+  assert.equal(applied.ok, true);
+  assert.deepEqual(applied.draft.equipped, CAST_IRON_EQUIPPED);
+  assert.equal(applied.draft.ownership.engine.engine_overload, 'owned');
+  assert.equal(applied.draft.ownership.drivetrain.drivetrain_overload1, 'owned');
+  assert.equal(applied.draft.ownership.nitroSys?.nitroSys_stock, undefined);
+  assert.equal(applied.draft.unlock, beforeUnlock);
+  assert.equal(applied.draft.active_mode, 'evo');
+  assert.match(applied.note, /Manual performance/i);
 });

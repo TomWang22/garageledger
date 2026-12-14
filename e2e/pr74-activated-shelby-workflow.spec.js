@@ -183,18 +183,17 @@ test('PR74 disposable: 4★ Shelby Cast Iron vs activated releases 42/43', async
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    // Readiness should list remaining requirements before calculable.
+    // Explicit actual EVO Tuned confirmation (never automatic from historical flag).
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-    const readiness = dialog.locator('[aria-label="EVO readiness"]');
-    await expect(readiness).toBeVisible();
-    await expect(readiness).toContainText(/requirement/i);
+    await expect(dialog.getByRole('region', {name: 'Confirm actual EVO Tuned'})).toBeVisible();
     await capture(page, '02-editor-readiness-incomplete');
 
     // Performance source first.
     await dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Calculated/i}).click();
 
-    // Explicit gold-max (never automatic).
-    await dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'}).click();
+    // Confirm actual EVO Tuned → gold-max package + unlock in one action.
+    await dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i}).click();
+    await expect(dialog.getByRole('region', {name: 'Gold-max complete'})).toBeVisible();
 
     // Both activated providers available; select ASEC explicitly.
     const providerGroup = dialog.getByRole('radiogroup', {name: 'EVO provider'});
@@ -202,21 +201,21 @@ test('PR74 disposable: 4★ Shelby Cast Iron vs activated releases 42/43', async
     await expect(providerGroup.getByRole('radio', {name: /A9Garage/})).toBeEnabled();
     await providerGroup.getByRole('radio', {name: /ASEC/}).click();
 
-    // Gate 9: all-stock preset without ownership inference, then equip Cast Iron + Heavyweight DT.
+    // Gate 9: all-stock preset, then equip Cast Iron + Heavyweight DT (actual equip ⇒ owned).
     await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue(/stock/i);
     await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
     await dialog.getByLabel('Transmission / drivetrain equipped').selectOption('drivetrain_overload1');
+    await expect(dialog).toContainText(/Owned \(equipped\)/);
 
     // Gates 5–7: tuned 2698, Heavy, handling 51.97, +150, −7.00
-    const comparison = dialog.getByRole('region', {name: 'EVO performance comparison'});
+    const comparison = dialog.getByRole('region', {name: 'Live EVO performance impact'});
     await expect(comparison).toContainText(/2,?698/);
     await expect(comparison).toContainText(/2,?548/);
     await expect(comparison).toContainText(/Heavy/i);
     await expect(comparison).toContainText(/51\.97/);
     await expect(comparison).toContainText(/\+150|150/);
     await expect(comparison).toContainText(/-7\.00|−7\.00|-7/);
-    await expect(readiness).toContainText(/Calculable/i);
     await capture(page, '03-editor-calculable-cast-iron');
 
     // Gate 11: save configuration → PostgreSQL → reload
@@ -260,11 +259,12 @@ test('PR74 disposable: 4★ Shelby Cast Iron vs activated releases 42/43', async
     await expect(page.locator(`tr[data-car-id="${CAR}"], [data-car-id="${CAR}"]`).first()).toContainText(/2,?698/);
     await capture(page, '06-compare-tuned');
 
-    // Gate 10: incomplete stays gated — reopen editor; calculable config retained
+    // Gate 10: reopen editor — confirmed gold-max + live tuned impact retained
     await nav(page, 'My Garage');
     await reloaded.getByRole('button', {name: 'Edit', exact: true}).click();
     const again = page.getByRole('dialog');
-    await expect(again.locator('[aria-label="EVO readiness"]')).toContainText(/Calculable|Ready/i);
+    await expect(again.getByRole('region', {name: 'Gold-max complete'})).toBeVisible();
+    await expect(again.getByRole('region', {name: 'Live EVO performance impact'})).toContainText(/2,?698/);
     await again.getByRole('button', {name: 'Cancel', exact: true}).click();
 
     // Gate 12 smoke: Home / Investment / Analytics reachable
