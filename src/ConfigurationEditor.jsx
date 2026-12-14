@@ -54,6 +54,7 @@ import {
 import {
   calculateReferenceRank,
   installedFromParts,
+  packageStarsForRank,
 } from './reference-rank.js';
 import {applyUpgradeStatus, limitsAtStar, retargetOwnedStars, upgradeStatusOptions} from './custom-build-presets.js';
 import {
@@ -74,7 +75,7 @@ import {
   regularsCompleteInDraft,
 } from './custom-build-view.js';
 import {resolveInstalledBuild} from './installed-build.js';
-import {partsThroughProfile} from './schedule-parts.js';
+import {compatiblePackageParts} from './schedule-parts.js';
 import {progressionClass} from './garage-progression.js';
 import {formatStat, formatRank} from './asphalt-format.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -409,11 +410,12 @@ export function ConfigurationEditor({
     return calculateReferenceRank({
       reference,
       ownedStars: stars,
+      packageStars: packageStarsForRank(draftInstalledBuild),
       installed: installedFromParts(validation.parts),
       evo: standardEvoModifier,
       oc: car.raw?.oc === true,
     });
-  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc]);
+  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc, draftInstalledBuild]);
   const remainingCost = useMemo(
     () => (validation.ok ? draftRemainingCost(validation.parts, reference, stars) : null),
     [validation.ok, validation.parts, reference, stars],
@@ -749,14 +751,14 @@ export function ConfigurationEditor({
       updateDraft(next);
       return;
     }
-    // Complete N★ package = schedule regulars + EIPs through profile (star_profile endpoint).
-    // Preserves distinction from Custom; does not invent parts from rank/history.
-    const filled = partsThroughProfile(reference, profile, 'all_installed');
-    if (!filled) {
+    // Complete N★ package from the merged schedule, or from a published star profile /
+    // agreeing provider schedules when upgrade costs conflict. Does not invent counts.
+    const filled = compatiblePackageParts(reference, profile, 'all_installed');
+    if (!filled?.parts) {
       setMessage(`Compatible ${profile}★ package counts are unavailable in reference.`);
       return;
     }
-    const next = draftFromParts(filled, profile);
+    const next = draftFromParts(filled.parts, profile);
     if (JSON.stringify(next) === JSON.stringify(draft)) return;
     updateDraft(next);
   }
