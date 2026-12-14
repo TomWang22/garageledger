@@ -328,6 +328,21 @@ export function AttributeCalculatorSection({rows, partErrors, onSetCount, ownedS
                   <dd data-field="target">{fmt(row.targetStat, key)}</dd>
                 </div>
                 <div>
+                  <dt>Gain / EIP</dt>
+                  <dd data-field="stat-per-eip" title={row.estimatedStatPerEipLabel || undefined}>
+                    {row.eip.state === 'na'
+                      ? 'N/A'
+                      : row.estimatedStatPerEip == null
+                        ? '—'
+                        : (
+                          <>
+                            {fmt(row.estimatedStatPerEip, key)}
+                            {row.build.state === 'estimate' ? <small className="muted"> Estimated</small> : null}
+                          </>
+                        )}
+                  </dd>
+                </div>
+                <div>
                   <dt>Remaining</dt>
                   <dd data-field="stat-gain">
                     {row.eip.state === 'na' ? 'N/A' : row.remainingStatGain == null ? '—' : fmt(row.remainingStatGain, key)}

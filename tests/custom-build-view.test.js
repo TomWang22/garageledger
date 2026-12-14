@@ -464,6 +464,8 @@ test('calculator summary and attribute rows assemble presentation without mutati
   assert.equal(rows[0].rankPerEip, 31);
   assert.equal(rows[0].installedRankContribution, 31);
   assert.equal(rows[0].remainingRankContribution, 31);
+  assert.equal(typeof rows[0].estimatedStatPerEip, 'number');
+  assert.equal(rows[0].estimatedStatPerEip, performanceRows[0].perEip.value);
 });
 
 const KMH_PER_MPH = 1.609344;
@@ -543,6 +545,21 @@ test('below-max Devel partial EIP shows Estimated stats, per EIP, and missing ga
   near(nitro.build.value, 35.21);
   assert.equal(acc.build.state, 'estimate');
   assert.doesNotMatch(ts.build.label, /rank/i);
+
+  const calc = assembleAttributeCalculatorRows({
+    eipRows: [
+      {attribute: 'top_speed', label: 'Top speed', state: 'partial', available: 2, limit: 2, installed: 1},
+    ],
+    performanceRows: [ts],
+    referenceRank: {status: 'calculated', per_eip: {top_speed: {value: 7}}, installed_rank: {}},
+    parts: null,
+    reference: null,
+    ownedStars: 5,
+  });
+  near(calc[0].estimatedStatPerEip, 0.2 / KMH_PER_MPH);
+  assert.equal(calc[0].rankPerEip, 7);
+  near(calc[0].remainingStatGain, 0.2 / KMH_PER_MPH);
+  near(calc[0].targetStat, 555.4 / KMH_PER_MPH);
 });
 
 test('below-max Devel with zero EIPs installed estimates the owned-full minus two gains', () => {

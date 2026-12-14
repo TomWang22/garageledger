@@ -670,3 +670,117 @@ test('below max still withholds when neither a same-star nor a max-star no-EIP e
   assert.equal(result.reason, 'missing_same_star_no_eip');
   assert.deepEqual(result.attributes, {});
 });
+
+/** Hennessey Venom F5: below-max regular-complete transfer candidate (retained mph). */
+function venomReference() {
+  return {
+    car_id: 'hennessey-venom-f5',
+    max_stars: 6,
+    star_profiles: {
+      5: {
+        epic: epic(2, 2, 2, 2),
+        stats: {
+          rank: 4889,
+          top_speed_mph: 316.83717092181655,
+          acceleration: 79.99,
+          handling: 47.87,
+          nitro: 41.77,
+          star: 5,
+        },
+      },
+      6: {
+        epic: epic(4, 4, 4, 4),
+        stats: {
+          rank: 5114,
+          top_speed_mph: 318.3284617831861,
+          acceleration: 80.66,
+          handling: 49.07,
+          nitro: 45.61,
+          star: 6,
+        },
+      },
+    },
+    no_eip_stats: {
+      rank: 4894,
+      top_speed_mph: 317.0857193987115,
+      acceleration: 79.94,
+      handling: 47.79,
+      nitro: 41.77,
+      star: 6,
+    },
+  };
+}
+
+test('Venom F5 below-max regular-complete zero EIP uses owned full minus max-star gains', () => {
+  const reference = venomReference();
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+    enabled: true,
+    modifiers: {regularsComplete: true},
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.model, 'cross_star_fixed_per_eip');
+  const gain = (full, no) => (full - no) / 4;
+  const owned = reference.star_profiles[5].stats;
+  const maxFull = reference.star_profiles[6].stats;
+  const maxNo = reference.no_eip_stats;
+  close(result.attributes.top_speed.estimatedPerEip, gain(maxFull.top_speed_mph, maxNo.top_speed_mph));
+  close(result.attributes.top_speed.estimatedStat, owned.top_speed_mph - 2 * gain(maxFull.top_speed_mph, maxNo.top_speed_mph));
+  close(result.attributes.acceleration.estimatedStat, owned.acceleration - 2 * gain(maxFull.acceleration, maxNo.acceleration));
+  close(result.attributes.handling.estimatedStat, owned.handling - 2 * gain(maxFull.handling, maxNo.handling));
+  close(result.attributes.nitro.estimatedPerEip, gain(maxFull.nitro, maxNo.nitro));
+  close(result.attributes.nitro.estimatedStat, owned.nitro - 2 * gain(maxFull.nitro, maxNo.nitro));
+  assert.ok(Math.abs(result.attributes.top_speed.estimatedStat - maxNo.top_speed_mph) > 0.01);
+});
+
+test('Ferrari 12 Cilindri and Mosler Super GT withhold when calculation_blocked', () => {
+  for (const car_id of ['ferrari-12-cilindri', 'mosler-super-gt']) {
+    const reference = {
+      car_id,
+      max_stars: 6,
+      calculation_blocked: true,
+      star_profiles: {
+        1: {epic: epic(0, 0, 0, 0), stats: {top_speed_mph: 100, acceleration: 10, handling: 10, nitro: 10, star: 1}},
+        6: {epic: epic(4, 4, 4, 4), stats: {top_speed_mph: 200, acceleration: 20, handling: 20, nitro: 20, star: 6}},
+      },
+      no_eip_stats: {top_speed_mph: 150, acceleration: 15, handling: 15, nitro: 15, star: 6},
+    };
+    const result = estimateCustomBuildStats({
+      reference,
+      ownedStars: 1,
+      installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+      enabled: true,
+      modifiers: {regularsComplete: true},
+    });
+    assert.equal(result.ok, false, car_id);
+    assert.equal(result.reason, 'calculation_blocked', car_id);
+    assert.deepEqual(result.attributes, {});
+  }
+});
+
+test('eleven below-max transfer candidates with incomplete regulars withhold', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference({car_id: 'aspark-owl'}),
+    ownedStars: 5,
+    installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+    enabled: true,
+    modifiers: {regularsComplete: false},
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'regular_baseline');
+});
+
+test('unknown installed counts withhold attributes without inventing zeros', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference(),
+    ownedStars: 5,
+    installedEpics: {},
+    enabled: true,
+    modifiers: {regularsComplete: true},
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'unknown_installed');
+  assert.deepEqual(result.attributes, {});
+});

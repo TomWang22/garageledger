@@ -543,6 +543,9 @@ export function assembleAttributeCalculatorRows({
     const remainingCost = parts && reference
       ? attributeEpicRemainingCredits(parts, reference, eip.attribute, costOptions)
       : null;
+    const statPerEip = !zeroSlot && perf?.perEip?.state === 'estimate' && typeof perf.perEip.value === 'number'
+      ? perf.perEip
+      : null;
     return Object.freeze({
       attribute: eip.attribute,
       label: eip.label,
@@ -552,6 +555,8 @@ export function assembleAttributeCalculatorRows({
       targetLabel: perf?.endpoint?.label ?? 'Full-EIP endpoint',
       noEipEndpoint: perf?.noEipEndpoint ?? null,
       remainingStatGain: perf?.missingGain ?? null,
+      estimatedStatPerEip: statPerEip?.value ?? null,
+      estimatedStatPerEipLabel: statPerEip?.label ?? null,
       rankPerEip: perEip?.value ?? null,
       rankPerEipLabel: perEip?.label ?? null,
       installedRankContribution: installedRank?.epic_installed_rank ?? null,
