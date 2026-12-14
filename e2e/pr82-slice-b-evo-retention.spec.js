@@ -5,10 +5,18 @@
  */
 import {expect, test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
 import {createServer} from 'vite';
 import {join} from 'node:path';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
 import {empty, ingest} from '../src/model.js';
+
+const SCREENSHOTS = process.env.GL_PR83_SCREENSHOTS || '';
+async function capture(page, name) {
+  if (!SCREENSHOTS) return;
+  await mkdir(SCREENSHOTS, {recursive: true});
+  await page.screenshot({path: join(SCREENSHOTS, `${name}.png`), fullPage: true, animations: 'disabled'});
+}
 
 const SHELBY = {
   id: 'ford-shelby-gt350r',
@@ -121,6 +129,7 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   await expect(footerOk).toHaveClass(/config-ok/);
   await expect(footerOk).toContainText(/Actual EVO Tuned confirmed/i);
   await expect(dialog.locator('footer .config-error')).toHaveCount(0);
+  await capture(page, `${spec.id}-01-success-tone`);
 
   const pref = dialog.getByRole('radiogroup', {name: 'Workspace catalog preference'});
   await expect(pref.getByText('Prefer ASEC catalog', {exact: true})).toBeVisible();
@@ -139,13 +148,16 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
     dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
   ).toBeChecked();
   await expect(dialog).toContainText(/rank|EVO Tuned|calculated/i);
+  await capture(page, `${spec.id}-02-equipped`);
 
   await dialog.locator('footer').getByRole('button', {name: 'Save changes', exact: true}).click();
   const confirm = dialog.getByRole('group', {name: 'Confirm save'});
   await expect(confirm).toContainText('PostgreSQL');
+  await capture(page, `${spec.id}-03-durable-confirm`);
   await confirm.getByRole('button', {name: 'Confirm and save to PostgreSQL', exact: true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0, {timeout: 30_000});
   await expect(page.locator('.save-chip')).toHaveText('Saved', {timeout: 30_000});
+  await capture(page, `${spec.id}-04-saved`);
 }
 
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
