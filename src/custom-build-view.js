@@ -309,8 +309,8 @@ export function buildPerformanceRows({
   const stockDeclared = installedBuild?.kind === 'stock'
     || installedBuild?.kind === 'stock_declared'
     || installedProfile === 0;
-  // Metric-scoped stock reader: publish agreeing stock_stats under calculation_blocked.
-  const compatibleStock = (blocked && stockDeclared)
+  // Stock reader: publish agreeing stock_stats (metric-scoped under conflicts / calculation_blocked).
+  const compatibleStock = stockDeclared
     ? readCompatibleStockStats(reference, {
       ownedStars,
       packageProfile: installedBuild?.packageProfile ?? 0,

@@ -205,7 +205,9 @@ export function resolveSavedBuild(car, catalog = {}, {
   };
 
   const performanceRows = buildPerformanceRows({
-    limits,
+    limits: installedBuild.kind === 'package_fill' || installedBuild.kind === 'stock'
+      ? packageLimits
+      : limits,
     draft,
     car,
     reference,

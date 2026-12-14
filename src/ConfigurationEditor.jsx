@@ -276,6 +276,8 @@ export function ConfigurationEditor({
   const durableInFlight = useRef(false);
   /** Pending explicit package fill confirmation (Stock or N★). */
   const [packageFillPending, setPackageFillPending] = useState(/** @type {number|null} */ (null));
+  /** UI-only: Custom pressed without mutating draft.profile (validateDraft needs an integer). */
+  const [packageCustomOverride, setPackageCustomOverride] = useState(false);
   const [recordObs, setRecordObs] = useState(false);
   /** @type {[{text: string, tone: 'error'|'success'|'info'}|null, Function]} */
   const [footerMessage, setFooterMessage] = useState(null);
@@ -321,6 +323,7 @@ export function ConfigurationEditor({
     [statusCar, reference],
   );
   const packageChoice = (() => {
+    if (packageCustomOverride) return 'custom';
     const {kind, installedProfileForCalc, packageProfile} = draftInstalledBuild;
     if (kind === 'stock' || kind === 'stock_declared' || installedProfileForCalc === 0) return 0;
     if (kind === 'package_fill' && Number.isInteger(installedProfileForCalc)) return installedProfileForCalc;
@@ -685,8 +688,9 @@ export function ConfigurationEditor({
   function selectInstalledPackage(value) {
     if (value === 'custom') {
       setPackageFillPending(null);
-      // Keep current part counts; mark profile as custom (null) so owned stars stay independent.
-      updateDraft({...draft, profile: null});
+      // Do not null draft.profile — validateDraft requires an integer. Custom is UI intent;
+      // parts edits (or leaving a non-matching package) keep resolution as custom.
+      setPackageCustomOverride(true);
       return;
     }
     const profile = Number(value);
@@ -695,6 +699,7 @@ export function ConfigurationEditor({
       setMessage(`Owned stars (${stars ?? '—'}★) must cover the ${profile}★ package before selecting it.`);
       return;
     }
+    setPackageCustomOverride(false);
     setPackageFillPending(profile);
   }
 
@@ -702,6 +707,7 @@ export function ConfigurationEditor({
     const profile = packageFillPending;
     setPackageFillPending(null);
     if (!Number.isInteger(profile) || profile < 0) return;
+    setPackageCustomOverride(false);
     if (profile === 0) {
       const stockParts = {
         top_speed: {stage: 0, common: 0, rare: 0, epic: 0},
