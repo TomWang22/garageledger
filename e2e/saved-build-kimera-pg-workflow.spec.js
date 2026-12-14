@@ -111,7 +111,7 @@ async function openEditor(page, id) {
 function editor(dialog) {
   const eip = (attribute) => dialog.locator(`li[data-attribute="${attribute}"]`);
   return {
-    chip: (name) => dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button', {name, exact: true}),
+    chip: (name) => dialog.getByRole('group', {name: 'Installed package options'}).getByRole('button', {name, exact: true}),
     eip,
     installedMax: (attribute) => eip(attribute).locator('.cb-installed-max'),
     save: dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}),

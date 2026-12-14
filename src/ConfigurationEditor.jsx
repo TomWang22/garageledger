@@ -23,13 +23,13 @@ import {
   AttributeCalculatorSection,
   BuildSummarySection,
   CostPanel,
+  EditorNextSteps,
   EipSection,
   InstalledPackageSection,
   ObservationsSection,
   OwnedStarsSection,
   PerformanceSourceSection,
   SaveConfirmation,
-  UpgradeStatusSection,
 } from './CustomBuildPanels.jsx';
 import {
   markFreshnessRequired,
@@ -39,6 +39,12 @@ import {
   estimatePreferenceEnabled,
   writeEstimatePreference,
 } from './custom-build-estimate-pref.js';
+import {
+  editorFlowSteps,
+  epicSlotsTotal,
+  installedPackageChoice,
+  installedPackageOptions,
+} from './editor-flow.js';
 import {writeCompatibleEndpointProvider} from './published-endpoint-metrics.js';
 import {
   confirmCustomBuildWithPerformance,
@@ -57,7 +63,7 @@ import {
   installedFromParts,
   packageStarsForRank,
 } from './reference-rank.js';
-import {applyUpgradeStatus, limitsAtStar, retargetOwnedStars, upgradeStatusOptions} from './custom-build-presets.js';
+import {applyUpgradeStatus, limitsAtStar, retargetOwnedStars} from './custom-build-presets.js';
 import {
   ATTRIBUTE_LABELS,
   STAT_KEY_BY_ATTRIBUTE,
@@ -289,6 +295,8 @@ export function ConfigurationEditor({
   const [packageFillPending, setPackageFillPending] = useState(/** @type {number|null} */ (null));
   /** UI-only: Custom pressed without mutating draft.profile (validateDraft needs an integer). */
   const [packageCustomOverride, setPackageCustomOverride] = useState(false);
+  /** Disambiguates maxed_no_eip vs maxed_custom_eip when regulars are complete. */
+  const [packageIntent, setPackageIntent] = useState(/** @type {string|null} */ (null));
   const [recordObs, setRecordObs] = useState(false);
   const savedEndpointProvider = car.raw?.compatible_endpoint_provider === 'asec'
     || car.raw?.compatible_endpoint_provider === 'a9garage'
@@ -308,6 +316,18 @@ export function ConfigurationEditor({
   const attach = useCallback((node) => {
     dialogRef.current = node;
     if (node && !node.open) node.showModal();
+    // Open at the top on a heading — never autofocus EIP counters or other inputs.
+    // Focus from the dialog attach callback so open stays free of effectful mounts.
+    if (node) {
+      const focusTarget = node.querySelector('[data-editor-initial-focus]');
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        try {
+          focusTarget.focus({preventScroll: false});
+        } catch {
+          focusTarget.focus();
+        }
+      }
+    }
   }, []);
 
   const carId = car.raw.carId;
@@ -337,22 +357,53 @@ export function ConfigurationEditor({
     parts: draftParts,
     raw: {...draftCar.raw, compatible_endpoint_provider: endpointProvider},
   }), [draftCar, draftParts, endpointProvider]);
-  const statusOptions = upgradeStatusOptions(statusCar, reference, {parts: draftParts});
   const draftInstalledBuild = useMemo(
     () => resolveInstalledBuild(statusCar, reference),
     [statusCar, reference],
   );
-  const packageChoice = (() => {
-    if (packageCustomOverride) return 'custom';
-    const {kind, installedProfileForCalc, packageProfile} = draftInstalledBuild;
-    if (kind === 'stock' || kind === 'stock_declared' || installedProfileForCalc === 0) return 0;
-    if (kind === 'package_fill' && Number.isInteger(installedProfileForCalc)) return installedProfileForCalc;
-    if (kind === 'historical_package_unknown_parts' && Number.isInteger(packageProfile) && packageProfile > 0) {
-      return packageProfile;
-    }
-    return 'custom';
-  })();
+  const maxedNoEip = useMemo(
+    () => applyUpgradeStatus('maxed_no_eip', {car: statusCar, reference, draft: {parts: draftParts}}),
+    [statusCar, reference, draftParts],
+  );
+  const maxedCustomEip = useMemo(
+    () => applyUpgradeStatus('maxed_custom_eip', {car: statusCar, reference, draft: {parts: draftParts}}),
+    [statusCar, reference, draftParts],
+  );
+  const ownedEpicSlots = useMemo(
+    () => epicSlotsTotal(limitsAtStar(reference, stars)),
+    [reference, stars],
+  );
+  const packageOptions = useMemo(
+    () => installedPackageOptions({
+      ownedStars: stars,
+      maxStars,
+      ownedEpicSlots,
+      maxed: {
+        maxed_no_eip: {ok: maxedNoEip.ok, reason: maxedNoEip.reason},
+        maxed_custom_eip: {ok: maxedCustomEip.ok, reason: maxedCustomEip.reason},
+      },
+    }),
+    [stars, maxStars, ownedEpicSlots, maxedNoEip, maxedCustomEip],
+  );
+  const packageChoice = packageCustomOverride
+    ? 'custom'
+    : installedPackageChoice(draftInstalledBuild, {
+      intent: packageIntent,
+      parts: draftParts,
+      reference,
+      ownedStars: stars,
+    });
+  const packageChosen = packageChoice != null;
+  const flow = useMemo(
+    () => editorFlowSteps({mode: performanceMode, packageChosen}),
+    [performanceMode, packageChosen],
+  );
   const packageLabel = (() => {
+    if (packageChoice === 'custom') return 'Custom configuration';
+    if (packageChoice === 'maxed_no_eip') return 'Maxed without EIPs';
+    if (packageChoice === 'maxed_custom_eip') return 'Maxed with custom EIPs';
+    if (packageChoice === 0) return 'Stock';
+    if (Number.isInteger(packageChoice)) return `Complete ${packageChoice}★ package`;
     const {kind, installedProfileForCalc, packageProfile} = draftInstalledBuild;
     switch (kind) {
       case 'stock':
@@ -744,18 +795,22 @@ export function ConfigurationEditor({
     updateDraft(next);
   }
 
-  function applyStatus(kind) {
-    const result = applyUpgradeStatus(kind, {car: statusCar, reference, draft: {parts: draftParts}});
-    if (result.ok) updateDraft(draftFromParts(result.draft.parts, result.draft.profile));
-    else setMessage(result.reason);
-  }
-
   function selectInstalledPackage(value) {
     if (value === 'custom') {
       setPackageFillPending(null);
+      setPackageIntent('custom');
       // Do not null draft.profile — validateDraft requires an integer. Custom is UI intent;
       // parts edits (or leaving a non-matching package) keep resolution as custom.
       setPackageCustomOverride(true);
+      return;
+    }
+    if (value === 'maxed_no_eip' || value === 'maxed_custom_eip') {
+      setPackageFillPending(null);
+      setPackageCustomOverride(false);
+      setPackageIntent(value);
+      const result = applyUpgradeStatus(value, {car: statusCar, reference, draft: {parts: draftParts}});
+      if (result.ok) updateDraft(draftFromParts(result.draft.parts, result.draft.profile));
+      else setMessage(result.reason);
       return;
     }
     const profile = Number(value);
@@ -765,6 +820,7 @@ export function ConfigurationEditor({
       return;
     }
     setPackageCustomOverride(false);
+    setPackageIntent(null);
     setPackageFillPending(profile);
   }
 
@@ -773,6 +829,7 @@ export function ConfigurationEditor({
     setPackageFillPending(null);
     if (!Number.isInteger(profile) || profile < 0) return;
     setPackageCustomOverride(false);
+    setPackageIntent(null);
     if (profile === 0) {
       const stockParts = {
         top_speed: {stage: 0, common: 0, rare: 0, epic: 0},
@@ -966,6 +1023,7 @@ export function ConfigurationEditor({
       needsChooser={needsSourceChooser}
       onChange={(value) => {
         invalidateAssistSearch();
+        // Changing the source never mutates installed configuration.
         setPerformanceMode(normalizePerformanceMode(value));
         setMessage('');
       }}
@@ -995,9 +1053,22 @@ export function ConfigurationEditor({
     />
   );
 
+  const lockedNext = flow.steps.filter((entry) => !entry.unlocked);
+  const showStars = flow.unlocked.stars;
+  const showPackage = flow.unlocked.package;
+  const showComponents = flow.unlocked.components;
+  const showPreview = flow.unlocked.preview;
+  const showCost = flow.unlocked.cost;
+
   const buildPanel = (
     <div className="cb-primary">
       {performanceSourcePanel}
+      {!sourceDraftChosen ? (
+        <EditorNextSteps
+          steps={lockedNext}
+          reason="Choose a performance source to continue. Owned stars and the installed package unlock next."
+        />
+      ) : null}
       {showEvoUi ? (
         <ActiveConfigurationSection
           mode={evoDraft?.active_mode === 'evo' ? 'evo' : 'standard'}
@@ -1040,7 +1111,7 @@ export function ConfigurationEditor({
           onCancel={() => setPendingActualEvo(false)}
         />
       ) : null}
-      {!directEvoTuning ? (
+      {!directEvoTuning && showStars ? (
         <OwnedStarsSection
           stars={stars}
           savedStars={savedStars}
@@ -1052,19 +1123,23 @@ export function ConfigurationEditor({
           onFit={fitToStars}
         />
       ) : null}
-      {!directEvoTuning ? (
+      {!directEvoTuning && showPackage ? (
         <InstalledPackageSection
-          ownedStars={stars}
+          options={packageOptions}
           packageChoice={packageChoice}
           packageLabel={packageLabel}
           onSelect={selectInstalledPackage}
           fillPending={packageFillPending}
           onConfirmFill={confirmPackageFill}
           onCancelFill={cancelPackageFill}
+          onOpenAdvanced={() => setStep('advanced')}
         />
       ) : null}
-      {!directEvoTuning ? (
-        <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
+      {sourceDraftChosen && !packageChosen && !directEvoTuning ? (
+        <EditorNextSteps
+          steps={lockedNext.filter((entry) => entry.step !== 'package')}
+          reason="Choose an installed package to unlock components, preview, and remaining cost."
+        />
       ) : null}
       {showEvoUi && goldMaxSurface.showGoldMaxReconciliation ? (
         <EvoGoldMaxReconciliationSection
@@ -1089,12 +1164,12 @@ export function ConfigurationEditor({
           unlock={evoDraft?.unlock}
         />
       ) : null}
-      {nonEpicErrors.length && !directEvoTuning ? (
+      {nonEpicErrors.length && !directEvoTuning && showComponents ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      {!directEvoTuning && performanceMode === 'calculated' && !activeEvoMode ? (
+      {!directEvoTuning && showPreview && performanceMode === 'calculated' && !activeEvoMode ? (
         <>
           <BuildSummarySection
             summary={calculatorSummary}
@@ -1102,17 +1177,19 @@ export function ConfigurationEditor({
             onEstimateToggle={setEstimatePreference}
             onEndpointProvider={setEndpointProvider}
           />
-          <AttributeCalculatorSection
-            rows={calculatorRows}
-            partErrors={errors}
-            onSetCount={setEpicCount}
-            ownedStars={stars}
-            overall={overall}
-            endpointsOnly={!estimateOn}
-          />
+          {showComponents ? (
+            <AttributeCalculatorSection
+              rows={calculatorRows}
+              partErrors={errors}
+              onSetCount={setEpicCount}
+              ownedStars={stars}
+              overall={overall}
+              endpointsOnly={!estimateOn}
+            />
+          ) : null}
         </>
       ) : null}
-      {!directEvoTuning && !(performanceMode === 'calculated' && !activeEvoMode) ? (
+      {!directEvoTuning && showComponents && !(performanceMode === 'calculated' && !activeEvoMode) ? (
         <EipSection
           rows={eipRows}
           overall={overall}
@@ -1397,12 +1474,9 @@ export function ConfigurationEditor({
           ) : null}
         </section>
       ) : null}
-      {!sourceDraftChosen ? (
-        <p className="muted" role="status">
-          Choose Calculated, Imported, or Manual to show performance numbers. Stars and upgrades stay editable either way.
-        </p>
+      {!directEvoTuning && showCost ? (
+        <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
       ) : null}
-      <CostPanel parts={validation.ok ? validation.parts : null} reference={reference} ownedStars={stars} />
     </div>
   );
 

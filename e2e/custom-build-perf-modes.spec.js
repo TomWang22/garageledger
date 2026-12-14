@@ -143,7 +143,7 @@ test('desktop and mobile: calculated rank, imported values, manual entry', async
     await expect(dialog.getByRole('radio', {name})).toHaveAttribute('aria-checked', 'false');
   }
   await expect(dialog.getByRole('region', {name: 'Build summary'})).toHaveCount(0);
-  await expect(dialog.getByText(/Choose Calculated, Imported, or Manual/i)).toBeVisible();
+  await expect(dialog.getByText(/Choose a performance source to continue/i)).toBeVisible();
 
   await dialog.getByRole('radio', {name: 'Calculated'}).click();
   await expect(dialog.getByRole('radio', {name: 'Calculated'})).toHaveAttribute('aria-checked', 'true');
