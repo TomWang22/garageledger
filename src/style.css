@@ -672,7 +672,12 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
   gap:6px 12px;padding:8px var(--gl-space-4);
   border-top:1px solid var(--gl-border);background:var(--gl-surface-2)
 }
-.config-actions>.config-error,.cb-save-notes{grid-column:1/-1}
+.config-actions>.config-error,
+.config-actions>.config-ok,
+.config-actions>.muted,
+.config-actions>[role="alert"],
+.config-actions>[role="status"],
+.cb-save-notes{grid-column:1/-1}
 .cb-save-notes{font-size:var(--gl-font-sm)}
 .cb-save-notes p,.cb-candidate-choice{margin:0}
 .cb-candidate-choice{align-items:flex-start;font-size:var(--gl-font-sm)}
