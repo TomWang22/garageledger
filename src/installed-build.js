@@ -106,10 +106,16 @@ export function resolveInstalledBuild(car, reference) {
     };
   }
 
+  // Never classify installed package above owned stars (legal unlock ceiling).
+  // Prevents max-star no_eip / schedule-max coincidence from claiming a below-max car
+  // and remapping #81 estimates onto the wrong profile (e.g. Devel 5★ / 6★).
+  const ownedCeiling = Number.isInteger(owned) ? owned : 0;
   const candidateProfiles = [];
-  if (packageProfile != null && packageProfile > 0) candidateProfiles.push(packageProfile);
-  if (owned != null && owned > 0 && !candidateProfiles.includes(owned)) candidateProfiles.push(owned);
-  for (let n = 1; Number.isInteger(maxStars) && n <= maxStars; n++) {
+  if (packageProfile != null && packageProfile > 0 && packageProfile <= ownedCeiling) {
+    candidateProfiles.push(packageProfile);
+  }
+  if (ownedCeiling > 0 && !candidateProfiles.includes(ownedCeiling)) candidateProfiles.push(ownedCeiling);
+  for (let n = 1; n <= ownedCeiling; n++) {
     if (!candidateProfiles.includes(n)) candidateProfiles.push(n);
   }
 
