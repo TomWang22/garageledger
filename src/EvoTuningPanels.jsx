@@ -356,6 +356,8 @@ export function EvoReferenceSelectionSection({
   onSelectProvider,
   gatedPolicy,
   disabled,
+  preferredProvider = null,
+  onPreferredProviderChange = null,
 }) {
   const asec = bundles?.asec ?? null;
   const a9 = bundles?.a9garage ?? null;
@@ -364,6 +366,7 @@ export function EvoReferenceSelectionSection({
       <h3>EVO reference</h3>
       <p className="muted">
         Explicit provider selection. Conflicts are never auto-merged. Selection persists only on Save.
+        Saved selection always wins over workspace preference and auto-select.
       </p>
       <p className="muted">{sourceAvailabilityText(compatibility, bundles)}</p>
       {gatedPolicy ? (
@@ -394,6 +397,26 @@ export function EvoReferenceSelectionSection({
         </label>
       </div>
       {selection?.version ? <p className="muted">Selected version: {selection.version}</p> : null}
+      {typeof onPreferredProviderChange === 'function' ? (
+        <div className="cb-mode-row" role="radiogroup" aria-label="Preferred EVO provider">
+          <span className="muted">Workspace preference (new drafts only):</span>
+          {[
+            {value: null, label: 'None'},
+            {value: 'asec', label: 'Prefer ASEC'},
+            {value: 'a9garage', label: 'Prefer A9Garage'},
+          ].map((option) => (
+            <label key={String(option.value)} className="cb-chip">
+              <input
+                type="radio"
+                name="evo-preferred-provider"
+                checked={preferredProvider === option.value}
+                onChange={() => onPreferredProviderChange(option.value)}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }
