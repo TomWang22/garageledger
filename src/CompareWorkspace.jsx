@@ -264,6 +264,7 @@ function CompareResults({
                   deltaBase={isBaseline ? undefined : baselineResolution || undefined}
                   showEvoChanges={false}
                   car={c}
+                  reference={catalog?.[c?.raw?.carId] || null}
                   evoGoldMaxComparison={resolution.evoComparison}
                 />
                 <div className="vehicle-card-actions">
