@@ -2,19 +2,33 @@
  * Optional equal-increment EIP estimate.
  *
  * Off unless `enabled === true`. Each applicable EIP is assumed to add the
- * same fraction of the same-star no-EIP → full-EIP gap. That assumption is
- * unvalidated. Rank is never estimated, and a max-star `no_eip_stats` block
- * is never reused as a lower-star endpoint.
+ * same unrounded fraction of a published full-vs-no-EIP gap. That assumption
+ * is unvalidated. Rank is never estimated.
+ *
+ * When the owned star has its own no-EIP endpoint, that endpoint is the
+ * baseline. Below max stars, if it does not, the baseline is the owned-star
+ * full endpoint and the per-EIP gain comes from the max-star full vs no-EIP
+ * pair (`cross_star_fixed_per_eip`). The max-star no-EIP block is never used
+ * as the below-max baseline. Top speed arithmetic is canonical mph; a km/h
+ * reading is converted before the gain is applied. Retained `top_speed_mph`
+ * values are already mph and are not converted again.
  *
  * `modifiers.evo`, `modifiers.oc`, or `modifiers.overclock` withhold the
- * estimate. `modifiers.regularsComplete === false` withholds it. Source and
- * release must agree when any endpoint, reference, or modifier provides them.
- * Applicable slots come from the shared owned-star resolver; an attribute whose
- * cap is unknown or in conflict is never estimated.
+ * estimate. `modifiers.regularsComplete === false` withholds it. A
+ * calculation-blocked catalog withholds it. Source and release must agree
+ * when any endpoint, reference, or modifier provides them. Applicable slots
+ * come from the shared owned-star resolver; an attribute whose cap is unknown
+ * or in conflict is never estimated.
+ *
+ * Gains are computed here and are not written back as epic effect records.
+ * `deriveEpicPackageCandidates` rounds to 8 decimals and builds effect
+ * records, so it is not the source of these gains.
  */
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {KMH_PER_MPH, normalizeUnitLabel, toCanonicalMph} from './speed-units.js';
 
 const LABEL = 'equal-increment assumption (unvalidated)';
+const CROSS_STAR_MODEL = 'cross_star_fixed_per_eip';
 const ATTRIBUTES = ['top_speed', 'acceleration', 'handling', 'nitro'];
 const STAT_FIELD = {
   top_speed: 'top_speed_mph',
@@ -128,9 +142,79 @@ export function endpointGate(nodes) {
   return null;
 }
 
+function canonicalTopSpeed(node) {
+  if (!isObject(node)) return null;
+  const mph = node.top_speed_mph;
+  if (typeof mph === 'number' && Number.isFinite(mph)) return mph;
+  const kmh = node.top_speed_kmh;
+  if (typeof kmh === 'number' && Number.isFinite(kmh)) return kmh / KMH_PER_MPH;
+  const raw = node.top_speed;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+  const unit = normalizeUnitLabel(node.speed_unit ?? node.top_speed_unit ?? node.unit);
+  if (!unit) return null;
+  return toCanonicalMph(raw, unit).mph;
+}
+
 function finiteStat(node, attribute) {
+  if (attribute === 'top_speed') return canonicalTopSpeed(node);
   const value = node?.[STAT_FIELD[attribute]];
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function calculationBlocked(reference) {
+  return reference?.calculation_blocked === true || reference?.raw?.calculation_blocked === true;
+}
+
+function starMismatch(node, expected) {
+  const star = starOf(node);
+  return star != null && star !== expected;
+}
+
+function provenanceWithheld(reference, nodes, modifiers) {
+  const mods = isObject(modifiers) ? modifiers : null;
+  const present = nodes.filter(isObject);
+  if (disagrees([
+    carOf(reference),
+    carOf(reference.raw),
+    ...present.map(carOf),
+  ])) return 'vehicle_mismatch';
+  if (disagrees([
+    referenceSource(reference),
+    ...present.map(sourceOf),
+    mods ? text(mods.source) : null,
+  ]) || disagrees([
+    referenceRelease(reference),
+    ...present.map(releaseOf),
+    mods ? text(mods.release) : null,
+  ])) return 'incompatible_source';
+  return null;
+}
+
+function statsConflict(primary, secondary) {
+  if (!isObject(primary) || !isObject(secondary)) return false;
+  return ATTRIBUTES.some((attribute) => {
+    const left = finiteStat(primary, attribute);
+    const right = finiteStat(secondary, attribute);
+    return left != null && right != null && left !== right;
+  });
+}
+
+function statFromMany(nodes, attribute) {
+  for (const node of nodes) {
+    const value = finiteStat(node, attribute);
+    if (value != null) return value;
+  }
+  return null;
+}
+
+function exactAttribute(ownedFull) {
+  return {
+    estimatedStat: ownedFull,
+    estimatedMissingGain: 0,
+    estimatedPerEip: null,
+    model: CROSS_STAR_MODEL,
+    exact: true,
+  };
 }
 
 /** Applicable slots from the shared resolver. Unknown or conflicting caps are null and never estimated. */
@@ -188,6 +272,149 @@ function attributeEstimates(profile, noEip, installedEpics, resolved) {
   return withheld('unknown_installed');
 }
 
+function crossStarWithhold(counters) {
+  const {
+    positiveSlots, zeroSlots, unknownSlots, missingOwned, missingMaxFull, missingMaxNo,
+    gainBlocked, invalidInstalled, unknownInstalled,
+  } = counters;
+  if (positiveSlots === 0) {
+    if (unknownSlots > 0 && zeroSlots === 0) return withheld('unknown_eip_slots');
+    if (missingOwned > 0) return withheld('endpoint_unavailable');
+    if (invalidInstalled > 0) return withheld('invalid_installed');
+    if (unknownSlots > 0) return withheld('unknown_eip_slots');
+    return withheld(zeroSlots > 0 ? 'zero_eip_slots' : 'endpoint_unavailable');
+  }
+  if (missingOwned > 0 || missingMaxFull > 0) return withheld('endpoint_unavailable');
+  if (missingMaxNo > 0) return withheld('missing_same_star_no_eip');
+  if (gainBlocked > 0) return withheld('max_star_zero_eip_slots');
+  if (invalidInstalled > 0) return withheld('invalid_installed');
+  if (unknownInstalled > 0) return withheld('unknown_installed');
+  if (unknownSlots > 0) return withheld('unknown_eip_slots');
+  return withheld('endpoint_unavailable');
+}
+
+/**
+ * Below max stars, with no same-star no-EIP endpoint.
+ * Baseline is the owned-star full stat. Per-EIP gain is the max-star gap.
+ */
+function crossStarEstimate({reference, ownedStars, maxStars, profile, installedEpics, modifiers}) {
+  if ([profile, profile.stats].some((node) => starMismatch(node, ownedStars))) {
+    return withheld('star_mismatch');
+  }
+
+  const maxProfile = profileAt(reference, maxStars);
+  const profileFull = isObject(maxProfile?.stats) ? maxProfile.stats : null;
+  const profileNo = isObject(maxProfile?.no_eip_stats) ? maxProfile.no_eip_stats : null;
+  const catalogNo = catalogNoEip(reference);
+  const topMax = isObject(reference?.max_stats) ? reference.max_stats : null;
+  const rawMax = isObject(reference?.raw?.max_stats) ? reference.raw.max_stats : null;
+  if (
+    statsConflict(profileNo, catalogNo)
+    || statsConflict(profileFull, topMax)
+    || statsConflict(profileFull, rawMax)
+    || statsConflict(topMax, rawMax)
+  ) {
+    return withheld('incompatible_source');
+  }
+
+  const maxNodes = [maxProfile, profileFull, topMax, rawMax, profileNo, catalogNo];
+  if (maxNodes.some((node) => starMismatch(node, maxStars))) return withheld('star_mismatch');
+
+  const provenanceNodes = [profile, profile.stats, ...maxNodes];
+  const provenance = provenanceWithheld(reference, provenanceNodes, modifiers);
+  if (provenance) return withheld(provenance);
+  const endpointReason = endpointGate(provenanceNodes.filter(isObject));
+  if (endpointReason) return withheld(endpointReason);
+
+  const ownedResolved = resolveOwnedStarSlotLimits(reference, ownedStars);
+  const maxResolved = resolveOwnedStarSlotLimits(reference, maxStars);
+  const attributes = {};
+  const counters = {
+    zeroSlots: 0,
+    unknownSlots: 0,
+    positiveSlots: 0,
+    missingOwned: 0,
+    missingMaxFull: 0,
+    missingMaxNo: 0,
+    gainBlocked: 0,
+    invalidInstalled: 0,
+    unknownInstalled: 0,
+  };
+
+  for (const attribute of ATTRIBUTES) {
+    const slots = slotCount(ownedResolved, attribute);
+    if (slots == null) {
+      counters.unknownSlots += 1;
+      continue;
+    }
+    const ownedFull = finiteStat(profile.stats, attribute);
+    if (slots === 0) {
+      counters.zeroSlots += 1;
+      const installed = installedEpics?.[attribute];
+      if (installed != null && (!Number.isInteger(installed) || installed !== 0)) {
+        counters.invalidInstalled += 1;
+        continue;
+      }
+      if (ownedFull == null) {
+        counters.missingOwned += 1;
+        continue;
+      }
+      attributes[attribute] = exactAttribute(ownedFull);
+      continue;
+    }
+
+    counters.positiveSlots += 1;
+    if (ownedFull == null) {
+      counters.missingOwned += 1;
+      continue;
+    }
+    const installed = installedEpics?.[attribute];
+    if (!Number.isInteger(installed) || installed < 0 || installed > slots) {
+      if (installed != null) counters.invalidInstalled += 1;
+      else counters.unknownInstalled += 1;
+      continue;
+    }
+    if (installed === slots) {
+      attributes[attribute] = exactAttribute(ownedFull);
+      continue;
+    }
+
+    const maxSlots = slotCount(maxResolved, attribute);
+    if (maxSlots == null) {
+      counters.unknownSlots += 1;
+      continue;
+    }
+    if (maxSlots === 0) {
+      counters.gainBlocked += 1;
+      continue;
+    }
+    const maxFull = statFromMany([profileFull, topMax, rawMax], attribute);
+    const maxNo = statFromMany([profileNo, catalogNo], attribute);
+    if (maxFull == null) {
+      counters.missingMaxFull += 1;
+      continue;
+    }
+    if (maxNo == null) {
+      counters.missingMaxNo += 1;
+      continue;
+    }
+    const missing = slots - installed;
+    const gain = (maxFull - maxNo) / maxSlots;
+    const estimatedStat = ownedFull - missing * gain;
+    attributes[attribute] = {
+      estimatedStat,
+      estimatedMissingGain: ownedFull - estimatedStat,
+      estimatedPerEip: gain,
+      model: CROSS_STAR_MODEL,
+    };
+  }
+
+  if (Object.keys(attributes).length > 0) {
+    return {ok: true, attributes, label: LABEL, model: CROSS_STAR_MODEL};
+  }
+  return crossStarWithhold(counters);
+}
+
 /**
  * @param {{
  *   reference: object,
@@ -207,53 +434,24 @@ export function estimateCustomBuildStats({reference, ownedStars, installedEpics,
   if (!Number.isInteger(ownedStars) || ownedStars < 1 || maxStars == null || ownedStars > maxStars) {
     return withheld('invalid_stars');
   }
+  if (calculationBlocked(reference)) return withheld('calculation_blocked');
 
   const profile = profileAt(reference, ownedStars);
   if (!isObject(profile?.stats)) return withheld('endpoint_unavailable');
 
-  const noEip = isObject(profile.no_eip_stats)
-    ? profile.no_eip_stats
-    : (ownedStars === maxStars ? catalogNoEip(reference) : null);
-  if (!noEip) {
-    return withheld(ownedStars < maxStars ? 'missing_same_star_no_eip' : 'endpoint_unavailable');
+  const sameStarNoEip = isObject(profile.no_eip_stats) ? profile.no_eip_stats : null;
+  if (sameStarNoEip || ownedStars === maxStars) {
+    const noEip = sameStarNoEip ?? catalogNoEip(reference);
+    if (!noEip) return withheld('endpoint_unavailable');
+
+    const used = [profile, profile.stats, noEip];
+    if (used.some((node) => starMismatch(node, ownedStars))) return withheld('star_mismatch');
+    const provenance = provenanceWithheld(reference, used, modifiers);
+    if (provenance) return withheld(provenance);
+    const endpointReason = endpointGate(used);
+    if (endpointReason) return withheld(endpointReason);
+    return attributeEstimates(profile, noEip, installedEpics, resolveOwnedStarSlotLimits(reference, ownedStars));
   }
 
-  const used = [profile, profile.stats, noEip];
-  if (used.some((node) => {
-    const star = starOf(node);
-    return star != null && star !== ownedStars;
-  })) {
-    return withheld('star_mismatch');
-  }
-
-  const mods = isObject(modifiers) ? modifiers : null;
-  if (disagrees([
-    carOf(reference),
-    carOf(reference.raw),
-    carOf(profile),
-    carOf(profile.stats),
-    carOf(noEip),
-  ])) {
-    return withheld('vehicle_mismatch');
-  }
-  if (disagrees([
-    referenceSource(reference),
-    sourceOf(profile),
-    sourceOf(profile.stats),
-    sourceOf(noEip),
-    mods ? text(mods.source) : null,
-  ]) || disagrees([
-    referenceRelease(reference),
-    releaseOf(profile),
-    releaseOf(profile.stats),
-    releaseOf(noEip),
-    mods ? text(mods.release) : null,
-  ])) {
-    return withheld('incompatible_source');
-  }
-
-  const endpointReason = endpointGate(used);
-  if (endpointReason) return withheld(endpointReason);
-
-  return attributeEstimates(profile, noEip, installedEpics, resolveOwnedStarSlotLimits(reference, ownedStars));
+  return crossStarEstimate({reference, ownedStars, maxStars, profile, installedEpics, modifiers});
 }

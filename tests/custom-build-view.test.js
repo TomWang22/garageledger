@@ -101,6 +101,8 @@ test('reference targets and observed gap are reference minus observed, null when
 
 test('withheld estimate reasons have plain text', () => {
   assert.match(estimateReasonText('missing_same_star_no_eip'), /same-star no-EIP/);
+  assert.match(estimateReasonText('calculation_blocked'), /catalog calculation is blocked/);
+  assert.match(estimateReasonText('max_star_zero_eip_slots'), /max-star EIP slots are zero/);
   assert.match(estimateReasonText('something_new'), /Withheld/);
 });
 
@@ -462,4 +464,135 @@ test('calculator summary and attribute rows assemble presentation without mutati
   assert.equal(rows[0].rankPerEip, 31);
   assert.equal(rows[0].installedRankContribution, 31);
   assert.equal(rows[0].remainingRankContribution, 31);
+});
+
+const KMH_PER_MPH = 1.609344;
+const mph = (kmh) => kmh / KMH_PER_MPH;
+
+function near(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} !~ ${expected}`);
+}
+
+function develRows({
+  installed = '1',
+  handlingEpic = 2,
+  maxHandlingEpic = 4,
+  blocked = false,
+  estimateEnabled = true,
+  regularsComplete = true,
+} = {}) {
+  const stats = (rank, ts, acc, hand, nit, star) => ({
+    rank, top_speed_mph: mph(ts), acceleration: acc, handling: hand, nitro: nit, star,
+  });
+  const slots = (n, hand = n) => ({top_speed: n, acceleration: n, handling: hand, nitro: n});
+  const reference = {
+    car_id: 'devel-sixteen',
+    provider: 'asec',
+    release_id: 'asec:devel',
+    source_speed_unit: 'km/h',
+    max_stars: 6,
+    calculation_blocked: blocked,
+    star_profiles: {
+      5: {epic: slots(2, handlingEpic), stats: stats(5038, 555.4, 80.45, 54.58, 35.78, 5)},
+      6: {
+        epic: slots(4, maxHandlingEpic),
+        stats: stats(5255, 556.5, 81.38, 56.38, 38.47, 6),
+        no_eip_stats: stats(5043, 555.7, 80.38, 54.46, 36.19, 6),
+      },
+    },
+    no_eip_stats: stats(5043, 555.7, 80.38, 54.46, 36.19, 6),
+  };
+  const regular = {stage: 12, common: 8, rare: 4};
+  return buildPerformanceRows({
+    limits: Object.fromEntries(ATTRIBUTES.map((attribute) => [attribute, {
+      ...regular,
+      epic: attribute === 'handling' ? handlingEpic : 2,
+    }])),
+    draft: {
+      profile: 5,
+      values: Object.fromEntries(ATTRIBUTES.map((attribute) => [attribute, {
+        stage: '12',
+        common: '8',
+        rare: '4',
+        epic: attribute === 'handling' && handlingEpic === 0 ? '0' : installed,
+      }])),
+    },
+    car: {raw: {star: 5}, maxStars: 6},
+    reference,
+    estimateEnabled,
+    modifiers: {regularsComplete},
+  });
+}
+
+test('below-max Devel partial EIP shows Estimated stats, per EIP, and missing gain in mph', () => {
+  const [ts, acc, hand, nitro] = develRows({installed: '1'});
+  assert.equal(ts.build.state, 'estimate');
+  assert.match(ts.build.label, /Estimated/);
+  assert.equal(ts.perEip.state, 'estimate');
+  assert.match(ts.perEip.label, /equal-increment/);
+  near(ts.perEip.value, 0.2 / KMH_PER_MPH);
+  near(ts.build.value, 555.2 / KMH_PER_MPH);
+  near(ts.missingGain, 0.2 / KMH_PER_MPH);
+  near(ts.endpoint.value, 555.4 / KMH_PER_MPH);
+  near(ts.goldMax.value, 556.5 / KMH_PER_MPH);
+  assert.equal(ts.noEipEndpoint, null);
+  assert.equal(ts.estimateReason, null);
+  near(acc.build.value, 80.2);
+  near(acc.perEip.value, 0.25);
+  near(hand.build.value, 54.1);
+  near(nitro.build.value, 35.21);
+  assert.equal(acc.build.state, 'estimate');
+  assert.doesNotMatch(ts.build.label, /rank/i);
+});
+
+test('below-max Devel with zero EIPs installed estimates the owned-full minus two gains', () => {
+  const [ts, acc, hand, nitro] = develRows({installed: '0'});
+  assert.equal(ts.build.state, 'estimate');
+  near(ts.build.value, 555.0 / KMH_PER_MPH);
+  near(acc.build.value, 79.95);
+  near(hand.build.value, 53.62);
+  near(nitro.build.value, 34.64);
+  near(acc.missingGain, 0.5);
+});
+
+test('full EIP install below max stays the published owned full endpoint', () => {
+  const [ts, acc] = develRows({installed: '2'});
+  assert.equal(ts.build.state, 'endpoint');
+  near(ts.build.value, 555.4 / KMH_PER_MPH);
+  assert.equal(acc.build.state, 'endpoint');
+  assert.equal(acc.build.value, 80.45);
+  assert.equal(ts.perEip.state, 'unknown');
+  assert.equal(ts.missingGain, 0);
+});
+
+test('zero-slot attribute shows exact owned full performance and keeps EIP N/A', () => {
+  const [ts, acc, hand] = develRows({installed: '1', handlingEpic: 0});
+  assert.equal(hand.installedMax.text, 'N/A');
+  assert.equal(hand.perEip.state, 'na');
+  assert.equal(hand.build.state, 'endpoint');
+  assert.equal(hand.build.value, 54.58);
+  assert.equal(hand.missingGain, null);
+  assert.equal(ts.build.state, 'estimate');
+  near(ts.build.value, 555.2 / KMH_PER_MPH);
+  assert.equal(acc.build.state, 'estimate');
+  assert.equal(hand.estimateReason, null);
+  assert.equal(ts.estimateReason, null);
+});
+
+test('one withheld attribute stays Unknown without clearing Estimated siblings', () => {
+  const [ts, acc, hand, nitro] = develRows({installed: '1', maxHandlingEpic: 0});
+  assert.equal(hand.build.state, 'unknown');
+  assert.equal(hand.perEip.state, 'unknown');
+  assert.equal(ts.build.state, 'estimate');
+  near(ts.build.value, 555.2 / KMH_PER_MPH);
+  assert.equal(acc.build.state, 'estimate');
+  assert.equal(nitro.build.state, 'estimate');
+  assert.equal(ts.estimateReason, null);
+  assert.equal(hand.estimateReason, null);
+});
+
+test('calculation_blocked withholds the estimate instead of showing Estimated', () => {
+  const rows = develRows({installed: '1', blocked: true});
+  assert.ok(rows.every((row) => row.build.state === 'unknown'));
+  assert.ok(rows.every((row) => row.estimateReason === 'calculation_blocked'));
 });
