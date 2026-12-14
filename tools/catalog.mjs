@@ -39,7 +39,10 @@ console.log(JSON.stringify({
 if (flag !== '--publish') process.exit(0);
 if (d.reuse_authorized !== true) throw Error('Explicit reuse authorization required');
 if (d.redistribution_authorized === true) {
-  console.warn('WARNING: redistribution_authorized=true; raw provider dumps must still stay out of git');
+  throw Error('Fail closed: redistribution_authorized=true is refused until redistribution permission is established');
+}
+if (d.provider === 'a9garage-rank') {
+  throw Error('a9garage-rank must be published via tools/rank-catalog-publish.mjs (pointer-aware); not catalog.mjs');
 }
 const {default: pg} = await import('pg');
 const pool = new pg.Pool({

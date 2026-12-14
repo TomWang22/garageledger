@@ -27,9 +27,16 @@ import {
 } from './password-auth.mjs';
 import {ClaimError, applyClaim, previewClaim} from './workspace-claim.mjs';
 import {EvoCatalogError, listEvoReleases, loadEvoVehicleRowFromCatalog} from './evo-catalog-store.mjs';
+import {
+  RankCatalogError,
+  activeRankReleaseId,
+  listRankReleases,
+  loadActiveRankCarVersions,
+} from './rank-catalog-store.mjs';
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
 import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
+import {RANK_RELEASE_PROVIDER} from '../src/rank-catalog-release.js';
 
 const runtime = assertSafeRuntime();
 const devTools = devToolsEnabled();
@@ -51,6 +58,9 @@ const allowed = devAllowedOrigins();
 const AUTH_BODY_LIMIT = 16_000;
 // Shared catalog data only (no tenant state): release list, or one car's EVO reference row.
 const EVO_REFERENCE_ROUTE = /^\/catalog\/evo-reference(?:\/([a-z0-9][a-z0-9-]{0,119}))?\/?$/;
+const RANK_REFERENCE_ROUTE = /^\/catalog\/rank-reference\/?$/;
+/** Providers excluded from unauthenticated /catalog (EVO + restricted rank tables). */
+const CATALOG_EXCLUDED_PROVIDERS = [...EVO_RELEASE_PROVIDER_IDS, RANK_RELEASE_PROVIDER];
 
 function reply(res, status, data, headers = {}) {
   res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers});
@@ -176,16 +186,58 @@ http.createServer(async (req, res) => {
     }
 
     if (pathname === '/catalog' && req.method === 'GET') {
-      // EVO reference releases are served per car below and never merged into the standard catalog.
+      // EVO and a9garage-rank are never merged here. Rank tables require an
+      // authenticated /catalog/rank-reference lookup of the active pointer only.
+      // Release-id query pins are rejected so restricted tables cannot be bypassed.
+      const catalogUrl = new URL(req.url, 'http://127.0.0.1');
+      if ([...catalogUrl.searchParams.keys()].some((k) => /release/i.test(k))) {
+        return reply(res, 400, {error: 'Catalog release pins are not supported on /catalog', code: 'catalog_pin_forbidden'});
+      }
       const {rows} = await pool.query(
         `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
          FROM car_versions v JOIN cars c USING(car_id)
          JOIN catalog_releases r ON r.id=v.release_id
          WHERE r.provider <> ALL($1::text[])
          ORDER BY v.car_id,r.provider,r.id DESC`,
-        [EVO_RELEASE_PROVIDER_IDS],
+        [CATALOG_EXCLUDED_PROVIDERS],
       );
       return reply(res, 200, mergeReferences(rows));
+    }
+
+    if (RANK_REFERENCE_ROUTE.test(pathname)) {
+      if (req.method !== 'GET') return reply(res, 405, {error: 'Method not allowed'});
+      if (authConfig.mode === 'local_account') {
+        const token = sessionTokenFromCookieHeader(req.headers.cookie);
+        const rankSession = token ? await resolveSession(pool, token) : null;
+        if (!rankSession) return reply(res, 401, {error: 'Authentication required', code: 'rank_reference_auth_required'});
+      } else if (authConfig.mode !== 'local') {
+        // Non-local modes still require a session cookie when accounts exist.
+        const token = sessionTokenFromCookieHeader(req.headers.cookie);
+        const rankSession = token ? await resolveSession(pool, token) : null;
+        if (!rankSession) return reply(res, 401, {error: 'Authentication required', code: 'rank_reference_auth_required'});
+      }
+      const rankUrl = new URL(req.url, 'http://127.0.0.1');
+      if ([...rankUrl.searchParams.keys()].some((k) => /release/i.test(k))) {
+        return reply(res, 400, {
+          error: 'Rank release pins are not supported; only the activated pointer is served',
+          code: 'rank_pin_forbidden',
+        });
+      }
+      try {
+        const listed = await listRankReleases(pool);
+        const loaded = await loadActiveRankCarVersions(pool);
+        return reply(res, 200, {
+          status: loaded.status,
+          provider: RANK_RELEASE_PROVIDER,
+          activated: listed.activated,
+          release_id: loaded.release_id ?? (await activeRankReleaseId(pool)),
+          pointers: listed.pointers,
+          catalog: mergeReferences(loaded.rows),
+        });
+      } catch (e) {
+        if (e instanceof RankCatalogError) return reply(res, 400, {error: e.message, code: e.code});
+        throw e;
+      }
     }
 
     const evoMatch = EVO_REFERENCE_ROUTE.exec(pathname);
