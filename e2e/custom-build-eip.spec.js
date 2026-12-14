@@ -391,7 +391,7 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   await ui.save.click();
   await expect(ui.confirm).toBeVisible();
   await expect(ui.confirm.getByRole('button', {name: 'Confirm apply'})).toBeInViewport();
-  await expect(ui.confirm).toContainText('Top speed EIPs: 0 → 1/1');
+  await expect(ui.confirm).toContainText('Top speed EIPs: unknown → 1/1');
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await capture(page, '09-mobile-confirmation');
   await page.keyboard.press('Escape');
@@ -428,7 +428,8 @@ test('max-star package fill, missing reference and unknown caps refuse instead o
   // Without reference, maxed options stay disabled; star packages remain choosable but fill fails.
   await expect(plain.chip('Maxed without EIPs')).toBeDisabled();
   await expect(plain.chip('Maxed with custom EIPs')).toBeDisabled();
-  await expect(plain.calculator).toHaveCount(0);
+  // Historical upgStar 0 is Stock — package is already chosen, so the calculator stays open.
+  await expect(plain.calculator).toBeVisible();
   await plain.openAdvanced();
   await plain.observations.locator('summary').click();
   await expect(page.getByRole('dialog').getByLabel('Observed rank')).toHaveValue('900');

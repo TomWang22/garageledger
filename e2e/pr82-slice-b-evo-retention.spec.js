@@ -187,6 +187,9 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   await expect(dialog.locator('footer .config-error')).toHaveCount(0);
   await capture(page, `${spec.id}-01-success-tone`);
 
+  const providerDetails = dialog.locator('details.cb-evo-provider-details');
+  await providerDetails.locator('summary').click();
+  await expect(providerDetails).toHaveAttribute('open', '');
   const pref = dialog.getByRole('radiogroup', {name: 'Workspace catalog preference'});
   await expect(pref.getByText('Prefer ASEC catalog', {exact: true})).toBeVisible();
   await expect(pref.getByText('Prefer A9Garage catalog', {exact: true})).toBeVisible();
@@ -303,6 +306,8 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
           again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
         ).toBeChecked();
         await expect(again.getByLabel('Engine equipped')).toHaveValue(equippedEngines[spec.id]);
+        const againDetails = again.locator('details.cb-evo-provider-details');
+        await againDetails.locator('summary').click();
         await expect(
           again.getByRole('radiogroup', {name: 'Workspace catalog preference'})
             .getByText('Prefer ASEC catalog', {exact: true}),
