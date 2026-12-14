@@ -1,3 +1,4 @@
+import {readCompatibleStockStats} from './installed-build.js';
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 
 export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
@@ -163,7 +164,9 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
     return fail('Profile exceeds owned stars');
   }
   if (!reference) return fail('Reference missing');
-  if (reference.raw?.calculation_blocked) return fail('Conflicting catalog fields require review');
+  const blocked = !!reference.raw?.calculation_blocked;
+  // Metric-scoped stock reader may still publish agreeing stock_stats under calculation_blocked.
+  if (blocked && profile !== 0) return fail('Conflicting catalog fields require review');
   if (reference.raw?.game_version_compatible === false) return fail('Game version incompatible');
   if (reference.raw?.game_version_compatible !== true && (reference.raw?.game_version === 'unknown' || reference.game_version === 'unknown')) {
     result.blockers.push('Game version compatibility not confirmed');
@@ -186,7 +189,7 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
   const p = profile === 0
     ? {stats: reference.stock_stats || reference.raw?.stock_stats}
     : starProfiles[profile];
-  if (!p) return fail('Star profile unavailable');
+  if (!p && profile !== 0) return fail('Star profile unavailable');
   const epicCaps = profileEpicCaps(reference, profile);
   result.availableEpics = attributes.some((a) => epicCaps[a] != null) ? epicCaps : null;
 
@@ -205,7 +208,24 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
   const noneMissing = attributes.every((a) => (missing[a] ?? 0) === 0);
 
   if (profile === 0) {
-    const stats = endpointStats(p.stats);
+    if (blocked) {
+      const stockRead = readCompatibleStockStats(reference, {
+        ownedStars: car.raw?.star,
+        packageProfile: 0,
+        parts: car.parts,
+      });
+      if (!stockRead.ok) return fail('Conflicting catalog fields require review');
+      result.stats = stockRead.stats;
+      result.provenance.push({
+        method: 'compatible_stock_stats',
+        endpoint: 'stock',
+        withheld: stockRead.withheld,
+        metricProvenance: stockRead.provenance,
+      });
+      result.fieldStatus = fieldStatus(result.stats);
+      return result;
+    }
+    const stats = endpointStats(p?.stats);
     if (!stats) return fail('Stock endpoint unavailable');
     result.stats = stats;
     result.provenance.push({method: 'direct_endpoint', endpoint: 'stock'});
