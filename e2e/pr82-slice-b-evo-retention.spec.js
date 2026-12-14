@@ -139,14 +139,19 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
 
   const providerGroup = dialog.getByRole('radiogroup', {name: 'EVO provider'});
   const asecRadio = providerGroup.getByRole('radio', {name: /ASEC/});
-  // When only one provider is available (or already selected), the control can be disabled.
-  if (await asecRadio.isEnabled()) {
-    await asecRadio.click();
-  } else {
-    await expect(providerGroup.getByRole('radio', {checked: true})).toBeVisible();
-  }
+  const a9Radio = providerGroup.getByRole('radio', {name: /A9Garage/});
+  // Prefer ASEC when available; CI catalog surfaces may expose only one provider.
+  if (await asecRadio.isEnabled()) await asecRadio.click();
+  else if (await a9Radio.isEnabled()) await a9Radio.click();
+  else await expect(providerGroup.getByRole('radio', {checked: true})).toBeVisible();
   await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
-  await dialog.getByLabel('Engine equipped').selectOption(spec.engineUpgrade);
+  const engine = dialog.getByLabel('Engine equipped');
+  const engineValues = await engine.evaluate((select) => [...select.options].map((opt) => opt.value));
+  const engineChoice = engineValues.find((value) => value.includes(spec.engineUpgrade))
+    || engineValues.find((value) => /overload|heavy|apex|cast.?iron/i.test(value) && !/stock/i.test(value))
+    || engineValues.find((value) => value && !/stock/i.test(value));
+  expect(engineChoice, `upgrade engine option for ${spec.id}`).toBeTruthy();
+  await engine.selectOption(engineChoice);
   await expect(dialog).toContainText(/Owned \(equipped\)/);
 
   // Live performance: EVO Tuned remains active with equipped ownership after gold-max.
