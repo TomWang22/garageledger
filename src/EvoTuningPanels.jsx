@@ -298,7 +298,8 @@ export function EvoGoldMaxReconciliationSection({
       <section className="cb-evo-reconcile" aria-label="Gold-max reconciliation">
         <h3>Gold-max reconciliation</h3>
         <p className="muted">
-          Compatible gold-max parts are recorded. Confirm EVO unlock explicitly — historical import flags are not unlock evidence.
+          Compatible gold-max parts are recorded. Confirm actual EVO Tuned unlock explicitly —
+          historical import flags are not unlock evidence.
         </p>
         <button
           type="button"
@@ -306,9 +307,9 @@ export function EvoGoldMaxReconciliationSection({
           disabled={!!applyBlockedReason}
           onClick={onConfirmGoldMaxAndUnlock}
         >
-          Confirm EVO unlock
+          Confirm actual EVO Tuned unlock
         </button>
-        {applyBlockedReason ? <p className="muted">{applyBlockedReason}</p> : null}
+        {applyBlockedReason ? <p role="alert" className="config-error">{applyBlockedReason}</p> : null}
       </section>
     );
   }
@@ -317,7 +318,7 @@ export function EvoGoldMaxReconciliationSection({
     <section className="cb-evo-reconcile" aria-label="Gold-max reconciliation">
       <h3>Gold-max reconciliation</h3>
       <p className="muted">
-        Confirm the full compatible gold-max standard package and EVO unlock in one action.
+        Confirm the full compatible gold-max standard package and actual EVO Tuned unlock in one action.
         Historical EVO flags are not unlock evidence and do not auto-install parts.
       </p>
       <p role="status">Reason: {evoReasonLabel(check.reason)}</p>
@@ -341,9 +342,9 @@ export function EvoGoldMaxReconciliationSection({
         disabled={!!applyBlockedReason}
         onClick={onConfirmGoldMaxAndUnlock}
       >
-        Confirm standard gold-max configuration and EVO unlock
+        Confirm actual EVO Tuned and apply gold-max
       </button>
-      {applyBlockedReason ? <p className="muted">{applyBlockedReason}</p> : null}
+      {applyBlockedReason ? <p role="alert" className="config-error">{applyBlockedReason}</p> : null}
     </section>
   );
 }
