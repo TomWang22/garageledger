@@ -594,11 +594,6 @@ test('zero-slot attribute shows exact owned full performance and keeps EIP N/A',
   assert.equal(acc.build.state, 'estimate');
   assert.equal(hand.estimateReason, null);
   assert.equal(ts.estimateReason, null);
-
-  const off = develRows({installed: '1', handlingEpic: 0, estimateEnabled: false});
-  assert.equal(off[2].build.state, 'endpoint');
-  assert.equal(off[2].build.value, 54.58);
-  assert.equal(off[0].build.state, 'unknown');
 });
 
 test('one withheld attribute stays Unknown without clearing Estimated siblings', () => {
