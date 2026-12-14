@@ -31,6 +31,11 @@ function statsOf(node) {
   return node.stats && typeof node.stats === 'object' ? node.stats : node;
 }
 
+/** Full-package stats at the owned star count (never the ultimate max-star profile). */
+export function ownedStarTargetStats(installedBuild) {
+  return statsOf(installedBuild?.targets?.currentOwnedStarFull);
+}
+
 /**
  * Configuration completion from installed package / parts — not metric equality.
  * @returns {{kind: string, label: string, packageStars: number|null}}
@@ -54,6 +59,13 @@ export function resolveConfigurationCompletion(installedBuild, {
     case 'stock_declared':
       return {kind: 'stock', label: 'Stock', packageStars: 0};
     case 'package_fill': {
+      if (installedBuild?.packageEndpoint === 'no_eip') {
+        return {
+          kind: 'regulars_no_eip',
+          label: 'Regular upgrades complete · EIPs not installed',
+          packageStars: profile,
+        };
+      }
       if (Number.isInteger(owned) && Number.isInteger(maxStars) && owned === maxStars
         && profile === owned) {
         return {kind: 'gold_max', label: 'Gold-max', packageStars: owned};
@@ -225,7 +237,7 @@ export function resolvePerformanceProgress({
   const installedBuild = (car && reference)
     ? resolveInstalledBuild(car, reference)
     : (saved?.installedBuild || null);
-  const targetNode = statsOf(installedBuild?.targets?.currentOwnedStarFull);
+  const targetNode = ownedStarTargetStats(installedBuild);
   const currentStats = resolution?.stats || null;
   const maxStars = reference?.max_stars
     ?? reference?.raw?.max_stars
@@ -269,6 +281,7 @@ export function resolvePerformanceProgress({
     rows: Object.freeze(PROGRESS_METRICS.map((key) => metrics[key])),
     sharedProvenance,
     targetOwnedStars: installedBuild?.owned ?? null,
+    maxStars: Number.isInteger(maxStars) ? maxStars : null,
     // ultimateMax available for explicit disclosure only — not default card target
     ultimateMaxAvailable: statsOf(installedBuild?.targets?.ultimateMax) != null,
   });

@@ -7,12 +7,15 @@ import {
 } from './artwork-import.js';
 import {resolveBlueprintProgression} from './blueprint-progression.js';
 import {CONFIRMATION_STATUSES, confirmationStatus, provenanceIncludes} from './confirmation-provenance.js';
+import {resolveCardHeadline} from './collection-card-summary.js';
 import {collectionSourceIsUnverified} from './collection-source-taxonomy.js';
 import {evoActiveIndicator, evoRecordedInstalled} from './collection-evo.js';
+import {resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {localAccountRequestInit} from './local-account.js';
 import {StatDisplay} from './StatDisplay.jsx';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 import {VehicleIdentity} from './VehicleIdentity.jsx';
+import {VehicleRankHeadline} from './VehicleRankHeadline.jsx';
 
 function configurationStatus(car) {
   const status = confirmationStatus(car?.configurationConfirmation?.kind);
@@ -163,13 +166,17 @@ export function VehicleCard({
   const hasLocal = Boolean(registry?.byCarId?.[carId]?.localOverride);
   const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
   const showConfigChip = config.className.includes('pending') || config.className.includes('unconfirmed');
+  const comparison = car ? resolveEvoGoldMaxDeltaPresentation({car, resolution, garageRank: rankDisclosure}) : null;
+  const headline = resolveCardHeadline({car, resolution, reference, garageRank: rankDisclosure, comparison});
   return (
     <article
       className={selected ? 'vehicle-card is-selected' : 'vehicle-card'}
       data-car-id={carId || undefined}
       data-resolution-source={resolution?.source || undefined}
       data-resolution-label={resolution?.label || undefined}
+      data-completion-tone={headline.tone.tone}
     >
+      <VehicleRankHeadline headline={headline} activeConfig={activeConfig} />
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
       <VehicleIdentity car={car} displayClass={displayClass} progression={resolveBlueprintProgression(car, blueprintSchedule)} />
       <div className="vehicle-card-meta">
@@ -178,17 +185,7 @@ export function VehicleCard({
             Imported EVO flag
           </span>
         ) : null}
-        {activeConfig ? (
-          <span
-            className="vehicle-evo-mode"
-            data-evo-mode={activeConfig.mode}
-            data-evo-calculable={activeConfig.calculable == null ? undefined : String(activeConfig.calculable)}
-            title={activeConfig.title}
-          >
-            {activeConfig.label}
-          </span>
-        ) : null}
-        {/* Rank number lives only in StatDisplay; avoid duplicate Rank N · label badges. */}
+        {/* Rank lives only in the headline; StatDisplay omits its rank row on cards. */}
         {source.stale ? (
           <span
             className="vehicle-source-note"
@@ -201,7 +198,16 @@ export function VehicleCard({
           <span className={config.className} title={config.title}>{config.label}</span>
         ) : null}
       </div>
-      <StatDisplay resolution={resolution} garageRank={rankDisclosure} car={car} reference={reference} />
+      <StatDisplay
+        resolution={resolution}
+        garageRank={rankDisclosure}
+        car={car}
+        reference={reference}
+        evoGoldMaxComparison={comparison}
+        progress={headline.progress}
+        showRank={false}
+        showCompletion={false}
+      />
       <div className="vehicle-card-actions">
         <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}
           title={car?.raw?.locked ? 'Compare is available for unlocked vehicles' : undefined}

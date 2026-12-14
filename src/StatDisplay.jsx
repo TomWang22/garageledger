@@ -29,7 +29,7 @@ function evoDeltaTone(delta) {
 }
 
 /** Compact gold-max → displayed changes (calculated or Manual/Imported). */
-function EvoGoldMaxChanges({comparison}) {
+function EvoGoldMaxChanges({comparison, showRank = true}) {
   if (comparison?.withheld) {
     return (
       <div className="evo-goldmax-changes" data-evo-changes="withheld" data-reason={comparison.reason || undefined}>
@@ -58,7 +58,7 @@ function EvoGoldMaxChanges({comparison}) {
         <span className="muted"> · changes from original gold-max</span>
       </p>
       <dl className="evo-goldmax-changes-grid">
-        {comparison.rows.map((row) => {
+        {comparison.rows.filter((row) => showRank || row.key !== 'rank').map((row) => {
           const formatted = row.formatted || formatDelta(row.delta, row.key);
           const tunedDisplay = row.key === 'rank'
             ? (formatRank(row.tuned) ?? '—')
@@ -104,7 +104,7 @@ function EvoGoldMaxChanges({comparison}) {
   );
 }
 
-function PerformanceBar({metric}) {
+export function PerformanceBar({metric}) {
   if (metric.fillRatio == null) {
     return (
       <div
@@ -146,8 +146,11 @@ export function StatDisplay({
   evoGoldMaxComparison = null,
   showProgress = true,
   reference = null,
+  showRank = true,
+  showCompletion = true,
+  progress: progressOverride = null,
 }) {
-  const rows = statRows(resolution, {garageRank});
+  const rows = statRows(resolution, {garageRank}).filter((row) => showRank || row.key !== 'rank');
   const plan = deltaPlan(resolution, deltaBase, {garageRank});
   const comparison = showEvoChanges
     ? (evoGoldMaxComparison ?? (car
@@ -169,8 +172,8 @@ export function StatDisplay({
     const provenance = garageRank?.label || resolution?.label || 'EVO calculated';
     return (
       <div className="stat-display" data-presentation="evo-tuned">
-        <EvoGoldMaxChanges comparison={comparison} />
-        {compactProvenance ? (
+        <EvoGoldMaxChanges comparison={comparison} showRank={showRank} />
+        {compactProvenance && showRank ? (
           <p className="muted vehicle-rank-provenance">{provenance}</p>
         ) : null}
       </div>
@@ -186,13 +189,13 @@ export function StatDisplay({
   // standard current-owned-star bars that would treat gold-max as the EVO ceiling.
   const evoActive = evoActiveOnCar(car);
   const progress = showProgress && !evoActive
-    ? resolvePerformanceProgress({
+    ? (progressOverride || resolvePerformanceProgress({
       resolution,
       car,
       reference,
       garageRank,
       evoActive: false,
-    })
+    }))
     : null;
 
   return (
@@ -201,7 +204,7 @@ export function StatDisplay({
       data-presentation={comparison && !comparison.withheld ? 'evo-displayed-delta' : undefined}
       data-completion={progress?.completion?.kind || undefined}
     >
-      {progress?.completion ? (
+      {progress?.completion && showCompletion ? (
         <p className="muted vehicle-completion" data-completion-kind={progress.completion.kind}>
           {progress.completion.label}
           {Number.isInteger(progress.targetOwnedStars)
