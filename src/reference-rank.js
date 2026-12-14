@@ -45,7 +45,7 @@ export function referenceRankReasonText(reason) {
     case 'invalid_exceeds_owned_cap': return 'Installed parts exceed owned-star caps';
     case 'invalid_import_prerequisites': return 'Imports exceed unlocks for the recorded stage (A9Garage prerequisite)';
     case 'baseline_unavailable': return 'Compatible no-EIP baseline unavailable for this owned-star regular configuration';
-    case 'path_disagreement': return 'Full rk/pr rank and no-EIP baseline-plus-EIP rank disagree';
+    case 'path_disagreement': return 'Compatible absolute rank paths disagree (full rk/pr, no-EIP baseline, and/or same-star subtractive)';
     default: {
       const unreachable = /** @type {never} */ (reason);
       throw new Error(`Unhandled reference-rank reason: ${unreachable}`);
