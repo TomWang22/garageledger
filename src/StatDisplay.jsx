@@ -231,12 +231,15 @@ export function StatDisplay({
           resolution?.estimatedMetrics?.[row.key] === true
           || (wholeEstimated && row.key !== 'rank')
         );
-        const provenance = (!progress?.sharedProvenance && (
-          metric?.provenance
+        const provenance = metric?.provenance
           || row.provenance
           || (row.key === 'rank' && garageRank?.label)
-          || null
-        )) || null;
+          || null;
+        // Consolidate shared provenance at the card level, but keep Rank's Manual/Imported
+        // chip on the rank row so durable-source assertions and scanners still find it.
+        const showRowProvenance = provenance && (
+          !progress?.sharedProvenance || row.key === 'rank'
+        );
         return (
           <div
             className="stat vehicle-stat"
@@ -281,12 +284,12 @@ export function StatDisplay({
                     ? `Target ${metric.targetDisplay}`
                     : 'Target unavailable'}
                 </span>
-                {provenance ? <span>{provenance}</span> : null}
-                {rowEstimated && !provenance ? <span>Estimated</span> : null}
+                {showRowProvenance ? <span>{provenance}</span> : null}
+                {rowEstimated && !showRowProvenance ? <span>Estimated</span> : null}
               </div>
             ) : (
               <>
-                {provenance && compactProvenance && row.key === 'rank' ? (
+                {showRowProvenance && compactProvenance && row.key === 'rank' ? (
                   <small className="muted vehicle-rank-provenance">{provenance}</small>
                 ) : null}
                 {row.provenanceNote ? (
