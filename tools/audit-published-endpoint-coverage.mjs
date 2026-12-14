@@ -148,7 +148,13 @@ for (const car of unlocked) {
   const auto = resolveGarageRank(car, {catalog, displayMode: 'Auto'});
   if (published.rank != null && auto.rank === published.rank) counts.autoShowsRecoveredRank += 1;
 
-  if (id === 'mosler-super-gt' || id === 'ferrari-12-cilindri' || id === 'mercedes-benz-clk-gtr') {
+  const watch = new Set([
+    'mosler-super-gt',
+    'ferrari-12-cilindri',
+    'mercedes-benz-clk-gtr',
+    'lamborghini-murcielago-lp-640-roadster',
+  ]);
+  if (watch.has(id)) {
     const saved = resolveSavedBuild(car, catalog);
     const stockColumn = resolveCollectionStats(car, {mode: 'Stock', catalog});
     const goldColumn = resolveCollectionStats(car, {mode: 'Gold-max', catalog});
@@ -158,14 +164,18 @@ for (const car of unlocked) {
       upgStar: car.raw.upgStar,
       partsEmpty: Object.keys(car.parts || {}).length === 0,
       stockParts: stock,
+      evoActive: car?.evo_configuration?.active_mode === 'evo',
       calculationBlocked: blocked,
       hasRk: tables.rk != null,
       hasPr: tables.pr != null,
       publishedModel: published.model,
       publishedRank: published.rank,
       withheldReason: published.withheldReason,
-      selectionRequired: read?.providerSelection?.required === true,
-      selectionMetrics: read?.providerSelection?.metrics ?? [],
+      selectionRequired: read?.providerSelection?.required === true
+        || published.providerSelection?.required === true,
+      selectionMetrics: read?.providerSelection?.metrics
+        ?? published.providerSelection?.metrics
+        ?? [],
       endpointMetrics: read?.stats ?? null,
       endpointWithheld: read?.withheld ?? null,
       auto,
@@ -220,8 +230,13 @@ if (ferrari) {
 }
 const clk = named['mercedes-benz-clk-gtr'];
 if (clk) {
-  if (clk.publishedRank != null || clk.auto?.rank === 3575) {
-    failures.push('CLK empty parts invented a configured rank');
+  // Personal CLK parts now match the published gold-max package; rank may
+  // resolve while bulk gold-max eligibility stays deferred for evidence review.
+  if (clk.partsEmpty === true) {
+    failures.push('CLK parts unexpectedly empty');
+  }
+  if (clk.publishedRank !== 3575 || clk.auto?.rank !== 3575) {
+    failures.push(`CLK published/Auto rank ${clk.publishedRank}/${clk.auto?.rank}`);
   }
   if (clk.goldColumn.rank !== 3575) {
     failures.push(`CLK gold-max column rank ${clk.goldColumn.rank}`);
