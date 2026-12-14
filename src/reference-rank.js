@@ -632,8 +632,10 @@ export function calculateReferenceRank({
       per_eip: null,
       installed_rank: null,
       remaining_rank: null,
-      remaining_eip_rank: null,
-      relative_eip_available: false,
+      // Published absolute rank without additive rk/pr path still preserves
+      // relative EIP remaining when pr + epic caps are available (PR #81/#90).
+      remaining_eip_rank: relative?.remainingEipRankTotal ?? null,
+      relative_eip_available: relative != null,
       reasons: Object.freeze([]),
       invalid_configuration: false,
       missing_data: false,
