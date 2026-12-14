@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
@@ -131,6 +131,8 @@ import {
   explicitStandardGoldMaxApplies,
   hasExplicitStandardGoldMax,
 } from './evo-configuration.js';
+// clearExplicitStandardGoldMax is applied only when the operator edits parts,
+// never on editor open (cancel must remain a workspace no-op).
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {
   normalizeObservedPerformance,
@@ -502,12 +504,6 @@ export function ConfigurationEditor({
     starsAtMax,
   });
   const directEvoTuning = goldMaxSurface.directTuning;
-  useEffect(() => {
-    if (!explicitGoldMaxRecorded || explicitGoldMax) return;
-    setEvoDraft((current) => (
-      hasExplicitStandardGoldMax(current) ? clearExplicitStandardGoldMax(current) : current
-    ));
-  }, [explicitGoldMaxRecorded, explicitGoldMax]);
   const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
   const selectedBundle = selectedProvider
     ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)
@@ -711,6 +707,16 @@ export function ConfigurationEditor({
 
   function updateDraft(next) {
     setDraft(next);
+    // Parts edits that contradict an explicit package confirmation clear it in
+    // the same draft mutation. Opening the editor must not run effects.
+    if (explicitGoldMaxRecorded) {
+      const nextParts = draftPartsFromValues(next);
+      if (!explicitStandardGoldMaxApplies(evoDraft, nextParts, reference)) {
+        setEvoDraft((current) => (
+          hasExplicitStandardGoldMax(current) ? clearExplicitStandardGoldMax(current) : current
+        ));
+      }
+    }
     edited();
   }
 
