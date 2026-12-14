@@ -374,18 +374,30 @@ export function ConfigurationEditor({
   // Standard calculator path never inherits historical raw.evo as a modifier.
   // Active EVO Tuned uses evaluateProductionEvo / resolveSavedBuild separately.
   const standardEvoModifier = false;
-  const performanceRows = buildPerformanceRows({
-    limits: validation.limits,
+  const packageLimits = Number.isInteger(draftInstalledBuild.installedProfileForCalc)
+    ? limitsAtStar(reference, draftInstalledBuild.installedProfileForCalc)
+    : validation.limits;
+  const regularsCompleteForPerf = regularsCompleteInDraft(
+    draftInstalledBuild.kind === 'package_fill' || draftInstalledBuild.kind === 'stock'
+      ? packageLimits
+      : validation.limits,
     draft,
-    car: draftCar,
+  );
+  const performanceRows = buildPerformanceRows({
+    limits: draftInstalledBuild.kind === 'package_fill' || draftInstalledBuild.kind === 'stock'
+      ? packageLimits
+      : validation.limits,
+    draft,
+    car: statusCar,
     reference,
     estimateEnabled: estimateOn,
     modifiers: {
       evo: standardEvoModifier,
       oc: car.raw?.oc === true,
-      regularsComplete: regularsCompleteInDraft(validation.limits, draft),
+      regularsComplete: regularsCompleteForPerf,
     },
     validatedStats: validatedStatsFrom(plan),
+    installedBuild: draftInstalledBuild,
   });
   const referenceRank = useMemo(() => {
     if (!reference || !validation.ok) return null;
@@ -697,15 +709,21 @@ export function ConfigurationEditor({
         handling: {stage: 0, common: 0, rare: 0, epic: 0},
         nitro: {stage: 0, common: 0, rare: 0, epic: 0},
       };
-      updateDraft(draftFromParts(stockParts, 0));
+      const next = draftFromParts(stockParts, 0);
+      if (JSON.stringify(next) === JSON.stringify(draft)) return;
+      updateDraft(next);
       return;
     }
-    const filled = partsThroughProfile(reference, profile, 'none_installed');
+    // Complete N★ package = schedule regulars + EIPs through profile (star_profile endpoint).
+    // Preserves distinction from Custom; does not invent parts from rank/history.
+    const filled = partsThroughProfile(reference, profile, 'all_installed');
     if (!filled) {
       setMessage(`Compatible ${profile}★ package counts are unavailable in reference.`);
       return;
     }
-    updateDraft(draftFromParts(filled, profile));
+    const next = draftFromParts(filled, profile);
+    if (JSON.stringify(next) === JSON.stringify(draft)) return;
+    updateDraft(next);
   }
 
   function cancelPackageFill() {

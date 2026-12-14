@@ -10,6 +10,7 @@ import {formatStat} from './asphalt-format.js';
 import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-editor.js';
 import {attributeEpicRemainingCredits, customBuildRemaining} from './custom-build-costs.js';
 import {endpointGate, estimateCustomBuildStats} from './custom-build-estimate.js';
+import {readCompatibleStockStats} from './installed-build.js';
 
 export const OBSERVATION_FIELDS = [
   {key: 'rank', label: 'Rank', input: 'Observed rank'},
@@ -305,6 +306,18 @@ export function buildPerformanceRows({
   const installedProfile = Number.isInteger(installedBuild?.installedProfileForCalc)
     ? installedBuild.installedProfileForCalc
     : null;
+  const stockDeclared = installedBuild?.kind === 'stock'
+    || installedBuild?.kind === 'stock_declared'
+    || installedProfile === 0;
+  // Metric-scoped stock reader: publish agreeing stock_stats under calculation_blocked.
+  const compatibleStock = (blocked && stockDeclared)
+    ? readCompatibleStockStats(reference, {
+      ownedStars,
+      packageProfile: installedBuild?.packageProfile ?? 0,
+      parts: car?.parts,
+    })
+    : null;
+  const stockStatsOk = compatibleStock?.ok === true ? compatibleStock.stats : null;
   // Configured-performance baseline may be a lower installed package than owned stars.
   const estimateStars = installedProfile != null && installedProfile > 0
     ? installedProfile
@@ -338,6 +351,22 @@ export function buildPerformanceRows({
     let build = {state: 'unknown', value: null, label: 'Unknown'};
     let perEip = {state: 'unknown', value: null, label: null};
     let missingGain = null;
+    if (stockStatsOk) {
+      const stockValue = finiteStat(stockStatsOk[key]);
+      if (stockValue != null) {
+        build = {
+          state: 'endpoint',
+          value: stockValue,
+          label: 'Configured build (= compatible stock)',
+        };
+      } else if (compatibleStock?.withheld?.[key]) {
+        build = {
+          state: 'unknown',
+          value: null,
+          label: 'Withheld: stock metric conflict',
+        };
+      }
+    }
     const profileStar = installedProfile != null ? installedProfile : ownedStars;
     const profile = Number.isInteger(profileStar)
       ? (reference?.raw?.star_profiles?.[profileStar]
@@ -369,6 +398,7 @@ export function buildPerformanceRows({
       if (row.state !== 'na' && endpointValue != null) missingGain = endpointValue - validated;
     } else if (
       !blocked
+      && !stockStatsOk
       && modifiers?.regularsComplete === true
       && row.state === 'applicable'
       && knownCount(row.installed)
@@ -401,13 +431,13 @@ export function buildPerformanceRows({
     }
     // Zero-slot exact values still arrive through the estimate engine (`exact: true`) so
     // Collection/Compare keep reference_endpoint precedence when estimates are off.
-    if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
+    if (!blocked && !stockStatsOk && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
       build = {
         state: 'endpoint',
         value: estimated.estimatedStat,
         label: 'Configured build (= published full-EIP)',
       };
-    } else if (!blocked && build.state === 'unknown' && row.state !== 'na' && estimated && estimated.exact !== true) {
+    } else if (!blocked && !stockStatsOk && build.state === 'unknown' && row.state !== 'na' && estimated && estimated.exact !== true) {
       build = {
         state: 'estimate',
         value: estimated.estimatedStat,
