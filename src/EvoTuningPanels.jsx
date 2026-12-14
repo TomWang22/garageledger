@@ -10,9 +10,18 @@ import {
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
-import {formatRank, formatStat} from './asphalt-format.js';
+import {formatRank, formatStat, formatStatDelta} from './asphalt-format.js';
+import {formatDelta} from './stat-display.js';
 import {evoReasonLabel} from './evo-reasons.js';
 import {REVERSE_MATCH_CLASS} from './evo-reverse-match.js';
+
+/** Evaluator topSpeed is km/h; presentation is MPH-first. */
+const KMH_TO_MPH = 1 / 1.609344;
+
+function kmhToMph(kmh) {
+  if (typeof kmh !== 'number' || !Number.isFinite(kmh)) return null;
+  return Math.round((kmh * KMH_TO_MPH) * 100) / 100;
+}
 
 const CATEGORY_LABELS = Object.freeze({
   engine: 'Engine',
@@ -25,18 +34,13 @@ const CATEGORY_LABELS = Object.freeze({
 const EFFECT_LABELS = Object.freeze({
   weight: {label: 'Weight', unit: 'kg', digits: 0},
   rank: {label: 'Rank', unit: null, digits: 0},
-  'topSpeed.ground': {label: 'Top speed', unit: 'km/h', digits: 2},
+  'topSpeed.ground': {label: 'Top speed', unit: 'mph', digits: 1, fromKmh: true},
   'accel.ground': {label: 'Acceleration', unit: null, digits: 2},
   'handling.main': {label: 'Handling', unit: null, digits: 2},
   'nitro.basic': {label: 'Nitro', unit: null, digits: 2},
 });
 
 const PRIMARY_EFFECT_KEYS = Object.freeze(Object.keys(EFFECT_LABELS));
-
-function deltaClass(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return 'evo-delta-neutral';
-  return value > 0 ? 'evo-delta-buff' : 'evo-delta-debuff';
-}
 
 function formatSigned(value, digits = 2) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
@@ -50,7 +54,9 @@ function formatSigned(value, digits = 2) {
 function formatEffectLine(key, value) {
   const meta = EFFECT_LABELS[key];
   if (!meta || typeof value !== 'number') return null;
-  const signed = formatSigned(value, meta.digits);
+  const display = meta.fromKmh ? kmhToMph(value) : value;
+  if (typeof display !== 'number') return null;
+  const signed = formatSigned(display, meta.digits);
   return meta.unit ? `${meta.label}: ${signed} ${meta.unit}` : `${meta.label}: ${signed}`;
 }
 
@@ -114,15 +120,17 @@ export function ActiveConfigurationSection({
   goldMaxOk,
   incomplete,
   gatedA9Only,
+  pendingActualConfirm = false,
 }) {
+  const confirmed = mode === 'evo' && goldMaxOk && unlock === 'unlocked';
   return (
     <section className="cb-evo-active" aria-label="Active configuration">
       <h3>Active configuration</h3>
       <p className="muted">
         Independent of Calculated / Imported / Manual.
         {catalogCapable ? ' Catalog-capable.' : ''}
-        {historicalRawEvo ? ' Historical EVO flag present.' : ''}
-        {unlock && unlock !== 'unknown' ? ` Unlock: ${unlock}.` : ''}
+        {historicalRawEvo ? ' Historical EVO flag is not unlock evidence.' : ''}
+        {confirmed ? ' Actual EVO Tuned confirmed.' : ''}
         {gatedA9Only ? ' A9-only eligibility gated.' : ''}
       </p>
       <div className="cb-mode-row" role="radiogroup" aria-label="Standard or EVO Tuned">
@@ -132,21 +140,136 @@ export function ActiveConfigurationSection({
               type="radio"
               name="evo-active-mode"
               value={value}
-              checked={mode === value}
+              checked={pendingActualConfirm ? value === 'evo' : mode === value}
               onChange={() => onChange(value)}
             />
             <span>{value === 'standard' ? 'Standard' : 'EVO Tuned'}</span>
           </label>
         ))}
       </div>
-      {!goldMaxOk && mode === 'evo' ? (
+      {pendingActualConfirm ? (
         <p role="status" className="config-warn">
-          Compatible gold-max standard configuration is not recorded. Use reconciliation below — parts are not auto-installed.
+          Confirm actual EVO Tuned below. EVO requires the complete compatible standard gold-max package.
+          Historical import flags do not auto-install parts.
         </p>
       ) : null}
-      {mode === 'evo' && incomplete ? (
+      {!pendingActualConfirm && !goldMaxOk && mode === 'evo' ? (
+        <p role="status" className="config-warn">
+          Compatible gold-max standard configuration is not recorded. Confirm actual EVO Tuned to apply it — parts are not auto-installed.
+        </p>
+      ) : null}
+      {!pendingActualConfirm && mode === 'evo' && incomplete ? (
         <p role="status" className="config-warn">EVO configuration incomplete — tuned rank stays unavailable.</p>
       ) : null}
+    </section>
+  );
+}
+
+/** Explicit actual EVO Tuned confirmation — applies gold-max + unlock in one action. */
+export function EvoActualTunedConfirmSection({
+  visible,
+  previewChanges = null,
+  applyBlockedReason = null,
+  starConflict = null,
+  onConfirm,
+  onCancel,
+}) {
+  if (!visible) return null;
+  const changes = Array.isArray(previewChanges) ? previewChanges : [];
+  return (
+    <section className="cb-evo-reconcile" aria-label="Confirm actual EVO Tuned">
+      <h3>Confirm actual EVO Tuned</h3>
+      <p>
+        EVO requires the complete compatible standard gold-max package (maximum owned stars,
+        regular stages, common, rare, and epic imports). Confirming applies that package and
+        records EVO unlock in this draft. Historical import flags are not unlock evidence.
+      </p>
+      {starConflict ? (
+        <p role="alert" className="config-error">{starConflict}</p>
+      ) : null}
+      {changes.length ? (
+        <details className="cb-evo-goldmax-preview">
+          <summary>Preview standard stage / common / rare / epic changes ({changes.length})</summary>
+          <ul>
+            {changes.map((row) => (
+              <li key={`${row.metric}-${row.kind}`}>
+                {row.metric} {row.kind}: {row.from == null ? '—' : row.from} → {row.to}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="muted">No standard part changes required, or catalog gold-max preview unavailable.</p>
+      )}
+      <p className="cb-mode-row">
+        <button
+          type="button"
+          className="btn"
+          disabled={!!applyBlockedReason || !!starConflict}
+          onClick={onConfirm}
+        >
+          Confirm actual EVO Tuned and apply gold-max
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </p>
+      {applyBlockedReason ? <p className="muted">{applyBlockedReason}</p> : null}
+    </section>
+  );
+}
+
+/** Compact summary once compatible gold-max is established under actual EVO. */
+export function EvoGoldMaxCompleteSummary({
+  visible,
+  ownedStars,
+  maxStars,
+  unlock,
+}) {
+  if (!visible) return null;
+  return (
+    <section className="cb-evo-goldmax-summary" aria-label="Gold-max complete">
+      <h3>Gold-max complete</h3>
+      <p role="status">
+        Compatible standard gold-max package recorded
+        {Number.isInteger(ownedStars) && Number.isInteger(maxStars)
+          ? ` · ${ownedStars}/${maxStars} stars`
+          : ''}
+        {unlock === 'unlocked' ? ' · EVO unlock recorded' : ''}.
+        Remaining standard upgrade costs are zero. Return to Standard to edit individual EIP counters.
+      </p>
+    </section>
+  );
+}
+
+/** Unequipped owned components — actual inventory, not hypothetical. */
+export function EvoUnequippedInventorySection({
+  rows,
+  onClearOwnership,
+  disabled,
+}) {
+  if (!rows?.length) return null;
+  return (
+    <section className="cb-evo-inventory" aria-label="Unequipped owned EVO components">
+      <h3>Unequipped owned components</h3>
+      <p className="muted">Owned but not currently equipped. Stock never appears here.</p>
+      <ul className="cb-evo-inventory-list">
+        {rows.map((row) => (
+          <li key={`${row.category}:${row.componentId}`}>
+            <span>{CATEGORY_LABELS[row.category] ?? row.category}: {row.name}</span>
+            {typeof onClearOwnership === 'function' ? (
+              <button
+                type="button"
+                className="linkish"
+                disabled={disabled}
+                onClick={() => onClearOwnership(row.category, row.componentId)}
+              >
+                Mark unowned
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -316,6 +439,7 @@ export function EvoComponentEditorSection({
   onOwnership,
   onSetAllStock,
   disabled,
+  actualConfiguration = false,
 }) {
   if (!bundle) {
     return (
@@ -329,7 +453,9 @@ export function EvoComponentEditorSection({
     <section className="cb-evo-components" aria-label="EVO components">
       <h3>EVO components</h3>
       <p className="muted">
-        Stock is selectable and distinct from not recorded. Ownership is never inferred from flags.
+        {actualConfiguration
+          ? 'Actual configuration: equipping a non-stock component records ownership. Stock has no acquisition cost. Hypothetical planning lives in Advanced compare tools.'
+          : 'Stock is selectable and distinct from not recorded. Ownership is never inferred from flags.'}
       </p>
       {typeof onSetAllStock === 'function' ? (
         <p>
@@ -341,7 +467,11 @@ export function EvoComponentEditorSection({
           >
             Set all EVO components to stock
           </button>
-          <span className="muted"> Explicit action only — ownership stays unchanged.</span>
+          <span className="muted">
+            {actualConfiguration
+              ? ' Prior owned components stay in inventory.'
+              : ' Explicit action only — ownership stays unchanged.'}
+          </span>
         </p>
       ) : null}
       {EVO_SOURCE_CATEGORIES.map((category) => {
@@ -350,6 +480,8 @@ export function EvoComponentEditorSection({
         const selected = equipped?.[category] ?? null;
         const missing = isUnknownSelection(selected);
         const selectedPart = parts.find((candidate) => candidate.id === selected) ?? null;
+        const isStock = selected && stock ? isStockSelection(selected, stock.id) : false;
+        const owned = selected ? ownershipState({ownership}, category, selected) === 'owned' : false;
         return (
           <div key={category} className="cb-evo-category">
             <div className="cb-evo-category-row">
@@ -376,10 +508,14 @@ export function EvoComponentEditorSection({
             </div>
             {selected && stock ? (
               <p className="muted cb-evo-stock-note">
-                {isStockSelection(selected, stock.id) ? 'Stock selected' : 'Non-stock selected'}
+                {isStock
+                  ? 'Stock selected — no acquisition cost'
+                  : actualConfiguration && owned
+                    ? 'Owned (equipped)'
+                    : 'Non-stock selected'}
               </p>
             ) : null}
-            {selected ? (
+            {selected && !isStock && !actualConfiguration ? (
               <details className="cb-evo-extra">
                 <summary>Ownership and effects</summary>
                 <label className="cb-field">
@@ -395,6 +531,12 @@ export function EvoComponentEditorSection({
                     <option value="unowned">Unowned</option>
                   </select>
                 </label>
+                <ComponentDetail part={selectedPart} />
+              </details>
+            ) : null}
+            {selected && (isStock || actualConfiguration) ? (
+              <details className="cb-evo-extra">
+                <summary>Component effects</summary>
                 <ComponentDetail part={selectedPart} />
               </details>
             ) : null}
@@ -451,19 +593,19 @@ export function EvoPerformanceComparisonSection({
 }) {
   if (!evaluation) {
     return (
-      <section className="cb-evo-compare" aria-label="EVO performance comparison">
-        <h3>EVO performance</h3>
+      <section className="cb-evo-compare" aria-label="Live EVO performance impact" data-presentation="live-impact">
+        <h3>Live performance impact</h3>
         <p className="muted">No evaluation yet.</p>
       </section>
     );
   }
   if (!goldMaxOk || evaluation.available !== true) {
     return (
-      <section className="cb-evo-compare" aria-label="EVO performance comparison">
-        <h3>EVO performance</h3>
+      <section className="cb-evo-compare" aria-label="Live EVO performance impact" data-presentation="live-impact">
+        <h3>Live performance impact</h3>
         <p role="status" className="config-warn">
-          Tuned performance unavailable: {evoReasonLabel(evaluation.reason || (!goldMaxOk ? 'standard_parts_not_gold_max' : null))}.
-          Original gold-max is not substituted for an unknown tuned rank.
+          Effective tuned performance unavailable: {evoReasonLabel(evaluation.reason || (!goldMaxOk ? 'standard_parts_not_gold_max' : null))}.
+          Original gold-max is not substituted for an unknown tuned rank. Manual or Imported gold-max deltas stay visible above when components are incomplete.
         </p>
         {evaluation.baseline ? (
           <p className="muted">
@@ -474,23 +616,67 @@ export function EvoPerformanceComparisonSection({
     );
   }
   const {baseline, tuned, deltas} = evaluation;
+  const baseMph = kmhToMph(baseline.topSpeed);
+  const tunedMph = kmhToMph(tuned.topSpeed);
+  const deltaMph = typeof baseMph === 'number' && typeof tunedMph === 'number'
+    ? Math.round((tunedMph - baseMph) * 100) / 100
+    : null;
   const rows = [
-    {label: 'Rank', base: baseline.rank, tuned: tuned.rank, delta: deltas.rank, format: formatRank},
-    {label: 'Top speed (km/h)', base: baseline.topSpeed, tuned: tuned.topSpeed, delta: deltas.topSpeed},
-    {label: 'Acceleration', base: baseline.acceleration, tuned: tuned.acceleration, delta: deltas.acceleration},
-    {label: 'Handling', base: baseline.handling, tuned: tuned.handling, delta: deltas.handling},
-    {label: 'Nitro', base: baseline.nitro, tuned: tuned.nitro, delta: deltas.nitro},
-    {label: 'Weight (kg)', base: baseline.weight, tuned: tuned.weight, delta: deltas.weight, neutral: true},
+    {
+      key: 'top_speed_mph',
+      label: 'Top speed',
+      baseText: formatStat('top_speed_mph', baseMph, {unit: true}) ?? '—',
+      tunedText: formatStat('top_speed_mph', tunedMph, {unit: true}) ?? '—',
+      delta: formatStatDelta('top_speed_mph', deltaMph),
+    },
+    {
+      key: 'acceleration',
+      label: 'Acceleration',
+      baseText: formatStat('acceleration', baseline.acceleration) ?? '—',
+      tunedText: formatStat('acceleration', tuned.acceleration) ?? '—',
+      delta: formatStatDelta('acceleration', deltas.acceleration),
+    },
+    {
+      key: 'handling',
+      label: 'Handling',
+      baseText: formatStat('handling', baseline.handling) ?? '—',
+      tunedText: formatStat('handling', tuned.handling) ?? '—',
+      delta: formatStatDelta('handling', deltas.handling),
+    },
+    {
+      key: 'nitro',
+      label: 'Nitro',
+      baseText: formatStat('nitro', baseline.nitro) ?? '—',
+      tunedText: formatStat('nitro', tuned.nitro) ?? '—',
+      delta: formatStatDelta('nitro', deltas.nitro),
+    },
+    {
+      key: 'rank',
+      label: 'Rank',
+      baseText: formatRank(baseline.rank) ?? '—',
+      tunedText: formatRank(tuned.rank) ?? '—',
+      delta: formatStatDelta('rank', deltas.rank),
+    },
+    {
+      key: 'weight',
+      label: 'Weight',
+      baseText: typeof baseline.weight === 'number' ? `${baseline.weight} kg` : '—',
+      tunedText: typeof tuned.weight === 'number' ? `${tuned.weight} kg` : '—',
+      delta: formatDelta(deltas.weight),
+    },
   ];
   const archetype = tuned.archetype?.id
     ? tuned.archetype.id.charAt(0).toUpperCase() + tuned.archetype.id.slice(1)
     : '—';
+  const baseArchetype = baseline.archetype?.id
+    ? baseline.archetype.id.charAt(0).toUpperCase() + baseline.archetype.id.slice(1)
+    : '—';
   return (
-    <section className="cb-evo-compare" aria-label="EVO performance comparison">
-      <h3>EVO performance</h3>
+    <section className="cb-evo-compare" aria-label="Live EVO performance impact" data-presentation="live-impact">
+      <h3>Live performance impact</h3>
       <p className="muted">
-        Archetype {archetype}
-        {evaluation.provenance?.provider ? ` · source ${evaluation.provenance.provider}` : ''}
+        Original gold-max → Effective tuned (from evaluateProductionEvo). Archetype {baseArchetype} → {archetype}
+        {evaluation.provenance?.provider ? ` · ${evaluation.provenance.provider}` : ''}
         {evaluation.provenance?.version ? ` @ ${evaluation.provenance.version}` : ''}
       </p>
       <table className="cb-evo-table">
@@ -498,21 +684,27 @@ export function EvoPerformanceComparisonSection({
           <tr>
             <th scope="col">Metric</th>
             <th scope="col">Original gold-max</th>
-            <th scope="col">EVO tuned</th>
-            <th scope="col">Delta</th>
+            <th scope="col">Effective tuned</th>
+            <th scope="col">Change</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              <td>{row.format ? row.format(row.base) : row.base ?? '—'}</td>
-              <td>{row.format ? row.format(row.tuned) : row.tuned ?? '—'}</td>
-              <td className={row.neutral ? 'evo-delta-neutral' : deltaClass(row.delta)}>
-                {formatSigned(row.delta)}
-              </td>
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const tone = row.delta?.tone ?? 'neutral';
+            const toneClass = tone === 'positive'
+              ? 'evo-delta-buff'
+              : tone === 'negative'
+                ? 'evo-delta-debuff'
+                : 'evo-delta-neutral';
+            return (
+              <tr key={row.key}>
+                <th scope="row">{row.label}</th>
+                <td>{row.baseText}</td>
+                <td>{row.tunedText}</td>
+                <td className={toneClass}>{row.delta?.text ?? '—'}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {(evaluation.metrics?.unsupported || []).length ? (
@@ -610,7 +802,7 @@ function ProviderMatchPanel({
                   disabled={acceptDisabled}
                   onClick={() => onAcceptCandidate?.(provider, candidate)}
                 >
-                  Apply this equipment to draft
+                  Confirm as actual installed equipment
                 </button>
               </li>
             );
@@ -622,8 +814,8 @@ function ProviderMatchPanel({
 }
 
 /**
- * On-demand reverse-match suggestions. Never auto-writes. Applying a candidate
- * fills equipped ids only — ownership and Manual/Imported performance stay put.
+ * On-demand reverse-match suggestions. Search/preview never mutate ownership.
+ * Explicit "actual installed" confirmation may set equipped + owned in the draft.
  */
 export function EvoAssistedReconstructionSection({
   visible,
@@ -644,10 +836,10 @@ export function EvoAssistedReconstructionSection({
       <h3>Assisted EVO reconstruction</h3>
       <p className="muted">
         Match displayed Manual or Imported performance against the selected catalog providers.
-        Results are suggestions — not confirmed installed equipment. Ownership is never inferred.
-        Applying a candidate updates the draft equipped selections only; Manual performance and
-        Calculated source stay unchanged until you choose them explicitly. Provider selection stays
-        an explicit player action.
+        Finding or previewing a candidate does not establish ownership. Confirming that a candidate
+        is actual installed equipment updates equipped and owned state in this draft only — nothing
+        persists until Save. Manual performance and Calculated source stay unchanged until you
+        choose them explicitly. Provider selection stays an explicit player action.
       </p>
       {observed ? (
         <p className="muted">

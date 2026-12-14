@@ -80,33 +80,37 @@ import {isPersonalWorkspaceId} from './workspace-slot.js';
 import {evoEditorEnabled} from './evo-product-gate.js';
 import {
   ActiveConfigurationSection,
+  EvoActualTunedConfirmSection,
   EvoAssistedReconstructionSection,
   EvoComponentEditorSection,
+  EvoGoldMaxCompleteSummary,
   EvoGoldMaxReconciliationSection,
   EvoPerformanceComparisonSection,
   EvoReadinessSection,
   EvoReferenceSelectionSection,
+  EvoUnequippedInventorySection,
   a9OnlyGateForCar,
 } from './EvoTuningPanels.jsx';
 import {
+  confirmActualEvoTuned,
+  confirmActualMatchEquipment,
   evoDraftChanged,
   evoEditorReadiness,
   evoIncomplete,
-  equipEvoComponent,
+  equipEvoComponentActual,
   goldMaxStatus,
   initialEvoDraft,
   selectEvoProvider,
   setAllEvoComponentsToStock,
   setEvoActiveMode,
   setEvoOwnership,
-  setEvoUnlock,
+  unequippedOwnedInventory,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
-import {equippedForEvaluator, setEquipped} from './evo-configuration.js';
+import {equippedForEvaluator} from './evo-configuration.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {
-  applyReverseMatchCandidateToDraft,
   normalizeObservedPerformance,
   reverseMatchEvoEquipmentByProvider,
 } from './evo-reverse-match.js';
@@ -228,6 +232,7 @@ export function ConfigurationEditor({
   const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
   const [assistSearching, setAssistSearching] = useState(false);
   const [assistResults, setAssistResults] = useState(null);
+  const [pendingActualEvo, setPendingActualEvo] = useState(false);
   const assistSearchGen = useRef(0);
   const assistSearchFingerprint = useRef(null);
   const assistPrevContextKey = useRef(null);
@@ -374,6 +379,9 @@ export function ConfigurationEditor({
   const goldMax = goldMaxStatus(draftParts, reference);
   const gatedA9 = a9OnlyGateForCar(carId);
   const activeEvoMode = evoDraft?.active_mode === 'evo';
+  const evoConfirmed = activeEvoMode
+    && goldMax.ok === true
+    && evoDraft?.unlock === 'unlocked';
   const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
   const selectedBundle = selectedProvider
     ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)
@@ -457,6 +465,21 @@ export function ConfigurationEditor({
     assistObserved,
   ]);
 
+  const evoInventoryRows = useMemo(
+    () => (evoUiEnabled && evoConfirmed ? unequippedOwnedInventory(evoDraft, selectedBundle) : []),
+    [evoUiEnabled, evoConfirmed, evoDraft, selectedBundle],
+  );
+
+  const actualEvoStarConflict = useMemo(() => {
+    if (!Number.isInteger(maxStars)) {
+      return 'Maximum stars are not recorded for this vehicle. Record owned max stars before confirming EVO Tuned.';
+    }
+    if (!Number.isInteger(stars) || stars !== maxStars) {
+      return `EVO requires the complete compatible gold-max package at ${maxStars}★. Owned stars are ${stars ?? 'unknown'}. Resolve star ownership before applying.`;
+    }
+    return null;
+  }, [stars, maxStars]);
+
   // Derived stale flag — no mount effect (editor open stays a no-op).
   if (assistPrevContextKey.current !== assistContextKey) {
     assistPrevContextKey.current = assistContextKey;
@@ -481,6 +504,24 @@ export function ConfigurationEditor({
   function updateEvo(next) {
     setEvoDraft(next);
     edited();
+  }
+
+  function applyActualEvoTunedConfirm() {
+    const result = confirmActualEvoTuned({
+      evoDraft,
+      car: draftCar,
+      reference,
+      ownedStars: stars,
+      maxStars,
+    });
+    if (!result.ok) {
+      setMessage(result.detail || result.reason || 'Could not confirm actual EVO Tuned.');
+      return;
+    }
+    if (result.partsDraft) updateDraft(result.partsDraft);
+    updateEvo(result.evoDraft);
+    setPendingActualEvo(false);
+    setMessage(result.note || 'Actual EVO Tuned confirmed.');
   }
 
   function updateDraft(next) {
@@ -650,7 +691,20 @@ export function ConfigurationEditor({
       {evoUiEnabled ? (
         <ActiveConfigurationSection
           mode={evoDraft?.active_mode === 'evo' ? 'evo' : 'standard'}
-          onChange={(value) => updateEvo(setEvoActiveMode(evoDraft, value))}
+          pendingActualConfirm={pendingActualEvo}
+          onChange={(value) => {
+            if (value === 'standard') {
+              setPendingActualEvo(false);
+              updateEvo(setEvoActiveMode(evoDraft, 'standard'));
+              return;
+            }
+            if (evoConfirmed || (goldMax.ok === true && evoDraft?.unlock === 'unlocked')) {
+              setPendingActualEvo(false);
+              updateEvo(setEvoActiveMode(evoDraft, 'evo'));
+              return;
+            }
+            setPendingActualEvo(true);
+          }}
           catalogCapable={!!evoCapabilitySeed || evoDraft?.catalog_capability === true}
           historicalRawEvo={car.raw?.evo === true || evoDraft?.historical_raw_evo === true}
           unlock={evoDraft?.unlock}
@@ -659,48 +713,56 @@ export function ConfigurationEditor({
           gatedA9Only={!!gatedA9}
         />
       ) : null}
-      <OwnedStarsSection
-        stars={stars}
-        savedStars={savedStars}
-        maxStars={maxStars}
-        locked={car.raw.locked === true}
-        conflicts={conflicts}
-        profileConflict={profileConflict}
-        onChange={changeStars}
-        onFit={fitToStars}
-      />
-      <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
       {evoUiEnabled ? (
+        <EvoActualTunedConfirmSection
+          visible={pendingActualEvo}
+          previewChanges={previewGoldMaxPartChanges(draftParts, goldMax.expected)}
+          applyBlockedReason={!goldMax.expected ? 'Catalog gold-max package unavailable for this vehicle.' : null}
+          starConflict={actualEvoStarConflict}
+          onConfirm={applyActualEvoTunedConfirm}
+          onCancel={() => setPendingActualEvo(false)}
+        />
+      ) : null}
+      {!evoConfirmed ? (
+        <OwnedStarsSection
+          stars={stars}
+          savedStars={savedStars}
+          maxStars={maxStars}
+          locked={car.raw.locked === true}
+          conflicts={conflicts}
+          profileConflict={profileConflict}
+          onChange={changeStars}
+          onFit={fitToStars}
+        />
+      ) : null}
+      {!evoConfirmed ? (
+        <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
+      ) : null}
+      {evoUiEnabled && !pendingActualEvo && !evoConfirmed ? (
         <EvoGoldMaxReconciliationSection
-          visible={(car.raw?.evo === true || activeEvoMode) && !(goldMax.ok === true && evoDraft?.unlock === 'unlocked')}
+          visible={car.raw?.evo === true || activeEvoMode}
           reference={reference}
           parts={draftParts}
           unlock={evoDraft?.unlock ?? 'unknown'}
           previewChanges={previewGoldMaxPartChanges(draftParts, goldMax.expected)}
           applyBlockedReason={!goldMax.expected ? 'Catalog gold-max package unavailable for this vehicle.' : null}
-          onConfirmGoldMaxAndUnlock={() => {
-            if (goldMax.ok === true) {
-              updateEvo(setEvoUnlock(setEvoActiveMode(evoDraft, 'evo'), 'unlocked'));
-              setMessage('EVO unlock confirmed. Historical import flags were not used as unlock evidence.');
-              return;
-            }
-            const result = presetDraft('gold_max', {car: draftCar, reference, profile: draft.profile});
-            if (!result.ok) {
-              setMessage(result.reason || 'Could not confirm gold-max package.');
-              return;
-            }
-            updateDraft(result.draft);
-            updateEvo(setEvoUnlock(setEvoActiveMode(evoDraft, 'evo'), 'unlocked'));
-            setMessage('Standard gold-max configuration and EVO unlock confirmed. Save to persist.');
-          }}
+          onConfirmGoldMaxAndUnlock={applyActualEvoTunedConfirm}
         />
       ) : null}
-      {nonEpicErrors.length ? (
+      {evoUiEnabled ? (
+        <EvoGoldMaxCompleteSummary
+          visible={evoConfirmed}
+          ownedStars={stars}
+          maxStars={maxStars}
+          unlock={evoDraft?.unlock}
+        />
+      ) : null}
+      {nonEpicErrors.length && !evoConfirmed ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      {performanceMode === 'calculated' && !activeEvoMode ? (
+      {!evoConfirmed && performanceMode === 'calculated' && !activeEvoMode ? (
         <>
           <BuildSummarySection
             summary={calculatorSummary}
@@ -716,7 +778,8 @@ export function ConfigurationEditor({
             endpointsOnly={!estimateOn}
           />
         </>
-      ) : (
+      ) : null}
+      {!evoConfirmed && !(performanceMode === 'calculated' && !activeEvoMode) ? (
         <EipSection
           rows={eipRows}
           overall={overall}
@@ -724,22 +787,24 @@ export function ConfigurationEditor({
           onSetCount={setEpicCount}
           ownedStars={stars}
         />
-      )}
+      ) : null}
       {evoUiEnabled && activeEvoMode ? (
         <>
-          <EvoReadinessSection
-            readiness={evoReadiness}
-            onJump={(id) => {
-              const map = {
-                performance_source: '.cb-performance-source, [aria-label="Performance source"]',
-                gold_max: '[aria-label="Gold-max reconciliation"], [aria-label="Upgrade status"]',
-                reference: '[aria-label="EVO reference selection"]',
-                components: '[aria-label="EVO components"]',
-              };
-              const node = document.querySelector(map[id] || '');
-              node?.scrollIntoView?.({behavior: 'smooth', block: 'start'});
-            }}
-          />
+          {!evoConfirmed ? (
+            <EvoReadinessSection
+              readiness={evoReadiness}
+              onJump={(id) => {
+                const map = {
+                  performance_source: '.cb-performance-source, [aria-label="Performance source"]',
+                  gold_max: '[aria-label="Gold-max reconciliation"], [aria-label="Confirm actual EVO Tuned"], [aria-label="Upgrade status"]',
+                  reference: '[aria-label="EVO reference selection"]',
+                  components: '[aria-label="EVO components"]',
+                };
+                const node = document.querySelector(map[id] || '');
+                node?.scrollIntoView?.({behavior: 'smooth', block: 'start'});
+              }}
+            />
+          ) : null}
           <EvoReferenceSelectionSection
             selection={evoDraft?.reference_selection}
             bundles={evoVehicleRow?.bundles}
@@ -765,8 +830,11 @@ export function ConfigurationEditor({
             bundle={selectedBundle}
             equipped={evoDraft?.equipped}
             ownership={evoDraft?.ownership}
+            actualConfiguration={evoConfirmed}
             disabled={!selectedBundle || !!gatedA9}
-            onEquip={(category, componentId) => updateEvo(equipEvoComponent(evoDraft, category, componentId))}
+            onEquip={(category, componentId) => {
+              updateEvo(equipEvoComponentActual(evoDraft, category, componentId, {bundle: selectedBundle}));
+            }}
             onOwnership={(category, componentId, stateValue) => {
               updateEvo(setEvoOwnership(evoDraft, category, componentId, stateValue));
             }}
@@ -778,6 +846,17 @@ export function ConfigurationEditor({
               }
               updateEvo(result.draft);
               setMessage(result.note || 'All EVO components set to stock.');
+            }}
+          />
+          <EvoPerformanceComparisonSection
+            evaluation={evoPanelEvaluation}
+            goldMaxOk={goldMax.ok === true}
+          />
+          <EvoUnequippedInventorySection
+            rows={evoInventoryRows}
+            disabled={!!gatedA9}
+            onClearOwnership={(category, componentId) => {
+              updateEvo(setEvoOwnership(evoDraft, category, componentId, 'unowned'));
             }}
           />
           <EvoAssistedReconstructionSection
@@ -800,7 +879,6 @@ export function ConfigurationEditor({
               setMessage('Assisted reconstruction search cancelled.');
             }}
             onSearch={() => {
-              const target = assistObserved;
               const gen = ++assistSearchGen.current;
               const fingerprint = assistContextKey;
               setAssistSearching(true);
@@ -813,7 +891,7 @@ export function ConfigurationEditor({
                   const expected = goldMax.expected ?? maxPartsFromReference(reference);
                   const results = reverseMatchEvoEquipmentByProvider({
                     bundles: evoVehicleRow?.bundles ?? {},
-                    target,
+                    target: assistObserved,
                     standardParts: draftParts,
                     expectedGoldMaxParts: expected,
                     referenceSelectionByProvider: {
@@ -827,7 +905,7 @@ export function ConfigurationEditor({
                   });
                   if (gen !== assistSearchGen.current) return;
                   setAssistResults(results);
-                  setMessage('Assisted reconstruction suggestions ready — not applied. Accept a candidate explicitly.');
+                  setMessage('Assisted reconstruction suggestions ready — not applied. Ownership unchanged until you confirm actual installed equipment.');
                 } catch (error) {
                   if (gen !== assistSearchGen.current) return;
                   setMessage(error?.message || 'Assisted reconstruction failed.');
@@ -843,28 +921,25 @@ export function ConfigurationEditor({
                 setMessage('Suggestions are stale — search again before applying.');
                 return;
               }
-              const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
-              if (selectedProvider !== provider) {
+              const currentProvider = evoDraft?.reference_selection?.provider ?? null;
+              if (currentProvider !== provider) {
                 setMessage(
-                  `Select the ${provider === 'a9garage' ? 'A9Garage' : 'ASEC'} reference explicitly before applying that suggestion. Provider is not switched automatically.`,
+                  `Select the ${provider === 'a9garage' ? 'A9Garage' : 'ASEC'} reference explicitly before confirming that suggestion. Provider is not switched automatically.`,
                 );
                 return;
               }
-              const applied = applyReverseMatchCandidateToDraft(evoDraft, candidate, {setEquipped});
+              const applied = confirmActualMatchEquipment(evoDraft, candidate, {
+                bundle: evoVehicleRow?.bundles?.[provider] ?? selectedBundle,
+              });
               if (!applied.ok) {
-                setMessage(applied.reason || 'Could not apply candidate equipment.');
+                setMessage(applied.reason || 'Could not confirm actual installed equipment.');
                 return;
               }
-              // Equipped ids only — ownership, Manual performance, and source unchanged.
               updateEvo(applied.draft);
               setMessage(
                 `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
               );
             }}
-          />
-          <EvoPerformanceComparisonSection
-            evaluation={evoPanelEvaluation}
-            goldMaxOk={goldMax.ok === true}
           />
         </>
       ) : null}
