@@ -201,3 +201,23 @@ test('package endpoint is not used when the profile has no published rank', () =
   });
   assert.equal(out.predicted_rank, null);
 });
+
+test('complete package endpoint rank resolves without rk or pr tables', () => {
+  const ref = reference();
+  delete ref.rank_effects;
+  delete ref.raw.rank_effects;
+  delete ref.rank_stages;
+  delete ref.raw.rank_stages;
+  delete ref.rank_reference;
+  delete ref.raw.rank_reference;
+  const out = calculateReferenceRank({
+    reference: ref,
+    ownedStars: 6,
+    packageStars: 2,
+    installed: installedFromParts(packageParts(2)),
+  });
+  assert.equal(out.status, 'calculated');
+  assert.equal(out.predicted_rank, PACKAGE_RANK);
+  assert.equal(out.provenance.model, 'installed_package_endpoint');
+  assert.equal(out.rank_validated, false);
+});
