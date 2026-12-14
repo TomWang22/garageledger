@@ -12,6 +12,7 @@ import {
   classifyEffectKey,
 } from './evo-reference.js';
 import {STOCK_PART_METRICS, STOCK_PART_KINDS} from './stock-config.js';
+import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
 import {
   EVO_CATEGORIES,
   evaluateEvo,
@@ -203,7 +204,10 @@ export function evaluateProductionEvo({
     return unavailable('missing_reference_bundle', {provenance});
   }
 
-  if (referenceBundle.eligibility?.a9_only === true && options.a9OnlyPolicyAllowed !== true) {
+  const a9OnlyPolicyAllowed = options.a9OnlyPolicyAllowed === true
+    || hasOperatorConfirmedA9Only(options.eligibility)
+    || hasOperatorConfirmedA9Only(options.evoConfiguration);
+  if (referenceBundle.eligibility?.a9_only === true && !a9OnlyPolicyAllowed) {
     return unavailable('a9_only_eligibility_gated', {provenance});
   }
 

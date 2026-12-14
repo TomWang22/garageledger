@@ -17,6 +17,9 @@ import {
   EVO_SOURCE_CATEGORIES,
   EVO_REFERENCE_SCHEMA_VERSION,
 } from './evo-reference.js';
+import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
+
+export {hasOperatorConfirmedA9Only};
 
 export const EVO_CONFIGURATION_SCHEMA_VERSION = 'garageledger-evo-configuration-1';
 
@@ -103,6 +106,7 @@ export function createEvoConfiguration({
     equipped: emptyEquippedMap(),
     active_mode: activeMode,
     reference_selection: referenceSelection,
+    eligibility: null,
     incomplete: true,
     inference_policy: Object.freeze({
       do_not_infer_from_raw_evo: true,
@@ -164,6 +168,32 @@ export function setActiveMode(config, mode) {
   const next = clone(config);
   next.active_mode = mode;
   next.incomplete = isEvoConfigurationIncomplete(next);
+  return next;
+}
+
+/**
+ * Record an explicit operator confirmation that this car may use its retained
+ * A9Garage catalog without an ASEC counterpart. Does not change ownership,
+ * equipped components, unlock, active mode, or performance source.
+ * Call only from an explicit UI confirm — never from raw.evo.
+ */
+export function confirmA9OnlyEligibility(config, {
+  confirmedAt = new Date().toISOString(),
+  confirmedProviderScope = 'a9garage',
+} = {}) {
+  if (confirmedProviderScope !== 'a9garage') {
+    throw new Error('confirmed provider scope must be a9garage');
+  }
+  if (typeof confirmedAt !== 'string' || !confirmedAt) throw new Error('confirmedAt required');
+  if (!config || config.schema !== EVO_CONFIGURATION_SCHEMA_VERSION) {
+    throw new Error('evo configuration required');
+  }
+  const next = clone(config);
+  next.eligibility = {
+    operator_confirmed_a9_only: true,
+    confirmed_at: confirmedAt,
+    confirmed_provider_scope: 'a9garage',
+  };
   return next;
 }
 
@@ -247,6 +277,7 @@ export function evoConfigurationPersistencePayload(config) {
     equipped: config.equipped,
     active_mode: config.active_mode,
     reference_selection: config.reference_selection,
+    eligibility: config.eligibility ?? null,
     incomplete: isEvoConfigurationIncomplete(config),
     reference_schema: EVO_REFERENCE_SCHEMA_VERSION,
   };

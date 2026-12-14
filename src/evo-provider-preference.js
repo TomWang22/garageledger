@@ -2,6 +2,10 @@
  * Workspace-scoped preferred EVO provider (presentation preference).
  * Never written into workspace snapshots / PostgreSQL.
  * Saved personal reference_selection always wins over preference / auto-select.
+ *
+ * New-draft precedence when nothing is saved:
+ *   draft override → workspace preference → compatible A9Garage → compatible ASEC.
+ * Gated A9Garage stays unavailable until explicit operator confirmation.
  */
 import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
 
@@ -37,38 +41,49 @@ export function writeEvoProviderPreference(provider, workspaceId, storage) {
   return provider;
 }
 
-function bundleAvailable(bundles, provider, carId) {
+function bundleAvailable(bundles, provider, carId, confirmationSource) {
   if (!bundles?.[provider]) return false;
-  if (provider === 'a9garage' && isA9OnlySelectionGated(carId)) return false;
+  if (provider === 'a9garage' && isA9OnlySelectionGated(carId, confirmationSource)) return false;
   return true;
 }
 
 /**
  * Resolve which provider to apply into a new draft (not persistence).
- * Precedence: saved selection → single compatible → workspace preference → explicit required.
+ * Precedence: saved compatible provider → draft override → workspace preference
+ * → compatible A9Garage → compatible ASEC.
  */
 export function resolveEvoProviderForDraft({
   savedProvider = null,
   bundles = null,
   preferredProvider = null,
+  draftOverride = null,
   carId = null,
+  eligibility = null,
+  evoConfiguration = null,
 } = {}) {
+  const confirmation = eligibility ?? evoConfiguration ?? null;
   if (savedProvider === 'asec' || savedProvider === 'a9garage') {
     return {provider: savedProvider, reason: 'saved_selection'};
   }
-  const asec = bundleAvailable(bundles, 'asec', carId);
-  const a9 = bundleAvailable(bundles, 'a9garage', carId);
+  const asec = bundleAvailable(bundles, 'asec', carId, confirmation);
+  const a9 = bundleAvailable(bundles, 'a9garage', carId, confirmation);
   const available = [];
   if (asec) available.push('asec');
   if (a9) available.push('a9garage');
+  if ((draftOverride === 'asec' || draftOverride === 'a9garage') && available.includes(draftOverride)) {
+    return {provider: draftOverride, reason: 'draft_override'};
+  }
+  if (EVO_PROVIDER_PREF_VALUES.includes(preferredProvider) && available.includes(preferredProvider)) {
+    return {provider: preferredProvider, reason: 'workspace_preference'};
+  }
+  if (a9 && asec) {
+    return {provider: 'a9garage', reason: 'compatible_a9garage'};
+  }
   if (available.length === 1) {
     return {provider: available[0], reason: 'single_compatible_provider'};
   }
   if (available.length === 0) {
     return {provider: null, reason: 'no_compatible_provider'};
-  }
-  if (EVO_PROVIDER_PREF_VALUES.includes(preferredProvider) && available.includes(preferredProvider)) {
-    return {provider: preferredProvider, reason: 'workspace_preference'};
   }
   return {provider: null, reason: 'explicit_selection_required'};
 }
