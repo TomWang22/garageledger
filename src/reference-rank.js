@@ -9,6 +9,7 @@
  * Research branch research/independent-rank-validation remains separate.
  */
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {compatiblePackageParts} from './schedule-parts.js';
 import {STOCK_PART_METRICS} from './stock-config.js';
 
 export const REFERENCE_RANK_ATTRIBUTES = Object.freeze([...STOCK_PART_METRICS]);
@@ -24,6 +25,8 @@ export const REFERENCE_RANK_SAME_STAR_DISCLOSURE =
   'A9Garage reference-calculated rank from the compatible same-star fully upgraded endpoint minus missing EIP rank contributions. Not independently verified in-game.';
 export const REFERENCE_RANK_RELATIVE_DISCLOSURE =
   'Per-EIP rank contributions from published pr tables. Absolute configured rank withheld until a compatible baseline or same-star full endpoint is available. Not independently verified in-game.';
+export const REFERENCE_RANK_PACKAGE_ENDPOINT_DISCLOSURE =
+  'A9Garage reference-calculated rank from the compatible complete installed star-package endpoint. Not independently verified in-game.';
 
 export function referenceRankReasonText(reason) {
   switch (reason) {
@@ -150,6 +153,39 @@ export function sameStarFullyUpgradedRank(reference, ownedStars) {
   return Number.isInteger(rank) && rank > 0 ? rank : null;
 }
 
+/**
+ * package_fill only. Historical upgStar without an explicit complete package stays null.
+ * @param {{kind?: string, installedProfileForCalc?: number|string|null}|null|undefined} installedBuild
+ */
+export function packageStarsForRank(installedBuild) {
+  if (installedBuild?.kind !== 'package_fill') return null;
+  const stars = installedBuild.installedProfileForCalc;
+  return Number.isInteger(stars) && stars > 0 ? stars : null;
+}
+
+function installedMatchesExpected(installed, expected) {
+  if (!expected || !isObject(installed)) return false;
+  return REFERENCE_RANK_ATTRIBUTES.every((attribute) => (
+    REFERENCE_RANK_COMPONENTS.every((kind) => (
+      isCount(expected[attribute]?.[kind]) && installed[attribute]?.[kind] === expected[attribute][kind]
+    ))
+  ));
+}
+
+/**
+ * Published star_profiles[P].stats.rank when installed parts are that complete package.
+ * Does not invent rk. Ignores a package above owned stars.
+ */
+function explicitPackageEndpointRank(reference, ownedStars, packageStars, installed) {
+  if (!isCount(packageStars) || packageStars < 1) return null;
+  if (!isCount(ownedStars) || packageStars > ownedStars) return null;
+  const rank = sameStarFullyUpgradedRank(reference, packageStars);
+  if (rank == null) return null;
+  const expected = compatiblePackageParts(reference, packageStars, 'all_installed')?.parts ?? null;
+  if (!installedMatchesExpected(installed, expected)) return null;
+  return rank;
+}
+
 /** True when stage/common/rare match owned-star caps for every attribute. */
 export function regularsMaxedForRank(installed, caps) {
   if (!installedComplete(installed) || !caps) return false;
@@ -241,6 +277,12 @@ function installedComplete(installed) {
   ));
 }
 
+/** Epic counts alone. Regular stage/common/rare may stay null. */
+function epicCountsComplete(installed) {
+  if (!isObject(installed)) return false;
+  return REFERENCE_RANK_ATTRIBUTES.every((attribute) => isCount(installed[attribute]?.epic));
+}
+
 /** Pure additive components. Caller must gate inputs first. */
 export function additiveRankComponents(rk, pr, installed) {
   const byAttribute = {};
@@ -330,7 +372,7 @@ function epicCapsKnown(caps) {
 }
 
 function relativeEipReady(pr, installed, caps) {
-  return !!(pr && installedComplete(installed) && epicCapsKnown(caps));
+  return !!(pr && epicCountsComplete(installed) && epicCapsKnown(caps));
 }
 
 function withheld(carId, reasons, extras = {}) {
@@ -382,6 +424,7 @@ function withheld(carId, reasons, extras = {}) {
  * @param {object} input.reference catalog car reference
  * @param {number} input.ownedStars
  * @param {Record<string,{stage:number,common:number,rare:number,epic:number}>} input.installed
+ * @param {number|null} [input.packageStars] explicit complete installed package (package_fill only)
  * @param {boolean} [input.evo]
  * @param {boolean} [input.oc]
  */
@@ -389,6 +432,7 @@ export function calculateReferenceRank({
   reference,
   ownedStars,
   installed,
+  packageStars = null,
   evo = false,
   oc = false,
 } = {}) {
@@ -439,12 +483,13 @@ export function calculateReferenceRank({
     reasons.push('stage_exceeds_rk');
   }
 
-  if (installedComplete(installed) && caps) {
+  if (caps && (installedComplete(installed) || epicCountsComplete(installed))) {
     for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
       for (const kind of REFERENCE_RANK_COMPONENTS) {
+        if (kind !== 'epic' && !installedComplete(installed)) continue;
         const limit = caps[attribute][kind];
-        const value = installed[attribute][kind];
-        if (isCount(limit) && value > limit) {
+        const value = installed[attribute]?.[kind];
+        if (isCount(limit) && isCount(value) && value > limit) {
           reasons.push('invalid_exceeds_owned_cap');
           conflicts.push({
             attribute,
@@ -505,12 +550,11 @@ export function calculateReferenceRank({
   ]);
   const uniqueReasons = [...new Set(reasons)];
   const hardReasons = uniqueReasons.filter((reason) => hard.has(reason));
-  // Relative EIP strip needs pr + installed epics + epic caps only. Regular-cap /
-  // star-profile gaps that block absolute paths must not null otherwise-known Rank/EIP.
+  // Relative EIP strip needs pr + installed epics + epic caps only. Null regulars
+  // and missing rk must not null otherwise-known Rank/EIP. calculation_blocked stays hard.
   const relativeBlockers = new Set([
     'missing_pr',
     'owned_stars_unknown',
-    'installed_counts_unknown',
     'epic_cap_unknown',
     'epic_cap_conflict',
     'evo_unsupported',
@@ -527,7 +571,15 @@ export function calculateReferenceRank({
     ? buildRelativeEipFields(tables.pr, installed, caps)
     : null;
 
-  if (hardReasons.length) {
+  // Published complete-package endpoint needs neither rk nor pr. Resolve it before
+  // hard-withholding on table gaps so missing_rk / missing_pr alone cannot block it.
+  const packageEndpointRank = explicitPackageEndpointRank(reference, ownedStars, packageStars, installed);
+  const packageSoftGaps = new Set(['missing_rk', 'missing_pr', 'missing_stock_rank']);
+  const remainingHard = hardReasons.filter((reason) => !(
+    packageEndpointRank != null && packageSoftGaps.has(reason)
+  ));
+
+  if (remainingHard.length) {
     return withheld(carId, uniqueReasons, {
       target_rank: targetRank,
       provider: tables.provider,
@@ -550,7 +602,7 @@ export function calculateReferenceRank({
     && relative
   );
 
-  if (!fullReady && !baselineReady && !subtractiveReady) {
+  if (!fullReady && !baselineReady && !subtractiveReady && packageEndpointRank == null) {
     const soft = [...uniqueReasons];
     if (!tables.rk) soft.push('missing_rk');
     if (stock == null) soft.push('missing_stock_rank');
@@ -605,33 +657,56 @@ export function calculateReferenceRank({
       relative,
     });
   }
+  if (packageEndpointRank != null && fullPredicted != null && fullPredicted !== packageEndpointRank) {
+    return withheld(carId, ['path_disagreement', ...uniqueReasons], {
+      target_rank: targetRank,
+      provider: tables.provider,
+      conflicts,
+      relative,
+    });
+  }
+  if (packageEndpointRank != null && subtractivePredicted != null && subtractivePredicted !== packageEndpointRank) {
+    return withheld(carId, ['path_disagreement', ...uniqueReasons], {
+      target_rank: targetRank,
+      provider: tables.provider,
+      conflicts,
+      relative,
+    });
+  }
 
+  // Explicit complete package endpoint outranks owned-star subtractive when both
+  // agree, and stands alone when rk / owned-star max regulars are unavailable.
   const useFull = fullPredicted != null;
-  const useBaseline = !useFull && baselinePredicted != null;
-  const useSubtractive = !useFull && !useBaseline && subtractivePredicted != null;
+  const usePackage = !useFull && packageEndpointRank != null;
+  const useBaseline = !useFull && !usePackage && baselinePredicted != null;
+  const useSubtractive = !useFull && !usePackage && !useBaseline && subtractivePredicted != null;
   const predicted = useFull
     ? fullPredicted
-    : (useBaseline ? baselinePredicted : subtractivePredicted);
+    : (usePackage
+      ? packageEndpointRank
+      : (useBaseline ? baselinePredicted : subtractivePredicted));
   const model = useFull
-    ? (baselinePredicted != null || subtractivePredicted != null
+    ? (baselinePredicted != null || subtractivePredicted != null || packageEndpointRank != null
       ? 'additive_incremental_rk_pr_agreed_baseline'
       : 'additive_incremental_rk_pr')
-    : (useBaseline
-      ? 'no_eip_baseline_plus_epic_pr'
-      : 'same_star_full_minus_missing_eip_pr');
+    : (usePackage
+      ? 'installed_package_endpoint'
+      : (useBaseline
+        ? 'no_eip_baseline_plus_epic_pr'
+        : 'same_star_full_minus_missing_eip_pr'));
 
   const byAttribute = useFull
     ? fullParts.byAttribute
     : Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => {
-      const row = relative.byAttribute[attribute];
+      const row = relative?.byAttribute?.[attribute];
       return [attribute, {
         stage: null,
         common: null,
         rare: null,
-        epic: row.epic,
-        epic_unit: row.epic_unit,
-        epic_remaining_slots: row.epic_remaining_slots,
-        remaining_epic_rank: row.remaining_epic_rank,
+        epic: row?.epic ?? null,
+        epic_unit: row?.epic_unit ?? null,
+        epic_remaining_slots: row?.epic_remaining_slots ?? null,
+        remaining_epic_rank: row?.remaining_epic_rank ?? null,
       }];
     }));
 
@@ -667,20 +742,23 @@ export function calculateReferenceRank({
       stage: null,
       common: null,
       rare: null,
-      epic: relative.epicTotal,
+      epic: relative?.epicTotal ?? null,
       no_eip_baseline: useBaseline ? baselineRank : null,
-      same_star_full: useSubtractive ? sameStarFullRank : null,
-      missing_eip_rank: useSubtractive ? relative.remainingEipRankTotal : null,
+      same_star_full: useSubtractive ? sameStarFullRank : (usePackage ? packageEndpointRank : null),
+      missing_eip_rank: useSubtractive ? relative?.remainingEipRankTotal ?? null : null,
+      package_endpoint_stars: usePackage ? packageStars : null,
     };
 
   let disclosure = REFERENCE_RANK_DISCLOSURE;
-  if (useBaseline) disclosure = REFERENCE_RANK_BASELINE_DISCLOSURE;
+  if (usePackage) disclosure = REFERENCE_RANK_PACKAGE_ENDPOINT_DISCLOSURE;
+  else if (useBaseline) disclosure = REFERENCE_RANK_BASELINE_DISCLOSURE;
   else if (useSubtractive) disclosure = REFERENCE_RANK_SAME_STAR_DISCLOSURE;
 
   let baselineCrossCheck = 'full_only';
-  if (useSubtractive) baselineCrossCheck = 'same_star_subtractive_only';
+  if (usePackage) baselineCrossCheck = 'installed_package_endpoint';
+  else if (useSubtractive) baselineCrossCheck = 'same_star_subtractive_only';
   else if (useBaseline) baselineCrossCheck = 'baseline_only';
-  else if (baselinePredicted != null || subtractivePredicted != null) baselineCrossCheck = 'agreed';
+  else if (baselinePredicted != null || subtractivePredicted != null || packageEndpointRank != null) baselineCrossCheck = 'agreed';
 
   return Object.freeze({
     status: 'calculated',
@@ -689,14 +767,14 @@ export function calculateReferenceRank({
     target_rank: targetRank,
     remaining_rank_gain: remainingGain,
     components: Object.freeze({...totals, by_attribute: byAttribute}),
-    per_eip: relative.perEip,
+    per_eip: relative?.perEip ?? null,
     installed_rank: Object.freeze(remainingRank),
     remaining_rank: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
       attribute,
       remainingRank[attribute].epic_remaining_rank,
     ]))),
-    remaining_eip_rank: relative.remainingEipRankTotal,
-    relative_eip_available: true,
+    remaining_eip_rank: relative?.remainingEipRankTotal ?? null,
+    relative_eip_available: relative != null,
     reasons: Object.freeze([]),
     invalid_configuration: false,
     missing_data: false,
@@ -708,6 +786,7 @@ export function calculateReferenceRank({
       rank_validated: false,
       validation: 'unset',
       baseline_cross_check: baselineCrossCheck,
+      endpoint_stars: usePackage ? packageStars : null,
     }),
     rank_validated: false,
     conflicts: Object.freeze([]),
