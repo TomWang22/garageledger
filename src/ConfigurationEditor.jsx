@@ -671,6 +671,7 @@ export function ConfigurationEditor({
   }
 
   async function save() {
+    if (durableBusy) return;
     try {
       if (!sourceDraftChosen) {
         setMessage('Choose how performance should be shown before saving.');
