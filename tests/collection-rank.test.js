@@ -136,7 +136,12 @@ test('supported exact endpoint rank is used for Auto and Calculated; Tracker use
   };
 
   assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), expectedCalc);
-  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Calculated'}), expectedCalc);
+  assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Calculated'}), {
+    rank: 2000,
+    source: 'saved_build_calculated',
+    label: 'Calculated',
+    fromResolution: true,
+  });
   assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Stock'}), {
     rank: 1000,
     source: 'stock_reference',
@@ -227,21 +232,29 @@ test('reference estimate is used only when the active display mode exposes it', 
   });
 });
 
-test('stale or non-finite evidence is missing rather than promoted', () => {
+test('stale candidates and non-finite imports do not replace a published installed package', () => {
   const stale = car({manualRank: Number.NaN, candidateRank: 2000, candidateRevision: 0});
   const infinite = car({manualRank: Number.POSITIVE_INFINITY});
+  const published = {
+    rank: 2000,
+    source: 'saved_build_calculated',
+    label: 'Calculated',
+    fromResolution: true,
+  };
 
-  assert.equal(resolveGarageRank(stale, {catalog, displayMode: 'Auto'}).source, 'unknown');
-  assert.equal(resolveGarageRank(infinite, {catalog, displayMode: 'Auto'}).source, 'unknown');
+  assert.deepEqual(resolveGarageRank(stale, {catalog, displayMode: 'Auto'}), published);
+  assert.deepEqual(resolveGarageRank(infinite, {catalog, displayMode: 'Auto'}), published);
+  assert.notEqual(resolveGarageRank(stale, {catalog, displayMode: 'Auto'}).rank, Number.NaN);
 });
 
-test('gold-max reference fills garage rank only under Gold-max mode, never Auto', () => {
+test('gold-max reference column stays on Gold-max mode while Auto uses the installed package', () => {
   const subject = car();
 
   assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Auto'}), {
-    rank: null,
-    source: 'unknown',
-    label: 'Unknown',
+    rank: 2000,
+    source: 'saved_build_calculated',
+    label: 'Calculated',
+    fromResolution: true,
   });
   assert.deepEqual(resolveGarageRank(subject, {catalog, displayMode: 'Gold-max'}), {
     rank: 2000,

@@ -175,9 +175,41 @@ test('historical upgStar without explicit parts does not become a package endpoi
   assert.notEqual(out.predicted_rank, PACKAGE_RANK);
 });
 
-test('published package rank is withheld when calculation_blocked', () => {
+test('unconflicted package rank still publishes when calculation_blocked is set by another leaf', () => {
   const ref = reference();
   ref.raw.calculation_blocked = true;
+  ref.raw.conflicts = [{
+    path: 'star_profiles.1.stats.acceleration',
+    alternatives: [
+      {source: 'asec:asec:1', value: 1},
+      {source: 'a9garage:a9:1', value: 2},
+    ],
+  }];
+  const out = calculateReferenceRank({
+    reference: ref,
+    ownedStars: 6,
+    packageStars: 2,
+    installed: installedFromParts(packageParts(2)),
+  });
+  assert.equal(out.status, 'calculated');
+  assert.equal(out.predicted_rank, PACKAGE_RANK);
+  assert.equal(out.rank_validated, false);
+  assert.equal(ref.raw.calculation_blocked, true);
+  assert.equal(out.reasons.includes('calculation_blocked'), false);
+});
+
+test('a conflict on the installed package rank withholds that rank only', () => {
+  const ref = reference();
+  ref.raw.calculation_blocked = true;
+  ref.raw.conflicts = [{
+    path: 'star_profiles.2.stats.rank',
+    alternatives: [
+      {source: 'asec:asec:1', value: 3500},
+      {source: 'a9garage:a9:1', value: 3600},
+    ],
+  }];
+  ref.star_profiles[2].stats.rank = null;
+  ref.raw.star_profiles[2].stats.rank = null;
   const out = calculateReferenceRank({
     reference: ref,
     ownedStars: 6,
@@ -186,7 +218,8 @@ test('published package rank is withheld when calculation_blocked', () => {
   });
   assert.equal(out.status, 'withheld');
   assert.equal(out.predicted_rank, null);
-  assert.ok(out.reasons.includes('calculation_blocked'));
+  assert.ok(out.reasons.includes('published_metric_conflict'));
+  assert.equal(out.providerSelection?.required, true);
 });
 
 test('package endpoint is not used when the profile has no published rank', () => {

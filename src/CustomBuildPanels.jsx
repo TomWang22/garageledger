@@ -277,8 +277,49 @@ function buildCell(build, key) {
   return buildStatText(build, key);
 }
 
+export function EndpointProviderChoices({selection, onSelect}) {
+  if (!selection?.choices?.length) return null;
+  return (
+    <fieldset className="cb-provider-selection">
+      <legend>Compatible provider</legend>
+      <p className="muted">
+        {selection.required
+          ? 'These providers disagree on the listed metrics. Pick one for this car, or keep those metrics withheld. Agreeing published metrics stay as they are.'
+          : 'Conflicted metrics follow the provider chosen for this car. Agreeing published metrics stay as they are.'}
+      </p>
+      <div role="radiogroup" aria-label="Compatible endpoint provider">
+        <label>
+          <input
+            type="radio"
+            name="compatible-endpoint-provider"
+            checked={!selection.selectedProvider}
+            onChange={() => onSelect?.(null)}
+          />{' '}
+          Withhold conflicted metrics
+        </label>
+        {selection.choices.map((choice) => (
+          <label key={choice.provider}>
+            <input
+              type="radio"
+              name="compatible-endpoint-provider"
+              checked={selection.selectedProvider === choice.provider}
+              onChange={() => onSelect?.(choice.provider)}
+            />{' '}
+            {choice.label}
+            <small className="muted">
+              {selection.metrics.map((metric) => (
+                choice.values[metric] == null ? null : ` ${metric} ${choice.values[metric]}`
+              )).join(';')}
+            </small>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Live Calculated-mode summary. Updates with the draft. */
-export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
+export function BuildSummarySection({summary, estimateOn, onEstimateToggle, onEndpointProvider}) {
   if (!summary) return null;
   return (
     <section className="cb-build-summary" aria-label="Build summary">
@@ -333,6 +374,7 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
           : 'Showing published endpoints only. Turn on planning estimates for partial EIP builds.'}
         {' '}A9Garage reference preview.
       </p>
+      <EndpointProviderChoices selection={summary.providerSelection} onSelect={onEndpointProvider} />
       {summary.disclosure ? (
         <details className="cb-calc-details">
           <summary>Calculation details</summary>
