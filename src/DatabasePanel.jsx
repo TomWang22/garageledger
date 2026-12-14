@@ -47,7 +47,7 @@ export function DatabasePanel({apiBase, auth, download, session, localSession, o
     setRevision(d.revision);
     setRemote(d.state);
     setInspection(d.state ? `Connected · ${slot} revision ${d.revision}` : `Connected · ${slot} has no server copy`);
-    onDbStatus({dbRevision: d.state ? d.revision : null, remoteState: d.state, noServerCopy: !d.state, saveError: null});
+    onDbStatus({dbRevision: d.state ? d.revision : null, remoteState: d.state, noServerCopy: !d.state, saveError: null, referenceFingerprint: d.reference_fingerprint ?? null});
   }
 
   async function saveSnapshot() {
@@ -73,7 +73,7 @@ export function DatabasePanel({apiBase, auth, download, session, localSession, o
         setRemote(state);
         setInspection(`Database saved · ${slot} revision ${d.revision}`);
         setDeleteMessage('');
-        onDbStatus({saving: false, dbRevision: d.revision, savedGen: editGeneration, noServerCopy: false});
+        onDbStatus({saving: false, dbRevision: d.revision, savedGen: editGeneration, noServerCopy: false, referenceFingerprint: d.reference_fingerprint ?? null});
       } catch (error) {
         // request() throws Error(body.error); map 409-style messages when present.
         const message = /revision conflict/i.test(String(error?.message || ''))

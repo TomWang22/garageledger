@@ -30,6 +30,11 @@ import {EvoCatalogError, listEvoReleases, loadEvoVehicleRowFromCatalog} from './
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
 import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
+import {
+  annotateWorkspaceRead,
+  fingerprintWorkspaceReferences,
+  mergePreservedReferences,
+} from '../src/workspace-reference-fingerprint.js';
 
 const runtime = assertSafeRuntime();
 const devTools = devToolsEnabled();
@@ -267,7 +272,7 @@ http.createServer(async (req, res) => {
     if (pathname === '/workspace/export' && req.method === 'GET') {
       if (!identity) return reply(res, 401, {error: 'Authentication required'});
       const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
-      return reply(res, 200, {revision: out.revision, state: out.state, store: out.store, exportedAt: new Date().toISOString()});
+      return reply(res, 200, await annotateWorkspaceRead(out, {exportedAt: new Date().toISOString()}));
     }
 
     if (pathname === '/workspace' && req.method === 'DELETE') {
@@ -310,13 +315,14 @@ http.createServer(async (req, res) => {
           [wsId],
         );
         if (!rows.length) return reply(res, 404, {error: 'Named workspace not found', id: wsId});
-        return reply(res, 200, {
-          id: wsId,
+        return reply(res, 200, await annotateWorkspaceRead({
           revision: rows[0].revision,
           state: rows[0].state,
           store: 'jsonb',
+        }, {
+          id: wsId,
           note: 'Named workspace — does not overwrite local',
-        });
+        }));
       }
       if (req.method === 'PUT') {
         const d = await readJson(req, res);
@@ -328,35 +334,63 @@ http.createServer(async (req, res) => {
           || !Array.isArray(d.state.cars) || !Array.isArray(d.state.imports)) {
           return reply(res, 400, {error: 'Invalid snapshot'});
         }
-        try {
-          ingest(empty(), d.state);
-        } catch (e) {
-          return reply(res, 400, {error: e.message});
+        const omit = d.omit_unchanged_references === true;
+        if (!omit) {
+          try {
+            ingest(empty(), d.state);
+          } catch (e) {
+            return reply(res, 400, {error: e.message});
+          }
         }
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
           const cur = await client.query(
-            `SELECT revision::text AS revision FROM workspaces WHERE id = $1 FOR UPDATE`,
+            `SELECT revision::text AS revision${omit ? ', state' : ''} FROM workspaces WHERE id = $1 FOR UPDATE`,
             [wsId],
           );
           const expected = String(d.revision);
+          let nextState = d.state;
           if (!cur.rows.length) {
+            if (omit) {
+              await client.query('ROLLBACK');
+              return reply(res, 409, {
+                error: 'Server cannot retain catalog references; send a full snapshot',
+                code: 'FULL_SAVE_REQUIRED',
+              });
+            }
             if (expected !== '0') {
               await client.query('ROLLBACK');
-              return reply(res, 409, {error: 'Workspace missing; create with revision 0'});
+              return reply(res, 409, {error: 'Workspace missing; create with revision 0', code: 'REVISION_CONFLICT'});
             }
-            await client.query(
-              `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)`,
-              [wsId, JSON.stringify(d.state)],
-            );
           } else if (cur.rows[0].revision !== expected) {
             await client.query('ROLLBACK');
-            return reply(res, 409, {error: 'Revision conflict', current: cur.rows[0].revision});
+            return reply(res, 409, {error: 'Revision conflict', current: cur.rows[0].revision, code: 'REVISION_CONFLICT'});
+          } else if (omit) {
+            try {
+              nextState = await mergePreservedReferences(d.state, cur.rows[0].state, d.reference_fingerprint);
+              ingest(empty(), nextState);
+            } catch (e) {
+              await client.query('ROLLBACK');
+              return reply(res, e.status || 409, {error: e.message, code: e.code || 'FULL_SAVE_REQUIRED'});
+            }
+            if (nextState.catalog == null || typeof nextState.catalog !== 'object' || Array.isArray(nextState.catalog)) {
+              await client.query('ROLLBACK');
+              return reply(res, 409, {
+                error: 'Server cannot retain catalog references; send a full snapshot',
+                code: 'FULL_SAVE_REQUIRED',
+              });
+            }
+          }
+          if (!cur.rows.length) {
+            await client.query(
+              `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)`,
+              [wsId, JSON.stringify(nextState)],
+            );
           } else {
             await client.query(
               `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
-              [wsId, JSON.stringify(d.state)],
+              [wsId, JSON.stringify(nextState)],
             );
           }
           const localCheck = await client.query(`SELECT revision::text AS revision FROM workspaces WHERE id = 'local'`);
@@ -369,6 +403,7 @@ http.createServer(async (req, res) => {
             id: wsId,
             revision: after.rows[0].revision,
             store: 'jsonb',
+            reference_fingerprint: await fingerprintWorkspaceReferences(nextState),
             local_revision: localCheck.rows[0]?.revision ?? null,
             local_untouched: true,
           });
@@ -387,11 +422,13 @@ http.createServer(async (req, res) => {
 
     if (req.method === 'GET') {
       const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
-      return reply(res, 200, {revision: out.revision, state: out.state, store: out.store});
+      return reply(res, 200, await annotateWorkspaceRead(out));
     }
 
     if (req.method === 'PUT') {
+      const started = performance.now();
       const d = await readJson(req, res);
+      const parseMs = Math.round(performance.now() - started);
       if (!d) return;
       // Reject client-supplied owner impersonation fields if present.
       if (hasOwnerFields(d)) {
@@ -400,16 +437,40 @@ http.createServer(async (req, res) => {
       if (!/^\d+$/.test(String(d.revision)) || d.state?.schema !== 'garageledger-1' || !Array.isArray(d.state.cars) || !Array.isArray(d.state.imports)) {
         return reply(res, 400, {error: 'Invalid snapshot'});
       }
-      try {
-        ingest(empty(), d.state);
-      } catch (e) {
-        return reply(res, 400, {error: e.message});
+      const omit = d.omit_unchanged_references === true;
+      if (!omit) {
+        try {
+          ingest(empty(), d.state);
+        } catch (e) {
+          return reply(res, 400, {error: e.message});
+        }
       }
       try {
-        const saved = await savePersonalState(pool, identity, d.revision, d.state, storeMode);
-        return reply(res, 200, {revision: saved.revision, store: saved.store});
+        const saved = await savePersonalState(pool, identity, d.revision, d.state, storeMode, {
+          omitUnchangedReferences: omit,
+          referenceFingerprint: d.reference_fingerprint,
+          profile: d.profile === true,
+        });
+        const body = {
+          revision: saved.revision,
+          store: saved.store,
+          reference_fingerprint: saved.referenceFingerprint,
+        };
+        if (d.profile === true) {
+          body.profile = {
+            parse_ms: parseMs,
+            ...(saved.profile || {}),
+            total_ms: Math.round(performance.now() - started),
+          };
+        }
+        return reply(res, 200, body);
       } catch (e) {
-        if (e.code === 'REVISION_CONFLICT') return reply(res, 409, {error: e.message});
+        if (e.code === 'REVISION_CONFLICT') {
+          return reply(res, 409, {error: e.message, code: e.code, ...(e.current != null ? {current: e.current} : {})});
+        }
+        if (e.code === 'REFERENCE_FINGERPRINT_MISMATCH' || e.code === 'FULL_SAVE_REQUIRED' || e.code === 'INVALID_SNAPSHOT') {
+          return reply(res, e.status || 409, {error: e.message, code: e.code});
+        }
         throw e;
       }
     }
