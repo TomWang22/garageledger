@@ -157,7 +157,7 @@ function editor(dialog) {
     summary: dialog.getByRole('region', {name: 'Build summary'}),
     calculator: dialog.getByRole('region', {name: 'Attribute calculator'}),
     observations: dialog.locator('details.cb-observations'),
-    save: dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}),
+    save: dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}),
     cancel: dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}),
     confirm: dialog.getByRole('group', {name: 'Confirm save'}),
     alert: dialog.locator('footer [role="alert"]'),
@@ -198,7 +198,7 @@ async function expectPinnedFooter(dialog) {
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
   expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(cancel).toBeInViewport({ratio: 1});
-  await expect(footer.getByRole('button', {name: 'Save configuration', exact: true})).toBeInViewport({ratio: 1});
+  await expect(footer.getByRole('button', {name: 'Apply to working garage', exact: true})).toBeInViewport({ratio: 1});
   expect(await footer.boundingBox()).toEqual(initialFooter);
   const [bodyBounds, footerBounds] = await Promise.all([body.boundingBox(), footer.boundingBox()]);
   expect(bodyBounds.y + bodyBounds.height).toBeLessThanOrEqual(footerBounds.y + 1);
@@ -233,7 +233,11 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(primary).not.toContainText(/reference profile/i);
     await expect(dialog.locator('footer')).not.toContainText(/candidate/i);
     await expect(dialog.getByLabel('Selected reference profile')).toHaveCount(0);
-    await expect(dialog.locator('footer').getByRole('button')).toHaveText(['Cancel', 'Save configuration']);
+    await expect(dialog.locator('footer').getByRole('button')).toHaveText([
+      'Cancel',
+      'Apply to working garage',
+      'Save changes',
+    ]);
   });
 
   await test.step('Owned stars, status chips with gates, and unknown / N/A EIP rows', async () => {
@@ -329,8 +333,8 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(ui.confirm).toContainText(/\d+ regular upgrade fields changed/);
     await expect(recordBox(ui)).toHaveCount(0);
     await expect(ui.confirm).toContainText('In-game observation attestation is not part of ordinary save');
-    await expect(ui.confirm).toContainText('Save to PostgreSQL separately');
-    await expect(ui.confirm.getByRole('button', {name: 'Confirm save'})).toBeEnabled();
+    await expect(ui.confirm).toContainText('Save changes for a durable');
+    await expect(ui.confirm.getByRole('button', {name: 'Confirm apply'})).toBeEnabled();
     await capture(dialog, '04-desktop-ordinary-confirmation');
     await ui.confirm.getByRole('button', {name: 'Back to editing'}).click();
     await expect(ui.confirm).toHaveCount(0);
@@ -387,7 +391,7 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   await capture(page, '08-mobile-eip-rows');
   await ui.save.click();
   await expect(ui.confirm).toBeVisible();
-  await expect(ui.confirm.getByRole('button', {name: 'Confirm save'})).toBeInViewport();
+  await expect(ui.confirm.getByRole('button', {name: 'Confirm apply'})).toBeInViewport();
   await expect(ui.confirm).toContainText('Nitro EIPs: unknown → 0/1');
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await capture(page, '09-mobile-confirmation');
@@ -511,10 +515,10 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       await expect(ui.confirm).toContainText('Top speed EIPs: unknown → 2/2');
       await expect(ui.confirm).toContainText('Handling EIPs: unknown → 1/2');
       await expect(ui.confirm).toContainText('In-game observation attestation is not part of ordinary save');
-      await expect(ui.confirm).toContainText('Save to PostgreSQL separately');
+      await expect(ui.confirm).toContainText('Save changes for a durable');
       await expect(recordBox(ui)).toHaveCount(0);
       await capture(dialog, '10-desktop-confirm-without-observation-attestation');
-      await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
+      await ui.confirm.getByRole('button', {name: 'Confirm apply'}).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(vehicle(page, ASYM).getByRole('img', {name: '4 of 5 stars owned'})).toBeVisible();
     });
@@ -531,7 +535,7 @@ test('disposable account: save with fresh observations, parts-only save, reload 
       await expect(ui.confirm.locator('.cb-confirm-summary > li').first()).toHaveText('Owned stars: 4★ (unchanged)');
       await expect(ui.confirm).toContainText('Acceleration EIPs: unknown → 1/1');
       await expect(recordBox(ui)).toHaveCount(0);
-      await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
+      await ui.confirm.getByRole('button', {name: 'Confirm apply'}).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     });
 

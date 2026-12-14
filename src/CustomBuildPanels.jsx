@@ -589,6 +589,13 @@ export function SaveConfirmation({
   allowObservationAttestation = false,
   /** Active EVO Tuned summary: {available, rank, baselineRank, reason}. Null when Standard is active. */
   evoTuned = null,
+  /** 'working' = browser garage only; 'durable' = also PostgreSQL */
+  persistIntent = 'working',
+  /** True when the browser garage already has other unsaved edits vs last PG ack */
+  workspaceDirty = false,
+  durableBusy = false,
+  /** Working copy already applied; waiting for PostgreSQL ack (failed durable retry). */
+  durableNeedsAck = false,
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
@@ -596,11 +603,13 @@ export function SaveConfirmation({
     || (allowObservationAttestation && record)
     || manualChanged
     || performanceSourceChanged
-    || evoConfigurationChanged;
+    || evoConfigurationChanged
+    || (persistIntent === 'durable' && durableNeedsAck);
   const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
+  const durable = persistIntent === 'durable';
   return (
     <section className="cb-confirm" role="group" aria-label="Confirm save">
-      <h3>Save configuration?</h3>
+      <h3>{durable ? 'Save changes to PostgreSQL?' : 'Apply to working garage?'}</h3>
       <ul className="cb-confirm-summary">
         {performanceSourceChanged ? (
           <li>Performance source: save {MODE_LABELS[performanceMode] || performanceMode} for this vehicle.</li>
@@ -666,9 +675,20 @@ export function SaveConfirmation({
           <li>Remaining epics: {remaining.parts.epic}</li>
         ) : null}
       </ul>
-      <p className="muted" role="status">
-        Saves into the working garage. Use Save to PostgreSQL separately to persist the workspace to the server.
-      </p>
+      {durable ? (
+        <p className="muted" role="status">
+          Applies this vehicle into the browser working garage, then writes the garage snapshot to PostgreSQL.
+          Success is shown only after the server acknowledges the write.
+          {workspaceDirty
+            ? ' Scope: the entire browser garage — including other unsaved edits — will be persisted.'
+            : ' Scope: current browser garage snapshot (this vehicle plus any already-applied working-copy state).'}
+        </p>
+      ) : (
+        <p className="muted" role="status">
+          Applies into the browser working garage only. Use Save changes for a durable PostgreSQL write,
+          or Save to PostgreSQL from Settings for batch/admin workflows.
+        </p>
+      )}
       {ordinaryNoObs && !allowObservationAttestation ? (
         <p className="cb-confirm-observation" role="status">
           In-game observation attestation is not part of ordinary save.
@@ -699,8 +719,15 @@ export function SaveConfirmation({
         </>
       )}
       <div className="cb-save-buttons">
-        <button type="button" onClick={onBack}>Back to editing</button>
-        <button type="button" className="primary" disabled={!canConfirm} onClick={onConfirm}>Confirm save</button>
+        <button type="button" onClick={onBack} disabled={durableBusy}>Back to editing</button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!canConfirm || durableBusy}
+          onClick={onConfirm}
+        >
+          {durableBusy ? 'Saving…' : durable ? 'Confirm and save to PostgreSQL' : 'Confirm apply'}
+        </button>
       </div>
     </section>
   );

@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {PasswordField} from './PasswordField.jsx';
 import {LOCAL_ACCOUNT_MODE, localAccountRequestInit} from './local-account.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
+import {workspacePutErrorMessage} from './workspace-postgres.js';
 
 export function DatabasePanel({apiBase, auth, download, session, localSession, onSessionExpired, workspaceId,
   state, editGeneration, busy, setBusy, onRestore, onCatalog, onDbStatus, onServerDeleted}) {
@@ -66,12 +67,20 @@ export function DatabasePanel({apiBase, auth, download, session, localSession, o
     if (!window.confirm(prompt)) return;
     onDbStatus({saving: true, saveError: null});
     await run(async () => {
-      const d = await request(wsPath, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({revision, state})});
-      setRevision(d.revision);
-      setRemote(state);
-      setInspection(`Database saved · ${slot} revision ${d.revision}`);
-      setDeleteMessage('');
-      onDbStatus({saving: false, dbRevision: d.revision, savedGen: editGeneration, noServerCopy: false});
+      try {
+        const d = await request(wsPath, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({revision, state})});
+        setRevision(d.revision);
+        setRemote(state);
+        setInspection(`Database saved · ${slot} revision ${d.revision}`);
+        setDeleteMessage('');
+        onDbStatus({saving: false, dbRevision: d.revision, savedGen: editGeneration, noServerCopy: false});
+      } catch (error) {
+        // request() throws Error(body.error); map 409-style messages when present.
+        const message = /revision conflict/i.test(String(error?.message || ''))
+          ? workspacePutErrorMessage({status: 409}, {error: error.message})
+          : (error?.message || String(error));
+        throw Error(message);
+      }
     }, (message) => { setInspection(message); onDbStatus({saving: false, saveError: message}); });
   }
 

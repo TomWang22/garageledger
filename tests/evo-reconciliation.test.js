@@ -257,7 +257,7 @@ test('UI wiring reuses Garage Completion and Import & Review without a new works
   const panel = fs.readFileSync(new URL('../src/EvoReconciliationPanel.jsx', import.meta.url), 'utf8');
   assert.match(panel, /recordEvoConfiguration\(/);
   assert.match(panel, /confirmEvoGoldMaxReconciliation\(/);
-  assert.match(panel, /Save to PostgreSQL separately/);
+  assert.match(panel, /Save changes for a durable PostgreSQL write/);
   assert.match(panel, /<option value="">Not recorded<\/option>/);
   assert.match(panel, /<option value="unknown">Unknown<\/option>/);
   const review = fs.readFileSync(new URL('../src/ImportReview.jsx', import.meta.url), 'utf8');
