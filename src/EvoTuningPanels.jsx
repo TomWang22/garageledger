@@ -398,12 +398,12 @@ export function EvoReferenceSelectionSection({
       </div>
       {selection?.version ? <p className="muted">Selected version: {selection.version}</p> : null}
       {typeof onPreferredProviderChange === 'function' ? (
-        <div className="cb-mode-row" role="radiogroup" aria-label="Preferred EVO provider">
+        <div className="cb-mode-row" role="radiogroup" aria-label="Workspace catalog preference">
           <span className="muted">Workspace preference (new drafts only):</span>
           {[
             {value: null, label: 'None'},
-            {value: 'asec', label: 'Prefer ASEC'},
-            {value: 'a9garage', label: 'Prefer A9Garage'},
+            {value: 'asec', label: 'Prefer primary catalog'},
+            {value: 'a9garage', label: 'Prefer secondary catalog'},
           ].map((option) => (
             <label key={String(option.value)} className="cb-chip">
               <input
