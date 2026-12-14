@@ -99,6 +99,9 @@ function mount(t, {
   prefStorage = memoryStorage(),
   workspaceId = 'fixture',
   performanceSource = 'calculated',
+  onPersistDurable = null,
+  /** When true, re-render with the last committed car so the editor sees applied WC. */
+  syncCarAfterCommit = false,
 } = {}) {
   if (
     performanceSource !== 'unset'
@@ -115,18 +118,32 @@ function mount(t, {
     act(() => root.unmount());
     el.remove();
   });
-  const props = {
-    car: vehicle,
-    state,
-    catalog,
-    workspaceId,
-    prefStorage,
-    onCommit: (next) => { commits.push(next); return true; },
-    onClose: () => closes.push(true),
+  let liveCar = vehicle;
+  let liveState = state;
+  const render = () => {
+    const props = {
+      car: liveCar,
+      state: liveState,
+      catalog,
+      workspaceId,
+      prefStorage,
+      onCommit: (next) => {
+        commits.push(next);
+        if (syncCarAfterCommit) {
+          liveState = next;
+          liveCar = next.cars.find((row) => row.raw.carId === ID) || liveCar;
+          render();
+        }
+        return true;
+      },
+      onClose: () => closes.push(true),
+      ...(onPersistDurable ? {onPersistDurable} : {}),
+    };
+    root.render(collection
+      ? createElement(CollectionPage, {...props, cars: [liveCar], artworkMode: null, storage: prefStorage})
+      : createElement(ConfigurationEditor, props));
   };
-  act(() => root.render(collection
-    ? createElement(CollectionPage, {...props, cars: [vehicle], artworkMode: null, storage: prefStorage})
-    : createElement(ConfigurationEditor, props)));
+  act(() => render());
   const dialog = () => document.body.querySelector('dialog.custom-build');
   const find = (selector) => dialog().querySelector(selector);
   const byLabel = (label) => find(`[aria-label="${label}"]`) ??
@@ -811,4 +828,81 @@ test('collapsed gold-max costs include imports gated by future stars', (t) => {
   ui.status('Stock');
   assert.equal(current.textContent, '17,600 credits · Imports remaining: 4 common · 4 rare · 0 epic');
   assert.equal(gold.textContent, '79,400 credits · Imports remaining: 8 common · 4 rare · 2 epic');
+});
+
+test('durable PostgreSQL failure keeps WC, stays on confirm, and Confirm retries without a second commit', async (t) => {
+  const commits = [];
+  const persists = [];
+  let failNext = true;
+  const onPersistDurable = async (next) => {
+    persists.push(next);
+    if (failNext) {
+      failNext = false;
+      return {ok: false, error: 'simulated network failure'};
+    }
+    return {ok: true, revision: 42};
+  };
+  const ui = mount(t, {
+    vehicle: car({star: 4}),
+    commits,
+    onPersistDurable,
+    syncCarAfterCommit: true,
+  });
+  ui.status('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.click('Save changes');
+  assert.ok(ui.find('.cb-confirm'));
+  await act(async () => {
+    ui.button('Confirm and save to PostgreSQL').click();
+  });
+  assert.equal(commits.length, 1, 'working copy applied once before failed durable write');
+  assert.equal(persists.length, 1);
+  assert.ok(ui.find('.cb-confirm'), 'confirm stays open after durable failure');
+  assert.match(ui.find('footer [role="alert"]').textContent, /simulated network failure|Working garage kept/);
+  assert.equal(ui.closes.length, 0);
+  assert.equal(ui.button('Confirm and save to PostgreSQL').disabled, false, 'retry remains enabled');
+  await act(async () => {
+    ui.button('Confirm and save to PostgreSQL').click();
+  });
+  assert.equal(commits.length, 1, 'retry must not re-commit working copy');
+  assert.equal(persists.length, 2);
+  assert.equal(ui.closes.length, 1);
+  assert.match(ui.find('footer [role="status"]').textContent, /Saved to PostgreSQL \(revision 42\)/);
+});
+
+test('overlapping Confirm clicks while durableBusy fire only one PostgreSQL write', async (t) => {
+  const commits = [];
+  const persists = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const onPersistDurable = async (next) => {
+    persists.push(next);
+    await gate;
+    return {ok: true, revision: 7};
+  };
+  const ui = mount(t, {
+    vehicle: car({star: 4}),
+    commits,
+    onPersistDurable,
+    syncCarAfterCommit: true,
+  });
+  ui.status('Maxed with custom EIPs');
+  ui.type('Top speed EIP count', '1');
+  ui.click('Save changes');
+  act(() => { void ui.button('Confirm and save to PostgreSQL').click(); });
+  await act(async () => {
+    for (let i = 0; i < 20 && persists.length === 0; i++) await Promise.resolve();
+  });
+  assert.equal(persists.length, 1);
+  assert.equal(ui.button('Saving…')?.disabled, true);
+  act(() => { void ui.button('Saving…')?.click(); });
+  assert.equal(persists.length, 1, 'second click must not start another PUT');
+  await act(async () => {
+    release();
+    await gate;
+    for (let i = 0; i < 20 && ui.closes.length === 0; i++) await Promise.resolve();
+  });
+  assert.equal(commits.length, 1);
+  assert.equal(persists.length, 1);
+  assert.equal(ui.closes.length, 1);
 });

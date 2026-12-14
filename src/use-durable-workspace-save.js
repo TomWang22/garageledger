@@ -4,7 +4,7 @@
  */
 import {useCallback} from 'react';
 import {auth} from './Account.jsx';
-import {LOCAL_ACCOUNT_MODE, localAccountRequestInit} from './local-account.js';
+import {localAccountRequestInit} from './local-account.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 import {putWorkspaceSnapshot} from './workspace-postgres.js';
 
@@ -57,6 +57,7 @@ export function useDurableWorkspaceSave({
       }
       const {data} = await auth.auth.getSession();
       if (data.session?.user.id !== session.user.id) {
+        database.onDbStatus?.({saving: false, saveError: 'Session changed'});
         return {ok: false, error: 'Session changed'};
       }
       const headers = {
@@ -80,6 +81,10 @@ export function useDurableWorkspaceSave({
       database.acknowledgePostgresSave?.(result.revision);
       setNotice?.(`Saved to PostgreSQL (revision ${result.revision}).`);
       return result;
+    } catch (error) {
+      const message = error?.message || String(error);
+      database.onDbStatus?.({saving: false, saveError: message});
+      return {ok: false, error: message};
     } finally {
       database.setBusy?.(false);
     }
