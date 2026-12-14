@@ -154,6 +154,7 @@ export function VehicleCard({
   artworkMode = 'dev',
   artworkCsrf = null,
   onArtworkChange,
+  reference = null,
 }) {
   const source = sourceStatus(resolution);
   const config = configurationStatus(car);
@@ -200,7 +201,7 @@ export function VehicleCard({
           <span className={config.className} title={config.title}>{config.label}</span>
         ) : null}
       </div>
-      <StatDisplay resolution={resolution} garageRank={rankDisclosure} car={car} />
+      <StatDisplay resolution={resolution} garageRank={rankDisclosure} car={car} reference={reference} />
       <div className="vehicle-card-actions">
         <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}
           title={car?.raw?.locked ? 'Compare is available for unlocked vehicles' : undefined}
