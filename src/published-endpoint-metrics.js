@@ -136,8 +136,9 @@ function selectedConflictValue(entries, endpoint, stars, key, selectedProvider) 
 }
 
 function choiceMap(entries, endpoint, stars, metrics) {
-  /** @type {Map<string, Record<string, number>>} */
+  /** @type {Map<string, Record<string, number|symbol>>} */
   const byProvider = new Map();
+  const CONFLICTED = Symbol('provider_internal_conflict');
   for (const key of metrics) {
     for (const entry of entries) {
       if (!pathAffects(entry?.path, endpoint, stars, key)) continue;
@@ -145,8 +146,13 @@ function choiceMap(entries, endpoint, stars, metrics) {
         const numeric = valueFromAlternative(alternative.value, key);
         if (numeric == null) continue;
         const bucket = byProvider.get(alternative.provider) ?? {};
-        if (bucket[key] == null) bucket[key] = numeric;
-        else if (bucket[key] !== numeric) bucket[key] = null;
+        if (bucket[key] === CONFLICTED) {
+          // already marked; keep scanning other metrics
+        } else if (bucket[key] == null) {
+          bucket[key] = numeric;
+        } else if (bucket[key] !== numeric) {
+          bucket[key] = CONFLICTED;
+        }
         byProvider.set(alternative.provider, bucket);
       }
     }
@@ -155,7 +161,9 @@ function choiceMap(entries, endpoint, stars, metrics) {
     .map(([provider, values]) => ({
       provider,
       label: providerChoiceLabel(provider),
-      values: Object.fromEntries(Object.entries(values).filter(([, value]) => value != null)),
+      values: Object.fromEntries(
+        Object.entries(values).filter(([, value]) => typeof value === 'number'),
+      ),
     }))
     .filter((choice) => Object.keys(choice.values).length > 0)
     .sort((a, b) => a.provider.localeCompare(b.provider));

@@ -122,8 +122,8 @@ function stockRankOf(reference) {
   return Number.isInteger(rank) ? rank : null;
 }
 
-function goldRankOf(reference) {
-  const read = readGoldMaxReferenceMetrics(reference);
+function goldRankOf(reference, selectedProvider = null) {
+  const read = readGoldMaxReferenceMetrics(reference, {selectedProvider});
   return Number.isInteger(read.stats.rank) && read.stats.rank > 0 ? read.stats.rank : null;
 }
 
@@ -445,7 +445,7 @@ export function calculateReferenceRank({
   const conflicts = [];
   const tables = rankTablesFromReference(reference);
   const stock = stockRankOf(reference);
-  const targetRank = goldRankOf(reference);
+  const targetRank = goldRankOf(reference, selectedProvider);
 
   if (reference?.raw?.calculation_blocked === true || reference?.calculation_blocked === true) {
     reasons.push('calculation_blocked');
@@ -603,6 +603,11 @@ export function calculateReferenceRank({
     'invalid_import_prerequisites',
   ]);
   const publishedHard = uniqueReasons.filter((reason) => publishedBlocking.has(reason));
+  // Soft table gaps are already required via rk/pr/stock checks below. Any other
+  // hard reason must keep the published absolute path — otherwise epic_cap_unknown
+  // (and similar) would fall through and withhold a usable published rank.
+  const additiveSoftGaps = new Set(['missing_rk', 'missing_pr', 'missing_stock_rank']);
+  const additivePathHard = hardReasons.filter((reason) => !additiveSoftGaps.has(reason));
   const additiveAllowed = publishedRank != null
     && !uniqueReasons.includes('calculation_blocked')
     && !uniqueReasons.includes('source_conflict')
@@ -610,7 +615,8 @@ export function calculateReferenceRank({
     && !!tables.rk
     && !!tables.pr
     && stock != null
-    && publishedHard.length === 0;
+    && publishedHard.length === 0
+    && additivePathHard.length === 0;
   if (publishedRank != null && !additiveAllowed) {
     if (publishedHard.length) {
       return withheld(carId, uniqueReasons, {
@@ -628,12 +634,21 @@ export function calculateReferenceRank({
       predicted_rank: publishedRank,
       target_rank: targetRank,
       remaining_rank_gain: remainingGain,
-      components: null,
-      per_eip: null,
-      installed_rank: null,
-      remaining_rank: null,
-      // Published absolute rank without additive rk/pr path still preserves
-      // relative EIP remaining when pr + epic caps are available (PR #81/#90).
+      // Keep relative EIP attribute strips alongside the published absolute rank
+      // (same fields withheld() already preserves when tables are incomplete).
+      components: relative
+        ? Object.freeze({
+          stock: null,
+          stage: null,
+          common: null,
+          rare: null,
+          epic: relative.epicTotal,
+          by_attribute: relative.byAttribute,
+        })
+        : null,
+      per_eip: relative?.perEip ?? null,
+      installed_rank: relative?.installedRank ?? null,
+      remaining_rank: relative?.remainingRank ?? null,
       remaining_eip_rank: relative?.remainingEipRankTotal ?? null,
       relative_eip_available: relative != null,
       reasons: Object.freeze([]),
