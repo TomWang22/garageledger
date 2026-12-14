@@ -16,6 +16,7 @@ import {CONFIRMATION_STATUSES, confirmationStatus} from './confirmation-provenan
 import {maxPartsFromReference} from './gold-max-config.js';
 import {noEipPartsFromReference} from './no-eip-config.js';
 import {epicCapBlockReason, knownEpicCapsAt} from './owned-star-slot-limits.js';
+import {compatiblePackageParts} from './schedule-parts.js';
 import {partsThroughProfile} from './selected-profile-config.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS, emptyStockParts} from './stock-config.js';
 
@@ -100,7 +101,7 @@ function expectedPackage(reference, endpointKind, profile) {
     case 'star_profile':
       if (!Number.isInteger(profile) || profile < 1 || !starProfileOf(reference, profile)) return null;
       if (epicCapBlockReason(reference, profile)) return null;
-      return partsThroughProfile(reference, profile, 'all_installed');
+      return compatiblePackageParts(reference, profile, 'all_installed')?.parts ?? null;
     case 'no_eip':
       if (!Number.isInteger(profile) || profile !== maxStarsOf(reference)) return null;
       if (!(reference?.no_eip_stats || reference?.raw?.no_eip_stats)) return null;

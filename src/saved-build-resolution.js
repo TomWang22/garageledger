@@ -13,7 +13,7 @@ import {
 } from './custom-build-view.js';
 import {partsCompleteness, COMPLETENESS} from './configuration-evidence.js';
 import {resolveInstalledBuild} from './installed-build.js';
-import {calculateReferenceRank, installedFromParts} from './reference-rank.js';
+import {calculateReferenceRank, installedFromParts, packageStarsForRank} from './reference-rank.js';
 import {
   EVO_PRODUCT_GATE,
   evoResolveSavedBuildEnabled,
@@ -251,6 +251,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     const referenceRank = calculateReferenceRank({
       reference,
       ownedStars,
+      packageStars: packageStarsForRank(installedBuild),
       installed,
       evo: modifiers.evo,
       oc: modifiers.oc,
