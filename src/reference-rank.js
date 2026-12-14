@@ -586,13 +586,18 @@ export function calculateReferenceRank({
     subtractivePredicted = sameStarFullRank - relative.remainingEipRankTotal;
   }
 
-  const absolutePredictions = [
-    fullPredicted,
-    baselinePredicted,
-    subtractivePredicted,
-  ].filter((value) => value != null);
-  if (absolutePredictions.length >= 2
-    && absolutePredictions.some((value) => value !== absolutePredictions[0])) {
+  // Precedence: full rk/pr → max-star no-EIP baseline → same-star subtractive (mid-star).
+  // Cross-check subtractive against full rk/pr when both exist. Do not require subtractive
+  // to agree with an already-supported max-star baseline (catalog endpoints can diverge).
+  if (fullPredicted != null && baselinePredicted != null && fullPredicted !== baselinePredicted) {
+    return withheld(carId, ['path_disagreement', ...uniqueReasons], {
+      target_rank: targetRank,
+      provider: tables.provider,
+      conflicts,
+      relative,
+    });
+  }
+  if (fullPredicted != null && subtractivePredicted != null && fullPredicted !== subtractivePredicted) {
     return withheld(carId, ['path_disagreement', ...uniqueReasons], {
       target_rank: targetRank,
       provider: tables.provider,
