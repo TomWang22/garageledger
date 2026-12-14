@@ -79,6 +79,16 @@ import {statRows} from './stat-display.js';
 import {isPersonalWorkspaceId} from './workspace-slot.js';
 import {evoEditorEnabled} from './evo-product-gate.js';
 import {
+  evoCatalogCapabilitySeed,
+  evoCatalogCapable,
+  showEvoActiveConfiguration,
+} from './evo-editor-eligibility.js';
+import {
+  readEvoProviderPreference,
+  resolveEvoProviderForDraft,
+  writeEvoProviderPreference,
+} from './evo-provider-preference.js';
+import {
   ActiveConfigurationSection,
   EvoActualTunedConfirmSection,
   EvoAssistedReconstructionSection,
@@ -174,10 +184,6 @@ function ownedStarsOf(car) {
   return Number.isInteger(car?.raw?.star) ? car.raw.star : null;
 }
 
-function referenceEvoSupported(reference) {
-  return reference?.evo_supported === true || reference?.raw?.evo_supported === true;
-}
-
 /** Exact endpoint or validated-effect plans are the only supported build stats. */
 function validatedStatsFrom(plan) {
   if (plan?.outcome !== 'exact' && plan?.outcome !== 'installed') return null;
@@ -225,19 +231,22 @@ export function ConfigurationEditor({
   const [manualText, setManualText] = useState(initialManual);
   const [step, setStep] = useState('edit');
   const evoUiEnabled = evoEditorEnabled();
-  const evoCapabilitySeed = evoVehicleRow?.bundles?.asec != null
-    || evoVehicleRow?.bundles?.a9garage != null
-    || car?.raw?.evo_supported === true
-    || referenceEvoSupported(catalog?.[car?.raw?.carId]);
-  const [evoDraft, setEvoDraft] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
-  const [initialEvo] = useState(() => initialEvoDraft(car, {catalogCapability: evoCapabilitySeed}));
+  const [evoDraft, setEvoDraft] = useState(() => initialEvoDraft(car, {
+    catalogCapability: evoCatalogCapabilitySeed(car, catalog?.[car?.raw?.carId], evoVehicleRow),
+  }));
+  const [initialEvo, setInitialEvo] = useState(() => initialEvoDraft(car, {
+    catalogCapability: evoCatalogCapabilitySeed(car, catalog?.[car?.raw?.carId], evoVehicleRow),
+  }));
   const [assistSearching, setAssistSearching] = useState(false);
   const [assistResults, setAssistResults] = useState(null);
   const [pendingActualEvo, setPendingActualEvo] = useState(false);
+  const [preferredEvoProvider, setPreferredEvoProvider] = useState(
+    () => readEvoProviderPreference(workspaceId, prefStorage),
+  );
   const assistSearchGen = useRef(0);
   const assistSearchFingerprint = useRef(null);
   const assistPrevContextKey = useRef(null);
-  const evoChanged = evoUiEnabled && evoDraftChanged(initialEvo, evoDraft);
+  const autoProviderApplied = useRef(false);
   const savedPerformanceSource = readExplicitPerformanceSource(car);
   const needsSourceChooser = sourceState.needsChooser;
   const sourceDraftChosen = performanceMode === 'calculated'
@@ -258,6 +267,9 @@ export function ConfigurationEditor({
 
   const carId = car.raw.carId;
   const reference = catalog?.[carId];
+  const showEvoUi = evoUiEnabled && showEvoActiveConfiguration(car, reference, evoVehicleRow);
+  const catalogCapableNow = evoCatalogCapable(car, reference, evoVehicleRow);
+  const evoChanged = showEvoUi && evoDraftChanged(initialEvo, evoDraft);
   const maxStars = maxStarsOf(car, reference);
   const displayClass = progressionClass(car, catalog);
   const draftCar = useMemo(
@@ -372,6 +384,10 @@ export function ConfigurationEditor({
   function setEstimatePreference(next) {
     setEstimateOn(writeEstimatePreference(next, workspaceId, prefStorage));
   }
+
+  function setPreferredProviderPreference(next) {
+    setPreferredEvoProvider(writeEvoProviderPreference(next, workspaceId, prefStorage));
+  }
   const changes = configurationChanges({car, ownedStars: stars, diff});
   const nonEpicErrors = validation.errors.filter((error) => (
     !String(error.field).endsWith('.epic') && error.field !== 'profile' && !conflictFields.has(error.field)
@@ -392,7 +408,7 @@ export function ConfigurationEditor({
     ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)
     : null;
   const evoEvaluation = useMemo(() => {
-    if (!evoUiEnabled || !activeEvoMode || !selectedBundle) return null;
+    if (!showEvoUi || !activeEvoMode || !selectedBundle) return null;
     return evaluateProductionEvo({
       referenceBundle: selectedBundle,
       referenceSelection: evoDraft.reference_selection,
@@ -400,10 +416,10 @@ export function ConfigurationEditor({
       expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
       equipped: equippedForEvaluator(evoDraft),
     });
-  }, [evoUiEnabled, activeEvoMode, selectedBundle, evoDraft, draftParts, goldMax.expected, reference]);
+  }, [showEvoUi, activeEvoMode, selectedBundle, evoDraft, draftParts, goldMax.expected, reference]);
   // Editor-only preview through the same resolver production path (gated allow flag).
   const evoSavedPreview = useMemo(() => {
-    if (!evoUiEnabled || !activeEvoMode) return null;
+    if (!showEvoUi || !activeEvoMode) return null;
     return resolveSavedBuild(
       {...draftCar, parts: draftParts, evo_configuration: evoDraft},
       catalog,
@@ -414,7 +430,7 @@ export function ConfigurationEditor({
         expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
       },
     );
-  }, [evoUiEnabled, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
+  }, [showEvoUi, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
   const evoPanelEvaluation = useMemo(() => evoEvaluation || (evoSavedPreview?.evo?.available === false
     ? {
       available: false,
@@ -423,7 +439,7 @@ export function ConfigurationEditor({
     }
     : evoSavedPreview?.evo), [evoEvaluation, evoSavedPreview]);
   const evoReadiness = useMemo(() => {
-    if (!evoUiEnabled || !activeEvoMode) return null;
+    if (!showEvoUi || !activeEvoMode) return null;
     return evoEditorReadiness({
       performanceSource: performanceMode,
       goldMaxOk: goldMax.ok === true,
@@ -431,10 +447,10 @@ export function ConfigurationEditor({
       bundle: selectedBundle,
       evaluation: evoPanelEvaluation,
     });
-  }, [evoUiEnabled, activeEvoMode, performanceMode, goldMax.ok, evoDraft, selectedBundle, evoPanelEvaluation]);
+  }, [showEvoUi, activeEvoMode, performanceMode, goldMax.ok, evoDraft, selectedBundle, evoPanelEvaluation]);
   // Save confirmation must never present the Standard calculated rank as the tuned rank.
   const evoSaveSummary = useMemo(() => {
-    if (!evoUiEnabled || !activeEvoMode) return null;
+    if (!showEvoUi || !activeEvoMode) return null;
     const evaluation = evoPanelEvaluation;
     if (evaluation?.available === true && goldMax.ok === true && Number.isFinite(evaluation.tuned?.rank)) {
       return {
@@ -452,7 +468,7 @@ export function ConfigurationEditor({
         || (goldMax.ok !== true ? 'standard_parts_not_gold_max' : null)
         || (selectedBundle ? 'evo_configuration_incomplete' : 'evo_reference_missing'),
     };
-  }, [evoUiEnabled, activeEvoMode, evoPanelEvaluation, goldMax.ok, selectedBundle]);
+  }, [showEvoUi, activeEvoMode, evoPanelEvaluation, goldMax.ok, selectedBundle]);
 
   const assistContextKey = useMemo(() => JSON.stringify({
     mode: performanceMode,
@@ -471,8 +487,8 @@ export function ConfigurationEditor({
   ]);
 
   const evoInventoryRows = useMemo(
-    () => (evoUiEnabled && evoConfirmed ? unequippedOwnedInventory(evoDraft, selectedBundle) : []),
-    [evoUiEnabled, evoConfirmed, evoDraft, selectedBundle],
+    () => (showEvoUi && evoConfirmed ? unequippedOwnedInventory(evoDraft, selectedBundle) : []),
+    [showEvoUi, evoConfirmed, evoDraft, selectedBundle],
   );
 
   const actualEvoStarConflict = useMemo(() => {
@@ -499,6 +515,38 @@ export function ConfigurationEditor({
   function invalidateAssistSearch() {
     assistSearchGen.current += 1;
     setAssistSearching(false);
+  }
+
+  // Draft-only provider resolve during render (mount effects forbidden here): saved selection wins;
+  // else single provider / workspace preference. Updates baseline too so Cancel/Save stay honest.
+  if (showEvoUi && !autoProviderApplied.current) {
+    if (evoDraft?.reference_selection?.provider) {
+      autoProviderApplied.current = true;
+    } else if (evoVehicleRow?.bundles) {
+      const resolved = resolveEvoProviderForDraft({
+        savedProvider: car?.evo_configuration?.reference_selection?.provider ?? null,
+        bundles: evoVehicleRow.bundles,
+        preferredProvider: preferredEvoProvider,
+        carId,
+      });
+      if (!resolved.provider) {
+        if (resolved.reason === 'explicit_selection_required' || resolved.reason === 'no_compatible_provider') {
+          autoProviderApplied.current = true;
+        }
+      } else {
+        const result = selectEvoProvider(evoDraft, {
+          carId,
+          provider: resolved.provider,
+          bundles: evoVehicleRow.bundles,
+          compatibility: evoVehicleRow.compatibility,
+        });
+        autoProviderApplied.current = true;
+        if (result.ok) {
+          setEvoDraft(result.draft);
+          setInitialEvo(result.draft);
+        }
+      }
+    }
   }
 
   function edited() {
@@ -611,7 +659,7 @@ export function ConfigurationEditor({
         ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
         // Only attach when the EVO draft actually changed — never invent a blank
         // evo_configuration on source-only / observation-only saves.
-        ...(evoUiEnabled && evoChanged ? {evo_configuration: evoDraft} : {}),
+        ...(showEvoUi && evoChanged ? {evo_configuration: evoDraft} : {}),
       };
       // Ordinary Calculated/Manual save never attests observations (Advanced only).
       const attest = step === 'advanced' && recordObs === true;
@@ -693,7 +741,7 @@ export function ConfigurationEditor({
   const buildPanel = (
     <div className="cb-primary">
       {performanceSourcePanel}
-      {evoUiEnabled ? (
+      {showEvoUi ? (
         <ActiveConfigurationSection
           mode={evoDraft?.active_mode === 'evo' ? 'evo' : 'standard'}
           pendingActualConfirm={pendingActualEvo}
@@ -715,7 +763,7 @@ export function ConfigurationEditor({
             }
             setPendingActualEvo(true);
           }}
-          catalogCapable={!!evoCapabilitySeed || evoDraft?.catalog_capability === true}
+          catalogCapable={catalogCapableNow}
           historicalRawEvo={car.raw?.evo === true || evoDraft?.historical_raw_evo === true}
           unlock={evoDraft?.unlock}
           goldMaxOk={goldMax.ok === true}
@@ -723,7 +771,7 @@ export function ConfigurationEditor({
           gatedA9Only={!!gatedA9}
         />
       ) : null}
-      {evoUiEnabled ? (
+      {showEvoUi ? (
         <EvoActualTunedConfirmSection
           visible={pendingActualEvo}
           previewChanges={previewGoldMaxPartChanges(draftParts, goldMax.expected)}
@@ -748,7 +796,7 @@ export function ConfigurationEditor({
       {!evoConfirmed ? (
         <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
       ) : null}
-      {evoUiEnabled && !pendingActualEvo && activeEvoMode && !evoConfirmed ? (
+      {showEvoUi && !pendingActualEvo && activeEvoMode && !evoConfirmed ? (
         <EvoGoldMaxReconciliationSection
           visible
           reference={reference}
@@ -762,7 +810,7 @@ export function ConfigurationEditor({
           onConfirmGoldMaxAndUnlock={applyActualEvoTunedConfirm}
         />
       ) : null}
-      {evoUiEnabled ? (
+      {showEvoUi ? (
         <EvoGoldMaxCompleteSummary
           visible={evoConfirmed}
           ownedStars={stars}
@@ -801,7 +849,7 @@ export function ConfigurationEditor({
           ownedStars={stars}
         />
       ) : null}
-      {evoUiEnabled && activeEvoMode ? (
+      {showEvoUi && activeEvoMode ? (
         <>
           {!evoConfirmed ? (
             <EvoReadinessSection
@@ -824,6 +872,8 @@ export function ConfigurationEditor({
             compatibility={evoVehicleRow?.compatibility}
             gatedPolicy={gatedA9}
             disabled={!!gatedA9}
+            preferredProvider={preferredEvoProvider}
+            onPreferredProviderChange={setPreferredProviderPreference}
             onSelectProvider={(provider) => {
               const result = selectEvoProvider(evoDraft, {
                 carId,
