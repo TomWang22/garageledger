@@ -594,6 +594,8 @@ export function SaveConfirmation({
   /** True when the browser garage already has other unsaved edits vs last PG ack */
   workspaceDirty = false,
   durableBusy = false,
+  /** Working copy already applied; waiting for PostgreSQL ack (failed durable retry). */
+  durableNeedsAck = false,
 }) {
   const eip = changes.eip.filter((row) => limits?.[row.attribute]?.epic !== 0);
   const canRecord = allowObservationAttestation && observation.ok && observation.hasValue;
@@ -601,7 +603,8 @@ export function SaveConfirmation({
     || (allowObservationAttestation && record)
     || manualChanged
     || performanceSourceChanged
-    || evoConfigurationChanged;
+    || evoConfigurationChanged
+    || (persistIntent === 'durable' && durableNeedsAck);
   const ordinaryNoObs = performanceMode === 'calculated' || performanceMode === 'manual';
   const durable = persistIntent === 'durable';
   return (
