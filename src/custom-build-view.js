@@ -518,15 +518,20 @@ export function assembleAttributeCalculatorRows({
   const costOptions = {target: 'current_stars', ownedStars};
   return (eipRows || []).map((eip) => {
     const perf = perfBy[eip.attribute] || null;
-    const hasRankStrip = referenceRank?.status === 'calculated'
+    const zeroSlot = eip?.state === 'na' || eip?.available === 0 || eip?.limit === 0;
+    const hasRankStrip = !zeroSlot && (
+      referenceRank?.status === 'calculated'
       || referenceRank?.relative_eip_available === true
-      || referenceRank?.installed_rank != null;
+      || referenceRank?.installed_rank != null
+    );
     const installedRank = hasRankStrip
       ? referenceRank.installed_rank?.[eip.attribute]
       : null;
     const perEip = hasRankStrip && referenceRank.per_eip?.[eip.attribute]
       ? referenceRank.per_eip[eip.attribute]
-      : (perf?.rankReference ? {value: perf.rankReference.value, label: perf.rankReference.label} : null);
+      : (!zeroSlot && perf?.rankReference
+        ? {value: perf.rankReference.value, label: perf.rankReference.label}
+        : null);
     const remainingCost = parts && reference
       ? attributeEpicRemainingCredits(parts, reference, eip.attribute, costOptions)
       : null;
