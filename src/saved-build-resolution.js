@@ -26,6 +26,7 @@ import {
   isEvoConfigurationIncomplete,
 } from './evo-configuration.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
+import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 
 const METRIC_KEYS = Object.freeze(['top_speed_mph', 'acceleration', 'handling', 'nitro']);
@@ -391,6 +392,10 @@ function resolveActiveEvoSavedBuild(car, {
       standardParts: car.parts,
       expectedGoldMaxParts,
       equipped: equippedForEvaluator(evoConfig),
+      options: {
+        a9OnlyPolicyAllowed: !isA9OnlySelectionGated(evoConfig?.car_id ?? car?.raw?.carId, evoConfig),
+        eligibility: evoConfig?.eligibility ?? null,
+      },
     });
 
   if (production && production.available !== true) {

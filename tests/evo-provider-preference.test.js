@@ -73,12 +73,12 @@ test('gated A9-only does not auto-select A9; preference ignored when unavailable
   assert.equal(prefMissing.provider, 'asec');
 });
 
-test('dual provider without preference stays unset for explicit pick', () => {
+test('dual provider without preference defaults to compatible A9Garage', () => {
   const resolved = resolveEvoProviderForDraft({
     savedProvider: null,
     bundles: {asec: {}, a9garage: {}},
     preferredProvider: null,
     carId: 'ford-shelby-gt350r',
   });
-  assert.deepEqual(resolved, {provider: null, reason: 'explicit_selection_required'});
+  assert.deepEqual(resolved, {provider: 'a9garage', reason: 'compatible_a9garage'});
 });
