@@ -18,6 +18,7 @@ import {
   EVO_REFERENCE_SCHEMA_VERSION,
 } from './evo-reference.js';
 import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
+import {goldMaxExpectedPackage} from './gold-max-config.js';
 
 export {hasOperatorConfirmedA9Only};
 
@@ -107,6 +108,7 @@ export function createEvoConfiguration({
     active_mode: activeMode,
     reference_selection: referenceSelection,
     eligibility: null,
+    standard_gold_max: null,
     incomplete: true,
     inference_policy: Object.freeze({
       do_not_infer_from_raw_evo: true,
@@ -177,6 +179,78 @@ export function setActiveMode(config, mode) {
  * equipped components, unlock, active mode, or performance source.
  * Call only from an explicit UI confirm — never from raw.evo.
  */
+/**
+ * Explicit operator record that the published max-star package is the standard
+ * gold-max completion. Distinct from detailed part counts, eligibility, unlock,
+ * and equipped components. Does not store a reconstructed slot list.
+ */
+export function recordExplicitStandardGoldMax(config, {
+  confirmedAt = new Date().toISOString(),
+  maxStars,
+  packageSource,
+  costConflict = false,
+} = {}) {
+  if (!config || config.schema !== EVO_CONFIGURATION_SCHEMA_VERSION) {
+    throw new Error('evo configuration required');
+  }
+  if (!Number.isInteger(maxStars) || maxStars < 1) throw new Error('maxStars required');
+  if (packageSource !== 'upgrade_costs' && packageSource !== 'star_profile') {
+    throw new Error('package source required');
+  }
+  if (typeof confirmedAt !== 'string' || !confirmedAt) throw new Error('confirmedAt required');
+  const next = clone(config);
+  next.standard_gold_max = {
+    explicit_complete: true,
+    confirmed_at: confirmedAt,
+    max_stars: maxStars,
+    package_source: packageSource,
+    cost_conflict: costConflict === true,
+  };
+  return next;
+}
+
+export function hasExplicitStandardGoldMax(config) {
+  const record = config?.standard_gold_max;
+  if (!record || record.explicit_complete !== true) return false;
+  if (!Number.isInteger(record.max_stars) || record.max_stars < 1) return false;
+  if (record.package_source !== 'upgrade_costs' && record.package_source !== 'star_profile') return false;
+  if (typeof record.confirmed_at !== 'string' || record.confirmed_at.length === 0) return false;
+  if (typeof record.cost_conflict !== 'boolean') return false;
+  return true;
+}
+
+/**
+ * Explicit package confirmation stands without reconstructed counts when parts
+ * are unknown. Known installed counts that contradict the published package
+ * invalidate it (e.g. EIP lowered after confirm).
+ */
+export function explicitStandardGoldMaxApplies(config, parts, reference) {
+  if (!hasExplicitStandardGoldMax(config)) return false;
+  const expected = goldMaxExpectedPackage(reference)?.parts ?? null;
+  if (!expected) return false;
+  if (!parts || typeof parts !== 'object' || Object.keys(parts).length === 0) return true;
+  const metrics = Object.keys(expected);
+  for (const metric of metrics) {
+    const row = parts[metric];
+    if (!row || typeof row !== 'object') continue;
+    for (const kind of Object.keys(expected[metric] || {})) {
+      const value = row[kind];
+      if (value == null) continue;
+      if (!Number.isInteger(value) || value !== expected[metric][kind]) return false;
+    }
+  }
+  return true;
+}
+
+export function clearExplicitStandardGoldMax(config) {
+  if (!config || config.schema !== EVO_CONFIGURATION_SCHEMA_VERSION) {
+    throw new Error('evo configuration required');
+  }
+  const next = clone(config);
+  next.standard_gold_max = null;
+  return next;
+}
+
 export function confirmA9OnlyEligibility(config, {
   confirmedAt = new Date().toISOString(),
   confirmedProviderScope = 'a9garage',
@@ -278,6 +352,7 @@ export function evoConfigurationPersistencePayload(config) {
     active_mode: config.active_mode,
     reference_selection: config.reference_selection,
     eligibility: config.eligibility ?? null,
+    standard_gold_max: config.standard_gold_max ?? null,
     incomplete: isEvoConfigurationIncomplete(config),
     reference_schema: EVO_REFERENCE_SCHEMA_VERSION,
   };
