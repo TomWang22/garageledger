@@ -381,25 +381,9 @@ export function buildPerformanceRows({
         }
       }
     }
-    // Zero-slot attributes have no EIP transfer: the owned-star full endpoint is the
-    // configured value when regulars/modifiers allow endpoint promotion (estimate-independent).
-    if (
-      !blocked
-      && build.state === 'unknown'
-      && row.state === 'na'
-      && endpointValue != null
-      && modifiers?.regularsComplete === true
-      && !(modifiers?.evo === true || modifiers?.oc === true || modifiers?.overclock === true)
-    ) {
-      const fullNodes = [profile, profile?.stats, targets.currentStar].filter(isObject);
-      if (!endpointGate(fullNodes)) {
-        build = {
-          state: 'endpoint',
-          value: endpointValue,
-          label: 'Configured build (= published full-EIP)',
-        };
-      }
-    } else if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
+    // Zero-slot exact values still arrive through the estimate engine (`exact: true`) so
+    // Collection/Compare keep reference_endpoint precedence when estimates are off.
+    if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
       build = {
         state: 'endpoint',
         value: estimated.estimatedStat,
