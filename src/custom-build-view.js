@@ -259,7 +259,9 @@ const ESTIMATE_REASONS = {
   reference_missing: 'Withheld: reference missing.',
   invalid_stars: 'Withheld: owned stars are outside the catalog range.',
   endpoint_unavailable: 'Withheld: a required reference endpoint is unavailable.',
+  calculation_blocked: 'Withheld: catalog calculation is blocked.',
   missing_same_star_no_eip: 'Withheld: no same-star no-EIP endpoint exists below max stars.',
+  max_star_zero_eip_slots: 'Withheld: max-star EIP slots are zero, so a per-EIP gain cannot be derived.',
   star_mismatch: 'Withheld: endpoints are from different star levels.',
   vehicle_mismatch: 'Withheld: endpoints are from different vehicles.',
   incompatible_source: 'Withheld: catalog sources or releases disagree.',
@@ -379,7 +381,13 @@ export function buildPerformanceRows({
         }
       }
     }
-    if (build.state === 'unknown' && row.state !== 'na' && estimated) {
+    if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
+      build = {
+        state: 'endpoint',
+        value: estimated.estimatedStat,
+        label: 'Configured build (= published full-EIP)',
+      };
+    } else if (!blocked && build.state === 'unknown' && row.state !== 'na' && estimated && estimated.exact !== true) {
       build = {
         state: 'estimate',
         value: estimated.estimatedStat,

@@ -6,8 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {resolveCompareSide} from '../src/compare-modes.js';
+import {resolveCollectionStats} from '../src/collection-display.js';
 import {
   catalogFingerprint,
+  clearSavedBuildResolutionCache,
   configurationFingerprint,
   resolveSavedBuild,
 } from '../src/saved-build-resolution.js';
@@ -265,4 +268,95 @@ test('same resolve result object can be reused (identity cache by fingerprint)',
   assert.equal(first, second);
   const third = resolveSavedBuild(car, catalog, {estimateEnabled: false});
   assert.notEqual(first, third);
+});
+
+const DEVEL_KMH_PER_MPH = 1.609344;
+
+function develCatalogCar(epics) {
+  const mph = (kmh) => kmh / DEVEL_KMH_PER_MPH;
+  const stats = (rank, ts, acc, hand, nit, star) => ({
+    rank, top_speed_mph: mph(ts), acceleration: acc, handling: hand, nitro: nit, star,
+  });
+  const slots = (n) => ({top_speed: n, acceleration: n, handling: n, nitro: n});
+  const regular = {
+    stage: 12,
+    common: {top_speed: 8, acceleration: 8, handling: 8, nitro: 8},
+    rare: {top_speed: 4, acceleration: 4, handling: 4, nitro: 4},
+  };
+  const reference = {
+    car_id: 'devel-sixteen',
+    provider: 'asec',
+    release_id: 'asec:devel',
+    source_speed_unit: 'km/h',
+    max_stars: 6,
+    star_profiles: {
+      5: {
+        ...regular,
+        epic: slots(2),
+        stats: stats(5038, 555.4, 80.45, 54.58, 35.78, 5),
+      },
+      6: {
+        ...regular,
+        stage: 14,
+        epic: slots(4),
+        stats: stats(5255, 556.5, 81.38, 56.38, 38.47, 6),
+        no_eip_stats: stats(5043, 555.7, 80.38, 54.46, 36.19, 6),
+      },
+    },
+    no_eip_stats: stats(5043, 555.7, 80.38, 54.46, 36.19, 6),
+  };
+  const car = {
+    revision: 4,
+    raw: {carId: 'devel-sixteen', car: 'Devel Sixteen', star: 5, upgStar: 5},
+    maxStars: 6,
+    parts: Object.fromEntries(METRICS.map((attribute) => [attribute, {
+      stage: 12, common: 8, rare: 4, epic: epics[attribute],
+    }])),
+  };
+  return {car, catalog: {'devel-sixteen': reference}};
+}
+
+test('Devel below max: Collection and Compare share the cross-star estimate', () => {
+  clearSavedBuildResolutionCache();
+  const {car, catalog} = develCatalogCar({top_speed: 0, acceleration: 0, handling: 0, nitro: 0});
+  const saved = resolveSavedBuild(car, catalog, {estimateEnabled: true});
+  assert.equal(saved.ok, true);
+  assert.equal(saved.metrics.top_speed_mph.estimated, true);
+  assert.equal(saved.metrics.top_speed_mph.basis, 'saved_build_estimated');
+  assert.ok(Math.abs(saved.metrics.top_speed_mph.value - (555.0 / DEVEL_KMH_PER_MPH)) < 1e-9);
+  assert.ok(Math.abs(saved.metrics.acceleration.value - 79.95) < 1e-9);
+  assert.ok(Math.abs(saved.metrics.handling.value - 53.62) < 1e-9);
+  assert.ok(Math.abs(saved.metrics.nitro.value - 34.64) < 1e-9);
+  assert.equal(saved.rankValidated, false);
+
+  const collection = resolveCollectionStats(car, {mode: 'Calculated', catalog, estimateEnabled: true});
+  assert.equal(collection.source, 'saved_build_estimated');
+  assert.ok(Math.abs(collection.stats.top_speed_mph - saved.metrics.top_speed_mph.value) < 1e-12);
+  assert.equal(collection.stats.acceleration, saved.metrics.acceleration.value);
+  assert.equal(collection.estimatedMetrics.top_speed_mph, true);
+
+  const compare = resolveCompareSide(car, catalog, 'subject', 'calculated_vs_calculated', {estimateEnabled: true});
+  assert.equal(compare.stats.top_speed_mph, collection.stats.top_speed_mph);
+  assert.equal(compare.stats.nitro, saved.metrics.nitro.value);
+
+  const off = resolveSavedBuild(car, catalog, {estimateEnabled: false});
+  assert.equal(off.metrics.top_speed_mph.value, null);
+  assert.equal(off.metrics.acceleration.value, null);
+});
+
+test('Devel estimate does not overwrite a compatible Manual performance', () => {
+  clearSavedBuildResolutionCache();
+  const {car, catalog} = develCatalogCar({top_speed: 0, acceleration: 0, handling: 0, nitro: 0});
+  car.raw.manual_performance = {
+    configuration_revision: car.revision,
+    top_speed_mph: 111.25,
+    acceleration: 70,
+    handling: 40,
+    nitro: 20,
+  };
+  const collection = resolveCollectionStats(car, {mode: 'Auto', catalog, estimateEnabled: true});
+  assert.equal(collection.stats.top_speed_mph, 111.25);
+  assert.equal(collection.stats.acceleration, 70);
+  assert.equal(collection.metricBases.top_speed_mph, 'manual_performance');
+  assert.equal(collection.estimatedMetrics.top_speed_mph, false);
 });

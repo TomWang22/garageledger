@@ -95,7 +95,7 @@ test('withholds a Manifesto-like car when no-EIP metrics are null', () => {
   assert.deepEqual(result.attributes, {});
 });
 
-test('withholds below max stars when only a max-star no-EIP endpoint exists', () => {
+test('estimates below max stars from the owned full endpoint and max-star per-EIP gain', () => {
   const reference = {
     car_id: 'below-max',
     max_stars: 6,
@@ -117,11 +117,32 @@ test('withholds below max stars when only a max-star no-EIP endpoint exists', ()
     installedEpics: {acceleration: 0, handling: 1},
     enabled: true,
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.reason, 'missing_same_star_no_eip');
-  assert.deepEqual(result.attributes, {});
-  assert.equal(JSON.stringify(result).includes('100'), false);
-  assert.equal(JSON.stringify(result).includes('50'), false);
+  assert.equal(result.ok, true);
+  assert.equal(result.label, LABEL);
+  assert.equal(result.model, 'cross_star_fixed_per_eip');
+  assert.equal(result.reason, undefined);
+  const gain = (full, none) => (full - none) / 4;
+  const top = result.attributes.top_speed;
+  const acc = result.attributes.acceleration;
+  const hand = result.attributes.handling;
+  const nitro = result.attributes.nitro;
+  assert.equal(top.exact, true);
+  assert.equal(top.estimatedStat, 190);
+  assert.equal(top.estimatedPerEip, null);
+  assert.equal(top.estimatedMissingGain, 0);
+  close(acc.estimatedPerEip, gain(80, 50));
+  close(acc.estimatedStat, 70 - gain(80, 50));
+  close(acc.estimatedMissingGain, gain(80, 50));
+  assert.equal(acc.exact, undefined);
+  assert.equal(hand.exact, true);
+  assert.equal(hand.estimatedStat, 60);
+  assert.equal(nitro.exact, true);
+  assert.equal(nitro.estimatedStat, 40);
+  const blob = JSON.stringify(result);
+  assert.equal(blob.includes('100'), false, 'max-star no-EIP top speed is not the below-max baseline');
+  assert.equal(blob.includes('50'), false, 'max-star no-EIP acceleration is not the below-max baseline');
+  assert.equal(blob.includes('rank_validated'), false);
+  assert.equal(blob.includes('reuse_authorized'), false);
 });
 
 test('estimates below max stars from a true same-star no-EIP endpoint', () => {
@@ -309,5 +330,343 @@ test('withholds when an endpoint star does not match the owned star', () => {
   });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'star_mismatch');
+  assert.deepEqual(result.attributes, {});
+});
+
+/** Source km/h → canonical mph. Retained catalog stats are already mph. */
+const KMH_PER_MPH = 1.609344;
+const mph = (kmh) => kmh / KMH_PER_MPH;
+
+function metricStats({rank, topSpeedKmh, acceleration, handling, nitro, star, topSpeedMph}) {
+  const stats = {
+    rank,
+    acceleration,
+    handling,
+    nitro,
+  };
+  if (topSpeedMph != null) stats.top_speed_mph = topSpeedMph;
+  else if (topSpeedKmh != null) stats.top_speed_mph = mph(topSpeedKmh);
+  if (star != null) stats.star = star;
+  return stats;
+}
+
+/**
+ * Devel Sixteen shaped 5★ / 6★ pair.
+ * Gains are the max-star full−no-EIP gap over 4 slots: 0.2 / 0.25 / 0.48 / 0.57 km/h.
+ * Owned 5★ full is 555.4 / 80.45 / 54.58 / 35.78. Zero installed (2 slots) recovers
+ * 555.0 / 79.95 / 53.62 / 34.64. Top speed is stored in mph.
+ */
+function develReference(overrides = {}) {
+  const owned = metricStats({
+    rank: 5038, topSpeedKmh: 555.4, acceleration: 80.45, handling: 54.58, nitro: 35.78, star: 5,
+  });
+  const maxFull = metricStats({
+    rank: 5255, topSpeedKmh: 556.5, acceleration: 81.38, handling: 56.38, nitro: 38.47, star: 6,
+  });
+  const maxNoEip = metricStats({
+    rank: 5043, topSpeedKmh: 555.7, acceleration: 80.38, handling: 54.46, nitro: 36.19, star: 6,
+  });
+  return {
+    car_id: 'devel-sixteen',
+    provider: 'asec',
+    release_id: 'asec:devel',
+    source_speed_unit: 'km/h',
+    max_stars: 6,
+    star_profiles: {
+      5: {epic: epic(2, 2, 2, 2), stats: owned},
+      6: {epic: epic(4, 4, 4, 4), stats: maxFull, no_eip_stats: maxNoEip},
+    },
+    no_eip_stats: maxNoEip,
+    max_stats: maxFull,
+    ...overrides,
+  };
+}
+
+const DEVEL_INSTALLED = {top_speed: 0, acceleration: 0, handling: 0, nitro: 0};
+
+test('Devel cross-star zero installed uses owned full minus max-star gains in mph', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference(),
+    ownedStars: 5,
+    installedEpics: DEVEL_INSTALLED,
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.model, 'cross_star_fixed_per_eip');
+  assert.equal(result.label, LABEL);
+  const top = result.attributes.top_speed;
+  const acc = result.attributes.acceleration;
+  const hand = result.attributes.handling;
+  const nitro = result.attributes.nitro;
+  const topGain = (mph(556.5) - mph(555.7)) / 4;
+  close(top.estimatedPerEip, 0.2 / KMH_PER_MPH);
+  close(top.estimatedPerEip, topGain);
+  close(top.estimatedStat, 555.0 / KMH_PER_MPH);
+  close(top.estimatedStat, mph(555.4) - 2 * topGain);
+  close(top.estimatedMissingGain, mph(555.4) - top.estimatedStat);
+  assert.ok(Math.abs(top.estimatedStat - mph(555.7)) > 0.05, 'max-star no-EIP is not the baseline');
+  assert.ok(Math.abs(top.estimatedPerEip - ((mph(555.4) - mph(555.7)) / 2)) > 0.01);
+  close(acc.estimatedPerEip, 0.25);
+  close(acc.estimatedPerEip, (81.38 - 80.38) / 4);
+  close(acc.estimatedStat, 79.95);
+  assert.ok(Math.abs(acc.estimatedPerEip - ((80.45 - 80.38) / 2)) > 0.01);
+  close(hand.estimatedPerEip, 0.48);
+  close(hand.estimatedStat, 53.62);
+  close(nitro.estimatedPerEip, 0.57);
+  close(nitro.estimatedStat, 34.64);
+  const blob = JSON.stringify(result);
+  assert.equal(blob.includes('"rank"'), false);
+  assert.equal(blob.includes('rank_validated'), false);
+  assert.equal(blob.includes('reuse_authorized'), false);
+});
+
+test('Devel cross-star one EIP subtracts one unrounded gain and full install recovers owned full', () => {
+  const reference = develReference();
+  const one = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+  });
+  const full = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 2, acceleration: 2, handling: 2, nitro: 2},
+    enabled: true,
+  });
+  const owned = reference.star_profiles[5].stats;
+  const topGain = (mph(556.5) - mph(555.7)) / 4;
+  close(one.attributes.top_speed.estimatedStat, 555.2 / KMH_PER_MPH);
+  close(one.attributes.top_speed.estimatedStat, owned.top_speed_mph - topGain);
+  close(one.attributes.top_speed.estimatedPerEip, 0.2 / KMH_PER_MPH);
+  assert.notEqual(one.attributes.top_speed.estimatedStat, Number((owned.top_speed_mph - topGain).toFixed(4)));
+  close(one.attributes.acceleration.estimatedStat, 80.2);
+  close(one.attributes.handling.estimatedStat, 54.1);
+  close(one.attributes.nitro.estimatedStat, 35.21);
+  assert.equal(full.ok, true);
+  assert.equal(full.attributes.top_speed.exact, true);
+  assert.equal(full.attributes.top_speed.estimatedStat, owned.top_speed_mph);
+  assert.equal(full.attributes.acceleration.estimatedStat, 80.45);
+  assert.equal(full.attributes.handling.estimatedStat, 54.58);
+  assert.equal(full.attributes.nitro.estimatedStat, 35.78);
+  assert.equal(full.attributes.acceleration.estimatedMissingGain, 0);
+});
+
+test('below-max incomplete regulars withhold before cross-star arithmetic', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference(),
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+    modifiers: {regularsComplete: false},
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'regular_baseline');
+  assert.deepEqual(result.attributes, {});
+});
+
+test('zero owned epic slots return the exact owned full stat without a max-star pair', () => {
+  const reference = develReference();
+  delete reference.no_eip_stats;
+  delete reference.star_profiles[6];
+  delete reference.max_stats;
+  reference.star_profiles[3] = {
+    epic: epic(0, 0, 0, 0),
+    stats: metricStats({
+      rank: 4599, topSpeedKmh: 554, acceleration: 78.26, handling: 50.28, nitro: 31.36, star: 3,
+    }),
+  };
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 3,
+    installedEpics: {},
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.model, 'cross_star_fixed_per_eip');
+  const owned = reference.star_profiles[3].stats;
+  for (const attribute of ['top_speed', 'acceleration', 'handling', 'nitro']) {
+    const row = result.attributes[attribute];
+    assert.equal(row.exact, true);
+    assert.equal(row.estimatedPerEip, null);
+    assert.equal(row.estimatedMissingGain, 0);
+  }
+  assert.equal(result.attributes.top_speed.estimatedStat, owned.top_speed_mph);
+  assert.equal(result.attributes.acceleration.estimatedStat, 78.26);
+  assert.equal(result.attributes.handling.estimatedStat, 50.28);
+  assert.equal(result.attributes.nitro.estimatedStat, 31.36);
+});
+
+test('all installed EIPs recover owned full without a max-star no-EIP endpoint', () => {
+  const reference = develReference();
+  delete reference.no_eip_stats;
+  delete reference.star_profiles[6].no_eip_stats;
+  delete reference.max_stats;
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 2, acceleration: 2, handling: 2, nitro: 2},
+    enabled: true,
+  });
+  const owned = reference.star_profiles[5].stats;
+  assert.equal(result.ok, true);
+  assert.equal(result.attributes.top_speed.estimatedStat, owned.top_speed_mph);
+  assert.equal(result.attributes.acceleration.exact, true);
+  assert.equal(result.attributes.nitro.estimatedStat, 35.78);
+});
+
+test('asymmetric owned and max-star caps use the max-star slot count for the gain', () => {
+  const reference = {
+    car_id: 'asymmetric',
+    max_stars: 6,
+    star_profiles: {
+      4: {
+        epic: epic(1, 2, 1, 3),
+        stats: {top_speed_mph: 100, acceleration: 10, handling: 40, nitro: 20, star: 4},
+      },
+      6: {
+        epic: epic(4, 2, 1, 6),
+        stats: {top_speed_mph: 140, acceleration: 20, handling: 50, nitro: 50, star: 6},
+      },
+    },
+    no_eip_stats: {top_speed_mph: 100, acceleration: 10, handling: 40, nitro: 20, star: 6},
+  };
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 4,
+    installedEpics: {top_speed: 0, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  close(result.attributes.top_speed.estimatedPerEip, (140 - 100) / 4);
+  close(result.attributes.top_speed.estimatedStat, 100 - 1 * ((140 - 100) / 4));
+  close(result.attributes.acceleration.estimatedPerEip, (20 - 10) / 2);
+  close(result.attributes.acceleration.estimatedStat, 10 - 1 * ((20 - 10) / 2));
+  assert.equal(result.attributes.handling.exact, true);
+  assert.equal(result.attributes.handling.estimatedStat, 40);
+  close(result.attributes.nitro.estimatedPerEip, (50 - 20) / 6);
+  close(result.attributes.nitro.estimatedStat, 20 - 2 * ((50 - 20) / 6));
+  assert.ok(Math.abs(result.attributes.top_speed.estimatedStat - 100) > 1);
+});
+
+test('max-star zero EIP slots withhold that attribute and still estimate the others', () => {
+  const reference = develReference();
+  reference.star_profiles[6].epic = epic(4, 4, 0, 4);
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(Object.hasOwn(result.attributes, 'handling'), false);
+  close(result.attributes.top_speed.estimatedStat, 555.2 / KMH_PER_MPH);
+  close(result.attributes.acceleration.estimatedStat, 80.2);
+  close(result.attributes.nitro.estimatedStat, 35.21);
+  assert.equal(JSON.stringify(result).includes('Infinity'), false);
+
+  reference.star_profiles[6].epic = epic(0, 0, 0, 0);
+  const blocked = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'max_star_zero_eip_slots');
+  assert.deepEqual(blocked.attributes, {});
+});
+
+test('cross-star estimate stays off unless enabled is true', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference(),
+    ownedStars: 5,
+    installedEpics: DEVEL_INSTALLED,
+    enabled: false,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'disabled');
+  assert.deepEqual(result.attributes, {});
+});
+
+test('calculation_blocked withholds a max-star estimate that would otherwise run', () => {
+  const reference = kimera();
+  reference.calculation_blocked = true;
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'calculation_blocked');
+  assert.deepEqual(result.attributes, {});
+});
+
+test('an EVO flag on the max-star no-EIP endpoint withholds the cross-star estimate', () => {
+  const reference = develReference();
+  reference.no_eip_stats = {...reference.no_eip_stats, evo: true};
+  reference.star_profiles[6].no_eip_stats = reference.no_eip_stats;
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 0, handling: 0, nitro: 0},
+    enabled: true,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'evo_oc');
+  assert.deepEqual(result.attributes, {});
+});
+
+test('invalid installed count drops only that attribute', () => {
+  const result = estimateCustomBuildStats({
+    reference: develReference(),
+    ownedStars: 5,
+    installedEpics: {top_speed: 9, acceleration: 1, handling: 0, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(Object.hasOwn(result.attributes, 'top_speed'), false);
+  close(result.attributes.acceleration.estimatedStat, 80.2);
+  close(result.attributes.handling.estimatedStat, 53.62);
+  close(result.attributes.nitro.estimatedStat, 35.21);
+});
+
+test('converts an explicit km/h top speed before same-star arithmetic', () => {
+  const reference = kimera();
+  reference.no_eip_stats = {...reference.no_eip_stats};
+  reference.star_profiles[5] = {
+    ...reference.star_profiles[5],
+    stats: {...reference.star_profiles[5].stats},
+  };
+  for (const node of [reference.no_eip_stats, reference.star_profiles[5].stats]) {
+    node.top_speed = node.top_speed_mph * KMH_PER_MPH;
+    node.speed_unit = 'km/h';
+    delete node.top_speed_mph;
+  }
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1},
+    enabled: true,
+  });
+  const span = 185.044 - 184.05;
+  assert.equal(result.ok, true);
+  close(result.attributes.top_speed.estimatedPerEip, span / 2);
+  close(result.attributes.top_speed.estimatedStat, 184.05 + span / 2);
+});
+
+test('below max still withholds when neither a same-star nor a max-star no-EIP endpoint exists', () => {
+  const reference = develReference();
+  delete reference.no_eip_stats;
+  delete reference.star_profiles[6].no_eip_stats;
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'missing_same_star_no_eip');
   assert.deepEqual(result.attributes, {});
 });
