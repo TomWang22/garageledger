@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
@@ -125,7 +125,12 @@ import {
   unequippedOwnedInventory,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
-import {equippedForEvaluator, hasExplicitStandardGoldMax} from './evo-configuration.js';
+import {
+  clearExplicitStandardGoldMax,
+  equippedForEvaluator,
+  explicitStandardGoldMaxApplies,
+  hasExplicitStandardGoldMax,
+} from './evo-configuration.js';
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {
   normalizeObservedPerformance,
@@ -487,12 +492,22 @@ export function ConfigurationEditor({
   const starsAtMax = Number.isInteger(stars)
     && Number.isInteger(maxStars)
     && stars === maxStars;
+  const explicitGoldMaxRecorded = hasExplicitStandardGoldMax(evoDraft);
+  const explicitGoldMax = explicitStandardGoldMaxApplies(evoDraft, draftParts, reference);
   const goldMaxSurface = evoEditorGoldMaxSurface({
     draft: evoDraft,
     pendingActualConfirm: pendingActualEvo,
+    goldMaxOk: goldMax.ok === true,
+    explicitGoldMax,
+    starsAtMax,
   });
   const directEvoTuning = goldMaxSurface.directTuning;
-  const explicitGoldMax = hasExplicitStandardGoldMax(evoDraft);
+  useEffect(() => {
+    if (!explicitGoldMaxRecorded || explicitGoldMax) return;
+    setEvoDraft((current) => (
+      hasExplicitStandardGoldMax(current) ? clearExplicitStandardGoldMax(current) : current
+    ));
+  }, [explicitGoldMaxRecorded, explicitGoldMax]);
   const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
   const selectedBundle = selectedProvider
     ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)

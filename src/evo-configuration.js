@@ -18,6 +18,7 @@ import {
   EVO_REFERENCE_SCHEMA_VERSION,
 } from './evo-reference.js';
 import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
+import {goldMaxExpectedPackage} from './gold-max-config.js';
 
 export {hasOperatorConfirmedA9Only};
 
@@ -216,6 +217,38 @@ export function hasExplicitStandardGoldMax(config) {
   if (typeof record.confirmed_at !== 'string' || record.confirmed_at.length === 0) return false;
   if (typeof record.cost_conflict !== 'boolean') return false;
   return true;
+}
+
+/**
+ * Explicit package confirmation stands without reconstructed counts when parts
+ * are unknown. Known installed counts that contradict the published package
+ * invalidate it (e.g. EIP lowered after confirm).
+ */
+export function explicitStandardGoldMaxApplies(config, parts, reference) {
+  if (!hasExplicitStandardGoldMax(config)) return false;
+  const expected = goldMaxExpectedPackage(reference)?.parts ?? null;
+  if (!expected) return false;
+  if (!parts || typeof parts !== 'object' || Object.keys(parts).length === 0) return true;
+  const metrics = Object.keys(expected);
+  for (const metric of metrics) {
+    const row = parts[metric];
+    if (!row || typeof row !== 'object') continue;
+    for (const kind of Object.keys(expected[metric] || {})) {
+      const value = row[kind];
+      if (value == null) continue;
+      if (!Number.isInteger(value) || value !== expected[metric][kind]) return false;
+    }
+  }
+  return true;
+}
+
+export function clearExplicitStandardGoldMax(config) {
+  if (!config || config.schema !== EVO_CONFIGURATION_SCHEMA_VERSION) {
+    throw new Error('evo configuration required');
+  }
+  const next = clone(config);
+  next.standard_gold_max = null;
+  return next;
 }
 
 export function confirmA9OnlyEligibility(config, {

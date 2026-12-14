@@ -49,12 +49,23 @@ export function evoDraftChanged(saved, draft) {
 }
 
 /**
- * Edit entry. A saved EVO mode plus unlock opens tuning and does not re-prompt
- * gold-max confirmation, even if a pending flag was left set. First-time
- * confirmation stays one explicit action.
+ * Edit entry. A saved EVO unlock with recorded gold-max evidence opens tuning
+ * without re-prompting. Unlock alone is not enough — gold-max must still match
+ * (live counts or an explicit package confirmation that still applies).
+ * First-time confirmation stays one explicit action.
  */
-export function evoEditorGoldMaxSurface({draft, pendingActualConfirm = false} = {}) {
-  const directTuning = draft?.active_mode === 'evo' && draft?.unlock === 'unlocked';
+export function evoEditorGoldMaxSurface({
+  draft,
+  pendingActualConfirm = false,
+  goldMaxOk = false,
+  explicitGoldMax = false,
+  starsAtMax = false,
+} = {}) {
+  const goldMaxEvidence = goldMaxOk === true || explicitGoldMax === true;
+  const directTuning = draft?.active_mode === 'evo'
+    && draft?.unlock === 'unlocked'
+    && goldMaxEvidence
+    && starsAtMax === true;
   if (directTuning) {
     return {directTuning: true, showGoldMaxConfirm: false, showGoldMaxReconciliation: false};
   }
