@@ -198,9 +198,9 @@ test('disposable: assisted reconstruction suggests 6 Shelby matches; apply keeps
     await capture(page, '02-applied-manual-preserved');
 
     // Save → PostgreSQL → reload preserves accepted equipment; Manual source preserved.
-    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
+    await dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}).click();
     await expect(dialog.getByRole('group', {name: 'Confirm save'})).toBeVisible();
-    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
+    await dialog.getByRole('button', {name: 'Confirm apply', exact: true}).click();
     await expect(dialog).toBeHidden();
 
     await page.goto(`${url}/app/settings`, {waitUntil: 'domcontentloaded'});

@@ -195,9 +195,10 @@ function validatedStatsFrom(plan) {
  *
  * Configuration draft (owned stars, parts, reference profile) and observed performance are
  * independent; editing the configuration never touches observed numbers. Cancel/Escape discards
- * both. "Save configuration" opens a confirmation; only "Confirm save" writes, through
- * confirmCustomBuildWithPerformance: parts_only / parts_and_manual by performance mode,
+ * both. "Apply to working garage" / "Save changes" open confirmation; only Confirm writes,
+ * through confirmCustomBuildWithPerformance: parts_only / parts_and_manual by performance mode,
  * or parts_and_stats when the operator explicitly confirms in-game freshness.
+ * Durable "Save changes" also PUTs PostgreSQL and shows success only after server ack.
  */
 export function ConfigurationEditor({
   car,
@@ -217,6 +218,13 @@ export function ConfigurationEditor({
   prefStorage = typeof localStorage === 'undefined' ? null : localStorage,
   /** Optional Stage A vehicle row: {bundles:{asec,a9garage}, compatibility} — never invents catalog. */
   evoVehicleRow = null,
+  /**
+   * Durable PostgreSQL save: async (nextState) => {ok, revision?, error?}.
+   * When null, only working-garage apply is offered.
+   */
+  onPersistDurable = null,
+  /** Browser garage already differs from last acknowledged PostgreSQL revision. */
+  workspaceDirty = false,
 }) {
   const dialogRef = useRef(null);
   const savedStars = ownedStarsOf(car);
@@ -257,8 +265,22 @@ export function ConfigurationEditor({
   const [writeChoice, setWriteChoice] = useState(null);
   const [estimateOn, setEstimateOn] = useState(() => estimatePreferenceEnabled(workspaceId, prefStorage));
   const [confirming, setConfirming] = useState(false);
+  const [persistIntent, setPersistIntent] = useState(/** @type {'working'|'durable'} */ ('working'));
+  const [durableBusy, setDurableBusy] = useState(false);
+  /** Working copy already applied; PostgreSQL ack still required (retry Save changes). */
+  const [durableNeedsAck, setDurableNeedsAck] = useState(false);
+  const durablePendingState = useRef(null);
+  const durableInFlight = useRef(false);
   const [recordObs, setRecordObs] = useState(false);
-  const [message, setMessage] = useState('');
+  /** @type {[{text: string, tone: 'error'|'success'|'info'}|null, Function]} */
+  const [footerMessage, setFooterMessage] = useState(null);
+  function setMessage(text, tone = 'error') {
+    if (text == null || text === '') {
+      setFooterMessage(null);
+      return;
+    }
+    setFooterMessage({text: String(text), tone});
+  }
 
   const attach = useCallback((node) => {
     dialogRef.current = node;
@@ -574,7 +596,7 @@ export function ConfigurationEditor({
     if (result.partsDraft) updateDraft(result.partsDraft);
     updateEvo(result.evoDraft);
     setPendingActualEvo(false);
-    setMessage(result.note || 'Actual EVO Tuned confirmed.');
+    setMessage(result.note || 'Actual EVO Tuned confirmed.', 'success');
   }
 
   function updateDraft(next) {
@@ -620,8 +642,12 @@ export function ConfigurationEditor({
     callback?.(car);
   }
 
-  function requestSave() {
+  function requestSave(intent = 'working') {
     setMessage('');
+    if (intent === 'durable' && typeof onPersistDurable !== 'function') {
+      setMessage('Durable PostgreSQL save is unavailable in this session.');
+      return;
+    }
     if (!sourceDraftChosen) {
       setMessage('Choose how performance should be shown before saving.');
       return;
@@ -635,7 +661,9 @@ export function ConfigurationEditor({
       return;
     }
     const manualDirty = performanceMode === 'manual' && manualEdited;
-    if (!changes.changed && !obsEdited && !manualDirty && !sourceSelectionChanged && !evoChanged) {
+    const localDirty = changes.changed || obsEdited || manualDirty || sourceSelectionChanged || evoChanged;
+    // After a failed durable write, working copy already matches the draft — still allow retry.
+    if (!localDirty && !(intent === 'durable' && durableNeedsAck)) {
       setMessage('Nothing changed — no configuration was saved.');
       return;
     }
@@ -643,46 +671,93 @@ export function ConfigurationEditor({
       setMessage('Fix the manual performance fields before saving.');
       return;
     }
+    setPersistIntent(intent === 'durable' ? 'durable' : 'working');
     setRecordObs(false);
     setConfirming(true);
   }
 
-  function save() {
+  async function save() {
+    if (durableInFlight.current || durableBusy) return;
     try {
       if (!sourceDraftChosen) {
         setMessage('Choose how performance should be shown before saving.');
         return;
       }
-      const partsDraft = {
-        parts: validation.parts,
-        profile: validation.profile,
-        ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
-        // Only attach when the EVO draft actually changed — never invent a blank
-        // evo_configuration on source-only / observation-only saves.
-        ...(showEvoUi && evoChanged ? {evo_configuration: evoDraft} : {}),
-      };
-      // Ordinary Calculated/Manual save never attests observations (Advanced only).
-      const attest = step === 'advanced' && recordObs === true;
-      const observationDraft = {...obs, ...parsedObs.values, freshnessConfirmed: attest};
-      const written = confirmCustomBuildWithPerformance({
-        state,
-        carId,
-        partsDraft,
-        observationDraft,
-        performanceMode,
-        manualValues: parsedManual,
-        recordInGameConfirmation: attest,
-        persistPerformanceSource: true,
-        // Source-only Manual saves must not restamp manual_performance revision for Auto.
-        writeManualPerformanceIfUnchanged: manualEdited || changes.changed || attest,
-      });
-      // Source-only preference saves must not invent a fresh Collection candidate.
-      const result = writeCandidateAfterSave(written, carId, {
-        catalog,
-        writeCandidate: writeCandidate && (changes.changed || attest),
-      });
-      if (onCommit(result.state)) onClose?.();
+      let nextState = durableNeedsAck ? durablePendingState.current : null;
+      if (!nextState) {
+        const partsDraft = {
+          parts: validation.parts,
+          profile: validation.profile,
+          ...(Number.isInteger(stars) ? {ownedStars: stars} : {}),
+          // Only attach when the EVO draft actually changed — never invent a blank
+          // evo_configuration on source-only / observation-only saves.
+          ...(showEvoUi && evoChanged ? {evo_configuration: evoDraft} : {}),
+        };
+        // Ordinary Calculated/Manual save never attests observations (Advanced only).
+        const attest = step === 'advanced' && recordObs === true;
+        const observationDraft = {...obs, ...parsedObs.values, freshnessConfirmed: attest};
+        const written = confirmCustomBuildWithPerformance({
+          state,
+          carId,
+          partsDraft,
+          observationDraft,
+          performanceMode,
+          manualValues: parsedManual,
+          recordInGameConfirmation: attest,
+          persistPerformanceSource: true,
+          // Source-only Manual saves must not restamp manual_performance revision for Auto.
+          writeManualPerformanceIfUnchanged: manualEdited || changes.changed || attest,
+        });
+        // Source-only preference saves must not invent a fresh Collection candidate.
+        const result = writeCandidateAfterSave(written, carId, {
+          catalog,
+          writeCandidate: writeCandidate && (changes.changed || attest),
+        });
+        const committed = onCommit(result.state);
+        if (!committed) {
+          setMessage('Working garage apply failed — browser cache refused the write.');
+          return;
+        }
+        nextState = result.state;
+      }
+      if (persistIntent !== 'durable') {
+        setConfirming(false);
+        durablePendingState.current = null;
+        setDurableNeedsAck(false);
+        onClose?.();
+        return;
+      }
+      // Working copy is applied; dirty must stay until PostgreSQL acknowledges.
+      durableInFlight.current = true;
+      setDurableBusy(true);
+      durablePendingState.current = nextState;
+      setDurableNeedsAck(true);
+      setMessage('Saving to PostgreSQL…', 'info');
+      try {
+        const persisted = await onPersistDurable(nextState);
+        if (!persisted?.ok) {
+          // Stay on confirm so Confirm apply retries without a second WC commit.
+          setMessage(
+            persisted?.error
+              || 'PostgreSQL save failed. Working garage kept your edits — retry Confirm apply or use Settings.',
+          );
+          return;
+        }
+        durablePendingState.current = null;
+        setDurableNeedsAck(false);
+        setConfirming(false);
+        setMessage(
+          `Saved to PostgreSQL (revision ${persisted.revision ?? 'ok'}).`,
+          'success',
+        );
+        onClose?.();
+      } finally {
+        durableInFlight.current = false;
+        setDurableBusy(false);
+      }
     } catch (error) {
+      durableInFlight.current = false;
+      setDurableBusy(false);
       setMessage(error.message);
     }
   }
@@ -921,7 +996,7 @@ export function ConfigurationEditor({
                 return;
               }
               updateEvo(result.draft);
-              setMessage(result.note || 'All EVO components set to stock.');
+              setMessage(result.note || 'All EVO components set to stock.', 'info');
             }}
           />
           <EvoPerformanceComparisonSection
@@ -981,7 +1056,7 @@ export function ConfigurationEditor({
                   });
                   if (gen !== assistSearchGen.current) return;
                   setAssistResults(results);
-                  setMessage('Assisted reconstruction suggestions ready — not applied. Ownership unchanged until you confirm actual installed equipment.');
+                  setMessage('Assisted reconstruction suggestions ready — not applied. Ownership unchanged until you confirm actual installed equipment.', 'info');
                 } catch (error) {
                   if (gen !== assistSearchGen.current) return;
                   setMessage(error?.message || 'Assisted reconstruction failed.');
@@ -1014,6 +1089,7 @@ export function ConfigurationEditor({
               updateEvo(applied.draft);
               setMessage(
                 `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
+                'success',
               );
             }}
           />
@@ -1336,7 +1412,20 @@ export function ConfigurationEditor({
         {advancedPanel}
       </div>
       {buildTab && <footer className="config-actions">
-        {message ? <p role="alert" className="config-error">{message}</p> : null}
+        {footerMessage ? (
+          <p
+            role={footerMessage.tone === 'error' ? 'alert' : 'status'}
+            className={
+              footerMessage.tone === 'error'
+                ? 'config-error'
+                : footerMessage.tone === 'success'
+                  ? 'config-ok'
+                  : 'muted'
+            }
+          >
+            {footerMessage.text}
+          </p>
+        ) : null}
         {confirming ? (
           <SaveConfirmation
             changes={changes}
@@ -1359,13 +1448,32 @@ export function ConfigurationEditor({
             remaining={remainingCost}
             allowObservationAttestation={step === 'advanced'}
             evoTuned={evoSaveSummary}
-            onBack={() => setConfirming(false)}
+            persistIntent={persistIntent}
+            workspaceDirty={workspaceDirty}
+            durableBusy={durableBusy}
+            durableNeedsAck={durableNeedsAck}
+            onBack={() => { if (!durableBusy) setConfirming(false); }}
             onConfirm={save}
           />
         ) : null}
         <div className="cb-save-buttons">
-          <button type="button" onClick={cancel}>Cancel</button>
-          {confirming ? null : <button type="button" className="primary" onClick={requestSave}>Save configuration</button>}
+          <button type="button" onClick={cancel} disabled={durableBusy}>Cancel</button>
+          {confirming ? null : (
+            <>
+              <button
+                type="button"
+                className={typeof onPersistDurable === 'function' ? undefined : 'primary'}
+                onClick={() => requestSave('working')}
+              >
+                Apply to working garage
+              </button>
+              {typeof onPersistDurable === 'function' ? (
+                <button type="button" className="primary" onClick={() => requestSave('durable')}>
+                  Save changes
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       </footer>}
     </dialog>,

@@ -383,10 +383,10 @@ test('authenticated disposable PG: save, reload, switch, cancel, navigation', as
     await captureFullSheet(page, 'auth-evo-complete-before-save');
 
     // Save without attestation
-    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
+    await dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}).click();
     await expect(dialog.getByRole('group', {name: 'Confirm save'})).toBeVisible();
     await expect(dialog.getByRole('group', {name: 'Confirm save'})).toContainText('EVO configuration');
-    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
+    await dialog.getByRole('button', {name: 'Confirm apply', exact: true}).click();
     await expect(dialog).toBeHidden();
 
     // Persist to PostgreSQL (Settings)

@@ -219,10 +219,10 @@ test('PR74 disposable: 4★ Shelby Cast Iron vs activated releases 42/43', async
     await capture(page, '03-editor-calculable-cast-iron');
 
     // Gate 11: save configuration → PostgreSQL → reload
-    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
+    await dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}).click();
     await expect(dialog.getByRole('group', {name: 'Confirm save'})).toBeVisible();
     await expect(dialog.getByRole('group', {name: 'Confirm save'})).toContainText('EVO configuration');
-    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
+    await dialog.getByRole('button', {name: 'Confirm apply', exact: true}).click();
     await expect(dialog).toBeHidden();
 
     // In-memory Collection should reflect tuned EVO before PG round-trip.
