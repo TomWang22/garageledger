@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArtworkEditorPanel} from './ArtworkEditorPanel.jsx';
 import {BlueprintInventoryEditor} from './BlueprintInventoryEditor.jsx';
@@ -517,48 +517,37 @@ export function ConfigurationEditor({
     setAssistSearching(false);
   }
 
-  // Draft-only provider resolve: saved selection wins; else single provider / workspace preference.
-  // Does not mark the draft dirty (updates baseline too) so Cancel/Save stay honest.
-  useEffect(() => {
-    if (!showEvoUi || autoProviderApplied.current) return;
+  // Draft-only provider resolve during render (mount effects forbidden here): saved selection wins;
+  // else single provider / workspace preference. Updates baseline too so Cancel/Save stay honest.
+  if (showEvoUi && !autoProviderApplied.current) {
     if (evoDraft?.reference_selection?.provider) {
       autoProviderApplied.current = true;
-      return;
-    }
-    if (!evoVehicleRow?.bundles) return;
-    const resolved = resolveEvoProviderForDraft({
-      savedProvider: car?.evo_configuration?.reference_selection?.provider ?? null,
-      bundles: evoVehicleRow.bundles,
-      preferredProvider: preferredEvoProvider,
-      carId,
-    });
-    if (!resolved.provider) {
-      if (resolved.reason === 'explicit_selection_required' || resolved.reason === 'no_compatible_provider') {
+    } else if (evoVehicleRow?.bundles) {
+      const resolved = resolveEvoProviderForDraft({
+        savedProvider: car?.evo_configuration?.reference_selection?.provider ?? null,
+        bundles: evoVehicleRow.bundles,
+        preferredProvider: preferredEvoProvider,
+        carId,
+      });
+      if (!resolved.provider) {
+        if (resolved.reason === 'explicit_selection_required' || resolved.reason === 'no_compatible_provider') {
+          autoProviderApplied.current = true;
+        }
+      } else {
+        const result = selectEvoProvider(evoDraft, {
+          carId,
+          provider: resolved.provider,
+          bundles: evoVehicleRow.bundles,
+          compatibility: evoVehicleRow.compatibility,
+        });
         autoProviderApplied.current = true;
+        if (result.ok) {
+          setEvoDraft(result.draft);
+          setInitialEvo(result.draft);
+        }
       }
-      return;
     }
-    const result = selectEvoProvider(evoDraft, {
-      carId,
-      provider: resolved.provider,
-      bundles: evoVehicleRow.bundles,
-      compatibility: evoVehicleRow.compatibility,
-    });
-    if (!result.ok) {
-      autoProviderApplied.current = true;
-      return;
-    }
-    autoProviderApplied.current = true;
-    setEvoDraft(result.draft);
-    setInitialEvo(result.draft);
-  }, [
-    showEvoUi,
-    evoDraft,
-    evoVehicleRow,
-    preferredEvoProvider,
-    carId,
-    car?.evo_configuration?.reference_selection?.provider,
-  ]);
+  }
 
   function edited() {
     setMessage('');
