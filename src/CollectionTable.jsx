@@ -54,16 +54,21 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             const deltaByKey = goldMaxDelta && !goldMaxDelta.withheld && goldMaxDelta.rows
               ? Object.fromEntries(goldMaxDelta.rows.map((row) => [row.key, row]))
               : null;
-            const progress = resolvePerformanceProgress({
-              resolution,
-              car,
-              reference: ref,
-              garageRank,
-              evoActive: evoActiveOnCar(car),
-            });
-            const rankDelta = deltaByKey?.rank?.formatted
-              || progress.metrics.rank?.remainingDisplay
-              || null;
+            const evoActive = evoActiveOnCar(car);
+            const progress = evoActive
+              ? {completion: {kind: 'evo_tuned', label: 'EVO Tuned'}, metrics: {}}
+              : resolvePerformanceProgress({
+                resolution,
+                car,
+                reference: ref,
+                garageRank,
+                evoActive: false,
+              });
+            const rankProgressDelta = progress.metrics.rank?.remainingDisplay || null;
+            const rankDelta = deltaByKey?.rank?.formatted || rankProgressDelta || null;
+            const rankDeltaVs = deltaByKey?.rank
+              ? 'gold-max'
+              : (rankProgressDelta ? 'owned-star-target' : undefined);
             return (
               <tr key={carId} data-car-id={carId} data-completion={progress.completion?.kind || undefined}>
                 <th scope="row">
@@ -79,7 +84,7 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                   {garageRank.rank ?? '—'}
                   {garageRank.label ? <small className="muted"> · {garageRank.label}</small> : null}
                   {rankDelta ? (
-                    <small className={`vehicle-delta ${rankDelta.tone === 'positive' ? 'positive' : rankDelta.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs="gold-max">
+                    <small className={`vehicle-delta ${rankDelta.tone === 'positive' ? 'positive' : rankDelta.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs={rankDeltaVs}>
                       {' '}{rankDelta.text}
                     </small>
                   ) : null}

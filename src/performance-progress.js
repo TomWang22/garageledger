@@ -89,19 +89,11 @@ export function resolveConfigurationCompletion(installedBuild, {
     }
     case 'unknown':
       return {kind: 'unknown', label: 'Configuration unknown', packageStars: null};
-    default: {
-      if (remainingComplete === true && Number.isInteger(owned)) {
-        if (Number.isInteger(maxStars) && owned === maxStars) {
-          return {kind: 'gold_max', label: 'Gold-max', packageStars: owned};
-        }
-        return {
-          kind: 'fully_upgraded_current',
-          label: 'Fully upgraded at current stars',
-          packageStars: owned,
-        };
-      }
+    default:
+      // Do not infer completion from saved.remaining.complete — that flag means
+      // the cost schedule priced, not that every component is installed.
+      void remainingComplete;
       return {kind: 'unknown', label: 'Configuration unknown', packageStars: null};
-    }
   }
 }
 
@@ -187,6 +179,11 @@ export function resolveMetricProgress(key, {
   }
   const overTarget = current > target;
   const metricEqual = remainingFormatted?.tone === 'neutral' || remaining === 0;
+  // Visual fill stays capped; overshoot is disclosed via state + signed remaining (never invent positive remaining).
+  if (overTarget) {
+    fillRatio = 1;
+    remainingRatio = 0;
+  }
 
   return Object.freeze({
     key,
@@ -241,12 +238,16 @@ export function resolvePerformanceProgress({
     remainingComplete: saved?.remaining?.complete === true,
   });
 
+  const historicalOrUnknown = completion.kind === 'historical' || completion.kind === 'unknown';
+  // Historical unknown parts / unknown config: never fabricate bar fill percentages.
+  const allowBarFill = !historicalOrUnknown && !evoActive;
+
   const metrics = {};
   for (const key of PROGRESS_METRICS) {
     const current = key === 'rank' && finite(garageRank?.rank)
       ? garageRank.rank
       : currentStats?.[key];
-    const target = targetNode?.[key];
+    const target = allowBarFill ? targetNode?.[key] : null;
     const provenance = provenanceForMetric(key, {
       metricBases: resolution?.metricBases || null,
       estimatedMetrics: resolution?.estimatedMetrics || null,
