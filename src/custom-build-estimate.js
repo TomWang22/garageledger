@@ -329,6 +329,7 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
   const ownedResolved = resolveOwnedStarSlotLimits(reference, ownedStars);
   const maxResolved = resolveOwnedStarSlotLimits(reference, maxStars);
   const attributes = {};
+  const attributeReasons = {};
   const counters = {
     zeroSlots: 0,
     unknownSlots: 0,
@@ -345,6 +346,7 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
     const slots = slotCount(ownedResolved, attribute);
     if (slots == null) {
       counters.unknownSlots += 1;
+      attributeReasons[attribute] = 'unknown_eip_slots';
       continue;
     }
     const ownedFull = finiteStat(profile.stats, attribute);
@@ -353,10 +355,12 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
       const installed = installedEpics?.[attribute];
       if (installed != null && (!Number.isInteger(installed) || installed !== 0)) {
         counters.invalidInstalled += 1;
+        attributeReasons[attribute] = 'invalid_installed';
         continue;
       }
       if (ownedFull == null) {
         counters.missingOwned += 1;
+        attributeReasons[attribute] = 'endpoint_unavailable';
         continue;
       }
       attributes[attribute] = exactAttribute(ownedFull);
@@ -366,12 +370,18 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
     counters.positiveSlots += 1;
     if (ownedFull == null) {
       counters.missingOwned += 1;
+      attributeReasons[attribute] = 'endpoint_unavailable';
       continue;
     }
     const installed = installedEpics?.[attribute];
     if (!Number.isInteger(installed) || installed < 0 || installed > slots) {
-      if (installed != null) counters.invalidInstalled += 1;
-      else counters.unknownInstalled += 1;
+      if (installed != null) {
+        counters.invalidInstalled += 1;
+        attributeReasons[attribute] = 'invalid_installed';
+      } else {
+        counters.unknownInstalled += 1;
+        attributeReasons[attribute] = 'unknown_installed';
+      }
       continue;
     }
     if (installed === slots) {
@@ -382,20 +392,24 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
     const maxSlots = slotCount(maxResolved, attribute);
     if (maxSlots == null) {
       counters.unknownSlots += 1;
+      attributeReasons[attribute] = 'unknown_eip_slots';
       continue;
     }
     if (maxSlots === 0) {
       counters.gainBlocked += 1;
+      attributeReasons[attribute] = 'max_star_zero_eip_slots';
       continue;
     }
     const maxFull = statFromMany([profileFull, topMax, rawMax], attribute);
     const maxNo = statFromMany([profileNo, catalogNo], attribute);
     if (maxFull == null) {
       counters.missingMaxFull += 1;
+      attributeReasons[attribute] = 'endpoint_unavailable';
       continue;
     }
     if (maxNo == null) {
       counters.missingMaxNo += 1;
+      attributeReasons[attribute] = 'missing_same_star_no_eip';
       continue;
     }
     const missing = slots - installed;
@@ -410,7 +424,7 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
   }
 
   if (Object.keys(attributes).length > 0) {
-    return {ok: true, attributes, label: LABEL, model: CROSS_STAR_MODEL};
+    return {ok: true, attributes, attributeReasons, label: LABEL, model: CROSS_STAR_MODEL};
   }
   return crossStarWithhold(counters);
 }

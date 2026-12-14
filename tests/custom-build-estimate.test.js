@@ -560,6 +560,7 @@ test('max-star zero EIP slots withhold that attribute and still estimate the oth
   });
   assert.equal(result.ok, true);
   assert.equal(Object.hasOwn(result.attributes, 'handling'), false);
+  assert.equal(result.attributeReasons.handling, 'max_star_zero_eip_slots');
   close(result.attributes.top_speed.estimatedStat, 555.2 / KMH_PER_MPH);
   close(result.attributes.acceleration.estimatedStat, 80.2);
   close(result.attributes.nitro.estimatedStat, 35.21);
@@ -627,9 +628,30 @@ test('invalid installed count drops only that attribute', () => {
   });
   assert.equal(result.ok, true);
   assert.equal(Object.hasOwn(result.attributes, 'top_speed'), false);
+  assert.equal(result.attributeReasons.top_speed, 'invalid_installed');
   close(result.attributes.acceleration.estimatedStat, 80.2);
   close(result.attributes.handling.estimatedStat, 53.62);
   close(result.attributes.nitro.estimatedStat, 35.21);
+});
+
+test('zero-slot exact recovery still records sibling withhold reasons', () => {
+  const reference = develReference();
+  reference.star_profiles[5].epic = epic(2, 2, 0, 2);
+  delete reference.no_eip_stats;
+  delete reference.star_profiles[6].no_eip_stats;
+  const result = estimateCustomBuildStats({
+    reference,
+    ownedStars: 5,
+    installedEpics: {top_speed: 1, acceleration: 1, handling: 0, nitro: 1},
+    enabled: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.attributes.handling.exact, true);
+  assert.equal(result.attributes.handling.estimatedStat, 54.58);
+  assert.equal(Object.hasOwn(result.attributes, 'top_speed'), false);
+  assert.equal(result.attributeReasons.top_speed, 'missing_same_star_no_eip');
+  assert.equal(result.attributeReasons.acceleration, 'missing_same_star_no_eip');
+  assert.equal(result.attributeReasons.nitro, 'missing_same_star_no_eip');
 });
 
 test('converts an explicit km/h top speed before same-star arithmetic', () => {
