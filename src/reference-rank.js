@@ -571,7 +571,15 @@ export function calculateReferenceRank({
     ? buildRelativeEipFields(tables.pr, installed, caps)
     : null;
 
-  if (hardReasons.length) {
+  // Published complete-package endpoint needs neither rk nor pr. Resolve it before
+  // hard-withholding on table gaps so missing_rk / missing_pr alone cannot block it.
+  const packageEndpointRank = explicitPackageEndpointRank(reference, ownedStars, packageStars, installed);
+  const packageSoftGaps = new Set(['missing_rk', 'missing_pr', 'missing_stock_rank']);
+  const remainingHard = hardReasons.filter((reason) => !(
+    packageEndpointRank != null && packageSoftGaps.has(reason)
+  ));
+
+  if (remainingHard.length) {
     return withheld(carId, uniqueReasons, {
       target_rank: targetRank,
       provider: tables.provider,
@@ -582,7 +590,6 @@ export function calculateReferenceRank({
 
   const baselineRank = noEipBaselineRank(reference, ownedStars);
   const sameStarFullRank = sameStarFullyUpgradedRank(reference, ownedStars);
-  const packageEndpointRank = explicitPackageEndpointRank(reference, ownedStars, packageStars, installed);
   const regularsMaxed = regularsMaxedForRank(installed, caps);
   const fullReady = !!(tables.rk && stock != null && tables.pr);
   const baselineReady = !!(tables.pr && baselineRank != null && regularsMaxed);
@@ -691,15 +698,15 @@ export function calculateReferenceRank({
   const byAttribute = useFull
     ? fullParts.byAttribute
     : Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => {
-      const row = relative.byAttribute[attribute];
+      const row = relative?.byAttribute?.[attribute];
       return [attribute, {
         stage: null,
         common: null,
         rare: null,
-        epic: row.epic,
-        epic_unit: row.epic_unit,
-        epic_remaining_slots: row.epic_remaining_slots,
-        remaining_epic_rank: row.remaining_epic_rank,
+        epic: row?.epic ?? null,
+        epic_unit: row?.epic_unit ?? null,
+        epic_remaining_slots: row?.epic_remaining_slots ?? null,
+        remaining_epic_rank: row?.remaining_epic_rank ?? null,
       }];
     }));
 
@@ -735,10 +742,10 @@ export function calculateReferenceRank({
       stage: null,
       common: null,
       rare: null,
-      epic: relative.epicTotal,
+      epic: relative?.epicTotal ?? null,
       no_eip_baseline: useBaseline ? baselineRank : null,
       same_star_full: useSubtractive ? sameStarFullRank : (usePackage ? packageEndpointRank : null),
-      missing_eip_rank: useSubtractive ? relative.remainingEipRankTotal : null,
+      missing_eip_rank: useSubtractive ? relative?.remainingEipRankTotal ?? null : null,
       package_endpoint_stars: usePackage ? packageStars : null,
     };
 
@@ -760,14 +767,14 @@ export function calculateReferenceRank({
     target_rank: targetRank,
     remaining_rank_gain: remainingGain,
     components: Object.freeze({...totals, by_attribute: byAttribute}),
-    per_eip: relative.perEip,
+    per_eip: relative?.perEip ?? null,
     installed_rank: Object.freeze(remainingRank),
     remaining_rank: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
       attribute,
       remainingRank[attribute].epic_remaining_rank,
     ]))),
-    remaining_eip_rank: relative.remainingEipRankTotal,
-    relative_eip_available: true,
+    remaining_eip_rank: relative?.remainingEipRankTotal ?? null,
+    relative_eip_available: relative != null,
     reasons: Object.freeze([]),
     invalid_configuration: false,
     missing_data: false,
