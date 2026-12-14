@@ -10,7 +10,7 @@ import {
   ownershipState,
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
-import {maxPartsFromReference} from './gold-max-config.js';
+import {goldMaxExpectedPackage} from './gold-max-config.js';
 import {formatRank, formatStat, formatStatDelta} from './asphalt-format.js';
 import {formatDelta} from './stat-display.js';
 import {evoReasonLabel} from './evo-reasons.js';
@@ -122,6 +122,7 @@ export function ActiveConfigurationSection({
   incomplete,
   gatedA9Only,
   pendingActualConfirm = false,
+  skipGoldMaxPrompt = false,
 }) {
   const confirmed = mode === 'evo' && goldMaxOk && unlock === 'unlocked';
   return (
@@ -154,7 +155,7 @@ export function ActiveConfigurationSection({
           Historical import flags do not auto-install parts.
         </p>
       ) : null}
-      {!pendingActualConfirm && !goldMaxOk && mode === 'evo' ? (
+      {!pendingActualConfirm && !goldMaxOk && mode === 'evo' && !skipGoldMaxPrompt ? (
         <p role="status" className="config-warn">
           Compatible gold-max standard configuration is not recorded. Confirm actual EVO Tuned to apply it — parts are not auto-installed.
         </p>
@@ -226,18 +227,21 @@ export function EvoGoldMaxCompleteSummary({
   ownedStars,
   maxStars,
   unlock,
+  countsRecorded = false,
 }) {
   if (!visible) return null;
+  const stars = Number.isInteger(ownedStars) && Number.isInteger(maxStars)
+    ? ` · ${ownedStars}/${maxStars} stars`
+    : '';
+  const unlocked = unlock === 'unlocked' ? ' · EVO unlock recorded' : '';
   return (
     <section className="cb-evo-goldmax-summary" aria-label="Gold-max complete">
       <h3>Gold-max complete</h3>
       <p role="status">
-        Compatible standard gold-max package recorded
-        {Number.isInteger(ownedStars) && Number.isInteger(maxStars)
-          ? ` · ${ownedStars}/${maxStars} stars`
-          : ''}
-        {unlock === 'unlocked' ? ' · EVO unlock recorded' : ''}.
-        Remaining standard upgrade costs are zero. Return to Standard to edit individual EIP counters.
+        {countsRecorded
+          ? `Compatible standard gold-max package recorded${stars}${unlocked}. Remaining standard upgrade costs are zero.`
+          : `Published max-star gold-max package confirmed${stars}${unlocked}.`}
+        {' '}Return to Standard to edit individual EIP counters.
       </p>
     </section>
   );
@@ -285,7 +289,7 @@ export function EvoGoldMaxReconciliationSection({
   previewChanges = null,
 }) {
   if (!visible) return null;
-  const expected = maxPartsFromReference(reference);
+  const expected = goldMaxExpectedPackage(reference)?.parts ?? null;
   const check = isCompatibleGoldMaxStandard(parts, expected);
   if (check.ok && unlock === 'unlocked') {
     return (
