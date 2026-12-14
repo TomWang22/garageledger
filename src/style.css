@@ -759,7 +759,13 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cb-mode-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .cb-mode-row .cb-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:6px 10px;cursor:pointer}
 .cb-mode-row .cb-chip input{margin:0}
-.cb-evo-active,.cb-evo-reconcile,.cb-evo-reference,.cb-evo-components,.cb-evo-compare{
+.cb-evo-goldmax-summary,.cb-evo-inventory{
+  margin:0 0 var(--gl-space-3);padding:var(--gl-space-2);border:1px solid var(--gl-border);border-radius:8px
+}
+.cb-evo-inventory-list{margin:8px 0 0;padding-left:1.25rem}
+.cb-evo-inventory-list li{margin:4px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.cb-evo-inventory-list button.linkish{background:none;border:none;color:var(--gl-info);text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.cb-evo-active,.cb-evo-reconcile,.cb-evo-reference,.cb-evo-components,.cb-evo-compare,.cb-evo-goldmax-summary,.cb-evo-inventory{
   margin:var(--gl-space-3) 0;border:1px solid var(--gl-border);border-radius:var(--gl-radius);
   padding:var(--gl-space-3);background:var(--gl-surface-2)
 }

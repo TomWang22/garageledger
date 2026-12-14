@@ -11,6 +11,7 @@ import {
   createEvoConfiguration,
   deriveEvoConfigurationFromCar,
   isEvoConfigurationIncomplete,
+  isStockSelection,
   setActiveMode,
   setEquipped,
   setOwnership,
@@ -19,6 +20,7 @@ import {
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
+import {presetDraft} from './configuration-editor.js';
 
 function clone(value) {
   return value == null ? value : structuredClone(value);
@@ -110,6 +112,127 @@ export function selectEvoProvider(draft, {
 
 export function equipEvoComponent(draft, category, componentId) {
   return setEquipped(draft, category, componentId);
+}
+
+function stockIdForCategory(bundle, category) {
+  const parts = bundle?.parts?.[category] ?? [];
+  const stock = parts.find((part) => part.stock || part.type === 'stock' || /_stock$/i.test(part.id));
+  return stock?.id ?? null;
+}
+
+/**
+ * Actual personal equip: non-stock equipped components become owned.
+ * Previously equipped ids keep ownership. Stock does not invent ownership.
+ */
+export function equipEvoComponentActual(draft, category, componentId, {bundle = null} = {}) {
+  const stockId = stockIdForCategory(bundle, category);
+  let next = setEquipped(draft, category, componentId);
+  if (typeof componentId === 'string' && componentId && !isStockSelection(componentId, stockId)) {
+    next = setOwnership(next, category, componentId, 'owned');
+  }
+  return next;
+}
+
+/**
+ * Explicit confirmation that a reverse-match candidate is actual installed equipment.
+ * Updates equipped + owned for non-stock parts. Does not change performance source.
+ */
+export function confirmActualMatchEquipment(draft, candidate, {bundle = null} = {}) {
+  if (!draft || !candidate?.equipped) {
+    return {ok: false, reason: 'invalid_candidate_or_draft', draft};
+  }
+  let next = draft;
+  for (const category of EVO_SOURCE_CATEGORIES) {
+    const id = candidate.equipped[category];
+    if (typeof id !== 'string' || !id) {
+      return {ok: false, reason: 'incomplete_candidate_equipment', draft, category};
+    }
+    next = equipEvoComponentActual(next, category, id, {bundle});
+  }
+  return {
+    ok: true,
+    draft: next,
+    note: 'Actual installed equipment confirmed in draft. Ownership updated for non-stock parts. Manual performance and Calculated source unchanged until you choose them.',
+  };
+}
+
+/** Unequipped owned component ids for inventory UI. */
+export function unequippedOwnedInventory(draft, bundle = null) {
+  const rows = [];
+  if (!draft?.ownership) return rows;
+  for (const category of EVO_SOURCE_CATEGORIES) {
+    const ownedMap = draft.ownership[category] ?? {};
+    const equippedId = draft.equipped?.[category] ?? null;
+    for (const [componentId, state] of Object.entries(ownedMap)) {
+      if (state !== 'owned') continue;
+      if (componentId === equippedId) continue;
+      const stockId = stockIdForCategory(bundle, category);
+      if (isStockSelection(componentId, stockId)) continue;
+      const part = (bundle?.parts?.[category] ?? []).find((row) => row.id === componentId);
+      rows.push({
+        category,
+        componentId,
+        name: part?.name ?? componentId,
+      });
+    }
+  }
+  return rows;
+}
+
+/**
+ * Explicit actual EVO Tuned confirmation: gold-max package + unlock + active mode.
+ * Reuses presetDraft('gold_max'). Never infers from historical raw.evo alone.
+ */
+export function confirmActualEvoTuned({
+  evoDraft,
+  car,
+  reference,
+  ownedStars,
+  maxStars,
+} = {}) {
+  if (!evoDraft) return {ok: false, reason: 'missing_evo_draft'};
+  if (!reference) return {ok: false, reason: 'reference_missing'};
+  if (!Number.isInteger(maxStars)) {
+    return {
+      ok: false,
+      reason: 'max_stars_unknown',
+      detail: 'Maximum stars are not recorded for this vehicle. Record owned max stars before confirming EVO Tuned.',
+    };
+  }
+  if (!Number.isInteger(ownedStars) || ownedStars !== maxStars) {
+    return {
+      ok: false,
+      reason: 'star_ownership_conflict',
+      detail: `EVO requires the complete compatible gold-max package at ${maxStars}★. Owned stars are ${ownedStars ?? 'unknown'}. Resolve star ownership before applying.`,
+    };
+  }
+  const expected = maxPartsFromReference(reference);
+  if (!expected) {
+    return {ok: false, reason: 'gold_max_reference_unavailable', detail: 'Catalog gold-max package unavailable for this vehicle.'};
+  }
+  // Reuse PR #75 / configuration-editor gold-max preset — do not duplicate package math.
+  const carForPreset = {
+    ...car,
+    maxStars,
+    raw: {...(car?.raw ?? {}), star: ownedStars},
+  };
+  const preset = presetDraft('gold_max', {
+    car: carForPreset,
+    reference,
+    profile: maxStars,
+  });
+  if (!preset.ok) {
+    return {ok: false, reason: preset.reason || 'gold_max_preset_blocked', detail: preset.reason};
+  }
+  let nextEvo = setActiveMode(evoDraft, 'evo');
+  nextEvo = setUnlock(nextEvo, 'unlocked');
+  return {
+    ok: true,
+    evoDraft: nextEvo,
+    partsDraft: preset.draft,
+    expected,
+    note: 'Actual EVO Tuned confirmed: compatible gold-max package and unlock recorded in draft. Save to persist. Historical import flags were not used as evidence.',
+  };
 }
 
 export function setEvoOwnership(draft, category, componentId, state) {

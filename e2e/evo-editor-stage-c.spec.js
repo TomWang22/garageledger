@@ -190,6 +190,11 @@ async function captureFullSheet(page, name) {
 
 async function selectTunedCastIron(dialog) {
   await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
+  const confirm = dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i});
+  if (await confirm.isVisible().catch(() => false)) {
+    await confirm.click();
+  }
+  await expect(dialog.getByRole('region', {name: 'Gold-max complete'})).toBeVisible();
   await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
   await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
   await dialog.getByLabel('Transmission / drivetrain equipped').selectOption('drivetrain_overload1');
@@ -199,7 +204,7 @@ async function selectTunedCastIron(dialog) {
 }
 
 async function expectPerformanceSummary(dialog) {
-  const compare = dialog.getByRole('region', {name: 'EVO performance comparison'});
+  const compare = dialog.getByRole('region', {name: 'Live EVO performance impact'});
   await expect(compare).toContainText(/2,?548/);
   await expect(compare).toContainText(/2,?698/);
   await expect(compare).toContainText('51.97');
@@ -251,7 +256,7 @@ test.describe('offline visual + workflow', () => {
     await captureFullSheet(page, 'desktop-evo-complete-workflow');
 
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'Standard'}).click();
-    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toHaveCount(0);
+    await expect(dialog.getByRole('region', {name: 'Live EVO performance impact'})).toHaveCount(0);
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
 
@@ -280,7 +285,7 @@ test.describe('offline visual + workflow', () => {
     await captureFullSheet(page, 'mobile-evo-complete-workflow');
   });
 
-  test('gold-max reconciliation requires explicit action', async ({page, baseURL}) => {
+  test('actual EVO Tuned confirmation requires explicit action', async ({page, baseURL}) => {
     test.setTimeout(90_000);
     await mockApi(page, baseURL, garageState({gold: false}));
     await page.addInitScript((payload) => {
@@ -290,10 +295,10 @@ test.describe('offline visual + workflow', () => {
     await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-    await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
-    await expect(dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'})).toBeVisible();
-    await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
-    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toContainText('Tuned performance unavailable');
+    await expect(dialog.getByRole('region', {name: 'Confirm actual EVO Tuned'})).toBeVisible();
+    await expect(dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i})).toBeVisible();
+    await expect(dialog.getByRole('radiogroup', {name: 'EVO provider'})).toHaveCount(0);
+    await expect(dialog.getByRole('region', {name: 'Live EVO performance impact'})).toHaveCount(0);
     await captureFullSheet(page, 'desktop-evo-gold-max-reconcile');
   });
 });
@@ -360,18 +365,20 @@ test('authenticated disposable PG: save, reload, switch, cancel, navigation', as
     await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
     let dialog = page.getByRole('dialog');
 
-    // Explicit gold-max reconciliation
+    // Explicit actual EVO Tuned confirmation applies gold-max in one action
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-    await expect(dialog.getByRole('region', {name: 'Gold-max reconciliation'})).toBeVisible();
-    await dialog.getByRole('button', {name: 'Confirm standard gold-max configuration and EVO unlock'}).click();
+    await expect(dialog.getByRole('region', {name: 'Confirm actual EVO Tuned'})).toBeVisible();
+    await dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i}).click();
+    await expect(dialog.getByRole('region', {name: 'Gold-max complete'})).toBeVisible();
 
-    // Provider + components
+    // Provider + components (equipped non-stock becomes owned)
     await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
     await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
     await dialog.getByLabel('Transmission / drivetrain equipped').selectOption('drivetrain_overload1');
     await dialog.getByLabel('Nitro system equipped').selectOption('nitroSys_stock');
     await dialog.getByLabel('Nitro gain system equipped').selectOption('nitroGainSys_stock');
     await dialog.getByLabel('Special pack equipped').selectOption('specialPack_stock');
+    await expect(dialog).toContainText(/Owned \(equipped\)/);
     await expectPerformanceSummary(dialog);
     await captureFullSheet(page, 'auth-evo-complete-before-save');
 
@@ -399,23 +406,22 @@ test('authenticated disposable PG: save, reload, switch, cancel, navigation', as
     dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'})).toBeChecked();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
+    await expect(dialog.getByRole('region', {name: 'Gold-max complete'})).toBeVisible();
     await expectPerformanceSummary(dialog);
 
-    // Standard/EVO switching retains equipped
+    // Standard/EVO switching retains equipped and gold-max package
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'Standard'}).click();
-    await expect(dialog.getByRole('region', {name: 'EVO performance comparison'})).toHaveCount(0);
+    await expect(dialog.getByRole('region', {name: 'Live EVO performance impact'})).toHaveCount(0);
     await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
     await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
 
-    // Cancel discards unsaved ownership tweak
-    await dialog.locator('details.cb-evo-extra').first().locator('summary').click();
-    await dialog.getByLabel('Engine ownership').selectOption('owned');
+    // Cancel discards unsaved equipment change
+    await dialog.getByLabel('Engine equipped').selectOption('engine_stock');
     await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
     await expect(dialog).toBeHidden();
     await page.locator(`article.vehicle-card[data-car-id="${CAR}"]`).getByRole('button', {name: 'Edit', exact: true}).click();
     dialog = page.getByRole('dialog');
-    await dialog.locator('details.cb-evo-extra').first().locator('summary').click();
-    await expect(dialog.getByLabel('Engine ownership')).toHaveValue('unknown');
+    await expect(dialog.getByLabel('Engine equipped')).toHaveValue('engine_overload');
     await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
 
     // Navigation

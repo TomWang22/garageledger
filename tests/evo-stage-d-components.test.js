@@ -80,7 +80,7 @@ test('EVO comparison panel humanizes reason codes', () => {
     evaluation: {available: false, reason: 'standard_parts_not_gold_max', baseline: null},
     goldMaxOk: false,
   }));
-  assert.match(view.host.textContent, /Tuned performance unavailable: Standard upgrades are not at gold-max/);
+  assert.match(view.host.textContent, /Effective tuned performance unavailable: Standard upgrades are not at gold-max/);
   assert.doesNotMatch(view.host.textContent, /standard_parts_not_gold_max/);
   view.unmount();
 });
