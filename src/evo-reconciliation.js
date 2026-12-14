@@ -11,6 +11,7 @@
  */
 import {updateParts} from './model.js';
 import {EVO_SOURCE_CATEGORIES, getA9OnlyReferencePolicy} from './evo-reference.js';
+import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
 import {
   EVO_CONFIGURATION_SCHEMA_VERSION,
   EVO_UNLOCK_STATES,
@@ -113,11 +114,12 @@ function stockId(bundle, category) {
   return (bundle?.parts?.[category] ?? []).find((part) => part.stock)?.id ?? null;
 }
 
-function referenceState(carId, row) {
+function referenceState(carId, row, config = null) {
   const providers = {asec: row?.bundles?.asec != null, a9garage: row?.bundles?.a9garage != null};
   const any = providers.asec || providers.a9garage;
   const policy = getA9OnlyReferencePolicy(carId);
-  const gated = any && policy != null && policy.allow_reference_selection !== true;
+  const confirmed = hasOperatorConfirmedA9Only(config);
+  const gated = any && policy != null && policy.allow_reference_selection !== true && !confirmed;
   const usable = gated
     ? []
     : ['asec', 'a9garage'].filter((provider) => providers[provider] && !row?.unavailable?.[provider]);
@@ -203,7 +205,7 @@ export function evoReconciliationRow(car, catalog = {}, {lookup = getEvoVehicleR
   const row = carId ? lookup(carId) : null;
   const saved = hasSavedConfiguration(car);
   const config = saved ? car.evo_configuration : null;
-  const reference = referenceState(carId, row);
+  const reference = referenceState(carId, row, config);
   const selection = config?.reference_selection ?? null;
   const provider = selection?.provider === 'asec' || selection?.provider === 'a9garage' ? selection.provider : null;
   const selected = provider ? evoReferenceForCar(car, lookup) : {bundle: null, reason: null};

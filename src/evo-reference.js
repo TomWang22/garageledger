@@ -6,6 +6,7 @@
  * Raw provider JSON stays outside the public repo. This module accepts already-
  * loaded provider documents and emits normalized references with provenance.
  */
+import {hasOperatorConfirmedA9Only} from './evo-a9-only-confirmation.js';
 
 export const EVO_REFERENCE_SCHEMA_VERSION = 'garageledger-evo-reference-1';
 
@@ -634,10 +635,17 @@ export function getA9OnlyReferencePolicy(carId) {
   return A9_ONLY_REFERENCE_POLICIES[carId] ?? null;
 }
 
+function a9OnlySelectionPermitted(carId, confirmationSource) {
+  const policy = getA9OnlyReferencePolicy(carId);
+  if (!policy || policy.allow_reference_selection === true) return true;
+  return hasOperatorConfirmedA9Only(confirmationSource);
+}
+
 /**
  * Explicit vehicle-specific EVO reference selection — independent of
  * calculated/imported/manual and of Standard/EVO active mode.
  * Never silently overrides merged_strict or auto-switches providers.
+ * A9-only cars stay gated until `eligibility` is an explicit operator confirmation.
  */
 export function createEvoReferenceSelection({
   carId,
@@ -647,6 +655,7 @@ export function createEvoReferenceSelection({
   version = null,
   asecId = null,
   semanticPrimaryCompatible = false,
+  eligibility = null,
 } = {}) {
   if (typeof carId !== 'string' || !carId) throw new Error('carId required');
   if (provider !== 'asec' && provider !== 'a9garage') {
@@ -664,8 +673,9 @@ export function createEvoReferenceSelection({
     }
   }
   const a9Policy = getA9OnlyReferencePolicy(carId);
-  // Per-vehicle gate applies to every selection mode/provider until operator enables it.
-  if (a9Policy && a9Policy.allow_reference_selection !== true) {
+  // Per-vehicle gate applies until policy allows selection or this car is explicitly confirmed.
+  // raw.evo is not confirmation. Global allow_reference_selection stays false.
+  if (a9Policy && !a9OnlySelectionPermitted(carId, eligibility)) {
     return {
       ok: false,
       reason: 'a9_only_vehicle_policy_gated',
@@ -696,13 +706,14 @@ export function createEvoReferenceSelection({
  * Resolve a persisted selection against a Stage A vehicle row.
  * Does not fabricate hybrids; does not auto-switch providers.
  */
-export function resolveSelectedEvoReference(vehicleRow, selection) {
+export function resolveSelectedEvoReference(vehicleRow, selection, options = {}) {
   if (!selection?.provider) {
     return {status: 'missing_selection', bundle: null, compatibility: vehicleRow?.compatibility ?? null};
   }
   const carId = vehicleRow?.car_id ?? selection.car_id;
   const a9Policy = getA9OnlyReferencePolicy(carId);
-  if (a9Policy && a9Policy.allow_reference_selection !== true) {
+  const confirmation = options?.eligibility ?? options?.evoConfiguration ?? null;
+  if (a9Policy && !a9OnlySelectionPermitted(carId, confirmation)) {
     return {
       status: 'a9_only_vehicle_policy_gated',
       bundle: null,

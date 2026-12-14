@@ -3,6 +3,7 @@ import {
   EVO_SOURCE_CATEGORIES,
   getA9OnlyReferencePolicy,
 } from './evo-reference.js';
+import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
 import {
   isStockSelection,
   isUnknownSelection,
@@ -358,6 +359,8 @@ export function EvoReferenceSelectionSection({
   disabled,
   preferredProvider = null,
   onPreferredProviderChange = null,
+  confirmA9OnlyVisible = false,
+  onConfirmA9OnlyEligibility = null,
 }) {
   const asec = bundles?.asec ?? null;
   const a9 = bundles?.a9garage ?? null;
@@ -371,8 +374,15 @@ export function EvoReferenceSelectionSection({
       <p className="muted">{sourceAvailabilityText(compatibility, bundles)}</p>
       {gatedPolicy ? (
         <p role="status" className="config-warn">
-          {gatedPolicy.car_id}: A9-only vehicle policy gated. Catalog retained; selection disabled until operator policy.
+          {confirmA9OnlyVisible
+            ? `${gatedPolicy.car_id}: A9Garage catalog retained. Confirm actual EVO eligibility for this vehicle to select it. A historical EVO flag is not confirmation.`
+            : `${gatedPolicy.car_id}: A9-only vehicle policy gated. Catalog retained; selection disabled until operator policy.`}
         </p>
+      ) : null}
+      {confirmA9OnlyVisible ? (
+        <button type="button" className="btn" onClick={onConfirmA9OnlyEligibility}>
+          Confirm actual EVO eligibility (A9Garage-only)
+        </button>
       ) : null}
       <div className="cb-mode-row" role="radiogroup" aria-label="EVO provider">
         <label className="cb-chip">
@@ -741,9 +751,9 @@ export function EvoPerformanceComparisonSection({
   );
 }
 
-export function a9OnlyGateForCar(carId) {
-  const policy = getA9OnlyReferencePolicy(carId);
-  return policy && policy.allow_reference_selection !== true ? policy : null;
+export function a9OnlyGateForCar(carId, confirmationSource = null) {
+  if (!isA9OnlySelectionGated(carId, confirmationSource)) return null;
+  return getA9OnlyReferencePolicy(carId);
 }
 
 function classificationLabel(classification) {

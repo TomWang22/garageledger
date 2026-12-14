@@ -8,6 +8,7 @@ import {
   EVO_SOURCE_CATEGORIES,
 } from './evo-reference.js';
 import {
+  confirmA9OnlyEligibility,
   createEvoConfiguration,
   deriveEvoConfigurationFromCar,
   isEvoConfigurationIncomplete,
@@ -21,6 +22,7 @@ import {
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {maxPartsFromReference} from './gold-max-config.js';
 import {presetDraft} from './configuration-editor.js';
+import {resolveEvoProviderForDraft} from './evo-provider-preference.js';
 
 function clone(value) {
   return value == null ? value : structuredClone(value);
@@ -94,6 +96,7 @@ export function selectEvoProvider(draft, {
     releaseId: bundle.acquisition?.release_id ?? null,
     asecId: bundle.asec_id ?? null,
     semanticPrimaryCompatible: compatibility?.semantic_primary_compatible === true,
+    eligibility: draft?.eligibility ?? null,
   });
   if (created.ok !== true || !created.selection) {
     return {
@@ -108,6 +111,50 @@ export function selectEvoProvider(draft, {
     draft: setReferenceSelection(draft, created.selection),
     selection: created.selection,
   };
+}
+
+/**
+ * Explicit UI confirm for a single-provider A9Garage car.
+ * Persists eligibility on the draft only. Does not read raw.evo, does not
+ * change ownership or equipped components, and does not replace a saved provider.
+ */
+export function confirmA9OnlyEligibilityAndResolve(draft, {
+  carId,
+  bundles,
+  compatibility = null,
+  preferredProvider = null,
+  draftOverride = null,
+  savedProvider = null,
+  confirmedAt = new Date().toISOString(),
+} = {}) {
+  const confirmed = confirmA9OnlyEligibility(draft, {confirmedAt});
+  const saved = savedProvider ?? confirmed.reference_selection?.provider ?? null;
+  const resolved = resolveEvoProviderForDraft({
+    savedProvider: saved,
+    draftOverride,
+    bundles,
+    preferredProvider,
+    carId,
+    eligibility: confirmed.eligibility,
+  });
+  if (!resolved.provider || confirmed.reference_selection?.provider) {
+    return {
+      ok: true,
+      draft: confirmed,
+      provider: confirmed.reference_selection?.provider ?? resolved.provider ?? null,
+      reason: confirmed.reference_selection?.provider ? 'saved_selection' : resolved.reason,
+    };
+  }
+  const selected = selectEvoProvider(confirmed, {
+    carId,
+    provider: resolved.provider,
+    bundles,
+    compatibility,
+  });
+  if (!selected.ok) {
+    return {ok: false, draft: confirmed, provider: null, reason: selected.reason ?? resolved.reason};
+  }
+  return {ok: true, draft: selected.draft, provider: resolved.provider, reason: resolved.reason};
 }
 
 export function equipEvoComponent(draft, category, componentId) {
