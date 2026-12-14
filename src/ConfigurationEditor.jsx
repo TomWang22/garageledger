@@ -574,6 +574,9 @@ export function ConfigurationEditor({
   function edited() {
     setMessage('');
     setConfirming(false);
+    // Draft changed after a failed durable write — do not replay the stale snapshot.
+    durablePendingState.current = null;
+    setDurableNeedsAck(false);
   }
 
   function updateEvo(next) {
@@ -1422,6 +1425,7 @@ export function ConfigurationEditor({
                   ? 'config-ok'
                   : 'muted'
             }
+            data-footer-tone={footerMessage.tone}
           >
             {footerMessage.text}
           </p>
