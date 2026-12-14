@@ -1,14 +1,23 @@
 /**
  * PR #82 Slice B — EVO confirmation footer tone + ASEC/A9Garage labels + durable retention.
- * Shelby + McLaren Senna GTR against activated public EVO 42/43 (unshadow).
- * Uses Custom Build "Save changes" durable path. Never touches tw5126.
+ * Shelby + McLaren Senna GTR against disposable published+activated fixture releases
+ * (CI-safe). Uses Custom Build "Save changes" durable path. Never touches tw5126.
  */
 import {expect, test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createServer} from 'vite';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
+import {shelbyRaw} from '../tests/helpers/evo-shelby-fixture.js';
+import {
+  buildEvoReferenceDocument,
+  normalizeA9EvoDocument,
+  normalizeAsecEvoDocument,
+} from '../src/evo-reference.js';
+import {buildEvoReleases} from '../src/evo-catalog-release.js';
+import {activateEvoRelease, publishEvoReleases} from '../server/evo-catalog-store.mjs';
 import {empty, ingest} from '../src/model.js';
 
 const SCREENSHOTS = process.env.GL_PR83_SCREENSHOTS || '';
@@ -21,10 +30,11 @@ async function capture(page, name) {
 const SHELBY = {
   id: 'ford-shelby-gt350r',
   name: 'Ford Shelby GT350R',
-  maxStars: 4,
+  maxStars: 5,
   class: 'B',
   manualRank: 3048,
   engineUpgrade: 'engine_overload',
+  asecId: 21,
 };
 const SENNA = {
   id: 'mclaren-senna-gtr',
@@ -33,13 +43,27 @@ const SENNA = {
   class: 'A',
   manualRank: 4475,
   engineUpgrade: 'engine_heavy',
+  asecId: 190,
 };
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
+const FIXTURE_AT = '2026-12-14T05:00:00.000Z';
+
+function sennaRaw() {
+  const raw = shelbyRaw();
+  raw.info = {name: SENNA.name};
+  const upgrade = raw.parts.engine.find((part) => part.id === 'engine_overload');
+  if (upgrade) {
+    upgrade.id = 'engine_heavy';
+    upgrade.type = 'heavy';
+    upgrade.name = 'V8 Biturbo 4.0L Apex';
+  }
+  return raw;
+}
 
 function starReference({id, maxStars, class: carClass}) {
-  const stats = {rank: 2500 + maxStars * 10, top_speed_mph: 180 + maxStars, acceleration: 70, handling: 50, nitro: 40};
+  const stats = {rank: 2548, top_speed_mph: 186.3, acceleration: 75.06, handling: 58.97, nitro: 52.93};
   const fill = Object.fromEntries(METRICS.map((metric) => [metric, maxStars]));
-  const epic = Object.fromEntries(METRICS.map((metric) => [metric, 1]));
+  const epic = Object.fromEntries(METRICS.map((metric) => [metric, 2]));
   return {
     car_id: id,
     class: carClass,
@@ -57,7 +81,8 @@ function starReference({id, maxStars, class: carClass}) {
           rows.push({metric, kind: 'common', slot, required_stars: slot, credits: 500});
           rows.push({metric, kind: 'rare', slot, required_stars: slot, credits: 800});
         }
-        rows.push({metric, kind: 'epic', slot: 1, required_stars: maxStars, credits: 5000});
+        rows.push({metric, kind: 'epic', slot: 1, required_stars: maxStars - 1, credits: 5000});
+        rows.push({metric, kind: 'epic', slot: 2, required_stars: maxStars, credits: 6000});
         return rows;
       }),
       star_profiles: {
@@ -100,10 +125,41 @@ function dualCarGarage() {
   return state;
 }
 
-async function unshadowPublicCatalog(pool) {
-  for (const table of ['evo_parts', 'car_versions', 'catalog_releases', 'cars']) {
-    await pool.query(`ALTER TABLE IF EXISTS ${table} RENAME TO ${table}__pr82b_shadow`);
+async function publishActivatedFixtureCatalog(pool) {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  for (const file of ['db/006_evo_catalog_publication.sql', 'db/007_evo_pointer_deactivate.sql']) {
+    await pool.query(await readFile(join(root, file), 'utf8'));
   }
+  const shelby = shelbyRaw();
+  const senna = sennaRaw();
+  const doc = buildEvoReferenceDocument({
+    asecVehicles: [
+      normalizeAsecEvoDocument(shelby, {asecId: SHELBY.asecId, acquiredAt: FIXTURE_AT}),
+      normalizeAsecEvoDocument(senna, {asecId: SENNA.asecId, acquiredAt: FIXTURE_AT}),
+    ],
+    a9Vehicles: [
+      normalizeA9EvoDocument(shelby, {displayName: SHELBY.name, acquiredAt: FIXTURE_AT}),
+      normalizeA9EvoDocument(senna, {displayName: SENNA.name, acquiredAt: FIXTURE_AT}),
+    ],
+    acquiredAt: FIXTURE_AT,
+  });
+  const published = await publishEvoReleases(pool, buildEvoReleases(doc), {
+    publishedBy: 'pr82-slice-b',
+    reuseAttestation: true,
+  });
+  const byProvider = Object.fromEntries(published.map((row) => [row.provider, row.release_id]));
+  expect(byProvider['asec-evo'], 'asec-evo published').toBeTruthy();
+  expect(byProvider['a9garage-evo'], 'a9garage-evo published').toBeTruthy();
+  await activateEvoRelease(pool, {
+    provider: 'asec-evo',
+    releaseId: byProvider['asec-evo'],
+    actor: 'pr82-slice-b',
+  });
+  await activateEvoRelease(pool, {
+    provider: 'a9garage-evo',
+    releaseId: byProvider['a9garage-evo'],
+    actor: 'pr82-slice-b',
+  });
 }
 
 async function openCarEditor(page, carId) {
@@ -140,10 +196,9 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   const providerGroup = dialog.getByRole('radiogroup', {name: 'EVO provider'});
   const asecRadio = providerGroup.getByRole('radio', {name: /ASEC/});
   const a9Radio = providerGroup.getByRole('radio', {name: /A9Garage/});
-  // Prefer ASEC when available; CI catalog surfaces may expose only one provider.
   if (await asecRadio.isEnabled()) await asecRadio.click();
   else if (await a9Radio.isEnabled()) await a9Radio.click();
-  else await expect(providerGroup.getByRole('radio', {checked: true})).toBeVisible();
+  else throw new Error(`No enabled EVO provider for ${spec.id}`);
   await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
   const engine = dialog.getByLabel('Engine equipped');
   const engineValues = await engine.evaluate((select) => [...select.options].map((opt) => opt.value));
@@ -154,7 +209,6 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   await engine.selectOption(engineChoice);
   await expect(dialog).toContainText(/Owned \(equipped\)/);
 
-  // Live performance: EVO Tuned remains active with equipped ownership after gold-max.
   await expect(
     dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
   ).toBeChecked();
@@ -169,6 +223,7 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   await expect(page.getByRole('dialog')).toHaveCount(0, {timeout: 30_000});
   await expect(page.locator('.save-chip')).toHaveText('Saved', {timeout: 30_000});
   await capture(page, `${spec.id}-04-saved`);
+  return engineChoice;
 }
 
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
@@ -182,8 +237,10 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
   const db = await createIsolatedSchema();
   let api;
   let vite;
+  const equippedEngines = {};
   try {
-    await unshadowPublicCatalog(db.pool);
+    await publishActivatedFixtureCatalog(db.pool);
+
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     api = await startApi(db.schema, {GL_ALLOWED_ORIGINS: url});
@@ -222,16 +279,16 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
     for (const spec of [SHELBY, SENNA]) {
       await test.step(`${spec.name}: actual EVO + durable Save changes`, async () => {
         const dialog = await openCarEditor(page, spec.id);
-        await configureActualEvoAndDurableSave(page, dialog, spec);
+        equippedEngines[spec.id] = await configureActualEvoAndDurableSave(page, dialog, spec);
         await page.evaluate(async ({apiBase, carId, engineUpgrade}) => {
           const remote = await (await fetch(`${apiBase}/workspace`, {credentials: 'include'})).json();
           const saved = remote.state.cars.find((row) => row.raw.carId === carId);
           if (!saved?.evo_configuration) throw new Error(`no evo_configuration for ${carId}`);
           const blob = JSON.stringify(saved.evo_configuration);
-          if (!new RegExp(engineUpgrade, 'i').test(blob)) {
+          if (!blob.includes(engineUpgrade)) {
             throw new Error(`engine ${engineUpgrade} missing in ${blob.slice(0, 400)}`);
           }
-        }, {apiBase: api.base, carId: spec.id, engineUpgrade: spec.engineUpgrade});
+        }, {apiBase: api.base, carId: spec.id, engineUpgrade: equippedEngines[spec.id]});
       });
     }
 
@@ -245,7 +302,7 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
         await expect(
           again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
         ).toBeChecked();
-        await expect(again.getByLabel('Engine equipped')).toHaveValue(new RegExp(spec.engineUpgrade, 'i'));
+        await expect(again.getByLabel('Engine equipped')).toHaveValue(equippedEngines[spec.id]);
         await expect(
           again.getByRole('radiogroup', {name: 'Workspace catalog preference'})
             .getByText('Prefer ASEC catalog', {exact: true}),
@@ -271,7 +328,6 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
       const card = page.locator(`article.vehicle-card[data-car-id="${SHELBY.id}"]`);
       await expect(card.locator('[data-stat="rank"] b')).toHaveText('3,100');
       await expect(card.locator('[data-stat="rank"]')).toContainText(/Manual/i);
-      // EVO mode must still be retained under Manual performance source.
       const again = await openCarEditor(page, SHELBY.id);
       await expect(
         again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
@@ -282,6 +338,5 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
     await vite?.close().catch(() => {});
     await api?.close?.().catch(() => {});
     await db?.drop?.().catch(() => {});
-    await db?.stop?.().catch(() => {});
   }
 });
