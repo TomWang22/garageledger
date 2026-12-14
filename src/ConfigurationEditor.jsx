@@ -112,6 +112,7 @@ import {
   confirmActualEvoTuned,
   confirmActualMatchEquipment,
   evoDraftChanged,
+  evoEditorGoldMaxSurface,
   evoEditorReadiness,
   evoIncomplete,
   equipEvoComponent,
@@ -125,8 +126,14 @@ import {
   unequippedOwnedInventory,
 } from './evo-editor.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
-import {equippedForEvaluator} from './evo-configuration.js';
-import {maxPartsFromReference} from './gold-max-config.js';
+import {
+  clearExplicitStandardGoldMax,
+  equippedForEvaluator,
+  explicitStandardGoldMaxApplies,
+  hasExplicitStandardGoldMax,
+} from './evo-configuration.js';
+// clearExplicitStandardGoldMax is applied only when the operator edits parts,
+// never on editor open (cancel must remain a workspace no-op).
 import {previewGoldMaxPartChanges, resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
 import {
   normalizeObservedPerformance,
@@ -498,10 +505,16 @@ export function ConfigurationEditor({
   const starsAtMax = Number.isInteger(stars)
     && Number.isInteger(maxStars)
     && stars === maxStars;
-  const evoConfirmed = activeEvoMode
-    && goldMax.ok === true
-    && evoDraft?.unlock === 'unlocked'
-    && starsAtMax;
+  const explicitGoldMaxRecorded = hasExplicitStandardGoldMax(evoDraft);
+  const explicitGoldMax = explicitStandardGoldMaxApplies(evoDraft, draftParts, reference);
+  const goldMaxSurface = evoEditorGoldMaxSurface({
+    draft: evoDraft,
+    pendingActualConfirm: pendingActualEvo,
+    goldMaxOk: goldMax.ok === true,
+    explicitGoldMax,
+    starsAtMax,
+  });
+  const directEvoTuning = goldMaxSurface.directTuning;
   const selectedProvider = evoDraft?.reference_selection?.provider ?? null;
   const selectedBundle = selectedProvider
     ? (evoVehicleRow?.bundles?.[selectedProvider] ?? null)
@@ -512,7 +525,7 @@ export function ConfigurationEditor({
       referenceBundle: selectedBundle,
       referenceSelection: evoDraft.reference_selection,
       standardParts: draftParts,
-      expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
+      expectedGoldMaxParts: goldMax.expected,
       equipped: equippedForEvaluator(evoDraft),
       options: {
         a9OnlyPolicyAllowed: !isA9OnlySelectionGated(carId, evoDraft),
@@ -530,7 +543,7 @@ export function ConfigurationEditor({
         estimateEnabled: estimateOn,
         allowEvoProduction: true,
         evoReferenceBundle: selectedBundle,
-        expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
+        expectedGoldMaxParts: goldMax.expected,
       },
     );
   }, [showEvoUi, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
@@ -590,8 +603,8 @@ export function ConfigurationEditor({
   ]);
 
   const evoInventoryRows = useMemo(
-    () => (showEvoUi && evoConfirmed ? unequippedOwnedInventory(evoDraft, selectedBundle) : []),
-    [showEvoUi, evoConfirmed, evoDraft, selectedBundle],
+    () => (showEvoUi && directEvoTuning ? unequippedOwnedInventory(evoDraft, selectedBundle) : []),
+    [showEvoUi, directEvoTuning, evoDraft, selectedBundle],
   );
 
   const actualEvoStarConflict = useMemo(() => {
@@ -705,6 +718,16 @@ export function ConfigurationEditor({
 
   function updateDraft(next) {
     setDraft(next);
+    // Parts edits that contradict an explicit package confirmation clear it in
+    // the same draft mutation. Opening the editor must not run effects.
+    if (explicitGoldMaxRecorded) {
+      const nextParts = draftPartsFromValues(next);
+      if (!explicitStandardGoldMaxApplies(evoDraft, nextParts, reference)) {
+        setEvoDraft((current) => (
+          hasExplicitStandardGoldMax(current) ? clearExplicitStandardGoldMax(current) : current
+        ));
+      }
+    }
     edited();
   }
 
@@ -985,11 +1008,12 @@ export function ConfigurationEditor({
               updateEvo(setEvoActiveMode(evoDraft, 'standard'));
               return;
             }
-            // Re-enter EVO only when gold-max + unlock + max stars already recorded.
+            // Re-enter without another gold-max prompt when unlock and package identity
+            // (or matching detailed counts) are already recorded.
             if (
-              goldMax.ok === true
-              && evoDraft?.unlock === 'unlocked'
+              evoDraft?.unlock === 'unlocked'
               && starsAtMax
+              && (goldMax.ok === true || explicitGoldMax)
             ) {
               setPendingActualEvo(false);
               updateEvo(setEvoActiveMode(evoDraft, 'evo'));
@@ -1003,11 +1027,12 @@ export function ConfigurationEditor({
           goldMaxOk={goldMax.ok === true}
           incomplete={activeEvoMode && evoIncomplete(evoDraft)}
           gatedA9Only={!!gatedA9}
+          skipGoldMaxPrompt={directEvoTuning}
         />
       ) : null}
       {showEvoUi ? (
         <EvoActualTunedConfirmSection
-          visible={pendingActualEvo}
+          visible={goldMaxSurface.showGoldMaxConfirm}
           previewChanges={previewGoldMaxPartChanges(draftParts, goldMax.expected)}
           applyBlockedReason={!goldMax.expected ? 'Catalog gold-max package unavailable for this vehicle.' : null}
           starConflict={actualEvoStarConflict}
@@ -1015,7 +1040,7 @@ export function ConfigurationEditor({
           onCancel={() => setPendingActualEvo(false)}
         />
       ) : null}
-      {!evoConfirmed ? (
+      {!directEvoTuning ? (
         <OwnedStarsSection
           stars={stars}
           savedStars={savedStars}
@@ -1027,7 +1052,7 @@ export function ConfigurationEditor({
           onFit={fitToStars}
         />
       ) : null}
-      {!evoConfirmed ? (
+      {!directEvoTuning ? (
         <InstalledPackageSection
           ownedStars={stars}
           packageChoice={packageChoice}
@@ -1038,10 +1063,10 @@ export function ConfigurationEditor({
           onCancelFill={cancelPackageFill}
         />
       ) : null}
-      {!evoConfirmed ? (
+      {!directEvoTuning ? (
         <UpgradeStatusSection options={statusOptions} onApply={applyStatus} />
       ) : null}
-      {showEvoUi && !pendingActualEvo && activeEvoMode && !evoConfirmed ? (
+      {showEvoUi && goldMaxSurface.showGoldMaxReconciliation ? (
         <EvoGoldMaxReconciliationSection
           visible
           reference={reference}
@@ -1057,18 +1082,19 @@ export function ConfigurationEditor({
       ) : null}
       {showEvoUi ? (
         <EvoGoldMaxCompleteSummary
-          visible={evoConfirmed}
+          visible={directEvoTuning && (goldMax.ok === true || explicitGoldMax)}
+          countsRecorded={goldMax.ok === true}
           ownedStars={stars}
           maxStars={maxStars}
           unlock={evoDraft?.unlock}
         />
       ) : null}
-      {nonEpicErrors.length && !evoConfirmed ? (
+      {nonEpicErrors.length && !directEvoTuning ? (
         <p role="alert" className="config-error">
           Fix in Advanced configuration: {nonEpicErrors.map((error) => error.message).join('; ')}
         </p>
       ) : null}
-      {!evoConfirmed && performanceMode === 'calculated' && !activeEvoMode ? (
+      {!directEvoTuning && performanceMode === 'calculated' && !activeEvoMode ? (
         <>
           <BuildSummarySection
             summary={calculatorSummary}
@@ -1086,7 +1112,7 @@ export function ConfigurationEditor({
           />
         </>
       ) : null}
-      {!evoConfirmed && !(performanceMode === 'calculated' && !activeEvoMode) ? (
+      {!directEvoTuning && !(performanceMode === 'calculated' && !activeEvoMode) ? (
         <EipSection
           rows={eipRows}
           overall={overall}
@@ -1097,7 +1123,7 @@ export function ConfigurationEditor({
       ) : null}
       {showEvoUi && activeEvoMode ? (
         <>
-          {!evoConfirmed ? (
+          {!directEvoTuning ? (
             <EvoReadinessSection
               readiness={evoReadiness}
               onJump={(id) => {
@@ -1141,12 +1167,12 @@ export function ConfigurationEditor({
             bundle={selectedBundle}
             equipped={evoDraft?.equipped}
             ownership={evoDraft?.ownership}
-            actualConfiguration={evoConfirmed}
+            actualConfiguration={directEvoTuning}
             disabled={!selectedBundle || !!gatedA9}
             onEquip={(category, componentId) => {
               // Ownership auto-mark only for explicitly confirmed actual EVO configuration.
               updateEvo(
-                evoConfirmed
+                directEvoTuning
                   ? equipEvoComponentActual(evoDraft, category, componentId, {bundle: selectedBundle})
                   : equipEvoComponent(evoDraft, category, componentId),
               );
@@ -1212,7 +1238,7 @@ export function ConfigurationEditor({
               window.setTimeout(() => {
                 if (gen !== assistSearchGen.current) return;
                 try {
-                  const expected = goldMax.expected ?? maxPartsFromReference(reference);
+                  const expected = goldMax.expected;
                   const results = reverseMatchEvoEquipmentByProvider({
                     bundles: evoVehicleRow?.bundles ?? {},
                     target: assistObserved,

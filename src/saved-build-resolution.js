@@ -27,7 +27,7 @@ import {
 } from './evo-configuration.js';
 import {evaluateProductionEvo} from './evo-evaluate.js';
 import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
-import {maxPartsFromReference} from './gold-max-config.js';
+import {goldMaxExpectedPackage, maxPartsFromReference} from './gold-max-config.js';
 
 const METRIC_KEYS = Object.freeze(['top_speed_mph', 'acceleration', 'handling', 'nitro']);
 
@@ -123,6 +123,9 @@ export function resolveSavedBuild(car, catalog = {}, {
   const evoConfig = car?.evo_configuration ?? null;
   const evoActive = evoConfig?.active_mode === 'evo';
   const allowEvo = allowEvoProduction === true && evoResolveSavedBuildEnabled();
+  const resolvedGoldMaxParts = expectedGoldMaxParts
+    ?? goldMaxExpectedPackage(reference)?.parts
+    ?? maxPartsFromReference(reference);
   const cacheKey = [
     configurationFingerprint(car),
     catalogFingerprint(reference),
@@ -130,6 +133,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     allowEvo ? 'evo1' : 'evo0',
     evoReferenceBundle?.acquisition?.acquired_at ?? evoReferenceBundle?.provider ?? 'nobundle',
     evoReferenceBundle?.acquisition?.release_id ?? evoReferenceReason ?? '',
+    stableJson(resolvedGoldMaxParts),
   ].join('|');
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -173,7 +177,7 @@ export function resolveSavedBuild(car, catalog = {}, {
       evoConfig,
       evoReferenceBundle,
       evoReferenceReason,
-      expectedGoldMaxParts: expectedGoldMaxParts ?? maxPartsFromReference(reference),
+      expectedGoldMaxParts: resolvedGoldMaxParts,
       enabled,
       reference,
     });

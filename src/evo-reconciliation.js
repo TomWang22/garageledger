@@ -27,7 +27,7 @@ import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
 import {
   confirmGoldMaxConfigurations,
   goldMaxConfigurationEligibility,
-  maxPartsFromReference,
+  goldMaxExpectedPackage,
 } from './gold-max-config.js';
 import {initialEvoDraft} from './evo-editor.js';
 
@@ -162,7 +162,7 @@ function ownershipCounts(config) {
 
 function goldMaxState(car, catalog) {
   const reference = catalog?.[car?.raw?.carId];
-  const expected = maxPartsFromReference(reference);
+  const expected = goldMaxExpectedPackage(reference)?.parts ?? null;
   const check = isCompatibleGoldMaxStandard(car?.parts, expected);
   const eligibility = goldMaxConfigurationEligibility(car, catalog, {evoReconciliation: true});
   return {
