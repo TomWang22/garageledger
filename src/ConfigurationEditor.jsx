@@ -39,6 +39,7 @@ import {
   estimatePreferenceEnabled,
   writeEstimatePreference,
 } from './custom-build-estimate-pref.js';
+import {writeCompatibleEndpointProvider} from './published-endpoint-metrics.js';
 import {
   confirmCustomBuildWithPerformance,
   describeImportedEvoContext,
@@ -289,6 +290,11 @@ export function ConfigurationEditor({
   /** UI-only: Custom pressed without mutating draft.profile (validateDraft needs an integer). */
   const [packageCustomOverride, setPackageCustomOverride] = useState(false);
   const [recordObs, setRecordObs] = useState(false);
+  const savedEndpointProvider = car.raw?.compatible_endpoint_provider === 'asec'
+    || car.raw?.compatible_endpoint_provider === 'a9garage'
+    ? car.raw.compatible_endpoint_provider
+    : null;
+  const [endpointProvider, setEndpointProvider] = useState(savedEndpointProvider);
   /** @type {[{text: string, tone: 'error'|'success'|'info'}|null, Function]} */
   const [footerMessage, setFooterMessage] = useState(null);
   function setMessage(text, tone = 'error') {
@@ -326,7 +332,11 @@ export function ConfigurationEditor({
   const conflicts = useMemo(() => retargetOwnedStars({parts: draftParts, profile: draft.profile}, stars, reference).conflicts, [draftParts, draft.profile, stars, reference]);
   const profileConflict = Number.isInteger(stars) && Number.isInteger(draft.profile) && draft.profile > stars ? draft.profile : null;
   const conflictFields = new Set(conflicts.map((conflict) => `${conflict.attribute}.${conflict.kind}`));
-  const statusCar = useMemo(() => ({...draftCar, parts: draftParts}), [draftCar, draftParts]);
+  const statusCar = useMemo(() => ({
+    ...draftCar,
+    parts: draftParts,
+    raw: {...draftCar.raw, compatible_endpoint_provider: endpointProvider},
+  }), [draftCar, draftParts, endpointProvider]);
   const statusOptions = upgradeStatusOptions(statusCar, reference, {parts: draftParts});
   const draftInstalledBuild = useMemo(
     () => resolveInstalledBuild(statusCar, reference),
@@ -421,8 +431,9 @@ export function ConfigurationEditor({
       installed: installedFromParts(validation.parts),
       evo: standardEvoModifier,
       oc: car.raw?.oc === true,
+      selectedProvider: endpointProvider,
     });
-  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc, draftInstalledBuild]);
+  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc, draftInstalledBuild, endpointProvider]);
   const remainingCost = useMemo(
     () => (validation.ok ? draftRemainingCost(validation.parts, reference, stars) : null),
     [validation.ok, validation.parts, reference, stars],
@@ -828,7 +839,8 @@ export function ConfigurationEditor({
       return;
     }
     const manualDirty = performanceMode === 'manual' && manualEdited;
-    const localDirty = changes.changed || obsEdited || manualDirty || sourceSelectionChanged || evoChanged;
+    const localDirty = changes.changed || obsEdited || manualDirty || sourceSelectionChanged || evoChanged
+      || endpointProvider !== savedEndpointProvider;
     // After a failed durable write, working copy already matches the draft — still allow retry.
     if (!localDirty && !(intent === 'durable' && durableNeedsAck)) {
       setMessage('Nothing changed — no configuration was saved.');
@@ -876,10 +888,13 @@ export function ConfigurationEditor({
           writeManualPerformanceIfUnchanged: manualEdited || changes.changed || attest,
         });
         // Source-only preference saves must not invent a fresh Collection candidate.
-        const result = writeCandidateAfterSave(written, carId, {
+        let result = writeCandidateAfterSave(written, carId, {
           catalog,
           writeCandidate: writeCandidate && (changes.changed || attest),
         });
+        if (endpointProvider !== savedEndpointProvider) {
+          result = {...result, state: writeCompatibleEndpointProvider(result.state, carId, endpointProvider)};
+        }
         const committed = onCommit(result.state);
         if (!committed) {
           setMessage('Working garage apply failed — browser cache refused the write.');
@@ -1085,6 +1100,7 @@ export function ConfigurationEditor({
             summary={calculatorSummary}
             estimateOn={estimateOn}
             onEstimateToggle={setEstimatePreference}
+            onEndpointProvider={setEndpointProvider}
           />
           <AttributeCalculatorSection
             rows={calculatorRows}

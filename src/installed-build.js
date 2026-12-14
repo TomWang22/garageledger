@@ -6,10 +6,10 @@
  * Never infer parts from historical rank; never silently migrate upgStar.
  */
 import {COMPLETENESS, packageMatchesEndpoint, partsCompleteness} from './configuration-evidence.js';
+import {readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
 import {compatiblePackageParts} from './schedule-parts.js';
 import {isStockPartsConfirmedZero} from './stock-config.js';
 
-const STAT_KEYS = ['rank', 'top_speed_mph', 'acceleration', 'handling', 'nitro'];
 const PART_METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 const REGULAR_KINDS = ['stage', 'common', 'rare'];
 
@@ -146,15 +146,6 @@ export function resolveInstalledBuild(car, reference) {
   };
 }
 
-function conflictPaths(reference) {
-  const rows = reference?.raw?.conflicts;
-  return Array.isArray(rows) ? rows.map((row) => row?.path).filter(Boolean) : [];
-}
-
-function stockMetricDisputed(paths, key) {
-  return paths.some((path) => path === `stock_stats.${key}` || path.startsWith(`stock_stats.${key}.`));
-}
-
 /**
  * Metric-scoped compatible stock reader.
  * Keeps calculation_blocked / merged_strict conflict metadata on the reference.
@@ -173,35 +164,40 @@ export function readCompatibleStockStats(reference, context = {}) {
     return {ok: false, reason: 'package_not_stock', stats: null, withheld: {}, provenance: {}};
   }
 
-  const stock = reference?.stock_stats || reference?.raw?.stock_stats || null;
-  if (!stock || typeof stock !== 'object') {
-    return {ok: false, reason: 'missing_stock_stats', stats: null, withheld: {}, provenance: {}};
+  const read = readPublishedEndpointMetrics(reference, {
+    endpoint: 'stock',
+    selectedProvider: context.selectedProvider ?? null,
+  });
+  const withheld = Object.fromEntries(Object.entries(read.withheld).map(([key, reason]) => [
+    key,
+    reason === 'conflict' ? 'stock_stats_conflict' : 'stock_stats_unavailable',
+  ]));
+  if (read.reason === 'missing_endpoint') {
+    return {
+      ok: false,
+      reason: 'missing_stock_stats',
+      stats: null,
+      withheld: {},
+      provenance: {},
+      providerSelection: null,
+    };
   }
-
-  const paths = conflictPaths(reference);
-  const stats = {};
-  const withheld = {};
-  const provenance = {};
-  let published = 0;
-  for (const key of STAT_KEYS) {
-    if (stockMetricDisputed(paths, key)) {
-      stats[key] = null;
-      withheld[key] = 'stock_stats_conflict';
-      continue;
-    }
-    const value = stock[key];
-    if (typeof value !== 'number') {
-      stats[key] = null;
-      withheld[key] = 'stock_stats_unavailable';
-      continue;
-    }
-    stats[key] = value;
-    provenance[key] = 'stock_stats';
-    published += 1;
+  if (!read.ok) {
+    return {
+      ok: false,
+      reason: 'no_compatible_stock_metrics',
+      stats: read.stats,
+      withheld,
+      provenance: read.provenance,
+      providerSelection: read.providerSelection,
+    };
   }
-
-  if (published === 0) {
-    return {ok: false, reason: 'no_compatible_stock_metrics', stats, withheld, provenance};
-  }
-  return {ok: true, reason: null, stats, withheld, provenance};
+  return {
+    ok: true,
+    reason: null,
+    stats: read.stats,
+    withheld,
+    provenance: read.provenance,
+    providerSelection: read.providerSelection,
+  };
 }

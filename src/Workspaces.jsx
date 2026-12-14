@@ -174,6 +174,9 @@ export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 
     ['Acceptance-prepared (tooling)', `${acceptancePrepared}/${cov.cars}`],
     ['Operator-confirmed', `${cov.operator_configuration_confirmed}/${cov.cars}`],
     ['Cost conflicts withholding schedules', cov.upgrade_cost_conflicts],
+    ['Published endpoint ranks recovered', `${cov.published_endpoints?.recoveredRank ?? 0}/${cov.cars}`],
+    ['Published metrics withheld', cov.published_endpoints?.metricsWithheld ?? 0],
+    ['Provider selection required', cov.published_endpoints?.selectionRequired ?? 0],
     ['Stock → selected profile · projection', `${number(cov.stock_to_selected_profile.sum)} (${cov.stock_to_selected_profile.known}/${cov.cars})`],
     ['Remaining credits · configuration-confirmed', `${number(cov.configuration_confirmed_remaining_credits.sum)} (${cov.configuration_confirmed_remaining_credits.known} cars)`],
   ];
