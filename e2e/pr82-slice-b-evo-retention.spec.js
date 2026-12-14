@@ -327,7 +327,8 @@ test('disposable: Shelby + Senna durable EVO Save changes retention', async ({pa
       await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
       const card = page.locator(`article.vehicle-card[data-car-id="${SHELBY.id}"]`);
       await expect(card.locator('[data-stat="rank"] b')).toHaveText('3,100');
-      await expect(card.locator('[data-stat="rank"]')).toContainText(/Manual/i);
+      // Slice D may place Manual on the rank foot or as shared card provenance.
+      await expect(card).toContainText(/Manual/i);
       const again = await openCarEditor(page, SHELBY.id);
       await expect(
         again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
