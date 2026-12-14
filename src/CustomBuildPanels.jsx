@@ -93,30 +93,23 @@ export function OwnedStarsSection({stars, savedStars, maxStars, locked, conflict
 }
 
 /**
- * Primary installed-package selector: Stock · 1★…owned · Custom.
+ * Single installed-package control (merges the former Upgrade status row):
+ * Stock · 1★…owned packages · Maxed without EIPs · Maxed with custom EIPs · Custom.
  * Explicit pick may fill compatible component counts; never infers from rank.
  */
 export function InstalledPackageSection({
-  ownedStars,
+  options,
   packageChoice,
   packageLabel,
   onSelect,
   fillPending = null,
   onConfirmFill = null,
   onCancelFill = null,
+  onOpenAdvanced = null,
 }) {
-  const maxOwned = Number.isInteger(ownedStars) ? ownedStars : 0;
-  const options = [{value: 0, label: 'Stock'}];
-  for (let n = 1; n <= maxOwned; n++) options.push({value: n, label: `${n}★ package`});
-  options.push({value: 'custom', label: 'Custom'});
   return (
     <section className="cb-installed-package" aria-label="Installed upgrade package">
       <h3>Installed upgrade package</h3>
-      <p className="muted">
-        Separates the installed package from owned stars and from individual parts.
-        Historical imported upgStar stays provenance until you save an explicit choice.
-        {packageLabel ? ` Current: ${packageLabel}.` : ''}
-      </p>
       <div className="cb-status-chips" role="group" aria-label="Installed package options">
         {options.map((option) => (
           <button
@@ -124,12 +117,31 @@ export function InstalledPackageSection({
             type="button"
             aria-pressed={packageChoice === option.value}
             className={packageChoice === option.value ? 'active' : undefined}
+            disabled={!option.ok}
+            title={option.ok ? option.title : option.reason}
             onClick={() => onSelect(option.value)}
           >
             {option.label}
           </button>
         ))}
       </div>
+      <p className="muted cb-package-current" role="status">
+        {packageChoice == null ? 'Choose what is installed to continue.' : `Current: ${packageLabel}.`}
+        {' '}Draft only until you save.
+      </p>
+      {packageChoice === 'custom' && typeof onOpenAdvanced === 'function' ? (
+        <p className="cb-package-custom">
+          <button type="button" onClick={onOpenAdvanced}>Edit individual components</button>
+          <span className="muted"> Stage, common, rare and epic counts live under Advanced configuration.</span>
+        </p>
+      ) : null}
+      <details className="cb-about">
+        <summary>About installed packages</summary>
+        <p className="muted">
+          The installed package is separate from owned stars and from individual parts. Historical imported
+          upgStar stays provenance until you save an explicit choice. Unavailable options show their reason on hover.
+        </p>
+      </details>
       {fillPending != null && typeof onConfirmFill === 'function' ? (
         <div className="cb-package-fill" role="group" aria-label="Confirm package fill">
           <p role="status">
@@ -146,27 +158,15 @@ export function InstalledPackageSection({
   );
 }
 
-export function UpgradeStatusSection({options, onApply}) {
-  const available = options.some((option) => option.ok);
+/** Steps a new/unset configuration has not reached yet, in mandatory order. */
+export function EditorNextSteps({steps, reason}) {
+  if (!steps.length) return null;
   return (
-    <section className="cb-status" aria-label="Upgrade status">
-      <h3>Upgrade status</h3>
-      <div className="cb-status-chips" role="group" aria-label="Upgrade status options">
-        {options.map((option) => (
-          <button
-            key={option.kind}
-            type="button"
-            disabled={!option.ok}
-            title={option.ok ? 'Fills the draft only — nothing is saved until Save configuration' : option.reason}
-            onClick={() => onApply(option.kind)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      {available ? null : (
-        <p className="muted cb-preset-note">Unavailable: {[...new Set(options.map((option) => option.reason))].join('; ')}.</p>
-      )}
+    <section className="cb-next-steps" aria-label="Next steps">
+      <p className="muted" role="status">{reason}</p>
+      <ol className="cb-next-steps-list">
+        {steps.map(({step, label}) => <li key={step} data-step={step}>{label}</li>)}
+      </ol>
     </section>
   );
 }
@@ -280,14 +280,14 @@ function buildCell(build, key) {
 export function EndpointProviderChoices({selection, onSelect}) {
   if (!selection?.choices?.length) return null;
   return (
-    <fieldset className="cb-provider-selection">
-      <legend>Compatible provider</legend>
-      <p className="muted">
-        {selection.required
-          ? 'These providers disagree on the listed metrics. Pick one for this car, or keep those metrics withheld. Agreeing published metrics stay as they are.'
-          : 'Conflicted metrics follow the provider chosen for this car. Agreeing published metrics stay as they are.'}
-      </p>
-      <div role="radiogroup" aria-label="Compatible endpoint provider">
+    <fieldset
+      className="cb-provider-selection cb-provider-compact"
+      title={selection.required
+        ? 'These providers disagree on the listed metrics. Pick one for this car, or keep those metrics withheld. Agreeing published metrics stay as they are.'
+        : 'Conflicted metrics follow the provider chosen for this car. Agreeing published metrics stay as they are.'}
+    >
+      <legend>Provider for {selection.metrics.join(', ')}</legend>
+      <div role="radiogroup" aria-label="Compatible endpoint provider" className="cb-provider-options">
         <label>
           <input
             type="radio"
@@ -295,7 +295,7 @@ export function EndpointProviderChoices({selection, onSelect}) {
             checked={!selection.selectedProvider}
             onChange={() => onSelect?.(null)}
           />{' '}
-          Withhold conflicted metrics
+          Withhold
         </label>
         {selection.choices.map((choice) => (
           <label key={choice.provider}>
@@ -372,16 +372,14 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle, onEn
         {estimateOn
           ? '≈ values are planning estimates between published endpoints — not exact per-EIP effects.'
           : 'Showing published endpoints only. Turn on planning estimates for partial EIP builds.'}
-        {' '}A9Garage reference preview.
       </p>
       <EndpointProviderChoices selection={summary.providerSelection} onSelect={onEndpointProvider} />
-      {summary.disclosure ? (
-        <details className="cb-calc-details">
-          <summary>Calculation details</summary>
-          <p>{summary.disclosure}</p>
-          {summary.model ? <p className="muted">Model: {summary.model}</p> : null}
-        </details>
-      ) : null}
+      <details className="cb-calc-details">
+        <summary>Calculation details</summary>
+        {summary.disclosure ? <p>{summary.disclosure}</p> : null}
+        {summary.model ? <p className="muted">Model: {summary.model}</p> : null}
+        <p className="muted">A9Garage reference preview.</p>
+      </details>
     </section>
   );
 }
@@ -503,7 +501,10 @@ export function PerformanceSourceSection({
   const chosen = mode === 'calculated' || mode === 'imported' || mode === 'manual';
   return (
     <section className="cb-perf-source" aria-label="Performance source">
-      <h3>{needsChooser && !chosen ? 'How should performance be shown?' : 'Performance source'}</h3>
+      {/* Initial focus on open: a heading, never an input or a source chip. */}
+      <h3 tabIndex={-1} data-editor-initial-focus="">
+        {needsChooser && !chosen ? 'How should performance be shown?' : 'Performance source'}
+      </h3>
       <div className="cb-status-chips" role="radiogroup" aria-label="Performance source mode">
         {PERFORMANCE_MODES.map((value) => (
           <button
@@ -525,11 +526,15 @@ export function PerformanceSourceSection({
           ))}
         </ul>
       ) : (
-        <p className="muted cb-perf-source-note">
-          Catalog policy stays separate. Imported is a historical snapshot; Manual is numbers you type.
-          Save stores this choice for this vehicle; Cancel leaves the saved choice unchanged.
-          Optional in-game verification stays under Advanced. Collection Auto still works when no choice is saved.
-        </p>
+        <details className="cb-about cb-perf-source-note">
+          <summary>About performance sources</summary>
+          <p className="muted">
+            Catalog policy stays separate. Imported is a historical snapshot; Manual is numbers you type.
+            Save stores this choice for this vehicle; Cancel leaves the saved choice unchanged.
+            Changing the source never changes the installed configuration.
+            Optional in-game verification stays under Advanced. Collection Auto still works when no choice is saved.
+          </p>
+        </details>
       )}
       {mode === 'imported' ? <p className="muted" role="status">{importedSummary}</p> : null}
       {mode === 'manual' ? manualEditor : null}
