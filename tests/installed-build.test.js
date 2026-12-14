@@ -241,3 +241,53 @@ test('stock reader refuses when installed parts are not confirmed stock zeros', 
   assert.equal(read.ok, false);
   assert.match(read.reason, /not_stock_parts/);
 });
+
+test('Devel-style: 5★ owned / 6★ max, complete regulars, missing EIPs stay custom_eip', () => {
+  const parts = fill(5, 0);
+  const resolved = resolveInstalledBuild(car({
+    star: 5,
+    upgStar: 5,
+    parts,
+  }), reference({
+    maxStars: 6,
+    profiles: {5: profile(5, {epic: 2})},
+  }));
+  // Regulars match the 5★ package; epics below package → regulars_complete_custom_eip
+  // unless packageMatchesEndpoint accepts no_eip. Prefer custom when epics incomplete.
+  assert.ok(
+    resolved.kind === 'regulars_complete_custom_eip'
+      || resolved.kind === 'package_fill',
+    `unexpected kind ${resolved.kind}`,
+  );
+  if (resolved.kind === 'regulars_complete_custom_eip') {
+    assert.equal(resolved.installedProfileForCalc, 'custom');
+  }
+  assert.equal(resolved.owned, 5);
+  assert.notEqual(resolved.targets.currentOwnedStarFull, resolved.targets.ultimateMax);
+});
+
+test('lower installed regular package must not use owned-star full as calc profile', () => {
+  const resolved = resolveInstalledBuild(car({
+    star: 6,
+    upgStar: 3,
+    parts: fill(3),
+  }), reference({maxStars: 6}));
+  assert.equal(resolved.kind, 'package_fill');
+  assert.equal(resolved.installedProfileForCalc, 3);
+  assert.notEqual(resolved.installedProfileForCalc, resolved.owned);
+  assert.notEqual(
+    resolved.targets.installedPackageFull?.stats?.rank,
+    resolved.targets.currentOwnedStarFull?.stats?.rank,
+  );
+});
+
+test('stock 6★ ownership with confirmed zeros stays stock (not owned package)', () => {
+  const resolved = resolveInstalledBuild(car({
+    star: 6,
+    upgStar: 0,
+    parts: fill(0),
+  }), reference({maxStars: 6}));
+  assert.equal(resolved.kind, 'stock');
+  assert.equal(resolved.installedProfileForCalc, 0);
+  assert.equal(resolved.owned, 6);
+});

@@ -92,6 +92,60 @@ export function OwnedStarsSection({stars, savedStars, maxStars, locked, conflict
   );
 }
 
+/**
+ * Primary installed-package selector: Stock · 1★…owned · Custom.
+ * Explicit pick may fill compatible component counts; never infers from rank.
+ */
+export function InstalledPackageSection({
+  ownedStars,
+  packageChoice,
+  packageLabel,
+  onSelect,
+  fillPending = null,
+  onConfirmFill = null,
+  onCancelFill = null,
+}) {
+  const maxOwned = Number.isInteger(ownedStars) ? ownedStars : 0;
+  const options = [{value: 0, label: 'Stock'}];
+  for (let n = 1; n <= maxOwned; n++) options.push({value: n, label: `${n}★ package`});
+  options.push({value: 'custom', label: 'Custom'});
+  return (
+    <section className="cb-installed-package" aria-label="Installed upgrade package">
+      <h3>Installed upgrade package</h3>
+      <p className="muted">
+        Separates the installed package from owned stars and from individual parts.
+        Historical imported upgStar stays provenance until you save an explicit choice.
+        {packageLabel ? ` Current: ${packageLabel}.` : ''}
+      </p>
+      <div className="cb-status-chips" role="group" aria-label="Installed package options">
+        {options.map((option) => (
+          <button
+            key={String(option.value)}
+            type="button"
+            aria-pressed={packageChoice === option.value}
+            className={packageChoice === option.value ? 'active' : undefined}
+            onClick={() => onSelect(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {fillPending != null && typeof onConfirmFill === 'function' ? (
+        <div className="cb-package-fill" role="group" aria-label="Confirm package fill">
+          <p role="status">
+            Fill draft part counts from the compatible {fillPending === 0 ? 'Stock' : `${fillPending}★`} package?
+            This updates the draft only — Save is still required. Original import history is not rewritten.
+          </p>
+          <div className="cb-save-buttons">
+            <button type="button" className="primary" onClick={onConfirmFill}>Fill compatible counts</button>
+            <button type="button" onClick={onCancelFill}>Keep current draft parts</button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function UpgradeStatusSection({options, onApply}) {
   const available = options.some((option) => option.ok);
   return (
