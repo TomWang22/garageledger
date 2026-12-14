@@ -454,3 +454,77 @@ test('complete blocked package publishes star-profile stats in the editor rows',
   assert.equal(rows.find((row) => row.attribute === 'top_speed').build.value, 182);
   assert.equal(rows.find((row) => row.attribute === 'nitro').build.value, 32);
 });
+
+test('published owned-star full package keeps relative remaining EIP rank at 0', () => {
+  // Mirrors PR #81 Devel all-EIP recovery: absolute rank from published endpoint
+  // without rk additive path must still expose remaining EIP rank 0.
+  const star_profiles = {
+    5: profile(5, {
+      rank: 5038,
+      top_speed_mph: 345.1,
+      acceleration: 80.45,
+      handling: 54.58,
+      nitro: 35.78,
+      star: 5,
+    }, 2),
+    6: profile(6, {
+      rank: 6000,
+      top_speed_mph: 360,
+      acceleration: 85,
+      handling: 60,
+      nitro: 40,
+      star: 6,
+    }, 4),
+  };
+  const rank_effects = Object.fromEntries(METRICS.map((metric) => [metric, {
+    common: 5, rare: 7, epic: 7,
+  }]));
+  const upgrade_costs = METRICS.flatMap((metric) => {
+    const rows = [];
+    for (let slot = 1; slot <= 5; slot += 1) {
+      rows.push({metric, kind: 'stage', slot, required_stars: slot, credits: 100});
+      rows.push({metric, kind: 'common', slot, required_stars: slot, credits: 100});
+      rows.push({metric, kind: 'rare', slot, required_stars: slot, credits: 100});
+    }
+    for (let slot = 1; slot <= 2; slot += 1) {
+      rows.push({metric, kind: 'epic', slot, required_stars: 5, credits: 100});
+    }
+    for (let slot = 3; slot <= 4; slot += 1) {
+      rows.push({metric, kind: 'epic', slot, required_stars: 6, credits: 100});
+    }
+    return rows;
+  });
+  const reference = {
+    car_id: 'devel-sixteen',
+    max_stars: 6,
+    stock_stats: {rank: 1000, top_speed_mph: 100, acceleration: 10, handling: 10, nitro: 10},
+    max_stats: {rank: 6000},
+    star_profiles,
+    rank_effects,
+    upgrade_costs,
+    upgrade_costs_complete: true,
+    raw: {
+      car_id: 'devel-sixteen',
+      max_stars: 6,
+      stock_stats: {rank: 1000, top_speed_mph: 100, acceleration: 10, handling: 10, nitro: 10},
+      max_stats: {rank: 6000},
+      star_profiles,
+      rank_effects,
+      upgrade_costs,
+      upgrade_costs_complete: true,
+      // No rk — published path only (same class as CI regression).
+      calculation_blocked: false,
+    },
+  };
+  const parts = packageParts(5, 2);
+  const out = calculateReferenceRank({
+    reference,
+    ownedStars: 5,
+    packageStars: 5,
+    installed: installedFromParts(parts),
+  });
+  assert.equal(out.status, 'calculated');
+  assert.equal(out.predicted_rank, 5038);
+  assert.equal(out.remaining_eip_rank, 0);
+  assert.equal(out.relative_eip_available, true);
+});
