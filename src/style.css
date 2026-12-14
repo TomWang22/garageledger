@@ -417,6 +417,7 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 }
 .vehicle-rank-detail>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vehicle-rank-detail>.vehicle-rank-provenance{flex:none}
+.vehicle-rank-detail .vehicle-delta{display:inline;margin-left:4px}
 .vehicle-evo-mode[data-evo-calculable="false"]{border-style:dashed}
 .vehicle-config.config-pending{border-style:dashed;border-color:var(--gl-gold);color:var(--gl-gold-soft)}
 .vehicle-config.config-confirmed{border-color:var(--gl-info);color:var(--gl-info)}

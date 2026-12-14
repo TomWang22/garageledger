@@ -20,7 +20,7 @@ function deltaClass(tone) {
 function StandardDetail({headline}) {
   const stars = headline.targetStars;
   if (headline.remainingText) return <span>{headline.remainingText}</span>;
-  if (headline.targetDisplay) return <span>Remaining withheld · installed parts unknown</span>;
+  if (headline.targetDisplay) return <span>Remaining withheld · parts unknown</span>;
   return <span>{Number.isInteger(stars) ? `Full ${stars}★ rank unavailable` : 'Owned-star rank unavailable'}</span>;
 }
 
@@ -32,17 +32,14 @@ function EvoDetail({headline}) {
         <span title="Original standard gold-max rank — a baseline, not the EVO maximum">
           Original gold-max {headline.goldMaxDisplay}
           {delta ? (
-            <>
-              {' '}
-              <small
-                className={`vehicle-delta ${deltaClass(delta.tone)}`}
-                role="img"
-                aria-label={`${deltaAriaLabel(delta)} versus original gold-max`}
-                data-delta-vs="gold-max"
-              >
-                {delta.text}
-              </small>
-            </>
+            <small
+              className={`vehicle-delta ${deltaClass(delta.tone)}`}
+              role="img"
+              aria-label={`${deltaAriaLabel(delta)} versus original gold-max`}
+              data-delta-vs="gold-max"
+            >
+              {delta.text}
+            </small>
           ) : null}
         </span>
       );

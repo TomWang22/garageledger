@@ -207,6 +207,7 @@ export function VehicleCard({
         progress={headline.progress}
         showRank={false}
         showCompletion={false}
+        compactProvenance={headline.progress.sharedProvenance !== headline.provenance}
       />
       <div className="vehicle-card-actions">
         <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}

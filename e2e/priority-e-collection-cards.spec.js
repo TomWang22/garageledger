@@ -139,6 +139,11 @@ const card = (page, id) => page.locator(`article.vehicle-card[data-car-id="${id}
 
 async function capture(locator, name) {
   await mkdir(SCREENSHOTS, {recursive: true});
+  // Keep the sticky app header from overlapping the top of the card.
+  await locator.evaluate((el) => {
+    el.scrollIntoView({block: 'start'});
+    window.scrollBy(0, -96);
+  });
   await locator.screenshot({path: join(SCREENSHOTS, `${name}.png`), animations: 'disabled'});
 }
 
@@ -220,7 +225,12 @@ test('disposable: Collection cards lead with rank and evidence-based completion 
     await expect(shelby.locator('.vehicle-rank-label')).toHaveText('Tuned rank');
     await expect(shelby.locator('.vehicle-evo-mode')).toHaveAttribute('data-evo-mode', 'evo');
     await expect(shelby.locator('.vehicle-rank-detail')).toContainText('Original gold-max');
+    await expect(shelby.locator('[data-stat="rank"] [data-delta-vs="gold-max"]')).toContainText('+500');
     await expect(shelby).not.toContainText(/max(imum)? EVO|EVO max/i);
+    const headlineHeights = await page.locator('.vehicle-rank-headline').evaluateAll(
+      (nodes) => nodes.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    expect(new Set(headlineHeights).size, `headline heights ${headlineHeights}`).toBe(1);
 
     const grid = page.locator('.cards.collection-grid');
     await capture(grid, '01-desktop-grid');
