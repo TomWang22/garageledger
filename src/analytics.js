@@ -1,5 +1,6 @@
 // Costs are reference prices, not historical spending. Unknown is never zero.
 import {goldMaxEpicBlockCode} from './gold-max-config.js';
+import {summarizePublishedEndpoints} from './published-endpoint-metrics.js';
 
 function costRows(ref) {
   const rows = ref?.raw?.upgrade_costs ?? ref?.upgrade_costs;
@@ -167,8 +168,11 @@ export function investmentCoverage(cars, catalog) {
     }
   }
 
+  const publishedEndpoints = summarizePublishedEndpoints(cars, catalog);
+
   return {
     cars: cars.length,
+    published_endpoints: publishedEndpoints,
     reference_schedule_complete: referenceComplete,
     exact_installed_remaining_complete: exactComplete,
     stock_configuration_confirmed: stockConfigConfirmed,

@@ -59,6 +59,7 @@ export function configurationFingerprint(car) {
     evo_active_mode: evoConfiguration?.active_mode ?? null,
     evo_equipped: evoConfiguration?.equipped ?? null,
     evo_reference: evoConfiguration?.reference_selection ?? null,
+    endpoint_provider: car?.raw?.compatible_endpoint_provider ?? null,
   });
 }
 
@@ -247,14 +248,16 @@ export function resolveSavedBuild(car, catalog = {}, {
 
   const installed = installedFromParts(car.parts);
   let rank = null;
+  let referenceRank = null;
   if (installed && Number.isInteger(ownedStars)) {
-    const referenceRank = calculateReferenceRank({
+    referenceRank = calculateReferenceRank({
       reference,
       ownedStars,
       packageStars: packageStarsForRank(installedBuild),
       installed,
       evo: modifiers.evo,
       oc: modifiers.oc,
+      selectedProvider: car?.raw?.compatible_endpoint_provider ?? null,
     });
     if (referenceRank?.status === 'calculated' && Number.isInteger(referenceRank.predicted_rank)) {
       rank = Object.freeze({
@@ -301,6 +304,8 @@ export function resolveSavedBuild(car, catalog = {}, {
       estimateEnabled: enabled,
     }),
     rankValidated: false,
+    providerSelection: referenceRank?.providerSelection ?? null,
+    endpointDisagreement: referenceRank?.endpointDisagreement ?? null,
   });
   cacheSet(cacheKey, result);
   return result;

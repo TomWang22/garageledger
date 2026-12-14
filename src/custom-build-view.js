@@ -11,6 +11,10 @@ import {PART_ATTRIBUTES, PART_KINDS, parsePartValue} from './configuration-edito
 import {attributeEpicRemainingCredits, customBuildRemaining} from './custom-build-costs.js';
 import {endpointGate, estimateCustomBuildStats} from './custom-build-estimate.js';
 import {readCompatibleStockStats} from './installed-build.js';
+import {
+  readGoldMaxReferenceMetrics,
+  readPublishedEndpointMetrics,
+} from './published-endpoint-metrics.js';
 
 export const OBSERVATION_FIELDS = [
   {key: 'rank', label: 'Rank', input: 'Observed rank'},
@@ -276,6 +280,18 @@ export function estimateReasonText(reason) {
   return ESTIMATE_REASONS[reason] ?? `Withheld: ${reason ?? 'not compatible'}.`;
 }
 
+function publishedInstalledPackageMetrics(reference, installedProfile, selectedProvider) {
+  const maxStars = reference?.max_stars ?? reference?.raw?.max_stars;
+  if (Number.isInteger(maxStars) && installedProfile === maxStars) {
+    return readGoldMaxReferenceMetrics(reference, {selectedProvider});
+  }
+  return readPublishedEndpointMetrics(reference, {
+    endpoint: 'star_profile',
+    stars: installedProfile,
+    selectedProvider,
+  });
+}
+
 /**
  * Per-attribute build presentation.
  *
@@ -310,12 +326,17 @@ export function buildPerformanceRows({
     || installedBuild?.kind === 'stock_declared'
     || installedProfile === 0;
   // Stock reader: publish agreeing stock_stats (metric-scoped under conflicts / calculation_blocked).
+  const selectedProvider = car?.raw?.compatible_endpoint_provider ?? null;
   const compatibleStock = stockDeclared
     ? readCompatibleStockStats(reference, {
       ownedStars,
       packageProfile: installedBuild?.packageProfile ?? 0,
       parts: car?.parts,
+      selectedProvider,
     })
+    : null;
+  const publishedPackage = installedBuild?.kind === 'package_fill' && Number.isInteger(installedProfile)
+    ? publishedInstalledPackageMetrics(reference, installedProfile, selectedProvider)
     : null;
   const stockStatsOk = compatibleStock?.ok === true ? compatibleStock.stats : null;
   // Configured-performance baseline may be a lower installed package than owned stars.
@@ -366,6 +387,18 @@ export function buildPerformanceRows({
           label: 'Withheld: stock metric conflict',
         };
       }
+    } else if (publishedPackage) {
+      const packageValue = finiteStat(publishedPackage.stats?.[key]);
+      if (packageValue != null) {
+        const atGold = Number.isInteger(maxStars) && installedProfile === maxStars;
+        build = {
+          state: 'endpoint',
+          value: packageValue,
+          label: atGold
+            ? 'Configured build (= published gold-max)'
+            : `Configured build (= published ${installedProfile}★ package)`,
+        };
+      }
     }
     const profileStar = installedProfile != null ? installedProfile : ownedStars;
     const profile = Number.isInteger(profileStar)
@@ -397,7 +430,8 @@ export function buildPerformanceRows({
       build = {state: 'validated', value: validated, label: 'Configured build (observed/validated)'};
       if (row.state !== 'na' && endpointValue != null) missingGain = endpointValue - validated;
     } else if (
-      !blocked
+      build.state === 'unknown'
+      && !blocked
       && !stockStatsOk
       && modifiers?.regularsComplete === true
       && row.state === 'applicable'
@@ -431,13 +465,13 @@ export function buildPerformanceRows({
     }
     // Zero-slot exact values still arrive through the estimate engine (`exact: true`) so
     // Collection/Compare keep reference_endpoint precedence when estimates are off.
-    if (!blocked && !stockStatsOk && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
+    if (!blocked && !stockStatsOk && !publishedPackage && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
       build = {
         state: 'endpoint',
         value: estimated.estimatedStat,
         label: 'Configured build (= published full-EIP)',
       };
-    } else if (!blocked && !stockStatsOk && build.state === 'unknown' && row.state !== 'na' && estimated && estimated.exact !== true) {
+    } else if (!blocked && !stockStatsOk && !publishedPackage && build.state === 'unknown' && row.state !== 'na' && estimated && estimated.exact !== true) {
       build = {
         state: 'estimate',
         value: estimated.estimatedStat,
@@ -561,6 +595,8 @@ export function buildCalculatorSummary({referenceRank, remaining, overall} = {})
     withheld: referenceRank?.status === 'withheld',
     withholdReasons: referenceRank?.status === 'withheld' ? referenceRank.reasons : [],
     rankValidated: false,
+    providerSelection: referenceRank?.providerSelection ?? null,
+    endpointDisagreement: referenceRank?.endpointDisagreement ?? null,
   });
 }
 

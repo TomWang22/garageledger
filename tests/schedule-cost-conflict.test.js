@@ -257,7 +257,7 @@ test('disagreeing epic credits stay unpriced while the missing EIP count remains
   assert.equal(eip.complete, false);
 });
 
-test('stock_stats calculation_blocked is preserved and still withholds package rank', () => {
+test('stock_stats calculation_blocked does not withhold an unconflicted package rank', () => {
   const [merged] = mergeReferences([
     provider('asec', costRows({stageCredits: 1000, epicCredits: 100_000})),
     provider('a9garage', costRows({stageCredits: 2500, epicCredits: 100_000})),
@@ -276,6 +276,8 @@ test('stock_stats calculation_blocked is preserved and still withholds package r
     installed: installedFromParts(filled.parts),
   });
   assert.equal(merged.raw.calculation_blocked, true);
-  assert.equal(rank.predicted_rank, null);
-  assert.ok(rank.reasons.includes('calculation_blocked'));
+  assert.equal(rank.status, 'calculated');
+  assert.equal(rank.predicted_rank, PACKAGE_RANK);
+  assert.notEqual(rank.predicted_rank, 1600);
+  assert.equal(rank.rank_validated, false);
 });

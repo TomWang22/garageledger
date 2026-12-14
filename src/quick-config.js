@@ -73,7 +73,9 @@ export function applyQuick(state, id, profile, missing, {catalog} = {}) {
   const reference = calcCatalog[id];
   const result = preview(c, reference, profile, missing);
   if (
-    result.stats && Object.values(result.stats).every((x) => x === null)
+    reference?.raw?.calculation_blocked === true
+    || reference?.calculation_blocked === true
+    || result.stats && Object.values(result.stats).every((x) => x === null)
     || c.raw.evo || c.raw.oc
     || !int(profile) || profile > c.raw.star
     || !reference

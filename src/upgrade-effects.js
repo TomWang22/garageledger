@@ -1,4 +1,5 @@
 import {readCompatibleStockStats} from './installed-build.js';
+import {readGoldMaxReferenceMetrics, readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
 
 export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
@@ -165,8 +166,33 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
   }
   if (!reference) return fail('Reference missing');
   const blocked = !!reference.raw?.calculation_blocked;
-  // Metric-scoped stock reader may still publish agreeing stock_stats under calculation_blocked.
-  if (blocked && profile !== 0) return fail('Conflicting catalog fields require review');
+  // Metric-scoped published endpoints may still publish agreeing numbers under calculation_blocked.
+  // Partial subtraction stays blocked — that path invents a value.
+  if (blocked && profile !== 0) {
+    const direct = !missing || (typeof missing === 'object' && !Array.isArray(missing)
+      && attributes.every((attribute) => (missing[attribute] ?? 0) === 0));
+    if (direct) {
+      const maxStars = reference.max_stars ?? reference.raw?.max_stars;
+      const read = Number.isInteger(maxStars) && profile === maxStars
+        ? readGoldMaxReferenceMetrics(reference)
+        : readPublishedEndpointMetrics(reference, {endpoint: 'star_profile', stars: profile});
+      if (read.ok) {
+        result.stats = read.stats;
+        result.provenance.push({
+          method: 'published_endpoint',
+          endpoint: Number.isInteger(maxStars) && profile === maxStars ? 'max_stats' : `star_profile_${profile}`,
+          withheld: read.withheld,
+          providerSelection: read.providerSelection,
+        });
+        result.fieldStatus = fieldStatus(result.stats);
+        if (read.providerSelection?.required) {
+          result.blockers.push('Provider disagreement on some published metrics');
+        }
+        return result;
+      }
+    }
+    return fail('Conflicting catalog fields require review');
+  }
   if (reference.raw?.game_version_compatible === false) return fail('Game version incompatible');
   if (reference.raw?.game_version_compatible !== true && (reference.raw?.game_version === 'unknown' || reference.game_version === 'unknown')) {
     result.blockers.push('Game version compatibility not confirmed');
