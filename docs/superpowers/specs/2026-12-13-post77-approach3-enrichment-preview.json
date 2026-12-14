@@ -1,0 +1,130 @@
+{
+  "generated_at": "2026-12-14T01:02:16.429Z",
+  "mode": "read_only_reference_enrichment_preview",
+  "mutations": "none",
+  "freezes": [
+    "tw5126",
+    "Manual Shelby",
+    "42/43",
+    "5191/8791/5556",
+    "5545/5544",
+    "no rank_validated promotion",
+    "no RC2"
+  ],
+  "cohort": {
+    "unlocked": 276,
+    "below_max": 50,
+    "below_max_has_pr": 45,
+    "below_max_has_rk": 0,
+    "below_max_same_star_full": 49,
+    "below_max_same_star_no_eip": 0
+  },
+  "before_slice2": {
+    "below_max_absolute_calculated": 0,
+    "below_max_relative_computable": 45,
+    "note": "Pre-Slice-2 engine nulled relative EIP when absolute withheld for missing_rk / baseline_unavailable."
+  },
+  "after_approach_1_2": {
+    "relative_eip_available_when_pr_and_epic_caps": 45,
+    "absolute_via_same_star_subtractive_candidates": 45,
+    "sample_zero_eip_configured": [
+      {
+        "id": "aspark-owl",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 4645,
+        "remaining_eip_rank": 106,
+        "configured_if_regulars_maxed": 4539
+      },
+      {
+        "id": "aston-martin-dbs-gt-zagato",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 3775,
+        "remaining_eip_rank": 161,
+        "configured_if_regulars_maxed": 3614
+      },
+      {
+        "id": "aston-martin-valkyrie",
+        "owned": 4,
+        "max": 6,
+        "same_star_full": 3984,
+        "remaining_eip_rank": 59,
+        "configured_if_regulars_maxed": 3925
+      },
+      {
+        "id": "automobili-pininfarina-battista",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 4280,
+        "remaining_eip_rank": 126,
+        "configured_if_regulars_maxed": 4154
+      },
+      {
+        "id": "ford-mustang-rtr-spec-5-fd",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 4478,
+        "remaining_eip_rank": 102,
+        "configured_if_regulars_maxed": 4376
+      },
+      {
+        "id": "lamborghini-revuelto",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 4035,
+        "remaining_eip_rank": 137,
+        "configured_if_regulars_maxed": 3898
+      },
+      {
+        "id": "lamborghini-sian-fkp-37",
+        "owned": 4,
+        "max": 6,
+        "same_star_full": 4241,
+        "remaining_eip_rank": 51,
+        "configured_if_regulars_maxed": 4190
+      },
+      {
+        "id": "lexus-electrified-sport-concept",
+        "owned": 5,
+        "max": 6,
+        "same_star_full": 4327,
+        "remaining_eip_rank": 116,
+        "configured_if_regulars_maxed": 4211
+      }
+    ],
+    "devel": {
+      "same_star_full": 5038,
+      "remaining_eip_rank_zero_installed": 106,
+      "configured": 4932,
+      "top_speed_mph_profile5": 345.10956016861525
+    }
+  },
+  "approach_3_rk_ingest_preview": {
+    "acquired_rank_backup_records": 344,
+    "records_with_rk": 344,
+    "records_with_pr": 344,
+    "below_max_currently_missing_rk": 50,
+    "potential_full_additive_path_if_rk_merged": "Up to all below-max cars with matching acquired rk + existing pr (identity map required before apply)",
+    "same_star_no_eip_still_missing": 50,
+    "note": "Preview only — no catalog merge, no personal refresh, no rank_validated promotion."
+  },
+  "compatibility_conflicts": {
+    "source_conflict_car_ids_hard_gated": [
+      "lamborghini-murcielago-lp-640-roadster",
+      "lamborghini-aventador-svj-roadster"
+    ],
+    "path_disagreement_policy": "When full rk/pr and same-star subtractive disagree, withhold absolute and retain Approach 1 relative; report conflict.",
+    "performance_stats": {
+      "same_star_no_eip_endpoints_below_max": 0,
+      "equal_share_estimate_still_blocked_below_max_without_no_eip": true,
+      "rank_cost_independent_of_missing_performance_stats": true
+    }
+  },
+  "coverage_improvement_summary": {
+    "evo_ui_incorrect_exposure_addressed_in_slice1": 259,
+    "below_max_relative_rank_ui": "45/50 → exposed via Approach 1",
+    "below_max_absolute_rank_candidates": "45/50 via Approach 2 when regulars maxed",
+    "approach_3_additional_absolute": "344 acquired rk tables available for future ingest preview; 0 applied"
+  }
+}
