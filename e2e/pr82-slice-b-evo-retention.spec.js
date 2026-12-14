@@ -137,8 +137,14 @@ async function configureActualEvoAndDurableSave(page, dialog, spec) {
   await expect(pref.getByText(/primary catalog/i)).toHaveCount(0);
   await expect(pref.getByText(/secondary catalog/i)).toHaveCount(0);
 
-  await dialog.getByRole('radiogroup', {name: 'EVO provider'})
-    .getByRole('radio', {name: /ASEC/}).click();
+  const providerGroup = dialog.getByRole('radiogroup', {name: 'EVO provider'});
+  const asecRadio = providerGroup.getByRole('radio', {name: /ASEC/});
+  // When only one provider is available (or already selected), the control can be disabled.
+  if (await asecRadio.isEnabled()) {
+    await asecRadio.click();
+  } else {
+    await expect(providerGroup.getByRole('radio', {checked: true})).toBeVisible();
+  }
   await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
   await dialog.getByLabel('Engine equipped').selectOption(spec.engineUpgrade);
   await expect(dialog).toContainText(/Owned \(equipped\)/);
