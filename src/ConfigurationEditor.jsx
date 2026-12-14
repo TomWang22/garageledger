@@ -1433,7 +1433,10 @@ export function ConfigurationEditor({
                   <span className="vehicle-source-note">Unverified</span>
                 </div>
                 <p className="muted config-plan-note">{planNote(plan)}</p>
-                <StatDisplay resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}} />
+                <StatDisplay
+                  resolution={{stats: plan.stats, manualRank: car.raw.manualRank ?? null}}
+                  showProgress={false}
+                />
               </>
             ) : <p className="muted">Fix the highlighted fields to preview.</p>}
           </section>
