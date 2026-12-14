@@ -5,7 +5,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculateReferenceRank, installedFromParts} from '../src/reference-rank.js';
+import {
+  calculateReferenceRank,
+  installedFromParts,
+  rankTablesFromReference,
+} from '../src/reference-rank.js';
 import {resolveInstalledBuild} from '../src/installed-build.js';
 import {clearSavedBuildResolutionCache, resolveSavedBuild} from '../src/saved-build-resolution.js';
 import {resolveGarageRank} from '../src/collection-rank.js';
@@ -527,4 +531,86 @@ test('published owned-star full package keeps relative remaining EIP rank at 0',
   assert.equal(out.predicted_rank, 5038);
   assert.equal(out.remaining_eip_rank, 0);
   assert.equal(out.relative_eip_available, true);
+  assert.ok(out.per_eip);
+  assert.equal(out.per_eip.top_speed?.value ?? out.per_eip.top_speed, 7);
+  assert.ok(out.installed_rank);
+  assert.ok(out.remaining_rank);
+  assert.equal(out.remaining_rank.top_speed, 0);
+  // epic component is installed EIP contribution (2×7×4 attrs), not remaining.
+  assert.equal(out.components?.epic, 56);
+});
+
+test('published stock rank survives epic_cap_unknown when rk/pr tables exist', () => {
+  // Having additive tables must not withhold a published stock endpoint merely
+  // because owned-star epic caps are unknown.
+  const star_profiles = {
+    5: {
+      stage: 5,
+      common: Object.fromEntries(METRICS.map((metric) => [metric, 5])),
+      rare: Object.fromEntries(METRICS.map((metric) => [metric, 5])),
+      // No epic caps → epic_cap_unknown at owned star 5.
+      stats: {
+        rank: 4000,
+        top_speed_mph: 300,
+        acceleration: 70,
+        handling: 50,
+        nitro: 30,
+        star: 5,
+      },
+    },
+  };
+  const rank_effects = Object.fromEntries(METRICS.map((metric) => [metric, {
+    common: 5, rare: 7, epic: 7,
+  }]));
+  const rank_stages = Array.from({length: 12}, () => [20, 12, 8, 7]);
+  const reference = {
+    car_id: 'stock-published-with-rk',
+    max_stars: 5,
+    stock_stats: {
+      rank: 3944,
+      top_speed_mph: 250,
+      acceleration: 60,
+      handling: 40,
+      nitro: 20,
+    },
+    max_stats: {rank: 5000},
+    star_profiles,
+    rank_effects,
+    rank_stages,
+    upgrade_costs: [],
+    upgrade_costs_complete: false,
+    raw: {
+      car_id: 'stock-published-with-rk',
+      max_stars: 5,
+      stock_stats: {
+        rank: 3944,
+        top_speed_mph: 250,
+        acceleration: 60,
+        handling: 40,
+        nitro: 20,
+      },
+      max_stats: {rank: 5000},
+      star_profiles,
+      rank_effects,
+      rank_stages,
+      upgrade_costs: [],
+      upgrade_costs_complete: false,
+      calculation_blocked: false,
+    },
+  };
+  const parts = Object.fromEntries(METRICS.map((metric) => [metric, {
+    stage: 0, common: 0, rare: 0, epic: 0,
+  }]));
+  const tables = rankTablesFromReference(reference);
+  assert.ok(tables.rk, 'fixture must expose rk so the additive path is tempting');
+  assert.ok(tables.pr, 'fixture must expose pr so the additive path is tempting');
+  const out = calculateReferenceRank({
+    reference,
+    ownedStars: 5,
+    packageStars: 0,
+    installed: installedFromParts(parts),
+  });
+  assert.equal(out.status, 'calculated');
+  assert.equal(out.predicted_rank, 3944);
+  assert.equal(out.provenance?.model, 'published_stock_endpoint');
 });
