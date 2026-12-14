@@ -202,9 +202,21 @@ test('Devel 5/6 zero→one→all EIPs: Estimated stats, independent rank, screen
   await expect(ui.summary.locator('[data-summary="remaining-eip-rank"]')).toHaveText('106');
   await expect(ui.summary.locator('[data-summary="remaining-credits"]')).toHaveText(/4[,.]?320[,.]?000/);
 
+  // Zero-EIP reconstructed performance (mph-normalized display of 555.0/79.95/53.62/34.64).
+  await expect(ui.build('top_speed')).toContainText('344.9');
   await expect(ui.build('top_speed')).toContainText('Estimated');
+  await expect(ui.build('acceleration')).toContainText('79.95');
   await expect(ui.build('acceleration')).toContainText('Estimated');
+  await expect(ui.build('handling')).toContainText('53.62');
+  await expect(ui.build('handling')).toContainText('Estimated');
+  await expect(ui.build('nitro')).toContainText('34.64');
+  await expect(ui.build('nitro')).toContainText('Estimated');
+  await expect(ui.target('top_speed')).toHaveText('345.1');
+  await expect(ui.gain('top_speed')).toContainText('0.1');
   await expect(ui.gain('top_speed')).toContainText('Estimated');
+  await expect(ui.remaining('top_speed')).toHaveText('0.2');
+  await expect(ui.gain('acceleration')).toContainText('0.25');
+  await expect(ui.remaining('acceleration')).toHaveText('0.50');
   await expect(ui.installedMax('top_speed')).toHaveText('0/2');
 
   await capture(dialog, '01-desktop-devel-zero-eip-estimated');
@@ -212,9 +224,13 @@ test('Devel 5/6 zero→one→all EIPs: Estimated stats, independent rank, screen
   await capture(dialog, '02-mobile-devel-zero-eip-estimated');
   await page.setViewportSize({width: 1440, height: 1000});
 
+  // One Top Speed EIP: 555.2 km/h → 345 mph display; rank +7 → 4,939.
   await ui.increase('top_speed').click();
   await expect(ui.installedMax('top_speed')).toHaveText('1/2');
+  await expect(ui.build('top_speed')).toContainText('345');
   await expect(ui.build('top_speed')).toContainText('Estimated');
+  await expect(ui.remaining('top_speed')).toHaveText('0.1');
+  await expect(ui.build('acceleration')).toContainText('79.95');
   await expect(ui.summary.locator('[data-summary="rank"]')).toHaveText('4,939');
   await capture(dialog, '03-desktop-devel-one-speed-eip');
 
@@ -223,10 +239,17 @@ test('Devel 5/6 zero→one→all EIPs: Estimated stats, independent rank, screen
       await ui.increase(attribute).click();
     }
   }
+  // Full-EIP recovery of owned-star endpoint (no Estimated label).
   await expect(ui.summary.locator('[data-summary="rank"]')).toHaveText('5,038');
   await expect(ui.summary.locator('[data-summary="remaining-eip-rank"]')).toHaveText('0');
+  await expect(ui.build('top_speed')).toHaveText('345.1');
+  await expect(ui.build('acceleration')).toHaveText('80.45');
+  await expect(ui.build('handling')).toHaveText('54.58');
+  await expect(ui.build('nitro')).toHaveText('35.78');
   await expect(ui.build('top_speed')).not.toContainText('Estimated');
   await expect(ui.build('acceleration')).not.toContainText('Estimated');
+  await expect(ui.target('top_speed')).toHaveText('345.1');
+  await expect(ui.remaining('top_speed')).toHaveText('0');
   await capture(dialog, '04-desktop-devel-all-eip-endpoint');
 
   await ui.cancel.click();
