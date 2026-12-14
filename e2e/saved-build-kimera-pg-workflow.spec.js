@@ -114,7 +114,7 @@ function editor(dialog) {
     chip: (name) => dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button', {name, exact: true}),
     eip,
     installedMax: (attribute) => eip(attribute).locator('.cb-installed-max'),
-    save: dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}),
+    save: dialog.locator('footer').getByRole('button', {name: 'Apply to working garage', exact: true}),
     cancel: dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}),
     confirm: dialog.getByRole('group', {name: 'Confirm save'}),
   };
@@ -124,9 +124,9 @@ async function confirmSaveWithoutAttestation(ui) {
   await ui.save.click();
   await expect(ui.confirm).toBeVisible();
   await expect(ui.confirm).toContainText('In-game observation attestation is not part of ordinary save');
-  await expect(ui.confirm).toContainText('Save to PostgreSQL separately');
+  await expect(ui.confirm).toContainText('Save changes for a durable');
   await expect(ui.confirm.getByRole('checkbox', {name: /freshly observed in-game/})).toHaveCount(0);
-  await ui.confirm.getByRole('button', {name: 'Confirm save'}).click();
+  await ui.confirm.getByRole('button', {name: 'Confirm apply'}).click();
   await expect(ui.confirm).toHaveCount(0);
 }
 

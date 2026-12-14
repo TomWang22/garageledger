@@ -139,7 +139,7 @@ test.describe('Stage F EVO reconciliation (mocked API, injected index)', () => {
     await focus.getByLabel('Reconcile Special pack equipped').selectOption('specialPack_stock');
     await expect(focus.locator('tr[data-category="specialPack"]')).toContainText('Stock recorded');
     await focus.getByLabel('Reconcile Engine ownership').selectOption('owned');
-    await expect(focus).toContainText('Save to PostgreSQL separately');
+    await expect(focus).toContainText('Save changes for a durable');
 
     await focus.getByRole('button', {name: 'Record in working copy'}).click();
     await expect(focus).toHaveCount(0);

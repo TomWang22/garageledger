@@ -201,8 +201,12 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       setNotice('Browser storage quota exceeded — kept in memory. Persist with Save to PostgreSQL or Backup JSON.');
     }
     epoch.current++;
+    const nextGen = (latest.current.editGeneration || 0) + 1;
+    // Keep latest.current in sync so durable PostgreSQL ack can mark this generation
+    // even before React re-renders.
+    latest.current = {state: next, editGeneration: nextGen};
     setState(next);
-    setGeneration((g) => g + 1);
+    setGeneration(nextGen);
     setGarageStatus(Array.isArray(next?.cars) && next.cars.length > 0 ? 'ready' : 'empty');
     return true;
   }
@@ -224,6 +228,21 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     setNotice('Server garage deleted. The working copy is still available in this browser.');
   }
 
+  /** Mark the current browser editGeneration as matching a successful PostgreSQL PUT. */
+  function acknowledgePostgresSave(revision) {
+    const gen = latest.current.editGeneration;
+    savedGenRef.current = gen;
+    setDb((current) => ({
+      ...current,
+      loading: false,
+      saving: false,
+      saveError: null,
+      noServerCopy: false,
+      dbRevision: revision ?? current.dbRevision,
+      savedGen: gen,
+    }));
+  }
+
   function retryHydrate() {
     epoch.current++;
     setGarageError(null);
@@ -231,11 +250,16 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     return runHydrate();
   }
 
+  const workspaceDirty = db.savedGen !== editGeneration;
   return {
     state,
     commit,
-    chip: saveStatusChip({...db, dirty: db.savedGen !== editGeneration}),
-    database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted},
+    chip: saveStatusChip({...db, dirty: workspaceDirty}),
+    database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted, acknowledgePostgresSave},
+    /** Last acknowledged PostgreSQL revision (null when unknown / no server copy). */
+    dbRevision: db.dbRevision ?? null,
+    /** True when browser editGeneration differs from last successful PostgreSQL save. */
+    workspaceDirty,
     garageStatus,
     garageError,
     retryHydrate,

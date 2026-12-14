@@ -195,9 +195,10 @@ function validatedStatsFrom(plan) {
  *
  * Configuration draft (owned stars, parts, reference profile) and observed performance are
  * independent; editing the configuration never touches observed numbers. Cancel/Escape discards
- * both. "Save configuration" opens a confirmation; only "Confirm save" writes, through
- * confirmCustomBuildWithPerformance: parts_only / parts_and_manual by performance mode,
+ * both. "Apply to working garage" / "Save changes" open confirmation; only Confirm writes,
+ * through confirmCustomBuildWithPerformance: parts_only / parts_and_manual by performance mode,
  * or parts_and_stats when the operator explicitly confirms in-game freshness.
+ * Durable "Save changes" also PUTs PostgreSQL and shows success only after server ack.
  */
 export function ConfigurationEditor({
   car,
@@ -217,6 +218,13 @@ export function ConfigurationEditor({
   prefStorage = typeof localStorage === 'undefined' ? null : localStorage,
   /** Optional Stage A vehicle row: {bundles:{asec,a9garage}, compatibility} — never invents catalog. */
   evoVehicleRow = null,
+  /**
+   * Durable PostgreSQL save: async (nextState) => {ok, revision?, error?}.
+   * When null, only working-garage apply is offered.
+   */
+  onPersistDurable = null,
+  /** Browser garage already differs from last acknowledged PostgreSQL revision. */
+  workspaceDirty = false,
 }) {
   const dialogRef = useRef(null);
   const savedStars = ownedStarsOf(car);
@@ -257,8 +265,18 @@ export function ConfigurationEditor({
   const [writeChoice, setWriteChoice] = useState(null);
   const [estimateOn, setEstimateOn] = useState(() => estimatePreferenceEnabled(workspaceId, prefStorage));
   const [confirming, setConfirming] = useState(false);
+  const [persistIntent, setPersistIntent] = useState(/** @type {'working'|'durable'} */ ('working'));
+  const [durableBusy, setDurableBusy] = useState(false);
   const [recordObs, setRecordObs] = useState(false);
-  const [message, setMessage] = useState('');
+  /** @type {[{text: string, tone: 'error'|'success'|'info'}|null, Function]} */
+  const [footerMessage, setFooterMessage] = useState(null);
+  function setMessage(text, tone = 'error') {
+    if (text == null || text === '') {
+      setFooterMessage(null);
+      return;
+    }
+    setFooterMessage({text: String(text), tone});
+  }
 
   const attach = useCallback((node) => {
     dialogRef.current = node;
@@ -574,7 +592,7 @@ export function ConfigurationEditor({
     if (result.partsDraft) updateDraft(result.partsDraft);
     updateEvo(result.evoDraft);
     setPendingActualEvo(false);
-    setMessage(result.note || 'Actual EVO Tuned confirmed.');
+    setMessage(result.note || 'Actual EVO Tuned confirmed.', 'success');
   }
 
   function updateDraft(next) {
@@ -620,8 +638,12 @@ export function ConfigurationEditor({
     callback?.(car);
   }
 
-  function requestSave() {
+  function requestSave(intent = 'working') {
     setMessage('');
+    if (intent === 'durable' && typeof onPersistDurable !== 'function') {
+      setMessage('Durable PostgreSQL save is unavailable in this session.');
+      return;
+    }
     if (!sourceDraftChosen) {
       setMessage('Choose how performance should be shown before saving.');
       return;
@@ -643,11 +665,12 @@ export function ConfigurationEditor({
       setMessage('Fix the manual performance fields before saving.');
       return;
     }
+    setPersistIntent(intent === 'durable' ? 'durable' : 'working');
     setRecordObs(false);
     setConfirming(true);
   }
 
-  function save() {
+  async function save() {
     try {
       if (!sourceDraftChosen) {
         setMessage('Choose how performance should be shown before saving.');
@@ -681,7 +704,38 @@ export function ConfigurationEditor({
         catalog,
         writeCandidate: writeCandidate && (changes.changed || attest),
       });
-      if (onCommit(result.state)) onClose?.();
+      const committed = onCommit(result.state);
+      if (!committed) {
+        setMessage('Working garage apply failed — browser cache refused the write.');
+        return;
+      }
+      if (persistIntent !== 'durable') {
+        setConfirming(false);
+        onClose?.();
+        return;
+      }
+      // Working copy is applied; dirty must stay until PostgreSQL acknowledges.
+      setDurableBusy(true);
+      setMessage('Saving to PostgreSQL…', 'info');
+      try {
+        const persisted = await onPersistDurable(result.state);
+        if (!persisted?.ok) {
+          setConfirming(false);
+          setMessage(
+            persisted?.error
+              || 'PostgreSQL save failed. Working garage kept your edits — retry Save changes or use Settings.',
+          );
+          return;
+        }
+        setConfirming(false);
+        setMessage(
+          `Saved to PostgreSQL (revision ${persisted.revision ?? 'ok'}).`,
+          'success',
+        );
+        onClose?.();
+      } finally {
+        setDurableBusy(false);
+      }
     } catch (error) {
       setMessage(error.message);
     }
@@ -921,7 +975,7 @@ export function ConfigurationEditor({
                 return;
               }
               updateEvo(result.draft);
-              setMessage(result.note || 'All EVO components set to stock.');
+              setMessage(result.note || 'All EVO components set to stock.', 'info');
             }}
           />
           <EvoPerformanceComparisonSection
@@ -981,7 +1035,7 @@ export function ConfigurationEditor({
                   });
                   if (gen !== assistSearchGen.current) return;
                   setAssistResults(results);
-                  setMessage('Assisted reconstruction suggestions ready — not applied. Ownership unchanged until you confirm actual installed equipment.');
+                  setMessage('Assisted reconstruction suggestions ready — not applied. Ownership unchanged until you confirm actual installed equipment.', 'info');
                 } catch (error) {
                   if (gen !== assistSearchGen.current) return;
                   setMessage(error?.message || 'Assisted reconstruction failed.');
@@ -1014,6 +1068,7 @@ export function ConfigurationEditor({
               updateEvo(applied.draft);
               setMessage(
                 `${applied.note} Provider ${provider}. Performance source remains ${performanceMode}.`,
+                'success',
               );
             }}
           />
@@ -1336,7 +1391,20 @@ export function ConfigurationEditor({
         {advancedPanel}
       </div>
       {buildTab && <footer className="config-actions">
-        {message ? <p role="alert" className="config-error">{message}</p> : null}
+        {footerMessage ? (
+          <p
+            role={footerMessage.tone === 'error' ? 'alert' : 'status'}
+            className={
+              footerMessage.tone === 'error'
+                ? 'config-error'
+                : footerMessage.tone === 'success'
+                  ? 'config-ok'
+                  : 'muted'
+            }
+          >
+            {footerMessage.text}
+          </p>
+        ) : null}
         {confirming ? (
           <SaveConfirmation
             changes={changes}
@@ -1359,13 +1427,31 @@ export function ConfigurationEditor({
             remaining={remainingCost}
             allowObservationAttestation={step === 'advanced'}
             evoTuned={evoSaveSummary}
-            onBack={() => setConfirming(false)}
+            persistIntent={persistIntent}
+            workspaceDirty={workspaceDirty}
+            durableBusy={durableBusy}
+            onBack={() => { if (!durableBusy) setConfirming(false); }}
             onConfirm={save}
           />
         ) : null}
         <div className="cb-save-buttons">
-          <button type="button" onClick={cancel}>Cancel</button>
-          {confirming ? null : <button type="button" className="primary" onClick={requestSave}>Save configuration</button>}
+          <button type="button" onClick={cancel} disabled={durableBusy}>Cancel</button>
+          {confirming ? null : (
+            <>
+              <button
+                type="button"
+                className={typeof onPersistDurable === 'function' ? undefined : 'primary'}
+                onClick={() => requestSave('working')}
+              >
+                Apply to working garage
+              </button>
+              {typeof onPersistDurable === 'function' ? (
+                <button type="button" className="primary" onClick={() => requestSave('durable')}>
+                  Save changes
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       </footer>}
     </dialog>,
