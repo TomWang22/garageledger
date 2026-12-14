@@ -1,0 +1,2074 @@
+[
+  {
+    "id": "acura-nsx-gt3-evo",
+    "name": "Acura NSX GT3 Evo",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ajlani-drakuma",
+    "name": "Ajlani Drakuma",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "alfa-romeo-giulia-gtam",
+    "name": "Alfa Romeo Giulia GTAm",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "apex-ap-0",
+    "name": "Apex AP-0",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "apollo-ie",
+    "name": "Apollo IE",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "apollo-n",
+    "name": "Apollo N",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "arash-af10",
+    "name": "Arash AF10",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "arash-af8-falcon-edition",
+    "name": "Arash AF8 Falcon Edition",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ares-panther",
+    "name": "Ares Panther",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ares-s1",
+    "name": "Ares S1",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "arrinera-hussarya-33",
+    "name": "Arrinera Hussarya 33",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "artega-scalo-superelletra",
+    "name": "Artega Scalo Superelletra",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aspark-owl",
+    "name": "Aspark Owl",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-db11",
+    "name": "Aston Martin DB11",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-db12",
+    "name": "Aston Martin DB12",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-dbs-gt-zagato",
+    "name": "Aston Martin DBS GT Zagato",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-dbs-superleggera",
+    "name": "Aston Martin DBS Superleggera",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-one77",
+    "name": "Aston Martin ONE77",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-v12-speedster",
+    "name": "Aston Martin V12 Speedster",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-valhalla-concept-car",
+    "name": "Aston Martin Valhalla Concept Car",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-valkyrie-amr-pro",
+    "name": "Aston Martin Valkyrie AMR Pro",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-valour",
+    "name": "Aston Martin Valour",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-vantage-gt12",
+    "name": "Aston Martin Vantage GT12",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-victor",
+    "name": "Aston Martin Victor",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "aston-martin-vulcan",
+    "name": "Aston Martin Vulcan",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ats-automobili-corsa-rrturbo",
+    "name": "ATS Automobili Corsa RRTurbo",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "audi-r18-e-tron-quattro-2012",
+    "name": "Audi R18 e-tron quattro 2012",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "audi-r8-lmp1-2000",
+    "name": "Audi R8 LMP1 2000",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "automobili-pininfarina-b95",
+    "name": "Automobili Pininfarina B95",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "automobili-pininfarina-battista",
+    "name": "Automobili Pininfarina Battista",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "automobili-pininfarina-battista-edizione-nino-farina",
+    "name": "Automobili Pininfarina Battista Edizione Nino Farina",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bentley-continental-gt-speed",
+    "name": "Bentley Continental GT Speed",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bentley-continental-gt3",
+    "name": "Bentley Continental GT3",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bentley-mulliner-bacalar",
+    "name": "Bentley Mulliner Bacalar",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bentley-mulliner-batur",
+    "name": "Bentley Mulliner Batur",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bmw-i8-roadster",
+    "name": "BMW i8 Roadster",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bmw-m4-gt3",
+    "name": "BMW M4 GT3",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bmw-m4-gts",
+    "name": "BMW M4 GTS",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bmw-z4-lci-e89",
+    "name": "BMW Z4 LCI E89",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bolwell-mk-x-nagari-500",
+    "name": "Bolwell MK X Nagari 500",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "brabham-bt62",
+    "name": "Brabham BT62",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-chiron-pur-sport",
+    "name": "Bugatti Chiron Pur Sport",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-chiron-super-sport-300",
+    "name": "Bugatti Chiron Super Sport 300+",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-divo",
+    "name": "Bugatti Divo",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-eb110",
+    "name": "Bugatti EB110",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-mistral",
+    "name": "Bugatti Mistral",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bugatti-veyron-16-4-grand-sport-vitesse",
+    "name": "Bugatti Veyron 16.4 Grand Sport Vitesse",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "bxr-bailey-blade-gt1",
+    "name": "BXR Bailey Blade GT1",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "cadillac-cien-concept",
+    "name": "Cadillac Cien Concept",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "chevrolet-camaro-zl1-50th-edition",
+    "name": "Chevrolet Camaro ZL1 50th Edition",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "chevrolet-corvette-c7-r",
+    "name": "Chevrolet Corvette C7.R",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "chevrolet-corvette-grand-sport",
+    "name": "Chevrolet Corvette Grand Sport",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "chevrolet-corvette-stingray",
+    "name": "Chevrolet Corvette Stingray",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "citroen-ds-survolt",
+    "name": "Citroen DS Survolt",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "citroen-gt-by-citroen",
+    "name": "Citroen GT by Citroen",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "czinger-21c",
+    "name": "Czinger 21C",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "de-tomaso-p900",
+    "name": "De Tomaso P900",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "devel-sixteen",
+    "name": "Devel Sixteen",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "dodge-challenger-392-hemi-scat-pack",
+    "name": "Dodge Challenger 392 Hemi Scat Pack",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "dodge-challenger-srt8",
+    "name": "Dodge Challenger SRT8",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "dodge-viper-acr",
+    "name": "Dodge Viper ACR",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "dodge-viper-gts",
+    "name": "Dodge Viper GTS",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "donkervoort-d8-gto-individual-series",
+    "name": "Donkervoort D8 GTO Individual Series",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "drako-gte",
+    "name": "Drako GTE",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ds-automobiles-ds-e-tense",
+    "name": "DS Automobiles DS E-Tense",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "exotic-rides-w70",
+    "name": "Exotic Rides W70",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-12-cilindri",
+    "name": "Ferrari 12 Cilindri",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-296-gtb",
+    "name": "Ferrari 296 GTB",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-488-challenge-evo",
+    "name": "Ferrari 488 Challenge Evo",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-488-gtb",
+    "name": "Ferrari 488 GTB",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-499p-modificata",
+    "name": "Ferrari 499P Modificata",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-599xx-evo",
+    "name": "Ferrari 599XX Evo",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-812-superfast",
+    "name": "Ferrari 812 Superfast",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-849-testarossa",
+    "name": "Ferrari 849 Testarossa",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-daytona-sp3",
+    "name": "Ferrari Daytona SP3",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f12-berlinetta",
+    "name": "Ferrari F12 Berlinetta",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f12tdf",
+    "name": "Ferrari F12tdf",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f40",
+    "name": "Ferrari F40",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f50",
+    "name": "Ferrari F50",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f8-tributo",
+    "name": "Ferrari F8 Tributo",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-f80",
+    "name": "Ferrari F80",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-fxx-k",
+    "name": "Ferrari FXX K",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-j50",
+    "name": "Ferrari J50",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-laferrari",
+    "name": "Ferrari LaFerrari",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-laferrari-aperta",
+    "name": "Ferrari LaFerrari Aperta",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-monza-sp1",
+    "name": "Ferrari Monza SP1",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-roma",
+    "name": "Ferrari Roma",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ferrari-sf90-xx-stradale",
+    "name": "Ferrari SF90 XX Stradale",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-gt",
+    "name": "Ford GT",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-gt-mk-ii",
+    "name": "Ford GT MK II",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-gt-mk-iv",
+    "name": "Ford GT MK IV",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-mustang-mach-e-1400",
+    "name": "Ford Mustang Mach-E 1400",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-mustang-rtr-spec-5-10th-anniversary",
+    "name": "Ford Mustang RTR Spec 5 10th Anniversary",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-mustang-rtr-spec-5-fd",
+    "name": "Ford Mustang RTR Spec 5-FD",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-shelby-gr-1",
+    "name": "Ford Shelby GR-1",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-shelby-super-snake",
+    "name": "Ford Shelby Super Snake",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ford-team-fordzilla-p1",
+    "name": "Ford Team Fordzilla P1",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "formula-e-gen-2-asphalt-edition",
+    "name": "Formula E Gen 2 Asphalt Edition",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "genty-akylone",
+    "name": "Genty Akylone",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ginetta-akula",
+    "name": "Ginetta Akula",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ginetta-g60",
+    "name": "Ginetta G60",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "glickenhaus-003s",
+    "name": "Glickenhaus 003S",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "glickenhaus-004c",
+    "name": "Glickenhaus 004C",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "glickenhaus-007s",
+    "name": "Glickenhaus 007S",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "hennessey-venom-f5",
+    "name": "Hennessey Venom F5",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "honda-civic-type-r",
+    "name": "Honda Civic Type-R",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "hyundai-ioniq-5-n",
+    "name": "Hyundai Ioniq 5 N",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "icona-vulcano-spyder",
+    "name": "Icona Vulcano Spyder",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "icona-vulcano-titanium",
+    "name": "Icona Vulcano Titanium",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "infiniti-project-black-s",
+    "name": "Infiniti Project Black S",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "italdesign-davinci",
+    "name": "Italdesign DaVinci",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-c-x75",
+    "name": "Jaguar C-X75",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-f-type-svr",
+    "name": "Jaguar F-Type SVR",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-xe-sv-project-8",
+    "name": "Jaguar XE SV Project 8",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-xj220s-twr",
+    "name": "Jaguar XJ220S TWR",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-xjr-15",
+    "name": "Jaguar XJR-15",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-xjr-9",
+    "name": "Jaguar XJR-9",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "jaguar-xkr-s-gt",
+    "name": "Jaguar XKR S GT",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "kepler-motion",
+    "name": "Kepler Motion",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "kimera-evo37",
+    "name": "Kimera EVO37",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "koenigsegg-agera-rs",
+    "name": "Koenigsegg Agera RS",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "koenigsegg-jesko",
+    "name": "Koenigsegg Jesko",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "koenigsegg-jesko-absolut",
+    "name": "Koenigsegg Jesko Absolut",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "koenigsegg-one-1",
+    "name": "Koenigsegg One:1",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "koenigsegg-regera",
+    "name": "Koenigsegg Regera",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ktm-x-bow-gtx",
+    "name": "KTM X-Bow GTX",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-asterion",
+    "name": "Lamborghini Asterion",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-autentica",
+    "name": "Lamborghini Autentica",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-aventador-j",
+    "name": "Lamborghini Aventador J",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-aventador-sv-coupe",
+    "name": "Lamborghini Aventador SV Coupe",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-aventador-svj-roadster",
+    "name": "Lamborghini Aventador SVJ Roadster",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-countach-25th-anniversary",
+    "name": "Lamborghini Countach 25th Anniversary",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-countach-lpi-800-4",
+    "name": "Lamborghini Countach LPI 800-4",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-diablo-gt",
+    "name": "Lamborghini Diablo GT",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-egoista",
+    "name": "Lamborghini Egoista",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-essenza-scv12",
+    "name": "Lamborghini Essenza SCV12",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-gallardo-lp-560-4",
+    "name": "Lamborghini Gallardo LP 560-4",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-huracan-evo-spyder",
+    "name": "Lamborghini Huracan Evo Spyder",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-huracan-sto",
+    "name": "Lamborghini Huracan STO",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-huracan-super-trofeo-evo",
+    "name": "Lamborghini Huracan Super Trofeo Evo",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-invencible",
+    "name": "Lamborghini Invencible",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-miura-concept",
+    "name": "Lamborghini Miura Concept",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-revuelto",
+    "name": "Lamborghini Revuelto",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-sc63",
+    "name": "Lamborghini SC63",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-sesto-elemento",
+    "name": "Lamborghini Sesto Elemento",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-sian-fkp-37",
+    "name": "Lamborghini Sian FKP 37",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-temerario",
+    "name": "Lamborghini Temerario",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-terzo-millennio",
+    "name": "Lamborghini Terzo Millennio",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lamborghini-veneno",
+    "name": "Lamborghini Veneno",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lego-technic-aston-martin-valkyrie",
+    "name": "LEGO Technic Aston Martin Valkyrie",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lego-technic-chevrolet-corvette-stingray",
+    "name": "LEGO Technic Chevrolet Corvette Stingray",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lego-technic-ferrari-fxx-k",
+    "name": "LEGO Technic Ferrari FXX K",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lego-technic-lamborghini-revuelto",
+    "name": "LEGO Technic Lamborghini Revuelto",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lexus-electrified-sport-concept",
+    "name": "Lexus Electrified Sport Concept",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-e-r9",
+    "name": "Lotus E-R9",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-elise-sprint-220",
+    "name": "Lotus Elise Sprint 220",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-emeya",
+    "name": "Lotus Emeya",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-emira",
+    "name": "Lotus Emira",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-evija",
+    "name": "Lotus Evija",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "lotus-evora-sport-410",
+    "name": "Lotus Evora Sport 410",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "maserati-alfieri",
+    "name": "Maserati Alfieri",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "maserati-mc12",
+    "name": "Maserati MC12",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "maserati-mc20",
+    "name": "Maserati MC20",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mazda-furai",
+    "name": "Mazda Furai",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mazda-rx-7-spirit-r",
+    "name": "Mazda RX-7 Spirit R",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-570s-spider",
+    "name": "McLaren 570S Spider",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-600lt-spider",
+    "name": "McLaren 600LT Spider",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-650s-gt3",
+    "name": "McLaren 650S GT3",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-750s-coupe",
+    "name": "McLaren 750S Coupe",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-765lt",
+    "name": "McLaren 765LT",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-artura",
+    "name": "McLaren Artura",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-elva",
+    "name": "McLaren Elva",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-f1-lm",
+    "name": "McLaren F1 LM",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-gt",
+    "name": "McLaren GT",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-senna",
+    "name": "McLaren Senna",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mclaren-speedtail",
+    "name": "McLaren Speedtail",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mcmurtry-speirling",
+    "name": "McMurtry Speirling",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-2022-showcar-vision-amg",
+    "name": "Mercedes-Benz 2022 Showcar Vision AMG",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-amg-gt-s",
+    "name": "Mercedes-Benz AMG GT S",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-clk-gtr",
+    "name": "Mercedes-Benz CLK-GTR",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-mercedes-amg-gt-black-series",
+    "name": "Mercedes-Benz Mercedes-AMG GT Black Series",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-silver-lightning",
+    "name": "Mercedes-Benz Silver Lightning",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mercedes-benz-slr-mclaren",
+    "name": "Mercedes-Benz SLR McLaren",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mitsubishi-lancer-evolution-x",
+    "name": "Mitsubishi Lancer Evolution X",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mitsubishi-lancer-evolution-x-tekken-ed",
+    "name": "Mitsubishi Lancer Evolution X Tekken Ed.",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "mosler-super-gt",
+    "name": "Mosler Super GT",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "naran-hyper-coupe",
+    "name": "Naran Hyper Coupe",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nilu27-nilu",
+    "name": "NILU27 Nilu",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nio-ep9",
+    "name": "Nio EP9",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-370z-neon-edition",
+    "name": "Nissan 370Z Neon Edition",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-370z-nismo",
+    "name": "Nissan 370Z Nismo",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-gt-r-neon-edition",
+    "name": "Nissan GT-R Neon Edition",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-gt-r-nismo",
+    "name": "Nissan GT-R Nismo",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-gtr-50-italdesign",
+    "name": "Nissan GTR-50 Italdesign",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-leaf-nismo-rc",
+    "name": "Nissan Leaf Nismo RC",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-r390gt1",
+    "name": "Nissan R390GT1",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-skyline-gt-r-r34",
+    "name": "Nissan Skyline GT-R R34",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "nissan-z-gt4",
+    "name": "Nissan Z GT4",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "noble-m600-speedster",
+    "name": "Noble M600 Speedster",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-huayra-bc",
+    "name": "Pagani Huayra BC",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-huayra-r",
+    "name": "Pagani Huayra R",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-imola",
+    "name": "Pagani Imola",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-utopia-coupe",
+    "name": "Pagani Utopia Coupe",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-zonda-cinque",
+    "name": "Pagani Zonda Cinque",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pagani-zonda-hp-barchetta",
+    "name": "Pagani Zonda HP Barchetta",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "peugeot-9x8",
+    "name": "Peugeot 9x8",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "peugeot-onyx",
+    "name": "Peugeot Onyx",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "peugeot-sr1",
+    "name": "Peugeot SR1",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "pininfarina-h2-speed",
+    "name": "Pininfarina H2 Speed",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-718-cayman",
+    "name": "Porsche 718 Cayman",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-718-cayman-gt4-clubsport",
+    "name": "Porsche 718 Cayman GT4 Clubsport",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-50-years-porsche-design",
+    "name": "Porsche 911 50 Years Porsche Design",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-gt1-evolution",
+    "name": "Porsche 911 GT1 Evolution",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-gt2-rs-clubsport",
+    "name": "Porsche 911 GT2 RS Clubsport",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-gt3-r-rennsport",
+    "name": "Porsche 911 GT3 R rennsport",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-gt3-rs",
+    "name": "Porsche 911 GT3 RS",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-gts-coupe",
+    "name": "Porsche 911 GTS Coupe",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-targa-4s",
+    "name": "Porsche 911 Targa 4S",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-911-turbo-50-years",
+    "name": "Porsche 911 Turbo 50 Years",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-918-spyder",
+    "name": "Porsche 918 Spyder",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-918-spyder-asphalt-edition",
+    "name": "Porsche 918 Spyder Asphalt Edition",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-935-2019",
+    "name": "Porsche 935 (2019)",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-boxster-25th",
+    "name": "Porsche Boxster 25th",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-carrera-gt",
+    "name": "Porsche Carrera GT",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-mission-r",
+    "name": "Porsche Mission R",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-panamera-turbo-s",
+    "name": "Porsche Panamera Turbo S",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "porsche-taycan-turbo-s",
+    "name": "Porsche Taycan Turbo S",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "praga-r1",
+    "name": "Praga R1",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "puritalia-berlinetta",
+    "name": "Puritalia Berlinetta",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "raesr-aglaia",
+    "name": "RAESR Aglaia",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "renault-dezir",
+    "name": "Renault DeZir",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "renault-trezor",
+    "name": "Renault TreZor",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "rezvani-beast-x",
+    "name": "Rezvani Beast X",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "rimac-concept-one",
+    "name": "Rimac Concept One",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "rimac-concept-s",
+    "name": "Rimac Concept S",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "rimac-nevera",
+    "name": "Rimac Nevera",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "rimac-nevera-time-attack",
+    "name": "Rimac Nevera Time Attack",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "saleen-s1",
+    "name": "Saleen S1",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "sin-r1-550",
+    "name": "Sin R1 550",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ssc-ultimate-aero-tt",
+    "name": "SSC Ultimate Aero TT",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "techrules-at96-track-version",
+    "name": "Techrules AT96 Track Version",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "toyota-gr-supra-2023",
+    "name": "Toyota GR Supra 2023",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "toyota-gr-supra-racing-concept",
+    "name": "Toyota GR Supra Racing Concept",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "toyota-gt-one-road-version-ts020",
+    "name": "Toyota GT-One Road Version (TS020)",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "toyota-supra-rz-mark-iv",
+    "name": "Toyota Supra RZ Mark IV",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "trion-nemesis",
+    "name": "Trion Nemesis",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "tushek-aeon-e",
+    "name": "Tushek Aeon E",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "tvr-griffith",
+    "name": "TVR Griffith",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "tvr-sagaris",
+    "name": "TVR Sagaris",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "ultima-rs",
+    "name": "Ultima RS",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "vanda-electrics-dendrobium",
+    "name": "Vanda Electrics Dendrobium",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "vencer-sarthe",
+    "name": "Vencer Sarthe",
+    "class": "C",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "vision-1789",
+    "name": "Vision 1789",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "vlf-force-1-v10",
+    "name": "VLF Force 1 V10",
+    "class": "A",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "volkswagen-w12-coupe",
+    "name": "Volkswagen W12 Coupe",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "volkswagen-xl-sport-concept",
+    "name": "Volkswagen XL Sport Concept",
+    "class": "D",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "w-motors-fenyr-supersport",
+    "name": "W Motors Fenyr Supersport",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "zenvo-ts1-gt-anniversary",
+    "name": "Zenvo TS1 GT Anniversary",
+    "class": "S",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  },
+  {
+    "id": "zenvo-tsr-s",
+    "name": "Zenvo TSR-S",
+    "class": "B",
+    "cohort_evo": false,
+    "historical_raw_evo": false,
+    "root_cause": "ActiveConfiguration mounted whenever evoEditorEnabled(); no per-car capability gate"
+  }
+]
