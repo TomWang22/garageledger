@@ -92,8 +92,10 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
                 <td>
-                  {progress.completion?.label
-                    || (upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—')}
+                  {progress.completion?.kind && progress.completion.kind !== 'unknown'
+                    ? progress.completion.label
+                    : (upgStar === 0 ? 'Stock'
+                      : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—')}
                 </td>
                 <td>{standardCompletion(car.parts, ref) ?? '—'}</td>
                 <td>{evoRecordedInstalled(car) ? 'Installed (import)' : car.raw.evo === false ? 'Not installed (import)' : '—'}
