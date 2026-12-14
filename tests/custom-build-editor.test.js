@@ -46,7 +46,9 @@ function reference() {
 }
 
 function car({star = 5, upgStar = Math.min(star, 4), locked = false, performance_source = undefined} = {}) {
-  const raw = {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked, star, upgStar, manualRank: 2844};
+  const raw = {carId: ID, car: 'Alfa Romeo Giulia GTAm', locked, star, manualRank: 2844};
+  // null clears historical upgStar so progressive disclosure can require an explicit package pick.
+  if (upgStar !== null) raw.upgStar = upgStar;
   if (performance_source != null) raw.performance_source = performance_source;
   return {
     active: true,
@@ -155,8 +157,20 @@ function mount(t, {
     field.value = value;
     field.dispatchEvent(new window.Event('change', {bubbles: true}));
   });
-  const statusOptions = () => [...find('[aria-label="Upgrade status options"]').querySelectorAll('button')];
-  const status = (label) => act(() => statusOptions().find((b) => b.textContent === label).click());
+  const statusOptions = () => [...(find('[aria-label="Installed package options"]')?.querySelectorAll('button') ?? [])];
+  const status = (label) => {
+    act(() => {
+      const chip = statusOptions().find((b) => b.textContent === label);
+      assert.ok(chip, `missing package option: ${label}`);
+      chip.click();
+    });
+    // Stock / N★ packages require a second act so the fill confirm row mounts.
+    act(() => {
+      const fill = [...(find('[aria-label="Confirm package fill"]')?.querySelectorAll('button') ?? [])]
+        .find((b) => b.textContent === 'Fill compatible counts');
+      fill?.click();
+    });
+  };
   const type = (label, value) => act(() => {
     const field = byLabel(label);
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(field, value);
@@ -183,22 +197,39 @@ const recordBox = (ui) => [...ui.find('.cb-confirm').querySelectorAll('label')]
   .find((label) => label.textContent.includes('freshly observed'))?.querySelector('input');
 
 test('primary Custom Build follows the source-first hierarchy after an explicit Calculated choice', (t) => {
-  const ui = mount(t, {vehicle: car({star: 4}), performanceSource: 'unset'});
+  // No historical upgStar — package must be chosen before preview/cost unlock.
+  const ui = mount(t, {vehicle: car({star: 4, upgStar: null}), performanceSource: 'unset'});
   assert.equal(ui.find('small').textContent, 'CUSTOM BUILD');
-  const primary = ui.find('.cb-primary');
+  let primary = ui.find('.cb-primary');
   const source = primary.querySelector('[aria-label="Performance source"]');
-  const stars = primary.querySelector('[aria-label="Owned stars"]');
-  assert.ok(source && stars);
-  assert.ok(source.compareDocumentPosition(stars) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Performance source above Owned stars');
+  assert.ok(source);
   assert.match(source.textContent, /How should performance be shown/);
-  assert.equal(primary.querySelector('[aria-label="Build summary"]'), null, 'Calculated panels wait for an explicit choice');
-  assert.equal(primary.querySelector('[aria-label="Attribute calculator"]'), null);
+  assert.equal(primary.querySelector('[aria-label="Owned stars"]') == null, true, 'stars wait for a performance source');
+  assert.equal(primary.querySelector('[aria-label="Build summary"]') == null, true, 'Calculated panels wait for an explicit choice');
+  assert.equal(primary.querySelector('[aria-label="Attribute calculator"]') == null, true);
+  assert.ok(primary.querySelector('[aria-label="Next steps"]'), 'next-steps hint while source unset');
 
   ui.chooseSource('calculated');
+  primary = ui.find('.cb-primary');
+  const stars = primary.querySelector('[aria-label="Owned stars"]');
+  assert.ok(stars, 'Owned stars unlock after source');
+  assert.ok(
+    primary.querySelector('[aria-label="Performance source"]').compareDocumentPosition(stars)
+      & window.Node.DOCUMENT_POSITION_FOLLOWING,
+    'Performance source above Owned stars',
+  );
+  assert.ok(primary.querySelector('[aria-label="Installed upgrade package"]'), 'Installed package unlocks after source');
+  assert.equal(primary.querySelector('[aria-label="Build summary"]') == null, true, 'preview waits for installed package');
+  assert.equal(primary.querySelector('[aria-label="Attribute calculator"]') == null, true, 'components wait for installed package');
+  assert.equal(primary.querySelector('[aria-label="Cost targets"]') == null, true, 'cost waits for installed package');
+  assert.ok(primary.querySelector('[aria-label="Next steps"]'), 'next-steps hint while package unset');
+
+  ui.status('Custom');
+  primary = ui.find('.cb-primary');
   const sections = [
     'Performance source',
     'Owned stars',
-    'Upgrade status',
+    'Installed upgrade package',
     'Build summary',
     'Attribute calculator',
     'Cost targets',
@@ -208,9 +239,9 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
     const [prev, node] = [sections[i - 1][1], sections[i][1]];
     assert.ok(prev.compareDocumentPosition(node) & window.Node.DOCUMENT_POSITION_FOLLOWING, `${sections[i][0]} after ${sections[i - 1][0]}`);
   }
-  assert.equal(primary.querySelector('[aria-label="Epic imports"]'), null, 'EIP rows live in the attribute calculator in Calculated mode');
-  assert.equal(primary.querySelector('[aria-label="Build performance"]'), null);
-  assert.equal(primary.querySelector('[aria-label="Performance observations"]'), null, 'observations live in Advanced only');
+  assert.equal(primary.querySelector('[aria-label="Epic imports"]') == null, true, 'EIP rows live in the attribute calculator in Calculated mode');
+  assert.equal(primary.querySelector('[aria-label="Build performance"]') == null, true);
+  assert.equal(primary.querySelector('[aria-label="Performance observations"]') == null, true, 'observations live in Advanced only');
   assert.doesNotMatch(primary.textContent, /candidate/i);
   assert.doesNotMatch(primary.textContent, /reference profile/i);
   assert.equal(ui.byLabel('Selected reference profile'), null, 'reference profile lives in Advanced only');
@@ -264,33 +295,37 @@ test('saved performance source is restored on reopen', (t) => {
 
 const statusLabels = (ui) => ui.statusOptions().map((b) => b.textContent);
 
-test('upgrade status shows one full-max option when owned stars equal max', (t) => {
+test('installed package consolidates stock, star packages, and maxed options at max stars', (t) => {
   const atMax = mount(t, {vehicle: car({star: 5})});
-  assert.deepEqual(statusLabels(atMax), ['Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded (gold-max)']);
+  assert.deepEqual(statusLabels(atMax), [
+    'Stock', '1★ package', '2★ package', '3★ package', '4★ package', '5★ package',
+    'Maxed without EIPs', 'Maxed with custom EIPs', 'Custom',
+  ]);
 });
 
-test('upgrade status keeps both full-max options below max stars', (t) => {
-  const labels = statusLabels;
+test('installed package lists owned-star packages below max without a separate gold-max chip', (t) => {
   const below = mount(t, {vehicle: car({star: 4})});
-  assert.deepEqual(labels(below), [
-    'Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded at current stars', 'Full gold-max',
+  assert.deepEqual(statusLabels(below), [
+    'Stock', '1★ package', '2★ package', '3★ package', '4★ package',
+    'Maxed without EIPs', 'Maxed with custom EIPs', 'Custom',
   ]);
-  const gold = below.statusOptions().find((b) => b.textContent === 'Full gold-max');
-  assert.equal(gold.disabled, true);
-  assert.equal(gold.title, 'Requires owning max stars');
+  assert.equal(below.statusOptions().some((b) => /gold-max/i.test(b.textContent)), false);
 });
 
 test('owned stars stepper is a draft: bounds, retargeted caps, nothing saved', (t) => {
   const commits = [];
-  const ui = mount(t, {vehicle: car({star: 4}), commits});
+  const ui = mount(t, {vehicle: car({star: 4, upgStar: null}), commits});
   assert.equal(ownedStars(ui), '4★ / 5★');
-  assert.equal(installedMax(ui, 'top_speed'), 'unknown/1');
+  // Unknown package: calculator stays locked until an installed package is chosen.
+  assert.equal(ui.find('[aria-label="Attribute calculator"]') == null, true);
+  ui.status('Maxed with custom EIPs');
+  assert.equal(installedMax(ui, 'top_speed'), '0/1');
   ui.click('Increase owned stars');
   assert.equal(ownedStars(ui), '5★ / 5★');
   assert.equal(ui.button('Increase owned stars').disabled, true);
   assert.match(ui.find('[aria-label="Owned stars"]').textContent, /Saved 4★/);
-  assert.equal(installedMax(ui, 'top_speed'), 'unknown/2', 'EIP caps follow the draft stars');
-  assert.ok(ui.statusOptions().some((b) => b.textContent === 'Fully upgraded (gold-max)'), 'presets follow the draft stars');
+  assert.equal(installedMax(ui, 'top_speed'), '0/2', 'EIP caps follow the draft stars');
+  assert.ok(ui.statusOptions().some((b) => b.textContent === '5★ package'), 'star packages follow the draft stars');
   assert.match(ui.find('[aria-label="Build summary"]').textContent, /Planning estimates/);
   assert.match(ui.find('[aria-label="Attribute calculator"]').textContent, /5★ owned/);
   for (let i = 0; i < 4; i++) ui.click('Decrease owned stars');
@@ -305,7 +340,7 @@ test('owned stars stepper is a draft: bounds, retargeted caps, nothing saved', (
 test('reducing owned stars keeps parts, lists conflicts, and blocks save until resolved', (t) => {
   const commits = [];
   const ui = mount(t, {vehicle: car({star: 4}), commits});
-  ui.status('Fully upgraded at current stars');
+  ui.status('4★ package');
   assert.equal(installedMax(ui, 'top_speed'), '1/1');
   ui.click('Decrease owned stars');
   const conflicts = ui.find('.cb-conflicts');
@@ -732,7 +767,7 @@ for (const optedOut of [false, true]) {
     if (optedOut) {
       act(() => candidate.click());
       ui.click('Custom Build');
-      ui.status('Fully upgraded (gold-max)');
+      ui.status('5★ package');
       ui.click('Advanced configuration');
       const again = [...ui.find('.cb-advanced').querySelectorAll('label')]
         .find((label) => label.textContent.includes('Also write a fresh candidate')).querySelector('input');
@@ -746,11 +781,11 @@ for (const optedOut of [false, true]) {
   });
 }
 
-test('EIP edits are independent of observed performance; unknown stays distinct from zero', (t) => {
+test('EIP edits are independent of observed performance; custom-EIP init zeros unrecorded slots', (t) => {
   const ui = mount(t);
   ui.status('Maxed with custom EIPs');
-  assert.equal(ui.byLabel('Top speed EIP count').value, '');
-  assert.equal(ui.byLabel('Top speed EIP slot 1: unknown').dataset.status, 'unknown');
+  assert.equal(ui.byLabel('Top speed EIP count').value, '0');
+  assert.equal(ui.byLabel('Top speed EIP slot 1: missing').dataset.status, 'missing');
   ui.click('Advanced configuration');
   ui.type('Observed top speed (mph)', '193.5');
   ui.click('Custom Build');
@@ -806,6 +841,8 @@ test('cancel and close never mutate or commit', (t) => {
 
 test('cost panel keeps current-star and gold-max targets separate and unknown stays unknown', (t) => {
   const ui = mount(t);
+  // Custom leaves parts unknown so remaining cost stays unknown.
+  ui.status('Custom');
   const panel = ui.find('[aria-label="Cost targets"]');
   assert.match(panel.textContent, /Finish current owned stars/);
   assert.match(panel.textContent, /Reach full gold-max/);
@@ -818,7 +855,7 @@ test('cost panel keeps current-star and gold-max targets separate and unknown st
 
 test('collapsed gold-max costs include imports gated by future stars', (t) => {
   const ui = mount(t, {vehicle: car({star: 2})});
-  ui.status('Fully upgraded at current stars');
+  ui.status('2★ package');
   const panel = ui.find('[aria-label="Cost targets"]');
   const [current, gold] = panel.querySelectorAll('dl dd');
   assert.equal(panel.querySelector('details').open, false);
