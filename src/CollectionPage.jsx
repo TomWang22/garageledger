@@ -75,6 +75,8 @@ export function CollectionPage({
   onAdvancedParts,
   onOpenImportReview,
   onCommit,
+  onPersistDurable = null,
+  workspaceDirty = false,
   storage,
   artworkApi,
   artworkMode = 'dev',
@@ -390,6 +392,8 @@ export function CollectionPage({
           catalog={catalog}
           workspaceId={workspaceId}
           onCommit={onCommit}
+          onPersistDurable={onPersistDurable}
+          workspaceDirty={workspaceDirty}
           onClose={() => setEditingId(null)}
           onManualStats={onManualStats}
           onAdvancedParts={onAdvancedParts}

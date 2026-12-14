@@ -200,7 +200,7 @@ test('primary Custom Build follows the source-first hierarchy after an explicit 
 
   const footer = ui.find('footer');
   assert.doesNotMatch(footer.textContent, /candidate/i);
-  assert.deepEqual([...footer.querySelectorAll('button')].map((b) => b.textContent), ['Cancel', 'Save configuration']);
+  assert.deepEqual([...footer.querySelectorAll('button')].map((b) => b.textContent), ['Cancel', 'Apply to working garage']);
 
   const tabs = [...ui.find('[aria-label="Vehicle editor"]').querySelectorAll('button')].map((b) => b.textContent);
   assert.deepEqual(tabs, ['Custom Build', 'Advanced configuration', 'Blueprint progression', 'Artwork']);
@@ -299,7 +299,7 @@ test('reducing owned stars keeps parts, lists conflicts, and blocks save until r
   ui.click('Advanced configuration');
   assert.equal(ui.byLabel('Top speed stage').value, '4', 'parts are not silently discarded');
   ui.click('Custom Build');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Resolve the 3★ conflicts/);
   assert.equal(ui.find('.cb-confirm'), null);
   assert.equal(commits.length, 0);
@@ -310,9 +310,9 @@ test('reducing owned stars keeps parts, lists conflicts, and blocks save until r
   assert.equal(ui.byLabel('Top speed stage').value, '3');
   assert.equal(ui.byLabel('Selected reference profile').value, '3');
   ui.click('Custom Build');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('.cb-confirm').textContent, /Owned stars: 4★ → 3★/);
-  ui.click('Confirm save');
+  ui.click('Confirm apply');
   const saved = commits[0].cars[0];
   assert.equal(saved.raw.star, 3);
   assert.equal(saved.parts.top_speed.stage, 3);
@@ -407,7 +407,7 @@ test('Collection cards, table, and editor show catalog Class D when Kimera was s
   assert.equal(vehicle.class, 'S', 'display resolution must not rewrite saved metadata');
 });
 
-test('Save configuration with no changes does not mutate or open a confirmation', (t) => {
+test('Apply to working garage with no changes does not mutate or open a confirmation', (t) => {
   const commits = [];
   // Restored explicit selection — draft matches saved; nothing else edited.
   const ui = mount(t, {
@@ -415,7 +415,7 @@ test('Save configuration with no changes does not mutate or open a confirmation'
     vehicle: car({performance_source: 'calculated'}),
     performanceSource: 'unset',
   });
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
   assert.equal(ui.find('.cb-confirm'), null);
   assert.equal(commits.length, 0);
@@ -426,12 +426,12 @@ test('choosing a source then Save persists performance_source', (t) => {
   const commits = [];
   const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
   ui.chooseSource('calculated');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   const confirm = ui.find('.cb-confirm');
   assert.ok(confirm, 'explicit source choice must open save confirmation');
   assert.match(confirm.textContent, /Performance source: save Calculated/);
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   assert.equal(commits.length, 1);
   assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
 });
@@ -441,31 +441,31 @@ test('choosing a source then Save persists performance_source', (t) => {
  * Changing the source alone is a valid configuration change. Dedicated unset fixtures
  * keep first-open chooser coverage; seeded preferences cover restore/revert rows.
  */
-test('acceptance: Unset → Calculated enables Confirm save', (t) => {
+test('acceptance: Unset → Calculated enables Confirm apply', (t) => {
   const commits = [];
   const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
   assert.ok([...ui.find('[aria-label="Performance source mode"]').querySelectorAll('button')]
     .every((b) => b.getAttribute('aria-checked') === 'false'));
   ui.chooseSource('calculated');
-  ui.click('Save configuration');
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
 });
 
-test('acceptance: Unset → Imported enables Confirm save', (t) => {
+test('acceptance: Unset → Imported enables Confirm apply', (t) => {
   const commits = [];
   const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
   ui.chooseSource('imported');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.ok(ui.find('.cb-confirm'));
   assert.match(ui.find('.cb-confirm').textContent, /Performance source: save Imported/);
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   assert.equal(commits[0].cars[0].raw.performance_source, 'imported');
 });
 
-test('acceptance: Calculated → Manual enables Confirm save', (t) => {
+test('acceptance: Calculated → Manual enables Confirm apply', (t) => {
   const commits = [];
   const ui = mount(t, {
     commits,
@@ -473,13 +473,13 @@ test('acceptance: Calculated → Manual enables Confirm save', (t) => {
     performanceSource: 'unset',
   });
   ui.chooseSource('manual');
-  ui.click('Save configuration');
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   assert.equal(commits[0].cars[0].raw.performance_source, 'manual');
 });
 
-test('acceptance: Imported → Calculated enables Confirm save', (t) => {
+test('acceptance: Imported → Calculated enables Confirm apply', (t) => {
   const commits = [];
   const ui = mount(t, {
     commits,
@@ -487,9 +487,9 @@ test('acceptance: Imported → Calculated enables Confirm save', (t) => {
     performanceSource: 'unset',
   });
   ui.chooseSource('calculated');
-  ui.click('Save configuration');
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   assert.equal(commits[0].cars[0].raw.performance_source, 'calculated');
 });
 
@@ -502,7 +502,7 @@ test('acceptance: change source then revert disables Save (Nothing changed)', (t
   });
   ui.chooseSource('imported');
   ui.chooseSource('calculated');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('footer [role="alert"]').textContent, /Nothing changed/);
   assert.equal(ui.find('.cb-confirm'), null);
   assert.equal(commits.length, 0);
@@ -529,8 +529,8 @@ test('acceptance: saved source restores after commit reopen', (t) => {
   const commits = [];
   const ui = mount(t, {commits, vehicle: car({star: 4}), performanceSource: 'unset'});
   ui.chooseSource('imported');
-  ui.click('Save configuration');
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  ui.click('Confirm apply');
   const saved = commits[0].cars[0];
   assert.equal(saved.raw.performance_source, 'imported');
   const again = mount(t, {vehicle: saved, performanceSource: 'unset'});
@@ -556,8 +556,8 @@ test('source-only Manual selection keeps prior manual_performance revision stamp
   const prior = structuredClone(vehicle.raw.manual_performance);
   const ui = mount(t, {commits, vehicle, performanceSource: 'unset'});
   ui.chooseSource('manual');
-  ui.click('Save configuration');
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  ui.click('Confirm apply');
   assert.equal(commits.length, 1);
   assert.equal(commits[0].cars[0].raw.performance_source, 'manual');
   assert.deepEqual(commits[0].cars[0].raw.manual_performance, prior);
@@ -579,8 +579,8 @@ test('source-only preference Save does not invent a fresh Collection candidate',
     .find((label) => label.textContent.includes('Also write a fresh candidate'))?.querySelector('input');
   assert.ok(candidate);
   assert.equal(candidate.checked, true, 'checkbox may stay on; source-only save must still skip write');
-  ui.click('Save configuration');
-  ui.click('Confirm save');
+  ui.click('Apply to working garage');
+  ui.click('Confirm apply');
   assert.equal(commits.length, 1);
   const saved = commits[0].cars[0];
   assert.equal(saved.raw.performance_source, 'imported');
@@ -597,7 +597,7 @@ test('confirmation summarizes stars, EIP and part changes; confirming saves part
   ui.click('Increase owned stars');
   ui.status('Maxed with custom EIPs');
   ui.type('Top speed EIP count', '1');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   const confirm = ui.find('.cb-confirm');
   assert.ok(confirm);
   assert.match(confirm.textContent, /Owned stars: 4★ → 5★/);
@@ -605,11 +605,12 @@ test('confirmation summarizes stars, EIP and part changes; confirming saves part
   assert.match(confirm.textContent, /12 regular upgrade fields/);
   assert.doesNotMatch(confirm.textContent, /Acceleration EIPs/, 'zero-slot EIPs are not listed as changes');
   assert.match(confirm.textContent, /observation attestation is not part of ordinary save/i);
-  assert.match(confirm.textContent, /Save to PostgreSQL separately/);
+  assert.match(confirm.textContent, /working garage only/i);
+  assert.match(confirm.textContent, /Save changes for a durable PostgreSQL write/);
   assert.doesNotMatch(confirm.textContent, /candidate/i);
   assert.equal(recordBox(ui), undefined, 'ordinary confirm has no observation attestation checkbox');
   assert.equal(commits.length, 0, 'opening the confirmation writes nothing');
-  ui.click('Confirm save');
+  ui.click('Confirm apply');
   assert.equal(commits.length, 1);
   const saved = commits[0].cars[0];
   assert.equal(saved.raw.star, 5);
@@ -625,13 +626,13 @@ test('Back and Cancel from the confirmation are mutation-free; editing closes it
   const closes = [];
   const ui = mount(t, {commits, closes});
   ui.status('Maxed with custom EIPs');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   ui.click('Back to editing');
   assert.equal(ui.find('.cb-confirm'), null);
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   ui.type('Top speed EIP count', '0');
   assert.equal(ui.find('.cb-confirm'), null, 'draft edits invalidate an open confirmation');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   ui.click('Cancel');
   assert.equal(commits.length, 0);
   assert.equal(closes.length, 1);
@@ -646,12 +647,12 @@ test('observations are recorded only from Advanced with explicit freshness confi
   ui.click('Advanced configuration');
   ui.type('Observed rank', '3000');
   ui.type('Observed top speed (mph)', '193.5');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   const confirm = ui.find('.cb-confirm');
   assert.match(confirm.textContent, /edited observed values will not be saved/i);
   act(() => recordBox(ui).click());
   assert.match(confirm.textContent, /Observations will be recorded as an operator draft/);
-  ui.click('Confirm save');
+  ui.click('Confirm apply');
   const saved = commits[0].cars[0];
   assert.equal(saved.status, 'draft');
   assert.equal(saved.current.rank, 3000);
@@ -665,12 +666,12 @@ test('an observation-only edit needs Advanced attestation before anything saves'
   const ui = mount(t, {commits});
   ui.click('Advanced configuration');
   ui.type('Observed rank', '3100');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('.cb-confirm').textContent, /No configuration changes/);
-  assert.equal(ui.button('Confirm save').disabled, true);
+  assert.equal(ui.button('Confirm apply').disabled, true);
   act(() => recordBox(ui).click());
-  assert.equal(ui.button('Confirm save').disabled, false);
-  ui.click('Confirm save');
+  assert.equal(ui.button('Confirm apply').disabled, false);
+  ui.click('Confirm apply');
   const saved = commits[0].cars[0];
   assert.equal(saved.current.rank, 3100);
   assert.equal(saved.status, 'draft');
@@ -691,9 +692,9 @@ test('saving parts without observations stales the saved observation and keeps i
   ui.click('Advanced configuration');
   ui.type('Observed rank', '1');
   ui.click('Custom Build');
-  ui.click('Save configuration');
+  ui.click('Apply to working garage');
   assert.match(ui.find('.cb-confirm').textContent, /Existing observations are kept and marked stale/i);
-  ui.click('Confirm save');
+  ui.click('Confirm apply');
   const saved = commits[0].cars[0];
   assert.equal(saved.status, 'stale');
   assert.equal(saved.current.rank, 2900, 'observation numbers untouched');
@@ -720,8 +721,8 @@ for (const optedOut of [false, true]) {
         .find((label) => label.textContent.includes('Also write a fresh candidate')).querySelector('input');
       assert.equal(again.checked, false, 'editing the draft does not undo an explicit opt-out');
     }
-    ui.click('Save configuration');
-    ui.click('Confirm save');
+    ui.click('Apply to working garage');
+    ui.click('Confirm apply');
     const saved = ui.commits[0]?.cars[0];
     assert.ok(saved);
     assert.equal(saved.quickCandidate?.revision === saved.revision, !optedOut);

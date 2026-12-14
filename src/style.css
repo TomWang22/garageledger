@@ -665,6 +665,8 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .config-diff tr[data-change="value_to_unknown"] td:last-child{color:var(--gl-gold-soft)}
 .config-write{display:flex;align-items:center;gap:6px;margin:8px 0}
 .config-error{color:var(--gl-negative);margin:4px 0}
+.config-ok{color:var(--gl-positive,#65d899);margin:4px 0}
+.config-warn{color:var(--gl-warning,#e6c07b);margin:4px 0}
 .config-actions{
   flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
   gap:6px 12px;padding:8px var(--gl-space-4);
