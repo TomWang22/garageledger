@@ -24,6 +24,7 @@ import {
   BuildSummarySection,
   CostPanel,
   EipSection,
+  InstalledPackageSection,
   ObservationsSection,
   OwnedStarsSection,
   PerformanceSourceSection,
@@ -72,6 +73,8 @@ import {
   referenceTargets,
   regularsCompleteInDraft,
 } from './custom-build-view.js';
+import {resolveInstalledBuild} from './installed-build.js';
+import {partsThroughProfile} from './schedule-parts.js';
 import {progressionClass} from './garage-progression.js';
 import {formatStat, formatRank} from './asphalt-format.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -271,6 +274,10 @@ export function ConfigurationEditor({
   const [durableNeedsAck, setDurableNeedsAck] = useState(false);
   const durablePendingState = useRef(null);
   const durableInFlight = useRef(false);
+  /** Pending explicit package fill confirmation (Stock or N★). */
+  const [packageFillPending, setPackageFillPending] = useState(/** @type {number|null} */ (null));
+  /** UI-only: Custom pressed without mutating draft.profile (validateDraft needs an integer). */
+  const [packageCustomOverride, setPackageCustomOverride] = useState(false);
   const [recordObs, setRecordObs] = useState(false);
   /** @type {[{text: string, tone: 'error'|'success'|'info'}|null, Function]} */
   const [footerMessage, setFooterMessage] = useState(null);
@@ -311,6 +318,46 @@ export function ConfigurationEditor({
   const conflictFields = new Set(conflicts.map((conflict) => `${conflict.attribute}.${conflict.kind}`));
   const statusCar = useMemo(() => ({...draftCar, parts: draftParts}), [draftCar, draftParts]);
   const statusOptions = upgradeStatusOptions(statusCar, reference, {parts: draftParts});
+  const draftInstalledBuild = useMemo(
+    () => resolveInstalledBuild(statusCar, reference),
+    [statusCar, reference],
+  );
+  const packageChoice = (() => {
+    if (packageCustomOverride) return 'custom';
+    const {kind, installedProfileForCalc, packageProfile} = draftInstalledBuild;
+    if (kind === 'stock' || kind === 'stock_declared' || installedProfileForCalc === 0) return 0;
+    if (kind === 'package_fill' && Number.isInteger(installedProfileForCalc)) return installedProfileForCalc;
+    if (kind === 'historical_package_unknown_parts' && Number.isInteger(packageProfile) && packageProfile > 0) {
+      return packageProfile;
+    }
+    return 'custom';
+  })();
+  const packageLabel = (() => {
+    const {kind, installedProfileForCalc, packageProfile} = draftInstalledBuild;
+    switch (kind) {
+      case 'stock':
+      case 'stock_declared':
+        return 'Stock';
+      case 'package_fill':
+        return Number.isInteger(installedProfileForCalc)
+          ? `Complete ${installedProfileForCalc}★ package`
+          : 'Complete package';
+      case 'regulars_complete_custom_eip':
+        return 'Full regulars · custom epic';
+      case 'arbitrary_custom':
+        return 'Custom configuration';
+      case 'historical_package_unknown_parts':
+        return Number.isInteger(packageProfile)
+          ? `Historical ${packageProfile}★ (parts unknown)`
+          : 'Historical package (parts unknown)';
+      case 'unknown':
+        return 'Not yet declared';
+      default: {
+        const _exhaustive = kind;
+        return String(_exhaustive);
+      }
+    }
+  })();
   const advancedPresets = presetOptions(draftCar, reference, draft.profile).filter((option) => ADVANCED_PRESET_KINDS.includes(option.kind));
   const columns = comparisonColumns(car, catalog, draft.profile);
   const writeCandidate = !!plan?.writable && (writeChoice ?? defaultWriteCandidate(plan));
@@ -330,18 +377,30 @@ export function ConfigurationEditor({
   // Standard calculator path never inherits historical raw.evo as a modifier.
   // Active EVO Tuned uses evaluateProductionEvo / resolveSavedBuild separately.
   const standardEvoModifier = false;
-  const performanceRows = buildPerformanceRows({
-    limits: validation.limits,
+  const packageLimits = Number.isInteger(draftInstalledBuild.installedProfileForCalc)
+    ? limitsAtStar(reference, draftInstalledBuild.installedProfileForCalc)
+    : validation.limits;
+  const regularsCompleteForPerf = regularsCompleteInDraft(
+    draftInstalledBuild.kind === 'package_fill' || draftInstalledBuild.kind === 'stock'
+      ? packageLimits
+      : validation.limits,
     draft,
-    car: draftCar,
+  );
+  const performanceRows = buildPerformanceRows({
+    limits: draftInstalledBuild.kind === 'package_fill' || draftInstalledBuild.kind === 'stock'
+      ? packageLimits
+      : validation.limits,
+    draft,
+    car: statusCar,
     reference,
     estimateEnabled: estimateOn,
     modifiers: {
       evo: standardEvoModifier,
       oc: car.raw?.oc === true,
-      regularsComplete: regularsCompleteInDraft(validation.limits, draft),
+      regularsComplete: regularsCompleteForPerf,
     },
     validatedStats: validatedStatsFrom(plan),
+    installedBuild: draftInstalledBuild,
   });
   const referenceRank = useMemo(() => {
     if (!reference || !validation.ok) return null;
@@ -626,6 +685,57 @@ export function ConfigurationEditor({
     else setMessage(result.reason);
   }
 
+  function selectInstalledPackage(value) {
+    if (value === 'custom') {
+      setPackageFillPending(null);
+      // Do not null draft.profile — validateDraft requires an integer. Custom is UI intent;
+      // parts edits (or leaving a non-matching package) keep resolution as custom.
+      setPackageCustomOverride(true);
+      return;
+    }
+    const profile = Number(value);
+    if (!Number.isInteger(profile) || profile < 0) return;
+    if (profile > (stars ?? 0)) {
+      setMessage(`Owned stars (${stars ?? '—'}★) must cover the ${profile}★ package before selecting it.`);
+      return;
+    }
+    setPackageCustomOverride(false);
+    setPackageFillPending(profile);
+  }
+
+  function confirmPackageFill() {
+    const profile = packageFillPending;
+    setPackageFillPending(null);
+    if (!Number.isInteger(profile) || profile < 0) return;
+    setPackageCustomOverride(false);
+    if (profile === 0) {
+      const stockParts = {
+        top_speed: {stage: 0, common: 0, rare: 0, epic: 0},
+        acceleration: {stage: 0, common: 0, rare: 0, epic: 0},
+        handling: {stage: 0, common: 0, rare: 0, epic: 0},
+        nitro: {stage: 0, common: 0, rare: 0, epic: 0},
+      };
+      const next = draftFromParts(stockParts, 0);
+      if (JSON.stringify(next) === JSON.stringify(draft)) return;
+      updateDraft(next);
+      return;
+    }
+    // Complete N★ package = schedule regulars + EIPs through profile (star_profile endpoint).
+    // Preserves distinction from Custom; does not invent parts from rank/history.
+    const filled = partsThroughProfile(reference, profile, 'all_installed');
+    if (!filled) {
+      setMessage(`Compatible ${profile}★ package counts are unavailable in reference.`);
+      return;
+    }
+    const next = draftFromParts(filled, profile);
+    if (JSON.stringify(next) === JSON.stringify(draft)) return;
+    updateDraft(next);
+  }
+
+  function cancelPackageFill() {
+    setPackageFillPending(null);
+  }
+
   function setEpicCount(attribute, value) {
     updateDraft(setDraftValue(draft, attribute, 'epic', String(value)));
   }
@@ -869,6 +979,17 @@ export function ConfigurationEditor({
           profileConflict={profileConflict}
           onChange={changeStars}
           onFit={fitToStars}
+        />
+      ) : null}
+      {!evoConfirmed ? (
+        <InstalledPackageSection
+          ownedStars={stars}
+          packageChoice={packageChoice}
+          packageLabel={packageLabel}
+          onSelect={selectInstalledPackage}
+          fillPending={packageFillPending}
+          onConfirmFill={confirmPackageFill}
+          onCancelFill={cancelPackageFill}
         />
       ) : null}
       {!evoConfirmed ? (
