@@ -182,13 +182,16 @@ export function StatDisplay({
     ? Object.fromEntries(comparison.rows.map((row) => [row.key, row.delta]))
     : null;
 
-  const progress = showProgress
+  // Active EVO (calculated or Manual/Imported): keep gold-max deltas; do not add
+  // standard current-owned-star bars that would treat gold-max as the EVO ceiling.
+  const evoActive = evoActiveOnCar(car);
+  const progress = showProgress && !evoActive
     ? resolvePerformanceProgress({
       resolution,
       car,
       reference,
       garageRank,
-      evoActive: evoActiveOnCar(car),
+      evoActive: false,
     })
     : null;
 

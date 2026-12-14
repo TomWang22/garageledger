@@ -414,6 +414,10 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 .vehicle-perf-track[data-state="unavailable"],
 .vehicle-perf-track[data-state="target_unavailable"],
 .vehicle-perf-track[data-state="current_unavailable"]{opacity:.55}
+.vehicle-perf-track[data-state="over_target"]{
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--gl-gold) 55%, transparent)
+}
+.vehicle-perf-track[data-state="over_target"] .vehicle-perf-fill{background:var(--gl-gold-soft)}
 .vehicle-perf-fill{display:block;height:100%;background:var(--gl-muted);flex:0 0 auto}
 .vehicle-perf-remain{display:block;height:100%;background:var(--gl-gold);flex:0 0 auto}
 .vehicle-perf-track-table{margin-top:4px;height:4px}

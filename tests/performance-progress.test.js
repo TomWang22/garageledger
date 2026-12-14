@@ -134,6 +134,47 @@ test('EVO Tuned completion overrides package labels', () => {
   assert.equal(completion.kind, 'evo_tuned');
 });
 
+test('historical unknown parts do not fabricate bar fill ratios', () => {
+  const plan = resolvePerformanceProgress({
+    resolution: {
+      stats: {rank: 1000, top_speed_mph: 180, acceleration: 50, handling: 40, nitro: 30},
+      source: 'tracker',
+      metricBases: {
+        top_speed_mph: 'tracker',
+        acceleration: 'tracker',
+        handling: 'tracker',
+        nitro: 'tracker',
+        rank: 'tracker',
+      },
+      savedBuild: {
+        installedBuild: {
+          kind: 'historical_package_unknown_parts',
+          owned: 5,
+          packageProfile: 4,
+          installedProfileForCalc: null,
+          targets: {
+            currentOwnedStarFull: {
+              stats: {rank: 3000, top_speed_mph: 220, acceleration: 80, handling: 60, nitro: 50},
+            },
+          },
+        },
+      },
+    },
+    car: {raw: {star: 5, upgStar: 4}, parts: {}},
+    reference: {
+      max_stars: 6,
+      raw: {
+        star_profiles: {
+          5: {stats: {rank: 3000, top_speed_mph: 220, acceleration: 80, handling: 60, nitro: 50}},
+        },
+      },
+    },
+  });
+  assert.equal(plan.completion.kind, 'historical');
+  assert.equal(plan.metrics.top_speed_mph.fillRatio, null);
+  assert.equal(plan.metrics.top_speed_mph.remaining, null);
+});
+
 test('Manual provenance is preserved per metric', () => {
   const plan = resolvePerformanceProgress({
     resolution: {
