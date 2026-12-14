@@ -6,7 +6,7 @@ import {useCallback} from 'react';
 import {auth} from './Account.jsx';
 import {localAccountRequestInit} from './local-account.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
-import {putWorkspaceSnapshot} from './workspace-postgres.js';
+import {putWorkspaceSnapshot, settleDurableWorkspaceSave} from './workspace-postgres.js';
 
 /**
  * @param {{
@@ -15,6 +15,7 @@ import {putWorkspaceSnapshot} from './workspace-postgres.js';
  *   session?: {user: {id: string}}|null,
  *   workspaceId?: string|null,
  *   dbRevision?: number|string|null,
+ *   referenceFingerprint?: string|null,
  *   database: {setBusy?: Function, onDbStatus?: Function, acknowledgePostgresSave?: Function},
  *   setNotice?: Function,
  * }} opts
@@ -25,6 +26,7 @@ export function useDurableWorkspaceSave({
   session = null,
   workspaceId = null,
   dbRevision = null,
+  referenceFingerprint = null,
   database,
   setNotice,
 }) {
@@ -37,23 +39,21 @@ export function useDurableWorkspaceSave({
     const revision = dbRevision ?? 0;
     database.setBusy?.(true);
     database.onDbStatus?.({saving: true, saveError: null});
+    const putArgs = {
+      apiBase,
+      path,
+      state: nextState,
+      revision,
+      acknowledgedReferenceFingerprint: referenceFingerprint,
+    };
     try {
       if (localSession) {
         const result = await putWorkspaceSnapshot({
-          apiBase,
-          path,
-          state: nextState,
-          revision,
+          ...putArgs,
           csrfToken: localSession.csrfToken,
           fetchImpl: async (url, opts) => fetch(url, localAccountRequestInit(opts, localSession.csrfToken)),
         });
-        if (!result.ok) {
-          database.onDbStatus?.({saving: false, saveError: result.error});
-          return result;
-        }
-        database.acknowledgePostgresSave?.(result.revision);
-        setNotice?.(`Saved to PostgreSQL (revision ${result.revision}).`);
-        return result;
+        return settleDurableWorkspaceSave(database, setNotice, result);
       }
       const {data} = await auth.auth.getSession();
       if (data.session?.user.id !== session.user.id) {
@@ -65,22 +65,13 @@ export function useDurableWorkspaceSave({
         Authorization: `Bearer ${data.session.access_token}`,
       };
       const result = await putWorkspaceSnapshot({
-        apiBase,
-        path,
-        state: nextState,
-        revision,
+        ...putArgs,
         fetchImpl: async (url, opts) => fetch(url, {
           ...opts,
           headers: {...headers, ...(opts?.headers || {})},
         }),
       });
-      if (!result.ok) {
-        database.onDbStatus?.({saving: false, saveError: result.error});
-        return result;
-      }
-      database.acknowledgePostgresSave?.(result.revision);
-      setNotice?.(`Saved to PostgreSQL (revision ${result.revision}).`);
-      return result;
+      return settleDurableWorkspaceSave(database, setNotice, result);
     } catch (error) {
       const message = error?.message || String(error);
       database.onDbStatus?.({saving: false, saveError: message});
@@ -88,5 +79,5 @@ export function useDurableWorkspaceSave({
     } finally {
       database.setBusy?.(false);
     }
-  }, [apiBase, localSession, session, workspaceId, dbRevision, database, setNotice]);
+  }, [apiBase, localSession, session, workspaceId, dbRevision, referenceFingerprint, database, setNotice]);
 }
