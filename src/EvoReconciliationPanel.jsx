@@ -206,7 +206,7 @@ function EvoReconciliationFocus({row, catalog, lookup, state, onApply, onReviewE
         <button type="button" disabled={!changed} onClick={() => { setDraft(saved); setMessage(''); }}>Discard draft</button>
         {onReviewEvo ? <button type="button" onClick={() => onReviewEvo(row.car)}>Open in Custom Build</button> : null}
       </div>
-      <p className="muted">Recording updates the browser working copy only. Use Save to PostgreSQL separately to persist it.</p>
+      <p className="muted">Recording updates the browser working copy only. Use Save changes for a durable PostgreSQL write, or Save to PostgreSQL from Settings.</p>
       {message ? <p role="status">{message}</p> : null}
     </article>
   );
