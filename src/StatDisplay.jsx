@@ -5,6 +5,8 @@ import {
   EVO_GOLD_MAX_DELTA_SOURCE_KIND,
   resolveEvoGoldMaxDeltaPresentation,
 } from './evo-gold-max-delta.js';
+import {resolvePerformanceProgress} from './performance-progress.js';
+import {evoActiveOnCar} from './saved-build-resolution.js';
 
 function deltaClass(tone) {
   switch (tone) {
@@ -102,6 +104,38 @@ function EvoGoldMaxChanges({comparison}) {
   );
 }
 
+function PerformanceBar({metric}) {
+  if (metric.fillRatio == null) {
+    return (
+      <div
+        className="vehicle-perf-track"
+        data-state={metric.state}
+        role="img"
+        aria-label={`${metric.label} progress unavailable`}
+      />
+    );
+  }
+  const fillPct = `${Math.round(metric.fillRatio * 1000) / 10}%`;
+  const remainPct = `${Math.round(metric.remainingRatio * 1000) / 10}%`;
+  return (
+    <div
+      className="vehicle-perf-track"
+      data-state={metric.state}
+      role="img"
+      aria-label={
+        metric.overTarget
+          ? `${metric.label} ${metric.currentDisplay}, above current-star target ${metric.targetDisplay}`
+          : `${metric.label} ${metric.currentDisplay} of ${metric.targetDisplay} at current stars`
+      }
+    >
+      <i className="vehicle-perf-fill" style={{width: fillPct}} />
+      {metric.remainingRatio > 0 ? (
+        <i className="vehicle-perf-remain" style={{width: remainPct}} />
+      ) : null}
+    </div>
+  );
+}
+
 export function StatDisplay({
   resolution,
   deltaBase,
@@ -110,6 +144,8 @@ export function StatDisplay({
   compactProvenance = true,
   car = null,
   evoGoldMaxComparison = null,
+  showProgress = true,
+  reference = null,
 }) {
   const rows = statRows(resolution, {garageRank});
   const plan = deltaPlan(resolution, deltaBase, {garageRank});
@@ -128,6 +164,7 @@ export function StatDisplay({
     || Object.values(resolution?.estimatedMetrics || {}).some(Boolean);
 
   // Complete Calculated EVO: gold-max → tuned change grid is the primary presentation.
+  // Do not substitute standard current-star bars for EVO tuned deltas.
   if (calculatedComparison) {
     const provenance = garageRank?.label || resolution?.label || 'EVO calculated';
     return (
@@ -145,15 +182,45 @@ export function StatDisplay({
     ? Object.fromEntries(comparison.rows.map((row) => [row.key, row.delta]))
     : null;
 
+  const progress = showProgress
+    ? resolvePerformanceProgress({
+      resolution,
+      car,
+      reference,
+      garageRank,
+      evoActive: evoActiveOnCar(car),
+    })
+    : null;
+
   return (
     <div
-      className="stat-display"
+      className={`stat-display${progress ? ' has-perf-progress' : ''}`}
       data-presentation={comparison && !comparison.withheld ? 'evo-displayed-delta' : undefined}
+      data-completion={progress?.completion?.kind || undefined}
     >
+      {progress?.completion ? (
+        <p className="muted vehicle-completion" data-completion-kind={progress.completion.kind}>
+          {progress.completion.label}
+          {Number.isInteger(progress.targetOwnedStars)
+            ? ` · target ${progress.targetOwnedStars}★`
+            : ''}
+        </p>
+      ) : null}
+      {progress?.sharedProvenance && compactProvenance ? (
+        <p className="muted vehicle-rank-provenance" data-shared-provenance="">
+          {progress.sharedProvenance}
+        </p>
+      ) : null}
       {rows.map((row) => {
+        const metric = progress?.metrics?.[row.key] || null;
         const compareDelta = plan.deltas[row.key];
         const goldDelta = goldMaxDeltas ? goldMaxDeltas[row.key] : null;
-        const formatted = formatDelta(
+        // Prefer signed remaining-to-owned-star-target when progress is available;
+        // Compare baseline deltas and EVO gold-max deltas still win when present.
+        const progressRemaining = metric?.remainingDisplay && !goldMaxDeltas && compareDelta == null
+          ? metric.remainingDisplay
+          : null;
+        const formatted = progressRemaining || formatDelta(
           compareDelta != null ? compareDelta : goldDelta,
           row.key,
         );
@@ -161,38 +228,73 @@ export function StatDisplay({
           resolution?.estimatedMetrics?.[row.key] === true
           || (wholeEstimated && row.key !== 'rank')
         );
-        const provenance = row.provenance
+        const provenance = (!progress?.sharedProvenance && (
+          metric?.provenance
+          || row.provenance
           || (row.key === 'rank' && garageRank?.label)
-          || null;
+          || null
+        )) || null;
         return (
-          <div className="stat vehicle-stat" key={row.key} data-stat={row.key}>
-            <span>{row.label}</span>
-            <b aria-label={rowEstimated ? `Estimated ${row.display}` : undefined}>{row.display}</b>
-            {provenance && compactProvenance && row.key === 'rank' ? (
-              <small className="muted vehicle-rank-provenance">{provenance}</small>
-            ) : null}
-            {row.provenanceNote ? (
+          <div
+            className="stat vehicle-stat"
+            key={row.key}
+            data-stat={row.key}
+            data-progress={metric ? metric.state : undefined}
+          >
+            <div className="vehicle-stat-main">
+              <span>{row.label}</span>
+              <b aria-label={rowEstimated ? `Estimated ${row.display}` : undefined}>
+                {metric?.currentDisplay || row.display}
+              </b>
+              {formatted ? (
+                <small
+                  className={`vehicle-delta ${deltaClass(formatted.tone)}`}
+                  role="img"
+                  aria-label={
+                    progressRemaining
+                      ? `${deltaAriaLabel(formatted)} remaining to current-star target`
+                      : estimatedInputs
+                        ? `${deltaAriaLabel(formatted)} (includes estimated inputs)`
+                        : goldMaxDeltas && compareDelta == null
+                          ? `${deltaAriaLabel(formatted)} versus original gold-max`
+                          : deltaAriaLabel(formatted)
+                  }
+                  data-delta-vs={
+                    progressRemaining ? 'owned-star-target'
+                      : (goldMaxDeltas && compareDelta == null ? 'gold-max' : undefined)
+                  }
+                >
+                  {formatted.text}
+                </small>
+              ) : (
+                <small className="vehicle-delta" />
+              )}
+            </div>
+            {metric ? <PerformanceBar metric={metric} /> : null}
+            {metric ? (
+              <div className="vehicle-stat-foot muted">
+                <span>
+                  {metric.targetDisplay !== '—'
+                    ? `Target ${metric.targetDisplay}`
+                    : 'Target unavailable'}
+                </span>
+                {provenance ? <span>{provenance}</span> : null}
+                {rowEstimated && !provenance ? <span>Estimated</span> : null}
+              </div>
+            ) : (
+              <>
+                {provenance && compactProvenance && row.key === 'rank' ? (
+                  <small className="muted vehicle-rank-provenance">{provenance}</small>
+                ) : null}
+                {row.provenanceNote ? (
+                  <small className="muted vehicle-rank-note">{row.provenanceNote}</small>
+                ) : null}
+                {rowEstimated ? <small className="muted">Estimated</small> : null}
+              </>
+            )}
+            {row.provenanceNote && metric ? (
               <small className="muted vehicle-rank-note">{row.provenanceNote}</small>
             ) : null}
-            {rowEstimated ? <small className="muted">Estimated</small> : null}
-            {formatted ? (
-              <small
-                className={`vehicle-delta ${deltaClass(formatted.tone)}`}
-                role="img"
-                aria-label={
-                  estimatedInputs
-                    ? `${deltaAriaLabel(formatted)} (includes estimated inputs)`
-                    : goldMaxDeltas && compareDelta == null
-                      ? `${deltaAriaLabel(formatted)} versus original gold-max`
-                      : deltaAriaLabel(formatted)
-                }
-                data-delta-vs={goldMaxDeltas && compareDelta == null ? 'gold-max' : undefined}
-              >
-                {formatted.text}
-              </small>
-            ) : (
-              <small className="vehicle-delta" />
-            )}
           </div>
         );
       })}

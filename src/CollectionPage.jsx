@@ -370,6 +370,7 @@ export function CollectionPage({
               car={car}
               displayClass={displayClass}
               blueprintSchedule={catalog?.[car.raw.carId]?.raw?.blueprint_schedule}
+              reference={catalog?.[car.raw.carId] || null}
               resolution={resolution}
               rankDisclosure={garageRank}
               registry={registry}

@@ -8,6 +8,8 @@ import {goldMaxEpicBlockCode} from './gold-max-config.js';
 import {scheduleMaxParts} from './schedule-parts.js';
 import {formatDelta, statRows} from './stat-display.js';
 import {resolveEvoGoldMaxDeltaPresentation} from './evo-gold-max-delta.js';
+import {resolvePerformanceProgress} from './performance-progress.js';
+import {evoActiveOnCar} from './saved-build-resolution.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
 import {VehicleArtwork} from './VehicleArtwork.jsx';
 
@@ -52,9 +54,18 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
             const deltaByKey = goldMaxDelta && !goldMaxDelta.withheld && goldMaxDelta.rows
               ? Object.fromEntries(goldMaxDelta.rows.map((row) => [row.key, row]))
               : null;
-            const rankDelta = deltaByKey?.rank?.formatted;
+            const progress = resolvePerformanceProgress({
+              resolution,
+              car,
+              reference: ref,
+              garageRank,
+              evoActive: evoActiveOnCar(car),
+            });
+            const rankDelta = deltaByKey?.rank?.formatted
+              || progress.metrics.rank?.remainingDisplay
+              || null;
             return (
-              <tr key={carId} data-car-id={carId}>
+              <tr key={carId} data-car-id={carId} data-completion={progress.completion?.kind || undefined}>
                 <th scope="row">
                   <div className="collection-table-vehicle">
                     <VehicleArtwork carId={carId} size="thumb" alt="" registry={registry} />
@@ -75,7 +86,10 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 </td>
                 <td>{p.ownedStars ?? '—'}/{p.maxStars ?? '—'}</td>
                 <td>{p.atMax ? (p.ownedStars === p.maxStars ? 'At max' : 'Review stars') : p.nextShortfall ?? '—'}</td>
-                <td>{upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—'}</td>
+                <td>
+                  {progress.completion?.label
+                    || (upgStar === 0 ? 'Stock' : Number.isInteger(upgStar) && upgStar > 0 ? `Profile ${upgStar}` : '—')}
+                </td>
                 <td>{standardCompletion(car.parts, ref) ?? '—'}</td>
                 <td>{evoRecordedInstalled(car) ? 'Installed (import)' : car.raw.evo === false ? 'Not installed (import)' : '—'}
                   {activeConfig ? (
@@ -93,14 +107,27 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 {statRows(resolution, {garageRank}).filter(({key}) => key !== 'rank')
                   .map((stat) => {
                     const delta = deltaByKey?.[stat.key];
-                    const formatted = delta?.formatted || (delta ? formatDelta(delta.delta, stat.key) : null);
+                    const progressMetric = progress.metrics[stat.key];
+                    const formatted = delta?.formatted
+                      || (delta ? formatDelta(delta.delta, stat.key) : null)
+                      || progressMetric?.remainingDisplay
+                      || null;
+                    const deltaVs = delta ? 'gold-max' : (progressMetric?.remainingDisplay ? 'owned-star-target' : undefined);
                     return (
-                      <td key={stat.key} data-stat={stat.key}>
+                      <td key={stat.key} data-stat={stat.key} data-progress={progressMetric?.state || undefined}>
                         {stat.display}
                         {formatted ? (
-                          <small className={`vehicle-delta ${formatted.tone === 'positive' ? 'positive' : formatted.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs="gold-max">
+                          <small className={`vehicle-delta ${formatted.tone === 'positive' ? 'positive' : formatted.tone === 'negative' ? 'negative' : 'muted'}`} data-delta-vs={deltaVs}>
                             {' '}{formatted.text}
                           </small>
+                        ) : null}
+                        {progressMetric && progressMetric.fillRatio != null ? (
+                          <div className="vehicle-perf-track vehicle-perf-track-table" data-state={progressMetric.state} aria-hidden="true">
+                            <i className="vehicle-perf-fill" style={{width: `${Math.round(progressMetric.fillRatio * 1000) / 10}%`}} />
+                            {progressMetric.remainingRatio > 0 ? (
+                              <i className="vehicle-perf-remain" style={{width: `${Math.round(progressMetric.remainingRatio * 1000) / 10}%`}} />
+                            ) : null}
+                          </div>
                         ) : null}
                       </td>
                     );
