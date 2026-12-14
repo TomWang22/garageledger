@@ -135,7 +135,7 @@ test('full rk/pr path and baseline path agree at 3064', () => {
   assert.equal(full.provenance.baseline_cross_check, 'agreed');
 });
 
-test('missing rk without supported baseline withholds', () => {
+test('missing rk without no-EIP baseline uses same-star full subtractive path', () => {
   const reference = workspaceReference();
   delete reference.raw.no_eip_stats;
   const out = calculateReferenceRank({
@@ -143,20 +143,27 @@ test('missing rk without supported baseline withholds', () => {
     ownedStars: 5,
     installed: installed(),
   });
-  assert.equal(out.status, 'withheld');
-  assert.ok(out.reasons.includes('baseline_unavailable') || out.reasons.includes('missing_rk'));
+  // Approach 2: star_profiles[5].stats.rank (3108) − missing EIP×pr (44) = 3064.
+  assert.equal(out.status, 'calculated');
+  assert.equal(out.predicted_rank, 3064);
+  assert.equal(out.provenance.model, 'same_star_full_minus_missing_eip_pr');
 });
 
-test('mid-star does not use max-star no-EIP baseline', () => {
+test('mid-star does not use max-star no-EIP baseline; relative EIP strip still emits', () => {
   const reference = workspaceReference();
   assert.equal(noEipBaselineRank(reference, 4), null);
   const out = calculateReferenceRank({
     reference,
     ownedStars: 4,
-    installed: installed(EPICS, {stage: 10, common: 5, rare: 2}),
+    installed: installed({top_speed: 0, acceleration: 0, handling: 0, nitro: 0}, {stage: 10, common: 5, rare: 2}),
   });
   assert.equal(out.status, 'withheld');
+  assert.equal(out.predicted_rank, null);
   assert.ok(out.reasons.includes('missing_rk') || out.reasons.includes('baseline_unavailable'));
+  // Approach 1: missing absolute baseline must not null supported relative EIP info.
+  assert.equal(out.relative_eip_available, true);
+  assert.equal(out.per_eip.top_speed.value, 31);
+  assert.equal(out.remaining_rank.top_speed, 0); // 4★ epic cap is 0 in Kimera patterns
 });
 
 test('source conflict and illegal prerequisites still withhold', () => {
