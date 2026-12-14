@@ -381,7 +381,25 @@ export function buildPerformanceRows({
         }
       }
     }
-    if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
+    // Zero-slot attributes have no EIP transfer: the owned-star full endpoint is the
+    // configured value when regulars/modifiers allow endpoint promotion (estimate-independent).
+    if (
+      !blocked
+      && build.state === 'unknown'
+      && row.state === 'na'
+      && endpointValue != null
+      && modifiers?.regularsComplete === true
+      && !(modifiers?.evo === true || modifiers?.oc === true || modifiers?.overclock === true)
+    ) {
+      const fullNodes = [profile, profile?.stats, targets.currentStar].filter(isObject);
+      if (!endpointGate(fullNodes)) {
+        build = {
+          state: 'endpoint',
+          value: endpointValue,
+          label: 'Configured build (= published full-EIP)',
+        };
+      }
+    } else if (!blocked && build.state === 'unknown' && estimated?.exact === true && row.state === 'na') {
       build = {
         state: 'endpoint',
         value: estimated.estimatedStat,
@@ -401,6 +419,7 @@ export function buildPerformanceRows({
       ?? reference?.raw?.rank_reference
       ?? reference?.rank_reference
       ?? null;
+    const attributeReason = estimate.attributeReasons?.[row.attribute] ?? null;
     return {
       attribute: row.attribute,
       label: row.label,
@@ -413,7 +432,9 @@ export function buildPerformanceRows({
       missingGain,
       perEip,
       rankReference: rankReferenceDisplay(rankMap, row.attribute, row.limit),
-      estimateReason: enabled && !estimate.ok ? estimate.reason : null,
+      estimateReason: enabled
+        ? (attributeReason ?? (!estimate.ok ? estimate.reason : null))
+        : null,
     };
   });
 }
