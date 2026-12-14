@@ -84,6 +84,7 @@ import {evoEditorEnabled} from './evo-product-gate.js';
 import {
   evoCatalogCapabilitySeed,
   evoCatalogCapable,
+  isA9OnlySelectionGated,
   showEvoActiveConfiguration,
 } from './evo-editor-eligibility.js';
 import {
@@ -105,6 +106,7 @@ import {
   a9OnlyGateForCar,
 } from './EvoTuningPanels.jsx';
 import {
+  confirmA9OnlyEligibilityAndResolve,
   confirmActualEvoTuned,
   confirmActualMatchEquipment,
   evoDraftChanged,
@@ -475,7 +477,10 @@ export function ConfigurationEditor({
   ));
   const hasConflicts = conflicts.length > 0 || profileConflict != null;
   const goldMax = goldMaxStatus(draftParts, reference);
-  const gatedA9 = a9OnlyGateForCar(carId);
+  const gatedA9 = a9OnlyGateForCar(carId, evoDraft);
+  const confirmA9OnlyVisible = !!gatedA9
+    && gatedA9.a9_catalog_retained === true
+    && evoVehicleRow?.bundles?.a9garage != null;
   const activeEvoMode = evoDraft?.active_mode === 'evo';
   const starsAtMax = Number.isInteger(stars)
     && Number.isInteger(maxStars)
@@ -496,6 +501,10 @@ export function ConfigurationEditor({
       standardParts: draftParts,
       expectedGoldMaxParts: goldMax.expected ?? maxPartsFromReference(reference),
       equipped: equippedForEvaluator(evoDraft),
+      options: {
+        a9OnlyPolicyAllowed: !isA9OnlySelectionGated(carId, evoDraft),
+        eligibility: evoDraft?.eligibility ?? null,
+      },
     });
   }, [showEvoUi, activeEvoMode, selectedBundle, evoDraft, draftParts, goldMax.expected, reference]);
   // Editor-only preview through the same resolver production path (gated allow flag).
@@ -609,6 +618,7 @@ export function ConfigurationEditor({
         bundles: evoVehicleRow.bundles,
         preferredProvider: preferredEvoProvider,
         carId,
+        eligibility: evoDraft?.eligibility ?? car?.evo_configuration?.eligibility ?? null,
       });
       if (!resolved.provider) {
         if (resolved.reason === 'explicit_selection_required' || resolved.reason === 'no_compatible_provider') {
@@ -641,6 +651,25 @@ export function ConfigurationEditor({
   function updateEvo(next) {
     setEvoDraft(next);
     edited();
+  }
+
+  function confirmA9GarageOnlyEligibility() {
+    const result = confirmA9OnlyEligibilityAndResolve(evoDraft, {
+      carId,
+      bundles: evoVehicleRow?.bundles,
+      compatibility: evoVehicleRow?.compatibility,
+      preferredProvider: preferredEvoProvider,
+      savedProvider: evoDraft?.reference_selection?.provider
+        ?? car?.evo_configuration?.reference_selection?.provider
+        ?? null,
+    });
+    if (!result.ok) {
+      setMessage(result.reason || 'Could not confirm A9Garage-only eligibility.');
+      return;
+    }
+    invalidateAssistSearch();
+    updateEvo(result.draft);
+    setMessage('Actual EVO eligibility confirmed for this vehicle (A9Garage-only).', 'success');
   }
 
   function applyActualEvoTunedConfirm() {
@@ -1071,6 +1100,8 @@ export function ConfigurationEditor({
             compatibility={evoVehicleRow?.compatibility}
             gatedPolicy={gatedA9}
             disabled={!!gatedA9}
+            confirmA9OnlyVisible={confirmA9OnlyVisible}
+            onConfirmA9OnlyEligibility={confirmA9GarageOnlyEligibility}
             preferredProvider={preferredEvoProvider}
             onPreferredProviderChange={setPreferredProviderPreference}
             onSelectProvider={(provider) => {
@@ -1169,6 +1200,12 @@ export function ConfigurationEditor({
                     target: assistObserved,
                     standardParts: draftParts,
                     expectedGoldMaxParts: expected,
+                    options: {
+                      evaluatorOptions: {
+                        a9OnlyPolicyAllowed: !isA9OnlySelectionGated(carId, evoDraft),
+                        eligibility: evoDraft?.eligibility ?? null,
+                      },
+                    },
                     referenceSelectionByProvider: {
                       asec: evoDraft?.reference_selection?.provider === 'asec'
                         ? evoDraft.reference_selection
