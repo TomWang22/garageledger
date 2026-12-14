@@ -116,8 +116,8 @@ test('disposable: Cancel / Apply WC / Save changes durable / reload', async ({pa
       await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
       await expect(dialog).toHaveCount(0);
       const again = await openEditor(page);
-      // Cancel left parts unknown — calculator stays closed until package is chosen again.
-      await expect(again.locator('[aria-label="Attribute calculator"]')).toHaveCount(0);
+      // Cancel left parts unknown, but historical upgStar still selects a package — calculator stays open.
+      await expect(again.locator('[aria-label="Attribute calculator"]')).toBeVisible();
       await editor(again).chip('Maxed with custom EIPs').click();
       await expect(editor(again).installedMax('nitro')).toHaveText('0/2');
       await again.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
