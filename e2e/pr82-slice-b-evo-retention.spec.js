@@ -1,6 +1,7 @@
 /**
- * PR #82 Slice B — EVO confirmation footer tone + provider labels + durable retention.
- * Disposable only; uses activated public EVO 42/43 via unshadow. Never touches tw5126.
+ * PR #82 Slice B — EVO confirmation footer tone + ASEC/A9Garage labels + durable retention.
+ * Shelby + McLaren Senna GTR against activated public EVO 42/43 (unshadow).
+ * Uses Custom Build "Save changes" durable path. Never touches tw5126.
  */
 import {expect, test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
@@ -9,64 +10,85 @@ import {join} from 'node:path';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, freePort, startApi} from '../tests/helpers/local-account-fixture.js';
 import {empty, ingest} from '../src/model.js';
 
-const CAR = 'ford-shelby-gt350r';
-const DISPLAY = 'Ford Shelby GT350R';
+const SHELBY = {
+  id: 'ford-shelby-gt350r',
+  name: 'Ford Shelby GT350R',
+  maxStars: 4,
+  class: 'B',
+  manualRank: 3048,
+  engineUpgrade: 'engine_overload',
+};
+const SENNA = {
+  id: 'mclaren-senna-gtr',
+  name: 'McLaren Senna GTR',
+  maxStars: 5,
+  class: 'A',
+  manualRank: 4475,
+  engineUpgrade: 'engine_heavy',
+};
 const METRICS = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
-function shelbyFourStarReference() {
+function starReference({id, maxStars, class: carClass}) {
+  const stats = {rank: 2500 + maxStars * 10, top_speed_mph: 180 + maxStars, acceleration: 70, handling: 50, nitro: 40};
+  const fill = Object.fromEntries(METRICS.map((metric) => [metric, maxStars]));
+  const epic = Object.fromEntries(METRICS.map((metric) => [metric, 1]));
   return {
-    car_id: CAR,
-    class: 'B',
-    max_stars: 4,
+    car_id: id,
+    class: carClass,
+    max_stars: maxStars,
     evo_supported: true,
     stock_stats: {rank: 2000, top_speed_mph: 180, acceleration: 70, handling: 50, nitro: 40},
-    max_stats: {rank: 2548, top_speed_mph: 186.3, acceleration: 75.06, handling: 58.97, nitro: 52.93},
+    max_stats: stats,
     raw: {
       evo_supported: true,
       upgrade_costs_complete: true,
       upgrade_costs: METRICS.flatMap((metric) => {
         const rows = [];
-        for (let slot = 1; slot <= 4; slot++) {
+        for (let slot = 1; slot <= maxStars; slot++) {
           rows.push({metric, kind: 'stage', slot, required_stars: slot, credits: 1000});
           rows.push({metric, kind: 'common', slot, required_stars: slot, credits: 500});
           rows.push({metric, kind: 'rare', slot, required_stars: slot, credits: 800});
         }
-        rows.push({metric, kind: 'epic', slot: 1, required_stars: 4, credits: 5000});
+        rows.push({metric, kind: 'epic', slot: 1, required_stars: maxStars, credits: 5000});
         return rows;
       }),
       star_profiles: {
-        4: {
-          stage: 4,
-          common: {top_speed: 4, acceleration: 4, handling: 4, nitro: 4},
-          rare: {top_speed: 4, acceleration: 4, handling: 4, nitro: 4},
-          epic: {top_speed: 1, acceleration: 1, handling: 1, nitro: 1},
-          stats: {rank: 2548, top_speed_mph: 186.3, acceleration: 75.06, handling: 58.97, nitro: 52.93},
+        [maxStars]: {
+          stage: maxStars,
+          common: fill,
+          rare: fill,
+          epic,
+          stats,
         },
       },
     },
   };
 }
 
-function fourStarGarage() {
-  const state = ingest(empty(), {
-    a9garage_export: 1,
-    cars: [{
-      carId: CAR,
-      car: DISPLAY,
-      locked: false,
-      star: 4,
-      upgStar: 4,
-      evo: false,
-      manualRank: 3048,
-      class: 'B',
-      performance_source: 'calculated',
-    }],
-  });
-  state.catalog = {[CAR]: shelbyFourStarReference()};
-  const car = state.cars.find((row) => row.raw.carId === CAR);
-  car.class = 'B';
-  car.maxStars = 4;
-  car.parts = {};
+/** Historical raw.evo=false — must not block supported actual EVO configuration. */
+function dualCarGarage() {
+  const cars = [SHELBY, SENNA].map((spec) => ({
+    carId: spec.id,
+    car: spec.name,
+    locked: false,
+    star: spec.maxStars,
+    upgStar: spec.maxStars,
+    evo: false,
+    manualRank: spec.manualRank,
+    class: spec.class,
+    performance_source: 'calculated',
+  }));
+  const state = ingest(empty(), {a9garage_export: 1, cars});
+  state.catalog = {
+    [SHELBY.id]: starReference(SHELBY),
+    [SENNA.id]: starReference(SENNA),
+  };
+  for (const spec of [SHELBY, SENNA]) {
+    const car = state.cars.find((row) => row.raw.carId === spec.id);
+    car.class = spec.class;
+    car.maxStars = spec.maxStars;
+    car.parts = {};
+  }
   return state;
 }
 
@@ -76,12 +98,62 @@ async function unshadowPublicCatalog(pool) {
   }
 }
 
+async function openCarEditor(page, carId) {
+  const card = page.locator(`article.vehicle-card[data-car-id="${carId}"]`);
+  await expect(card).toBeVisible();
+  await card.getByRole('button', {name: 'Edit', exact: true}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function configureActualEvoAndDurableSave(page, dialog, spec) {
+  await dialog.getByRole('radiogroup', {name: /Performance source/i})
+    .getByRole('radio', {name: /Calculated/i}).click();
+
+  // Historical evo=false still offers Actual EVO when catalog-capable.
+  await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'})
+    .getByRole('radio', {name: 'EVO Tuned'}).click();
+  await dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i}).click();
+
+  const footerOk = dialog.locator('footer [data-footer-tone="success"]');
+  await expect(footerOk).toBeVisible();
+  await expect(footerOk).toHaveClass(/config-ok/);
+  await expect(footerOk).toContainText(/Actual EVO Tuned confirmed/i);
+  await expect(dialog.locator('footer .config-error')).toHaveCount(0);
+
+  const pref = dialog.getByRole('radiogroup', {name: 'Workspace catalog preference'});
+  await expect(pref.getByText('Prefer ASEC catalog', {exact: true})).toBeVisible();
+  await expect(pref.getByText('Prefer A9Garage catalog', {exact: true})).toBeVisible();
+  await expect(pref.getByText(/primary catalog/i)).toHaveCount(0);
+  await expect(pref.getByText(/secondary catalog/i)).toHaveCount(0);
+
+  await dialog.getByRole('radiogroup', {name: 'EVO provider'})
+    .getByRole('radio', {name: /ASEC/}).click();
+  await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
+  await dialog.getByLabel('Engine equipped').selectOption(spec.engineUpgrade);
+  await expect(dialog).toContainText(/Owned \(equipped\)/);
+
+  // Live performance: EVO Tuned remains active with equipped ownership after gold-max.
+  await expect(
+    dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
+  ).toBeChecked();
+  await expect(dialog).toContainText(/rank|EVO Tuned|calculated/i);
+
+  await dialog.locator('footer').getByRole('button', {name: 'Save changes', exact: true}).click();
+  const confirm = dialog.getByRole('group', {name: 'Confirm save'});
+  await expect(confirm).toContainText('PostgreSQL');
+  await confirm.getByRole('button', {name: 'Confirm and save to PostgreSQL', exact: true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, {timeout: 30_000});
+  await expect(page.locator('.save-chip')).toHaveText('Saved', {timeout: 30_000});
+}
+
 test.use({viewport: {width: 1440, height: 1000}, trace: 'off'});
 
-test('disposable: EVO confirm success tone, ASEC/A9 labels, reload retains config', async ({page}) => {
+test('disposable: Shelby + Senna durable EVO Save changes retention', async ({page}) => {
   test.skip(!process.env.GL_DB_PASSWORD || Number(process.env.GL_DB_PORT) !== 5556,
     'Requires GL_DB_PASSWORD and GL_DB_PORT=5556');
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   page.setDefaultTimeout(25_000);
 
   const db = await createIsolatedSchema();
@@ -119,65 +191,74 @@ test('disposable: EVO confirm success tone, ASEC/A9 labels, reload retains confi
         body: JSON.stringify({revision: 0, state}),
       });
       return put.status;
-    }, {apiBase: api.base, state: fourStarGarage()});
+    }, {apiBase: api.base, state: dualCarGarage()});
     expect(putStatus).toBe(200);
 
     await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
-    const card = page.locator(`article.vehicle-card[data-car-id="${CAR}"]`);
-    await expect(card).toBeVisible();
-    await card.getByRole('button', {name: 'Edit', exact: true}).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
 
-    await dialog.getByRole('radiogroup', {name: /Performance source/i}).getByRole('radio', {name: /Calculated/i}).click();
-    await dialog.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}).click();
-    await dialog.getByRole('button', {name: /Confirm actual EVO Tuned and apply gold-max/i}).click();
+    for (const spec of [SHELBY, SENNA]) {
+      await test.step(`${spec.name}: actual EVO + durable Save changes`, async () => {
+        const dialog = await openCarEditor(page, spec.id);
+        await configureActualEvoAndDurableSave(page, dialog, spec);
+        await page.evaluate(async ({apiBase, carId, engineUpgrade}) => {
+          const remote = await (await fetch(`${apiBase}/workspace`, {credentials: 'include'})).json();
+          const saved = remote.state.cars.find((row) => row.raw.carId === carId);
+          if (!saved?.evo_configuration) throw new Error(`no evo_configuration for ${carId}`);
+          const blob = JSON.stringify(saved.evo_configuration);
+          if (!new RegExp(engineUpgrade, 'i').test(blob)) {
+            throw new Error(`engine ${engineUpgrade} missing in ${blob.slice(0, 400)}`);
+          }
+        }, {apiBase: api.base, carId: spec.id, engineUpgrade: spec.engineUpgrade});
+      });
+    }
 
-    const footerOk = dialog.locator('footer [data-footer-tone="success"]');
-    await expect(footerOk).toBeVisible();
-    await expect(footerOk).toHaveClass(/config-ok/);
-    await expect(footerOk).toContainText(/Actual EVO Tuned confirmed/i);
-    await expect(dialog.locator('footer .config-error')).toHaveCount(0);
+    await test.step('PostgreSQL reload retains both EVO configurations', async () => {
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+      await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
 
-    const pref = dialog.getByRole('radiogroup', {name: 'Workspace catalog preference'});
-    await expect(pref.getByText('Prefer ASEC catalog', {exact: true})).toBeVisible();
-    await expect(pref.getByText('Prefer A9Garage catalog', {exact: true})).toBeVisible();
-    await expect(pref.getByText(/primary catalog/i)).toHaveCount(0);
-    await expect(pref.getByText(/secondary catalog/i)).toHaveCount(0);
+      for (const spec of [SHELBY, SENNA]) {
+        const again = await openCarEditor(page, spec.id);
+        await expect(
+          again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
+        ).toBeChecked();
+        await expect(again.getByLabel('Engine equipped')).toHaveValue(new RegExp(spec.engineUpgrade, 'i'));
+        await expect(
+          again.getByRole('radiogroup', {name: 'Workspace catalog preference'})
+            .getByText('Prefer ASEC catalog', {exact: true}),
+        ).toBeVisible();
+        await again.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
+        await expect(again).toHaveCount(0);
+      }
+    });
 
-    await dialog.getByRole('radiogroup', {name: 'EVO provider'}).getByRole('radio', {name: /ASEC/}).click();
-    await dialog.getByRole('button', {name: /Set all EVO components to stock/i}).click();
-    await dialog.getByLabel('Engine equipped').selectOption('engine_overload');
-    await expect(dialog).toContainText(/Owned \(equipped\)/);
-
-    await dialog.locator('footer').getByRole('button', {name: 'Save configuration', exact: true}).click();
-    await dialog.getByRole('button', {name: 'Confirm save', exact: true}).click();
-    await expect(dialog).toHaveCount(0);
-
-    await page.goto(`${url}/app/settings`, {waitUntil: 'domcontentloaded'});
-    await page.getByRole('button', {name: 'Connect / inspect'}).click();
-    page.once('dialog', (d) => d.accept());
-    await page.getByRole('button', {name: 'Save to PostgreSQL'}).click();
-    await expect(page.locator('.save-chip')).toHaveText('Saved', {timeout: 30_000});
-
-    const remote = await page.evaluate(async (apiBase) => (
-      await (await fetch(`${apiBase}/workspace`, {credentials: 'include'})).json()
-    ), api.base);
-    const saved = remote.state.cars.find((row) => row.raw.carId === CAR);
-    expect(saved.evo_configuration?.active_mode || saved.evo_configuration?.unlock).toBeTruthy();
-    const evo = saved.evo_configuration;
-    expect(evo.unlock === 'unlocked' || evo.active_mode === 'evo' || evo?.ownership).toBeTruthy();
-
-    await page.evaluate(() => localStorage.clear());
-    await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
-    await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
-    await card.getByRole('button', {name: 'Edit', exact: true}).click();
-    const again = page.getByRole('dialog');
-    await expect(again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'})).toBeChecked();
-    await expect(again.getByLabel('Engine equipped')).toHaveValue(/overload/i);
+    await test.step('Manual performance source durable round-trip (Shelby)', async () => {
+      const dialog = await openCarEditor(page, SHELBY.id);
+      await dialog.getByRole('radio', {name: /Manual/i}).check();
+      await dialog.getByLabel('Manual rank', {exact: true}).fill('3100');
+      await dialog.getByLabel('Manual top_speed_mph', {exact: true}).fill('200');
+      await dialog.getByLabel('Manual acceleration', {exact: true}).fill('80');
+      await dialog.getByLabel('Manual handling', {exact: true}).fill('70');
+      await dialog.getByLabel('Manual nitro', {exact: true}).fill('60');
+      await dialog.locator('footer').getByRole('button', {name: 'Save changes', exact: true}).click();
+      await dialog.getByRole('button', {name: 'Confirm and save to PostgreSQL', exact: true}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0, {timeout: 30_000});
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+      const card = page.locator(`article.vehicle-card[data-car-id="${SHELBY.id}"]`);
+      await expect(card.locator('[data-stat="rank"] b')).toHaveText('3,100');
+      await expect(card.locator('[data-stat="rank"]')).toContainText(/Manual/i);
+      // EVO mode must still be retained under Manual performance source.
+      const again = await openCarEditor(page, SHELBY.id);
+      await expect(
+        again.getByRole('radiogroup', {name: 'Standard or EVO Tuned'}).getByRole('radio', {name: 'EVO Tuned'}),
+      ).toBeChecked();
+      await expect(again.getByRole('radio', {name: /Manual/i})).toBeChecked();
+    });
   } finally {
     await vite?.close().catch(() => {});
     await api?.close?.().catch(() => {});
+    await db?.drop?.().catch(() => {});
     await db?.stop?.().catch(() => {});
   }
 });
