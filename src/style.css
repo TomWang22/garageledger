@@ -687,7 +687,8 @@ dialog.config-editor h3{font-size:var(--gl-font-md);margin:12px 0 8px}
 .cb-subtitle{margin:2px 0 0;font-size:var(--gl-font-sm)}
 .cb-primary>section,.cb-primary>details{margin:0 0 var(--gl-space-3)}
 .cb-primary h3{margin:0 0 6px}
-.cb-owned,.cb-status,.cb-attributes,.cb-performance,.cb-observations,.cb-perf-source,.cb-ref-rank{border:1px solid var(--gl-border);border-radius:var(--gl-radius);padding:var(--gl-space-3);background:var(--gl-surface-2)}
+.cb-owned,.cb-status,.cb-installed-package,.cb-attributes,.cb-performance,.cb-observations,.cb-perf-source,.cb-ref-rank{border:1px solid var(--gl-border);border-radius:var(--gl-radius);padding:var(--gl-space-3);background:var(--gl-surface-2)}
+.cb-package-fill{margin-top:var(--gl-space-2);padding-top:var(--gl-space-2);border-top:1px solid var(--gl-border)}
 .cb-ref-rank-totals{display:grid;gap:4px;margin:0 0 8px;font-size:var(--gl-font-sm)}
 .cb-ref-rank-totals>div{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:4px 8px}
 .cb-ref-rank-totals dt{font-weight:600}

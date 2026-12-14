@@ -1,6 +1,6 @@
 /**
- * Custom Build source-first sheet: performance source → owned stars → upgrade status →
- * Calculated panels (or EIP rows) → cost → "Save configuration".
+ * Custom Build source-first sheet: performance source → owned stars → installed package →
+ * upgrade status → Calculated panels (or EIP rows) → cost → "Save configuration".
  * Ordinary observations live under Advanced (PR #61).
  *
  * Fixtures that exercise save/hierarchy seed an explicit performance_source (usually Calculated).
@@ -26,6 +26,7 @@ const SCREENSHOTS = process.env.GL_CUSTOM_BUILD_SCREENSHOTS || '';
 const PRIMARY_SECTIONS = [
   'Performance source',
   'Owned stars',
+  'Installed upgrade package',
   'Upgrade status',
   'Build summary',
   'Attribute calculator',

@@ -296,6 +296,47 @@ test('Kimera-like 2/0/2/1 with regulars complete promotes only 0 and full attrib
   assert.equal(nitro.build.state, 'unknown', 'partial EIP stays Unknown without estimate');
 });
 
+test('calculation_blocked stock still publishes agreeing metrics via installedBuild', () => {
+  const stock = {rank: 2100, top_speed_mph: 205.4, acceleration: 79.04, handling: 55.1, nitro: 48.2};
+  const zeros = Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((a) => [
+    a, {stage: 0, common: 0, rare: 0, epic: 0},
+  ]));
+  const draft = {
+    profile: 0,
+    values: Object.fromEntries(Object.entries(zeros).map(([a, row]) => [
+      a, Object.fromEntries(Object.entries(row).map(([k, v]) => [k, String(v)])),
+    ])),
+  };
+  const rows = buildPerformanceRows({
+    limits: zeros,
+    draft,
+    car: {
+      raw: {star: 3, upgStar: 0},
+      parts: zeros,
+      maxStars: 3,
+    },
+    reference: {
+      max_stars: 3,
+      stock_stats: stock,
+      raw: {
+        calculation_blocked: true,
+        conflicts: [{path: 'star_profiles.1.stats.acceleration', alternatives: {asec: 79.04, a9garage: 79.40}}],
+        stock_stats: stock,
+      },
+    },
+    modifiers: {regularsComplete: true},
+    installedBuild: {
+      kind: 'stock',
+      owned: 3,
+      packageProfile: 0,
+      installedProfileForCalc: 0,
+    },
+  });
+  assert.equal(rows.find((r) => r.attribute === 'top_speed').build.state, 'endpoint');
+  assert.equal(rows.find((r) => r.attribute === 'top_speed').build.value, 205.4);
+  assert.equal(rows.find((r) => r.attribute === 'acceleration').build.value, 79.04);
+});
+
 test('endpoint promotion withholds when calculation_blocked or endpointGate refuses the node', () => {
   const stats = (rank, speed, acc, hand, nit) => ({
     rank, top_speed_mph: speed, acceleration: acc, handling: hand, nitro: nit,

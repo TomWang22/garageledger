@@ -12,6 +12,7 @@ import {
   STAT_KEY_BY_ATTRIBUTE,
 } from './custom-build-view.js';
 import {partsCompleteness, COMPLETENESS} from './configuration-evidence.js';
+import {resolveInstalledBuild} from './installed-build.js';
 import {calculateReferenceRank, installedFromParts} from './reference-rank.js';
 import {
   EVO_PRODUCT_GATE,
@@ -182,11 +183,21 @@ export function resolveSavedBuild(car, catalog = {}, {
   // engines must not see the EVO modifier flag (Standard path).
   const treatAsEvoModifier = false;
 
-  const ownedStars = Number.isInteger(car.raw?.star) ? car.raw.star : null;
-  const profile = Number.isInteger(car.raw?.upgStar) ? car.raw.upgStar : ownedStars;
+  const installedBuild = resolveInstalledBuild(car, reference);
+  const ownedStars = installedBuild.owned;
+  // Never fall back null upgStar to owned — Stock/unknown stay distinct from owned stars.
+  const draftProfile = Number.isInteger(installedBuild.installedProfileForCalc)
+    ? installedBuild.installedProfileForCalc
+    : (installedBuild.packageProfile ?? 0);
   const limits = limitsAtStar(reference, ownedStars);
-  const draft = draftFromParts(car.parts, profile ?? 0);
-  const regularsComplete = regularsCompleteInDraft(limits, draft);
+  const packageLimits = Number.isInteger(installedBuild.installedProfileForCalc)
+    ? limitsAtStar(reference, installedBuild.installedProfileForCalc)
+    : limits;
+  const draft = draftFromParts(car.parts, draftProfile);
+  const regularsComplete = regularsCompleteInDraft(
+    installedBuild.kind === 'package_fill' || installedBuild.kind === 'stock' ? packageLimits : limits,
+    draft,
+  );
   const modifiers = {
     evo: treatAsEvoModifier,
     oc: car.raw?.oc === true,
@@ -194,12 +205,15 @@ export function resolveSavedBuild(car, catalog = {}, {
   };
 
   const performanceRows = buildPerformanceRows({
-    limits,
+    limits: installedBuild.kind === 'package_fill' || installedBuild.kind === 'stock'
+      ? packageLimits
+      : limits,
     draft,
     car,
     reference,
     estimateEnabled: enabled,
     modifiers,
+    installedBuild,
   });
 
   const metrics = {};
