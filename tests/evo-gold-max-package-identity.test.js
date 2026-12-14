@@ -17,7 +17,9 @@ import {
 import {
   deriveEvoConfigurationFromCar,
   evoConfigurationPersistencePayload,
+  explicitStandardGoldMaxApplies,
   hasExplicitStandardGoldMax,
+  recordExplicitStandardGoldMax,
   setEquipped,
 } from '../src/evo-configuration.js';
 import {hasOperatorConfirmedA9Only} from '../src/evo-a9-only-confirmation.js';
@@ -457,7 +459,12 @@ test('reopening a confirmed EVO unlock skips the gold-max gate', () => {
   assert.deepEqual(reopened.eligibility, ELIGIBILITY);
   assert.equal(reopened.reference_selection.release_id, '42');
   assert.equal(hasExplicitStandardGoldMax(reopened), true);
-  const surface = evoEditorGoldMaxSurface({draft: reopened, pendingActualConfirm: true});
+  const surface = evoEditorGoldMaxSurface({
+    draft: reopened,
+    pendingActualConfirm: true,
+    explicitGoldMax: true,
+    starsAtMax: true,
+  });
   assert.equal(surface.directTuning, true);
   assert.equal(surface.showGoldMaxConfirm, false);
   assert.equal(surface.showGoldMaxReconciliation, false);
@@ -469,4 +476,70 @@ test('reopening a confirmed EVO unlock skips the gold-max gate', () => {
   assert.equal(firstTime.directTuning, false);
   assert.equal(firstTime.showGoldMaxConfirm, true);
   assert.equal(firstTime.showGoldMaxReconciliation, false);
+});
+
+test('workspace EVO resolve uses star-profile gold-max package for cost-conflict cars', () => {
+  const reference = conflictReference(LYKAN);
+  assert.equal(maxPartsFromReference(reference), null);
+  const expected = goldMaxExpectedPackage(reference);
+  assert.equal(expected?.provenance?.source, 'star_profile');
+  assertProfileCounts(expected.parts, LYKAN);
+
+  // Mirror resolveSavedBuild fallback used by Collection/Compare.
+  const resolvedParts = expected?.parts ?? maxPartsFromReference(reference);
+  assertProfileCounts(resolvedParts, LYKAN);
+  assert.equal(isCompatibleGoldMaxStandard(resolvedParts, resolvedParts).ok, true);
+});
+
+test('explicit gold-max is ignored when installed parts no longer match the package', () => {
+  const reference = conflictReference(LYKAN);
+  let draft = deriveEvoConfigurationFromCar(carFor(LYKAN), {catalogCapability: true});
+  draft = recordExplicitStandardGoldMax(draft, {
+    maxStars: LYKAN.maxStars,
+    packageSource: 'star_profile',
+    costConflict: true,
+    confirmedAt: CONFIRMED_AT,
+  });
+  assert.equal(hasExplicitStandardGoldMax(draft), true);
+  const matching = goldMaxExpectedPackage(reference).parts;
+  assert.equal(explicitStandardGoldMaxApplies(draft, matching, reference), true);
+  const lowered = {
+    ...matching,
+    top_speed: {...matching.top_speed, epic: Math.max(0, matching.top_speed.epic - 1)},
+  };
+  assert.equal(explicitStandardGoldMaxApplies(draft, lowered, reference), false);
+});
+
+test('direct tuning requires unlock plus gold-max evidence and max stars', () => {
+  const unlockedEvo = {
+    active_mode: 'evo',
+    unlock: 'unlocked',
+  };
+  assert.equal(
+    evoEditorGoldMaxSurface({
+      draft: unlockedEvo,
+      goldMaxOk: false,
+      explicitGoldMax: false,
+      starsAtMax: true,
+    }).directTuning,
+    false,
+  );
+  assert.equal(
+    evoEditorGoldMaxSurface({
+      draft: unlockedEvo,
+      goldMaxOk: false,
+      explicitGoldMax: true,
+      starsAtMax: true,
+    }).directTuning,
+    true,
+  );
+  assert.equal(
+    evoEditorGoldMaxSurface({
+      draft: unlockedEvo,
+      goldMaxOk: true,
+      explicitGoldMax: false,
+      starsAtMax: false,
+    }).directTuning,
+    false,
+  );
 });
