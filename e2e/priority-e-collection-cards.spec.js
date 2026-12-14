@@ -162,6 +162,16 @@ test('disposable: Collection cards lead with rank and evidence-based completion 
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(String(err)));
   try {
+    const probeApi = await startApi(db.schema, {GL_ALLOWED_ORIGINS: 'http://127.0.0.1'});
+    const listed = await (await fetch(`${probeApi.base}/catalog/evo-reference`)).json();
+    const byProvider = Object.fromEntries((listed.pointers || []).map((p) => [p.provider, String(p.release_id)]));
+    if (!(listed.activated === true && byProvider['asec-evo'] === '42' && byProvider['a9garage-evo'] === '43')) {
+      await probeApi.stop();
+      test.skip(true, 'Requires activated public EVO pointers asec-evo=42 and a9garage-evo=43');
+      return;
+    }
+    await probeApi.stop();
+
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
     api = await startApi(db.schema, {GL_ALLOWED_ORIGINS: url});
@@ -194,6 +204,7 @@ test('disposable: Collection cards lead with rank and evidence-based completion 
     expect(putStatus).toBe(200);
 
     await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
+    await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible();
     await expect(card(page, 'pe-gold')).toBeVisible({timeout: 20_000});
 
     for (const c of CASES) {
@@ -224,8 +235,9 @@ test('disposable: Collection cards lead with rank and evidence-based completion 
     await expect(shelby.locator('[data-stat="rank"] b')).toHaveText('3,048');
     await expect(shelby.locator('.vehicle-rank-label')).toHaveText('Tuned rank');
     await expect(shelby.locator('.vehicle-evo-mode')).toHaveAttribute('data-evo-mode', 'evo');
-    await expect(shelby.locator('.vehicle-rank-detail')).toContainText('Original gold-max');
-    await expect(shelby.locator('[data-stat="rank"] [data-delta-vs="gold-max"]')).toContainText('+500');
+    // Wait for the lazy EVO reference row — withheld copy also contains "Original gold-max".
+    await expect(shelby.locator('.vehicle-rank-detail')).toContainText('Original gold-max 2,548', {timeout: 30_000});
+    await expect(shelby.locator('.vehicle-rank-headline [data-delta-vs="gold-max"]')).toContainText('+500');
     await expect(shelby).not.toContainText(/max(imum)? EVO|EVO max/i);
     const headlineHeights = await page.locator('.vehicle-rank-headline').evaluateAll(
       (nodes) => nodes.map((el) => Math.round(el.getBoundingClientRect().height)),
