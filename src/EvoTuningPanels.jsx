@@ -659,17 +659,43 @@ export function EvoPerformanceComparisonSection({
   const deltaMph = typeof baseMph === 'number' && typeof tunedMph === 'number'
     ? Math.round((tunedMph - baseMph) * 100) / 100
     : null;
+  const baseAirMph = kmhToMph(baseline.topSpeedAir);
+  const tunedAirMph = kmhToMph(tuned.topSpeedAir);
+  const deltaAirMph = typeof baseAirMph === 'number' && typeof tunedAirMph === 'number'
+    ? Math.round((tunedAirMph - baseAirMph) * 100) / 100
+    : null;
+  const baseRealMph = kmhToMph(baseline.realAir);
+  const tunedRealMph = kmhToMph(tuned.realAir);
+  const deltaRealMph = typeof baseRealMph === 'number' && typeof tunedRealMph === 'number'
+    ? Math.round((tunedRealMph - baseRealMph) * 100) / 100
+    : null;
   const rows = [
     {
       key: 'top_speed_mph',
-      label: 'Top speed',
+      label: 'Ground top speed',
       baseText: formatStat('top_speed_mph', baseMph, {unit: true}) ?? '—',
       tunedText: formatStat('top_speed_mph', tunedMph, {unit: true}) ?? '—',
       delta: formatStatDelta('top_speed_mph', deltaMph),
     },
     {
+      key: 'top_speed_air',
+      label: 'Maximum air speed',
+      baseText: formatStat('top_speed_mph', baseAirMph, {unit: true}) ?? '—',
+      tunedText: formatStat('top_speed_mph', tunedAirMph, {unit: true}) ?? '—',
+      delta: formatStatDelta('top_speed_mph', deltaAirMph),
+      note: 'Catalog topSpeed.air leaf',
+    },
+    {
+      key: 'real_air',
+      label: 'Nitro-mode boosted speed',
+      baseText: formatStat('top_speed_mph', baseRealMph, {unit: true}) ?? '—',
+      tunedText: formatStat('top_speed_mph', tunedRealMph, {unit: true}) ?? '—',
+      delta: formatStatDelta('top_speed_mph', deltaRealMph),
+      note: 'ASEC correctedRealAirKmH',
+    },
+    {
       key: 'acceleration',
-      label: 'Acceleration',
+      label: 'Ground acceleration',
       baseText: formatStat('acceleration', baseline.acceleration) ?? '—',
       tunedText: formatStat('acceleration', tuned.acceleration) ?? '—',
       delta: formatStatDelta('acceleration', deltas.acceleration),
@@ -703,6 +729,16 @@ export function EvoPerformanceComparisonSection({
       delta: formatDelta(deltas.weight),
     },
   ];
+  if (typeof baseline.handlingSteer === 'number' || typeof tuned.handlingSteer === 'number') {
+    rows.push({
+      key: 'handling_steer',
+      label: 'Handling steer',
+      baseText: typeof baseline.handlingSteer === 'number' ? baseline.handlingSteer.toFixed(2) : '—',
+      tunedText: typeof tuned.handlingSteer === 'number' ? tuned.handlingSteer.toFixed(2) : '—',
+      delta: formatDelta(deltas.handlingSteer),
+      note: 'Catalog handling.steer leaf when numeric',
+    });
+  }
   const archetype = tuned.archetype?.id
     ? tuned.archetype.id.charAt(0).toUpperCase() + tuned.archetype.id.slice(1)
     : '—';
@@ -745,10 +781,31 @@ export function EvoPerformanceComparisonSection({
           })}
         </tbody>
       </table>
-      {(evaluation.metrics?.unsupported || []).length ? (
+      {(evaluation.metrics?.extended?.referenceOnly || []).length ? (
+        <div className="cb-evo-reference-only" aria-label="Reference-only nested nitro">
+          <h4>Reference-only nested nitro</h4>
+          <p className="muted">
+            Nested nitro mode fields are retained from the catalog and may be absolute on A9.
+            They are not treated as additive signed deltas.
+          </p>
+          <ul>
+            {evaluation.metrics.extended.referenceOnly.map((row) => (
+              <li key={row.mode}>
+                {row.mode}: topSpeedBoost {row.topSpeedBoost ?? '—'}
+                {row.accelBoost != null ? ` · accelBoost ${row.accelBoost}` : ''}
+                {row.time != null ? ` · time ${row.time}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {(evaluation.metrics?.extended?.unavailable || evaluation.metrics?.unsupported || []).length ? (
         <p className="muted">
-          Unsupported metrics remain unavailable
-          ({[...new Set(evaluation.metrics.unsupported.map((row) => humanUnsupportedKey(row.key)))].join(', ')}).
+          Unavailable / unsupported effects
+          ({[...new Set(
+            (evaluation.metrics.extended?.unavailable || evaluation.metrics.unsupported || [])
+              .map((row) => humanUnsupportedKey(row.key)),
+          )].join(', ')}). Air acceleration fold is never invented.
         </p>
       ) : null}
     </section>
