@@ -20,6 +20,10 @@ export const REFERENCE_RANK_DISCLOSURE =
   'A9Garage reference-calculated rank from published rk/pr tables. Not independently verified in-game.';
 export const REFERENCE_RANK_BASELINE_DISCLOSURE =
   'A9Garage reference-calculated rank from the compatible no-EIP baseline plus installed epic rank contributions. Not independently verified in-game.';
+export const REFERENCE_RANK_SAME_STAR_DISCLOSURE =
+  'A9Garage reference-calculated rank from the compatible same-star fully upgraded endpoint minus missing EIP rank contributions. Not independently verified in-game.';
+export const REFERENCE_RANK_RELATIVE_DISCLOSURE =
+  'Per-EIP rank contributions from published pr tables. Absolute configured rank withheld until a compatible baseline or same-star full endpoint is available. Not independently verified in-game.';
 
 export function referenceRankReasonText(reason) {
   switch (reason) {
@@ -132,6 +136,17 @@ export function noEipBaselineRank(reference, ownedStars) {
   const maxStars = maxStarsOf(reference);
   if (!isCount(ownedStars) || maxStars == null || ownedStars !== maxStars) return null;
   const rank = reference?.no_eip_stats?.rank ?? reference?.raw?.no_eip_stats?.rank;
+  return Number.isInteger(rank) && rank > 0 ? rank : null;
+}
+
+/**
+ * Owned-star fully upgraded (full EIP) published rank endpoint.
+ * Never substitutes a higher-star gold-max or max-star no-EIP baseline.
+ */
+export function sameStarFullyUpgradedRank(reference, ownedStars) {
+  if (!isCount(ownedStars) || ownedStars < 1) return null;
+  const profile = profileAt(reference, ownedStars);
+  const rank = profile?.stats?.rank;
   return Number.isInteger(rank) && rank > 0 ? rank : null;
 }
 
@@ -249,17 +264,98 @@ export function additiveRankComponents(rk, pr, installed) {
   return {totals, byAttribute};
 }
 
+function buildRelativeEipFields(pr, installed, caps) {
+  const byAttribute = Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute, index) => {
+    const epicCap = caps[attribute].epic;
+    const installedEpic = installed[attribute].epic;
+    const epicUnit = pr[index][2];
+    const epicInstalledRank = installedEpic * epicUnit;
+    const remainingSlots = epicCap - installedEpic;
+    const remainingEpicRank = remainingSlots * epicUnit;
+    return [attribute, {
+      stage: null,
+      common: null,
+      rare: null,
+      epic: epicInstalledRank,
+      epic_unit: epicUnit,
+      epic_remaining_slots: remainingSlots,
+      remaining_epic_rank: remainingEpicRank,
+      epic_installed_rank: epicInstalledRank,
+      epic_remaining_rank: remainingEpicRank,
+      installed_total: epicInstalledRank,
+    }];
+  }));
+  const perEip = Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute, index) => [
+    attribute,
+    Object.freeze({
+      value: pr[index][2],
+      provenance: 'source_reported',
+      rank_validated: false,
+      label: 'A9Garage per-EIP rank · unvalidated',
+    }),
+  ])));
+  const remainingRank = Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
+    attribute,
+    byAttribute[attribute].epic_remaining_rank,
+  ])));
+  const installedRank = Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
+    attribute,
+    Object.freeze({
+      epic_unit: byAttribute[attribute].epic_unit,
+      epic_installed_rank: byAttribute[attribute].epic_installed_rank,
+      epic_remaining_rank: byAttribute[attribute].epic_remaining_rank,
+      installed_total: byAttribute[attribute].installed_total,
+    }),
+  ])));
+  const epicTotal = REFERENCE_RANK_ATTRIBUTES.reduce(
+    (sum, attribute) => sum + byAttribute[attribute].epic,
+    0,
+  );
+  const remainingEipRankTotal = REFERENCE_RANK_ATTRIBUTES.reduce(
+    (sum, attribute) => sum + remainingRank[attribute],
+    0,
+  );
+  return {
+    byAttribute,
+    perEip,
+    installedRank,
+    remainingRank,
+    epicTotal,
+    remainingEipRankTotal,
+  };
+}
+
+function epicCapsKnown(caps) {
+  return !!caps && REFERENCE_RANK_ATTRIBUTES.every((attribute) => isCount(caps[attribute]?.epic));
+}
+
+function relativeEipReady(pr, installed, caps) {
+  return !!(pr && installedComplete(installed) && epicCapsKnown(caps));
+}
+
 function withheld(carId, reasons, extras = {}) {
+  const relative = extras.relative || null;
   return Object.freeze({
     status: 'withheld',
     car_id: carId,
     predicted_rank: null,
     target_rank: extras.target_rank ?? null,
     remaining_rank_gain: null,
-    components: null,
-    per_eip: null,
-    installed_rank: null,
-    remaining_rank: null,
+    components: relative
+      ? Object.freeze({
+        stock: null,
+        stage: null,
+        common: null,
+        rare: null,
+        epic: relative.epicTotal,
+        by_attribute: relative.byAttribute,
+      })
+      : null,
+    per_eip: relative?.perEip ?? null,
+    installed_rank: relative?.installedRank ?? null,
+    remaining_rank: relative?.remainingRank ?? null,
+    remaining_eip_rank: relative?.remainingEipRankTotal ?? null,
+    relative_eip_available: !!relative,
     reasons: Object.freeze([...reasons]),
     invalid_configuration: reasons.some((reason) => reason.startsWith('invalid_')),
     missing_data: reasons.some((reason) => !reason.startsWith('invalid_')
@@ -269,10 +365,10 @@ function withheld(carId, reasons, extras = {}) {
       && reason !== 'calculation_blocked'
       && reason !== 'incompatible_reference'),
     label: REFERENCE_RANK_LABEL,
-    disclosure: REFERENCE_RANK_DISCLOSURE,
+    disclosure: relative ? REFERENCE_RANK_RELATIVE_DISCLOSURE : REFERENCE_RANK_DISCLOSURE,
     provenance: Object.freeze({
       provider: extras.provider ?? null,
-      model: 'additive_incremental_rk_pr',
+      model: relative ? 'relative_eip_pr_only' : 'additive_incremental_rk_pr',
       rank_validated: false,
       validation: 'unset',
     }),
@@ -409,29 +505,64 @@ export function calculateReferenceRank({
   ]);
   const uniqueReasons = [...new Set(reasons)];
   const hardReasons = uniqueReasons.filter((reason) => hard.has(reason));
+  // Relative EIP strip needs pr + installed epics + epic caps only. Regular-cap /
+  // star-profile gaps that block absolute paths must not null otherwise-known Rank/EIP.
+  const relativeBlockers = new Set([
+    'missing_pr',
+    'owned_stars_unknown',
+    'installed_counts_unknown',
+    'epic_cap_unknown',
+    'epic_cap_conflict',
+    'evo_unsupported',
+    'oc_unsupported',
+    'calculation_blocked',
+    'source_conflict',
+    'incompatible_reference',
+    'invalid_exceeds_owned_cap',
+    'invalid_import_prerequisites',
+  ]);
+  const relativeReady = relativeEipReady(tables.pr, installed, caps)
+    && !uniqueReasons.some((reason) => relativeBlockers.has(reason));
+  const relative = relativeReady
+    ? buildRelativeEipFields(tables.pr, installed, caps)
+    : null;
+
   if (hardReasons.length) {
     return withheld(carId, uniqueReasons, {
       target_rank: targetRank,
       provider: tables.provider,
       conflicts,
+      relative,
     });
   }
 
   const baselineRank = noEipBaselineRank(reference, ownedStars);
+  const sameStarFullRank = sameStarFullyUpgradedRank(reference, ownedStars);
   const regularsMaxed = regularsMaxedForRank(installed, caps);
   const fullReady = !!(tables.rk && stock != null && tables.pr);
   const baselineReady = !!(tables.pr && baselineRank != null && regularsMaxed);
+  // Approach 2: same-star full endpoint − missing EIP×pr. Requires completed regulars
+  // at the owned star; never uses a higher-star endpoint or max-star no-EIP mid-star.
+  const subtractiveReady = !!(
+    tables.pr
+    && sameStarFullRank != null
+    && regularsMaxed
+    && relative
+  );
 
-  if (!fullReady && !baselineReady) {
+  if (!fullReady && !baselineReady && !subtractiveReady) {
     const soft = [...uniqueReasons];
     if (!tables.rk) soft.push('missing_rk');
     if (stock == null) soft.push('missing_stock_rank');
     if (tables.pr && !regularsMaxed) soft.push('baseline_unavailable');
-    if (tables.pr && regularsMaxed && baselineRank == null) soft.push('baseline_unavailable');
+    if (tables.pr && regularsMaxed && baselineRank == null && sameStarFullRank == null) {
+      soft.push('baseline_unavailable');
+    }
     return withheld(carId, [...new Set(soft)], {
       target_rank: targetRank,
       provider: tables.provider,
       conflicts,
+      relative,
     });
   }
 
@@ -446,45 +577,67 @@ export function calculateReferenceRank({
   let baselinePredicted = null;
   let baselineEpicTotal = 0;
   if (baselineReady) {
-    baselineEpicTotal = REFERENCE_RANK_ATTRIBUTES.reduce((sum, attribute, index) => (
-      sum + installed[attribute].epic * tables.pr[index][2]
-    ), 0);
+    baselineEpicTotal = relative.epicTotal;
     baselinePredicted = baselineRank + baselineEpicTotal;
   }
 
-  if (fullPredicted != null && baselinePredicted != null && fullPredicted !== baselinePredicted) {
+  let subtractivePredicted = null;
+  if (subtractiveReady) {
+    subtractivePredicted = sameStarFullRank - relative.remainingEipRankTotal;
+  }
+
+  const absolutePredictions = [
+    fullPredicted,
+    baselinePredicted,
+    subtractivePredicted,
+  ].filter((value) => value != null);
+  if (absolutePredictions.length >= 2
+    && absolutePredictions.some((value) => value !== absolutePredictions[0])) {
     return withheld(carId, ['path_disagreement', ...uniqueReasons], {
       target_rank: targetRank,
       provider: tables.provider,
       conflicts,
+      relative,
     });
   }
 
-  const useBaseline = fullPredicted == null;
-  const predicted = useBaseline ? baselinePredicted : fullPredicted;
-  const model = useBaseline
-    ? 'no_eip_baseline_plus_epic_pr'
-    : (baselinePredicted != null ? 'additive_incremental_rk_pr_agreed_baseline' : 'additive_incremental_rk_pr');
+  const useFull = fullPredicted != null;
+  const useBaseline = !useFull && baselinePredicted != null;
+  const useSubtractive = !useFull && !useBaseline && subtractivePredicted != null;
+  const predicted = useFull
+    ? fullPredicted
+    : (useBaseline ? baselinePredicted : subtractivePredicted);
+  const model = useFull
+    ? (baselinePredicted != null || subtractivePredicted != null
+      ? 'additive_incremental_rk_pr_agreed_baseline'
+      : 'additive_incremental_rk_pr')
+    : (useBaseline
+      ? 'no_eip_baseline_plus_epic_pr'
+      : 'same_star_full_minus_missing_eip_pr');
 
-  const byAttribute = useBaseline
-    ? Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute, index) => {
-      const epic = installed[attribute].epic * tables.pr[index][2];
+  const byAttribute = useFull
+    ? fullParts.byAttribute
+    : Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => {
+      const row = relative.byAttribute[attribute];
       return [attribute, {
         stage: null,
         common: null,
         rare: null,
-        epic,
-        epic_unit: tables.pr[index][2],
+        epic: row.epic,
+        epic_unit: row.epic_unit,
+        epic_remaining_slots: row.epic_remaining_slots,
+        remaining_epic_rank: row.remaining_epic_rank,
       }];
-    }))
-    : fullParts.byAttribute;
+    }));
 
-  for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
-    const epicCap = caps[attribute].epic;
-    const installedEpic = installed[attribute].epic;
-    const index = REFERENCE_RANK_ATTRIBUTES.indexOf(attribute);
-    byAttribute[attribute].epic_remaining_slots = epicCap - installedEpic;
-    byAttribute[attribute].remaining_epic_rank = (epicCap - installedEpic) * tables.pr[index][2];
+  if (useFull) {
+    for (const attribute of REFERENCE_RANK_ATTRIBUTES) {
+      const epicCap = caps[attribute].epic;
+      const installedEpic = installed[attribute].epic;
+      const index = REFERENCE_RANK_ATTRIBUTES.indexOf(attribute);
+      byAttribute[attribute].epic_remaining_slots = epicCap - installedEpic;
+      byAttribute[attribute].remaining_epic_rank = (epicCap - installedEpic) * tables.pr[index][2];
+    }
   }
 
   const remainingRank = Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
@@ -493,25 +646,36 @@ export function calculateReferenceRank({
       epic_unit: byAttribute[attribute].epic_unit,
       epic_installed_rank: byAttribute[attribute].epic,
       epic_remaining_rank: byAttribute[attribute].remaining_epic_rank,
-      installed_total: useBaseline
-        ? byAttribute[attribute].epic
-        : byAttribute[attribute].stage
+      installed_total: useFull
+        ? byAttribute[attribute].stage
           + byAttribute[attribute].common
           + byAttribute[attribute].rare
-          + byAttribute[attribute].epic,
+          + byAttribute[attribute].epic
+        : byAttribute[attribute].epic,
     },
   ]));
   const remainingGain = Number.isInteger(targetRank) ? targetRank - predicted : null;
-  const totals = useBaseline
-    ? {
+  const totals = useFull
+    ? {stock, ...fullParts.totals}
+    : {
       stock: null,
       stage: null,
       common: null,
       rare: null,
-      epic: baselineEpicTotal,
-      no_eip_baseline: baselineRank,
-    }
-    : {stock, ...fullParts.totals};
+      epic: relative.epicTotal,
+      no_eip_baseline: useBaseline ? baselineRank : null,
+      same_star_full: useSubtractive ? sameStarFullRank : null,
+      missing_eip_rank: useSubtractive ? relative.remainingEipRankTotal : null,
+    };
+
+  let disclosure = REFERENCE_RANK_DISCLOSURE;
+  if (useBaseline) disclosure = REFERENCE_RANK_BASELINE_DISCLOSURE;
+  else if (useSubtractive) disclosure = REFERENCE_RANK_SAME_STAR_DISCLOSURE;
+
+  let baselineCrossCheck = 'full_only';
+  if (useSubtractive) baselineCrossCheck = 'same_star_subtractive_only';
+  else if (useBaseline) baselineCrossCheck = 'baseline_only';
+  else if (baselinePredicted != null || subtractivePredicted != null) baselineCrossCheck = 'agreed';
 
   return Object.freeze({
     status: 'calculated',
@@ -520,33 +684,25 @@ export function calculateReferenceRank({
     target_rank: targetRank,
     remaining_rank_gain: remainingGain,
     components: Object.freeze({...totals, by_attribute: byAttribute}),
-    per_eip: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute, index) => [
-      attribute,
-      Object.freeze({
-        value: tables.pr[index][2],
-        provenance: 'source_reported',
-        rank_validated: false,
-        label: 'A9Garage per-EIP rank · unvalidated',
-      }),
-    ]))),
+    per_eip: relative.perEip,
     installed_rank: Object.freeze(remainingRank),
     remaining_rank: Object.freeze(Object.fromEntries(REFERENCE_RANK_ATTRIBUTES.map((attribute) => [
       attribute,
       remainingRank[attribute].epic_remaining_rank,
     ]))),
+    remaining_eip_rank: relative.remainingEipRankTotal,
+    relative_eip_available: true,
     reasons: Object.freeze([]),
     invalid_configuration: false,
     missing_data: false,
     label: REFERENCE_RANK_LABEL,
-    disclosure: useBaseline ? REFERENCE_RANK_BASELINE_DISCLOSURE : REFERENCE_RANK_DISCLOSURE,
+    disclosure,
     provenance: Object.freeze({
       provider: tables.provider || 'a9garage',
       model,
       rank_validated: false,
       validation: 'unset',
-      baseline_cross_check: baselinePredicted != null && fullPredicted != null
-        ? 'agreed'
-        : (useBaseline ? 'baseline_only' : 'full_only'),
+      baseline_cross_check: baselineCrossCheck,
     }),
     rank_validated: false,
     conflicts: Object.freeze([]),

@@ -239,7 +239,7 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
           Planning estimates (≈)
         </label>
       </div>
-      {summary.withheld ? (
+      {summary.withheld && !summary.relativeEipAvailable ? (
         <p className="muted" role="status">
           Reference rank unavailable
           {summary.withholdReasons?.length
@@ -251,6 +251,10 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
           <div><dt>Rank</dt><dd data-summary="rank">{formatRank(summary.rank) ?? '—'}</dd></div>
           <div><dt>Gold-max</dt><dd data-summary="target">{formatRank(summary.targetRank) ?? '—'}</dd></div>
           <div><dt>Remaining rank</dt><dd data-summary="remaining-rank">{formatRank(summary.remainingRankGain) ?? '—'}</dd></div>
+          <div>
+            <dt>Remaining EIP rank</dt>
+            <dd data-summary="remaining-eip-rank">{formatRank(summary.remainingEipRank) ?? '—'}</dd>
+          </div>
           <div><dt>Missing EIPs</dt><dd data-summary="missing-eips">{summary.missingEips ?? '—'}</dd></div>
           <div>
             <dt>Remaining credits</dt>
@@ -260,6 +264,15 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle}) {
           </div>
         </dl>
       )}
+      {summary.withheld && summary.relativeEipAvailable ? (
+        <p className="muted" role="status">
+          Absolute configured rank withheld
+          {summary.withholdReasons?.length
+            ? `: ${summary.withholdReasons.map((reason) => referenceRankReasonText(reason)).join('; ')}`
+            : '.'}
+          {' '}Per-EIP rank contributions remain available.
+        </p>
+      ) : null}
       <p className="muted cb-build-summary-note">
         {estimateOn
           ? '≈ values are planning estimates between published endpoints — not exact per-EIP effects.'

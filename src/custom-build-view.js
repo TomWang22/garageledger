@@ -478,16 +478,25 @@ export function rankReferenceDisplay(rankReference, attribute, limit) {
  */
 export function buildCalculatorSummary({referenceRank, remaining, overall} = {}) {
   const rank = referenceRank?.status === 'calculated' ? referenceRank : null;
+  const relativeEipAvailable = referenceRank?.relative_eip_available === true
+    || (referenceRank?.per_eip != null && referenceRank?.remaining_rank != null);
+  const remainingEipRank = Number.isInteger(referenceRank?.remaining_eip_rank)
+    ? referenceRank.remaining_eip_rank
+    : (relativeEipAvailable && referenceRank?.remaining_rank
+      ? Object.values(referenceRank.remaining_rank).reduce((sum, value) => sum + (Number.isInteger(value) ? value : 0), 0)
+      : null);
   return Object.freeze({
     rank: rank?.predicted_rank ?? null,
-    targetRank: rank?.target_rank ?? null,
+    targetRank: (rank ?? referenceRank)?.target_rank ?? null,
     remainingRankGain: rank?.remaining_rank_gain ?? null,
+    remainingEipRank,
+    relativeEipAvailable,
     missingEips: overall?.missing ?? remaining?.eip?.missing ?? null,
     remainingCredits: remaining?.complete ? remaining.credits : null,
     remainingCreditsKnown: remaining?.complete === true,
-    provenanceLabel: rank?.label ?? null,
-    disclosure: rank?.disclosure ?? null,
-    model: rank?.provenance?.model ?? null,
+    provenanceLabel: (rank ?? (relativeEipAvailable ? referenceRank : null))?.label ?? null,
+    disclosure: (rank ?? (relativeEipAvailable ? referenceRank : null))?.disclosure ?? null,
+    model: (rank ?? (relativeEipAvailable ? referenceRank : null))?.provenance?.model ?? null,
     withheld: referenceRank?.status === 'withheld',
     withholdReasons: referenceRank?.status === 'withheld' ? referenceRank.reasons : [],
     rankValidated: false,
@@ -509,11 +518,14 @@ export function assembleAttributeCalculatorRows({
   const costOptions = {target: 'current_stars', ownedStars};
   return (eipRows || []).map((eip) => {
     const perf = perfBy[eip.attribute] || null;
-    const installedRank = referenceRank?.status === 'calculated'
+    const hasRankStrip = referenceRank?.status === 'calculated'
+      || referenceRank?.relative_eip_available === true
+      || referenceRank?.installed_rank != null;
+    const installedRank = hasRankStrip
       ? referenceRank.installed_rank?.[eip.attribute]
       : null;
-    const perEip = referenceRank?.status === 'calculated'
-      ? referenceRank.per_eip?.[eip.attribute]
+    const perEip = hasRankStrip && referenceRank.per_eip?.[eip.attribute]
+      ? referenceRank.per_eip[eip.attribute]
       : (perf?.rankReference ? {value: perf.rankReference.value, label: perf.rankReference.label} : null);
     const remainingCost = parts && reference
       ? attributeEpicRemainingCredits(parts, reference, eip.attribute, costOptions)
