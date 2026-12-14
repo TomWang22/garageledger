@@ -402,8 +402,8 @@ export function EvoReferenceSelectionSection({
           <span className="muted">Workspace preference (new drafts only):</span>
           {[
             {value: null, label: 'None'},
-            {value: 'asec', label: 'Prefer primary catalog'},
-            {value: 'a9garage', label: 'Prefer secondary catalog'},
+            {value: 'asec', label: 'Prefer ASEC catalog'},
+            {value: 'a9garage', label: 'Prefer A9Garage catalog'},
           ].map((option) => (
             <label key={String(option.value)} className="cb-chip">
               <input
