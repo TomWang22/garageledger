@@ -3,7 +3,7 @@
  * Tracker MAXED labels and owned=upg=max never authorize confirmation alone.
  */
 import {epicCapBlockCode, knownEpicCapsAt} from './owned-star-slot-limits.js';
-import {scheduleMaxParts} from './schedule-parts.js';
+import {compatiblePackageParts, scheduleMaxParts} from './schedule-parts.js';
 import {STOCK_PART_METRICS, STOCK_PART_KINDS} from './stock-config.js';
 
 export const GOLD_MAX_OPERATOR_PROVENANCE = 'user_confirmed_gold_max_configuration';
@@ -66,6 +66,38 @@ export function maxPartsFromReference(ref) {
   const caps = knownEpicCapsAt(ref, refMaxStars(ref));
   for (const metric of STOCK_PART_METRICS) parts[metric].epic = caps[metric];
   return parts;
+}
+
+/**
+ * Gold-max package counts plus provenance.
+ * A complete schedule wins. Otherwise an agreeing published max-star profile
+ * (compatiblePackageParts star_profile) supplies the package. Disagreeing
+ * schedules, a profile-less provider agreement, and an epic conflict on a
+ * complete schedule all withhold. Counts are never invented.
+ */
+export function goldMaxExpectedPackage(ref) {
+  if (!ref) return null;
+  const scheduled = maxPartsFromReference(ref);
+  if (scheduled) {
+    return {
+      parts: scheduled,
+      provenance: {source: 'upgrade_costs', costConflict: false},
+    };
+  }
+  if (scheduleComplete(ref)) return null;
+  const maxStars = refMaxStars(ref);
+  if (!Number.isInteger(maxStars)) return null;
+  const compatible = compatiblePackageParts(ref, maxStars, 'all_installed');
+  if (!compatible?.parts || compatible.provenance?.source !== 'star_profile') return null;
+  const agreement = compatible.provenance.scheduleAgreement;
+  if (agreement !== 'agree' && agreement !== 'absent') return null;
+  return {
+    parts: compatible.parts,
+    provenance: {
+      source: 'star_profile',
+      costConflict: compatible.provenance.costConflict === true,
+    },
+  };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   deriveEvoConfigurationFromCar,
   isEvoConfigurationIncomplete,
   isStockSelection,
+  recordExplicitStandardGoldMax,
   setActiveMode,
   setEquipped,
   setOwnership,
@@ -20,8 +21,8 @@ import {
   setUnlock,
 } from './evo-configuration.js';
 import {isCompatibleGoldMaxStandard} from './evo-evaluate.js';
-import {maxPartsFromReference} from './gold-max-config.js';
-import {presetDraft} from './configuration-editor.js';
+import {goldMaxExpectedPackage} from './gold-max-config.js';
+import {draftFromParts} from './configuration-editor.js';
 import {resolveEvoProviderForDraft} from './evo-provider-preference.js';
 
 function clone(value) {
@@ -47,10 +48,37 @@ export function evoDraftChanged(saved, draft) {
   return !sameJson(saved ?? null, draft ?? null);
 }
 
+/**
+ * Edit entry. A saved EVO mode plus unlock opens tuning and does not re-prompt
+ * gold-max confirmation, even if a pending flag was left set. First-time
+ * confirmation stays one explicit action.
+ */
+export function evoEditorGoldMaxSurface({draft, pendingActualConfirm = false} = {}) {
+  const directTuning = draft?.active_mode === 'evo' && draft?.unlock === 'unlocked';
+  if (directTuning) {
+    return {directTuning: true, showGoldMaxConfirm: false, showGoldMaxReconciliation: false};
+  }
+  const pending = pendingActualConfirm === true;
+  return {
+    directTuning: false,
+    showGoldMaxConfirm: pending,
+    showGoldMaxReconciliation: !pending && draft?.active_mode === 'evo',
+  };
+}
+
 export function goldMaxStatus(parts, reference) {
-  const expected = maxPartsFromReference(reference);
-  if (!expected) return {ok: false, reason: 'gold_max_reference_unavailable', expected: null};
-  return {...isCompatibleGoldMaxStandard(parts, expected), expected};
+  const resolved = goldMaxExpectedPackage(reference);
+  if (!resolved?.parts) {
+    return {ok: false, reason: 'gold_max_reference_unavailable', expected: null, provenance: null};
+  }
+  return {
+    ...isCompatibleGoldMaxStandard(parts, resolved.parts),
+    expected: resolved.parts,
+    provenance: {
+      source: resolved.provenance.source,
+      costConflict: resolved.provenance.costConflict === true,
+    },
+  };
 }
 
 /**
@@ -227,12 +255,12 @@ export function unequippedOwnedInventory(draft, bundle = null) {
 }
 
 /**
- * Explicit actual EVO Tuned confirmation: gold-max package + unlock + active mode.
- * Reuses presetDraft('gold_max'). Never infers from historical raw.evo alone.
+ * Explicit actual EVO Tuned confirmation: published gold-max package, unlock, and active mode.
+ * A complete schedule supplies counts; otherwise an agreeing max-star profile does.
+ * Does not infer from historical raw.evo, and does not change eligibility or equipped parts.
  */
 export function confirmActualEvoTuned({
   evoDraft,
-  car,
   reference,
   ownedStars,
   maxStars,
@@ -253,31 +281,30 @@ export function confirmActualEvoTuned({
       detail: `EVO requires the complete compatible gold-max package at ${maxStars}★. Owned stars are ${ownedStars ?? 'unknown'}. Resolve star ownership before applying.`,
     };
   }
-  const expected = maxPartsFromReference(reference);
-  if (!expected) {
+  const resolved = goldMaxExpectedPackage(reference);
+  if (!resolved?.parts) {
     return {ok: false, reason: 'gold_max_reference_unavailable', detail: 'Catalog gold-max package unavailable for this vehicle.'};
   }
-  // Reuse PR #75 / configuration-editor gold-max preset — do not duplicate package math.
-  const carForPreset = {
-    ...car,
-    maxStars,
-    raw: {...(car?.raw ?? {}), star: ownedStars},
+  // Published package grid (complete schedule, or agreeing max-star profile).
+  // Does not walk conflicting upgrade-cost slots and does not invent counts.
+  const partsDraft = draftFromParts(resolved.parts, maxStars);
+  const provenance = {
+    source: resolved.provenance.source,
+    costConflict: resolved.provenance.costConflict === true,
   };
-  const preset = presetDraft('gold_max', {
-    car: carForPreset,
-    reference,
-    profile: maxStars,
-  });
-  if (!preset.ok) {
-    return {ok: false, reason: preset.reason || 'gold_max_preset_blocked', detail: preset.reason};
-  }
   let nextEvo = setActiveMode(evoDraft, 'evo');
   nextEvo = setUnlock(nextEvo, 'unlocked');
+  nextEvo = recordExplicitStandardGoldMax(nextEvo, {
+    maxStars,
+    packageSource: provenance.source,
+    costConflict: provenance.costConflict,
+  });
   return {
     ok: true,
     evoDraft: nextEvo,
-    partsDraft: preset.draft,
-    expected,
+    partsDraft,
+    expected: resolved.parts,
+    provenance,
     note: 'Actual EVO Tuned confirmed: compatible gold-max package and unlock recorded in draft. Save to persist. Historical import flags were not used as evidence.',
   };
 }
