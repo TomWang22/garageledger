@@ -35,7 +35,7 @@ function partsAbsentOrUnknown(parts) {
     && PART_METRICS.every((metric) => REGULAR_KINDS.concat('epic').every((kind) => parts?.[metric]?.[kind] == null));
 }
 
-function regularsMatchPackage(parts, reference, packageStars) {
+export function regularsMatchPackage(parts, reference, packageStars) {
   if (!Number.isInteger(packageStars) || packageStars < 1) return false;
   const expected = compatiblePackageParts(reference, packageStars, 'none_installed')?.parts ?? null;
   if (!expected) return false;

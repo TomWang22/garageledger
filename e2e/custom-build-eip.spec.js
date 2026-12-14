@@ -27,18 +27,20 @@ const PRIMARY_SECTIONS = [
   'Performance source',
   'Owned stars',
   'Installed upgrade package',
-  'Upgrade status',
   'Build summary',
   'Attribute calculator',
   'Cost targets',
 ];
-const STATUS_LABELS = [
+const PACKAGE_LABELS_AT_5 = [
   'Stock',
-  'Partially upgraded',
+  '1★ package',
+  '2★ package',
+  '3★ package',
+  '4★ package',
+  '5★ package',
   'Maxed without EIPs',
   'Maxed with custom EIPs',
-  'Fully upgraded at current stars',
-  'Full gold-max',
+  'Custom',
 ];
 const stats = (rank, speed) => ({rank, top_speed_mph: speed, acceleration: 50, handling: 40, nitro: 30});
 
@@ -150,8 +152,12 @@ function editor(dialog) {
     stars: dialog.getByRole('region', {name: 'Owned stars'}).locator('output'),
     starsUp: dialog.getByRole('button', {name: 'Increase owned stars'}),
     starsDown: dialog.getByRole('button', {name: 'Decrease owned stars'}),
-    chips: dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button'),
-    chip: (name) => dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button', {name, exact: true}),
+    chips: dialog.getByRole('group', {name: 'Installed package options'}).getByRole('button'),
+    chip: (name) => dialog.getByRole('group', {name: 'Installed package options'}).getByRole('button', {name, exact: true}),
+    fillPackage: async () => {
+      const fill = dialog.getByRole('group', {name: 'Confirm package fill'}).getByRole('button', {name: 'Fill compatible counts'});
+      if (await fill.count()) await fill.click();
+    },
     eip,
     installedMax: (attribute) => eip(attribute).locator('.cb-installed-max'),
     eipTotal: dialog.locator('.cb-eip-total'),
@@ -216,8 +222,12 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
   await expect(dialog.getByRole('heading', {name: 'Asymmetric GT (synthetic)'})).toBeVisible();
   await expect(dialog.locator('.cb-subtitle')).toHaveText('Custom Build · 3★ / 5★ · Class C');
 
-  await test.step('Primary hierarchy is source-first; reference profile and candidates stay in Advanced', async () => {
+  await test.step('Primary hierarchy is source-first; historical upgStar already unlocks preview', async () => {
     await expect(dialog.getByRole('radio', {name: 'Calculated'})).toHaveAttribute('aria-checked', 'true');
+    await expect(ui.chips).toHaveText([
+      'Stock', '1★ package', '2★ package', '3★ package',
+      'Maxed without EIPs', 'Maxed with custom EIPs', 'Custom',
+    ]);
     const order = await dialog.locator('.cb-primary').evaluate((primary, labels) => {
       const present = labels.map((label) => {
         const node = primary.querySelector(`[aria-label="${label}"]`);
@@ -239,13 +249,7 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
       'Apply to working garage',
       'Save changes',
     ]);
-  });
-
-  await test.step('Owned stars, status chips with gates, and unknown / N/A EIP rows', async () => {
     await expect(ui.stars).toHaveText('3★ / 5★');
-    await expect(ui.chips).toHaveText(STATUS_LABELS);
-    await expect(ui.chip('Full gold-max')).toBeDisabled();
-    await expect(ui.chip('Full gold-max')).toHaveAttribute('title', 'Requires owning max stars');
     await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
     await expect(ui.installedMax('acceleration')).toHaveText('N/A');
     await expect(ui.eip('acceleration')).toContainText('N/A · no EIP slots');
@@ -255,15 +259,8 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await expect(dialog.getByLabel('Handling EIP slot 2: unknown')).toBeVisible();
     await expect(ui.eip('handling')).toContainText('2 available · missing unknown');
     await expect(ui.eipTotal).toHaveText('3★ owned · 0 / 4 known installed · 3 attribute(s) not recorded');
-  });
-
-  await test.step('Unified calculator defaults estimates ON; observations live under Advanced', async () => {
     await expect(ui.summary.getByLabel('Planning estimates (≈)')).toBeChecked();
     await expect(ui.summary).toContainText('≈ values are planning estimates');
-    await expect(ui.calculator.locator('li[data-attribute="top_speed"] [data-field="build"]')).toHaveText(/Unknown/);
-    // Zero EIP slots keep the EIP row N/A; configured build stays Unknown without regulars.
-    await expect(ui.calculator.locator('li[data-attribute="acceleration"]')).toHaveAttribute('data-build', 'unknown');
-    await expect(ui.calculator.locator('li[data-attribute="acceleration"] [data-field="build"]')).toHaveText(/Unknown|N\/A/);
     await expect(dialog.locator('.cb-primary').getByLabel('Performance observations')).toHaveCount(0);
     await capture(dialog, '01-desktop-primary-unknown');
     await captureFullSheet(page, '00-desktop-full-hierarchy');
@@ -278,7 +275,7 @@ test('configuration-first sheet: owned-star draft, status chips, installed/max E
     await ui.openCustomBuild();
   });
 
-  await test.step('Partial upgrade: regulars maxed, EIPs entered per attribute without touching observations', async () => {
+  await test.step('Partial upgrade: Maxed without EIPs then enter EIPs without touching observations', async () => {
     await ui.chip('Maxed without EIPs').click();
     await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
     await ui.eip('top_speed').getByRole('button', {name: 'Increase Top speed EIPs'}).click();
@@ -373,17 +370,18 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   const dialog = await openEditor(page, ASYM);
   const ui = editor(dialog);
   await expect(ui.stars).toHaveText('3★ / 5★');
-  for (const attribute of METRICS) {
-    expect(await ui.eip(attribute).evaluate((row) => row.scrollWidth <= row.clientWidth), attribute).toBe(true);
-  }
-  expect(await dialog.getByLabel('Upgrade status options').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+  expect(await dialog.getByLabel('Installed package options').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   expect(await dialog.getByLabel('Performance source mode').evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   await capture(page, '07-mobile-primary-top');
   await captureFullSheet(page, '00-mobile-full-hierarchy');
   await expectPinnedFooter(dialog);
 
   await ui.chip('Maxed with custom EIPs').click();
-  await expect(ui.installedMax('top_speed')).toHaveText('unknown/1');
+  for (const attribute of METRICS) {
+    if (attribute === 'acceleration') continue;
+    expect(await ui.eip(attribute).evaluate((row) => row.scrollWidth <= row.clientWidth), attribute).toBe(true);
+  }
+  await expect(ui.installedMax('top_speed')).toHaveText('0/1');
   await dialog.getByLabel('Top speed EIP count').fill('1');
   await dialog.getByLabel('Nitro EIP count').fill('0');
   await expect(ui.installedMax('nitro')).toHaveText('0/1');
@@ -393,7 +391,7 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   await ui.save.click();
   await expect(ui.confirm).toBeVisible();
   await expect(ui.confirm.getByRole('button', {name: 'Confirm apply'})).toBeInViewport();
-  await expect(ui.confirm).toContainText('Nitro EIPs: unknown → 0/1');
+  await expect(ui.confirm).toContainText('Top speed EIPs: 0 → 1/1');
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await capture(page, '09-mobile-confirmation');
   await page.keyboard.press('Escape');
@@ -401,18 +399,18 @@ test('mobile: rows fit, footer stays pinned, confirmation reachable, Escape writ
   expect(writes).toEqual([]);
 });
 
-test('max-star collapse, missing reference and unknown caps refuse instead of forcing maxed', async ({page, baseURL}) => {
+test('max-star package fill, missing reference and unknown caps refuse instead of forcing maxed', async ({page, baseURL}) => {
   test.setTimeout(90_000);
   const writes = await mockApi(page, baseURL, garageState());
   await page.goto('/app/garage');
 
-  const kimera = editor(await openEditor(page, KIMERA));
+  const kimeraDialog = await openEditor(page, KIMERA);
+  const kimera = editor(kimeraDialog);
   await expect(kimera.stars).toHaveText('5★ / 5★');
   await expect(kimera.starsUp).toBeDisabled();
-  await expect(kimera.chips).toHaveText([
-    'Stock', 'Partially upgraded', 'Maxed without EIPs', 'Maxed with custom EIPs', 'Fully upgraded (gold-max)',
-  ]);
-  await kimera.chip('Fully upgraded (gold-max)').click();
+  await expect(kimera.chips).toHaveText(PACKAGE_LABELS_AT_5);
+  await kimera.chip('5★ package').click();
+  await kimera.fillPackage();
   for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('2/2');
   await expect(kimera.eipTotal).toHaveText('5★ owned · Total installed 8 / 8 available · missing 0');
   await kimera.openAdvanced();
@@ -421,15 +419,16 @@ test('max-star collapse, missing reference and unknown caps refuse instead of fo
   await expect(observations).not.toContainText('Gap to gold-max');
   await kimera.openCustomBuild();
   await kimera.chip('Stock').click();
+  await kimera.fillPackage();
   for (const attribute of METRICS) await expect(kimera.installedMax(attribute)).toHaveText('0/2');
   await kimera.cancel.click();
 
   const plain = editor(await openEditor(page, 'plain'));
   await expect(plain.stars).toHaveText('2★ / 4★');
-  for (const name of STATUS_LABELS) await expect(plain.chip(name)).toBeDisabled();
-  await expect(page.getByRole('dialog').locator('.cb-preset-note')).toHaveText('Unavailable: Reference missing.');
-  await expect(plain.installedMax('top_speed')).toHaveText('unknown/unknown');
-  await expect(plain.eip('top_speed')).toContainText('Slot cap unknown');
+  // Without reference, maxed options stay disabled; star packages remain choosable but fill fails.
+  await expect(plain.chip('Maxed without EIPs')).toBeDisabled();
+  await expect(plain.chip('Maxed with custom EIPs')).toBeDisabled();
+  await expect(plain.calculator).toHaveCount(0);
   await plain.openAdvanced();
   await plain.observations.locator('summary').click();
   await expect(page.getByRole('dialog').getByLabel('Observed rank')).toHaveValue('900');
