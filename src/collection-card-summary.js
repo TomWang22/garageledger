@@ -5,7 +5,7 @@
  * alone, or historical rank.
  */
 import {formatRank, formatStatDelta} from './asphalt-format.js';
-import {ownedStarTargetStats, resolvePerformanceProgress} from './performance-progress.js';
+import {resolvePerformanceProgress} from './performance-progress.js';
 import {evoActiveOnCar} from './saved-build-resolution.js';
 import {statRows} from './stat-display.js';
 
@@ -86,6 +86,7 @@ export function resolveCardHeadline({
   reference = null,
   garageRank = null,
   comparison = null,
+  workspaceEndpointPref = null,
 } = {}) {
   const progress = resolvePerformanceProgress({
     resolution,
@@ -93,6 +94,7 @@ export function resolveCardHeadline({
     reference,
     garageRank,
     evoActive: false,
+    workspaceEndpointPref,
   });
   const tone = resolveCompletionTone(progress.completion, {
     owned: progress.targetOwnedStars,
@@ -107,6 +109,7 @@ export function resolveCardHeadline({
     completion: progress.completion,
     tone,
     progress,
+    providerSelection: progress.providerSelection ?? null,
   };
 
   if (evoActiveOnCar(car)) {
@@ -129,7 +132,7 @@ export function resolveCardHeadline({
     });
   }
 
-  const target = ownedStarTargetStats(progress.installedBuild)?.rank;
+  const target = progress.metrics.rank.target;
   const targetStars = progress.targetOwnedStars;
   const remaining = progress.metrics.rank.remaining;
   return Object.freeze({

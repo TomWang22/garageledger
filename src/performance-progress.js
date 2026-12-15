@@ -5,6 +5,8 @@
  */
 import {formatStat, formatStatDelta} from './asphalt-format.js';
 import {resolveInstalledBuild} from './installed-build.js';
+import {readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const PROGRESS_METRICS = [
   'top_speed_mph',
@@ -31,8 +33,29 @@ function statsOf(node) {
   return node.stats && typeof node.stats === 'object' ? node.stats : node;
 }
 
-/** Full-package stats at the owned star count (never the ultimate max-star profile). */
-export function ownedStarTargetStats(installedBuild) {
+/**
+ * Full-package stats at the owned star count (never the ultimate max-star profile).
+ * When reference + selectedProvider are provided, resolve conflicted published
+ * star-profile metrics via the selected endpoint — do not require rk/pr tables.
+ *
+ * @param {object|null|undefined} installedBuild
+ * @param {{reference?: object|null, selectedProvider?: string|null}} [options]
+ */
+export function ownedStarTargetStats(installedBuild, {
+  reference = null,
+  selectedProvider = null,
+} = {}) {
+  const owned = installedBuild?.owned;
+  if (reference && Number.isInteger(owned) && owned > 0) {
+    const read = readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: owned,
+      selectedProvider,
+    });
+    if (read && read.reason !== 'missing_endpoint' && read.reason !== 'missing_star') {
+      return read.stats;
+    }
+  }
   return statsOf(installedBuild?.targets?.currentOwnedStarFull);
 }
 
@@ -146,11 +169,14 @@ function provenanceForMetric(key, {
 /**
  * Per-metric progress vs current-owned-star full target.
  * Does not invent progress when current or target is unavailable/incompatible.
+ * When allowProgress is false (historical / unknown / EVO), keep published
+ * current and target values but withhold remaining and bar fill.
  */
 export function resolveMetricProgress(key, {
   current,
   target,
   provenance = null,
+  allowProgress = true,
 } = {}) {
   const currentKnown = finite(current);
   const targetKnown = finite(target);
@@ -165,6 +191,25 @@ export function resolveMetricProgress(key, {
         : (!targetKnown ? 'target_unavailable' : 'current_unavailable'),
       current: currentKnown ? current : null,
       target: targetKnown ? target : null,
+      remaining: null,
+      remainingDisplay: null,
+      currentDisplay,
+      targetDisplay,
+      fillRatio: null,
+      remainingRatio: null,
+      metricEqual: false,
+      overTarget: false,
+      provenance,
+    });
+  }
+
+  if (!allowProgress) {
+    return Object.freeze({
+      key,
+      label: METRIC_LABELS[key] || key,
+      state: 'progress_withheld',
+      current,
+      target,
       remaining: null,
       remainingDisplay: null,
       currentDisplay,
@@ -230,6 +275,7 @@ export function resolvePerformanceProgress({
   reference = null,
   garageRank = null,
   evoActive = false,
+  workspaceEndpointPref = null,
 } = {}) {
   const saved = resolution?.savedBuild || null;
   // Prefer live resolve from car+reference so bars stay aligned with Slice C even when
@@ -237,7 +283,18 @@ export function resolvePerformanceProgress({
   const installedBuild = (car && reference)
     ? resolveInstalledBuild(car, reference)
     : (saved?.installedBuild || null);
-  const targetNode = ownedStarTargetStats(installedBuild);
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
+  const owned = installedBuild?.owned;
+  const targetRead = (reference && Number.isInteger(owned) && owned > 0)
+    ? readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: owned,
+      selectedProvider,
+    })
+    : null;
+  const targetNode = (targetRead && targetRead.reason !== 'missing_endpoint' && targetRead.reason !== 'missing_star')
+    ? targetRead.stats
+    : ownedStarTargetStats(installedBuild);
   const currentStats = resolution?.stats || null;
   const maxStars = reference?.max_stars
     ?? reference?.raw?.max_stars
@@ -251,28 +308,40 @@ export function resolvePerformanceProgress({
   });
 
   const historicalOrUnknown = completion.kind === 'historical' || completion.kind === 'unknown';
-  // Historical unknown parts / unknown config: never fabricate bar fill percentages.
-  const allowBarFill = !historicalOrUnknown && !evoActive;
+  // Historical / unknown / EVO: keep published targets for display, but never
+  // fabricate remaining text or bar-fill percentages from them.
+  const allowProgress = !historicalOrUnknown && !evoActive;
 
   const metrics = {};
   for (const key of PROGRESS_METRICS) {
     const current = key === 'rank' && finite(garageRank?.rank)
       ? garageRank.rank
       : currentStats?.[key];
-    const target = allowBarFill ? targetNode?.[key] : null;
+    const target = targetNode?.[key] ?? null;
     const provenance = provenanceForMetric(key, {
       metricBases: resolution?.metricBases || null,
       estimatedMetrics: resolution?.estimatedMetrics || null,
       resolutionSource: resolution?.source || null,
       garageRank,
     });
-    metrics[key] = resolveMetricProgress(key, {current, target, provenance});
+    metrics[key] = resolveMetricProgress(key, {
+      current,
+      target,
+      provenance,
+      allowProgress,
+    });
   }
 
   const provenances = [...new Set(
     Object.values(metrics).map((row) => row.provenance).filter(Boolean),
   )];
   const sharedProvenance = provenances.length === 1 ? provenances[0] : null;
+
+  const currentSelection = resolution?.providerSelection?.required
+    ? resolution.providerSelection
+    : (saved?.providerSelection?.required ? saved.providerSelection : null);
+  const targetSelection = targetRead?.providerSelection?.required ? targetRead.providerSelection : null;
+  const providerSelection = currentSelection || targetSelection || targetRead?.providerSelection || resolution?.providerSelection || null;
 
   return Object.freeze({
     installedBuild,
@@ -284,5 +353,7 @@ export function resolvePerformanceProgress({
     maxStars: Number.isInteger(maxStars) ? maxStars : null,
     // ultimateMax available for explicit disclosure only — not default card target
     ultimateMaxAvailable: statsOf(installedBuild?.targets?.ultimateMax) != null,
+    providerSelection,
+    selectedProvider,
   });
 }
