@@ -678,6 +678,16 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
   });
 }
 
+const EXTENDED_GUIDANCE_KEYS = Object.freeze([
+  'maximum_air_speed', 'corrected_real_air',
+  'nitro_mode_nitro', 'nitro_mode_explosive', 'nitro_mode_perfect', 'nitro_mode_shock',
+  'air_acceleration', 'steering', 'weight',
+]);
+
+const NO_STANDARD_EXTENDED = 'No retained Standard air/nitro-mode reference for this vehicle';
+const PARTIAL_GUIDANCE_NOTE = 'Partial package — stock/gold-max provider reference is not applied as current-configuration guidance';
+const AIR_ACCEL_GUIDANCE_NOTE = 'Air acceleration fold coefficient is unpublished';
+
 function suggestionFromProduction(production, {referencePackage, provider}) {
   if (production?.available !== true) return null;
   const breakdown = production.metrics?.extended?.speedBreakdown;
@@ -711,10 +721,116 @@ function suggestionFromProduction(production, {referencePackage, provider}) {
     referencePackage,
     label: nitroEncodingLabel(breakdown.encoding),
     values: Object.freeze(values),
+    unavailable: Object.freeze({}),
   });
 }
 
-function guidanceForProvider(car, catalog, provider, {surface, evoGate}) {
+function providerCatalogRow(carId, provider, catalog, catalogViews) {
+  if (!carId) return null;
+  if (provider === 'asec') {
+    return catalogViews?.asec?.[carId]
+      ?? (catalog?.[carId]?.provider === 'asec' ? catalog[carId] : null)
+      ?? catalog?.[carId]
+      ?? null;
+  }
+  if (provider === 'a9garage') {
+    return catalogViews?.a9?.[carId]
+      ?? catalogViews?.a9garage?.[carId]
+      ?? (catalog?.[carId]?.provider === 'a9garage' || catalog?.[carId]?.provider === 'a9'
+        ? catalog[carId]
+        : null)
+      ?? catalog?.[carId]
+      ?? null;
+  }
+  return null;
+}
+
+function statsForPackage(row, kind) {
+  if (!row) return null;
+  if (kind === 'gold-max') return row.max_stats || row.raw?.max_stats || null;
+  if (kind === 'stock') return row.stock_stats || row.raw?.stock_stats || null;
+  return null;
+}
+
+/**
+ * Standard primary guidance from ASEC/A9 catalog views — no EVO eligibility required.
+ * Only stock or gold-max packages that match the car's installed package kind.
+ */
+function standardPrimaryGuidance(car, catalog, catalogViews, provider) {
+  const carId = car?.raw?.carId;
+  const row = providerCatalogRow(carId, provider, catalog, catalogViews);
+  const kind = standardPackageKind(car, catalog);
+  const unavailable = {
+    maximum_air_speed: NO_STANDARD_EXTENDED,
+    corrected_real_air: NO_STANDARD_EXTENDED,
+    nitro_mode_nitro: NO_STANDARD_EXTENDED,
+    nitro_mode_explosive: NO_STANDARD_EXTENDED,
+    nitro_mode_perfect: NO_STANDARD_EXTENDED,
+    nitro_mode_shock: NO_STANDARD_EXTENDED,
+    air_acceleration: AIR_ACCEL_GUIDANCE_NOTE,
+  };
+  if (!row) {
+    return Object.freeze({
+      provider,
+      referencePackage: null,
+      label: null,
+      reason: `No ${providerDisplayName(provider) || provider} Standard catalog row for this vehicle`,
+      values: Object.freeze({}),
+      unavailable: Object.freeze({
+        ...unavailable,
+        ground_top_speed: `No ${providerDisplayName(provider) || provider} Standard catalog row`,
+        ground_acceleration: `No ${providerDisplayName(provider) || provider} Standard catalog row`,
+        handling: `No ${providerDisplayName(provider) || provider} Standard catalog row`,
+        nitro_basic: `No ${providerDisplayName(provider) || provider} Standard catalog row`,
+        rank: `No ${providerDisplayName(provider) || provider} Standard catalog row`,
+      }),
+    });
+  }
+  if (kind === 'partial') {
+    return Object.freeze({
+      provider,
+      referencePackage: null,
+      label: null,
+      reason: PARTIAL_GUIDANCE_NOTE,
+      values: Object.freeze({}),
+      unavailable: Object.freeze({
+        ...unavailable,
+        ground_top_speed: PARTIAL_GUIDANCE_NOTE,
+        ground_acceleration: PARTIAL_GUIDANCE_NOTE,
+        handling: PARTIAL_GUIDANCE_NOTE,
+        nitro_basic: PARTIAL_GUIDANCE_NOTE,
+        rank: PARTIAL_GUIDANCE_NOTE,
+      }),
+    });
+  }
+  const stats = statsForPackage(row, kind);
+  const values = {};
+  const put = (key, value) => {
+    if (finite(value)) values[key] = value;
+  };
+  put('ground_top_speed', stats?.top_speed_mph);
+  put('ground_acceleration', stats?.acceleration);
+  put('handling', stats?.handling);
+  put('nitro_basic', stats?.nitro);
+  put('rank', stats?.rank);
+  if (!finite(stats?.top_speed_mph)) unavailable.ground_top_speed = 'Provider package has no ground top speed';
+  if (!finite(stats?.acceleration)) unavailable.ground_acceleration = 'Provider package has no ground acceleration';
+  if (!finite(stats?.handling)) unavailable.handling = 'Provider package has no handling';
+  if (!finite(stats?.nitro)) unavailable.nitro_basic = 'Provider package has no nitro';
+  if (!finite(stats?.rank)) unavailable.rank = 'Provider package has no rank';
+  unavailable.steering = 'Steering not published in Standard stock/gold-max stats';
+  unavailable.weight = 'Weight not published in Standard stock/gold-max stats';
+  return Object.freeze({
+    provider,
+    referencePackage: kind,
+    label: null,
+    reason: null,
+    values: Object.freeze(values),
+    unavailable: Object.freeze(unavailable),
+  });
+}
+
+function evoGuidanceForProvider(car, catalog, provider, {surface, evoGate}) {
   if (!evoSurfaceEnabled(surface, evoGate)) return null;
   const row = getEvoVehicleRow(car?.raw?.carId);
   if (!row || row.unavailable?.[provider]) return null;
@@ -743,18 +859,48 @@ function guidanceForProvider(car, catalog, provider, {surface, evoGate}) {
   });
 }
 
+function mergeGuidance(primary, evo) {
+  if (!primary && !evo) return null;
+  if (!primary) return evo;
+  if (!evo) return primary;
+  const values = {...primary.values, ...evo.values};
+  const unavailable = {...(primary.unavailable || {})};
+  for (const key of EXTENDED_GUIDANCE_KEYS) {
+    if (finite(values[key])) delete unavailable[key];
+  }
+  return Object.freeze({
+    provider: primary.provider || evo.provider,
+    // EVO tuned guidance intentionally uses null package; do not fall back to Standard gold-max.
+    referencePackage: evo ? evo.referencePackage : primary.referencePackage,
+    label: evo.label || primary.label,
+    reason: Object.keys(evo.values || {}).length ? null : primary.reason,
+    values: Object.freeze(values),
+    unavailable: Object.freeze(unavailable),
+  });
+}
+
+function guidanceForProvider(car, catalog, catalogViews, provider, {surface, evoGate}) {
+  const primary = standardPrimaryGuidance(car, catalog, catalogViews, provider);
+  const evo = evoGuidanceForProvider(car, catalog, provider, {surface, evoGate});
+  return mergeGuidance(primary, evo);
+}
+
 /**
  * ASEC and A9Garage suggestion values for the correction panel.
- * Absent when that provider's bundle is missing. Never writes the snapshot provider.
+ * Standard primary stats come from catalogViews (no EVO eligibility required).
+ * Extended air/nitro still need a retained EVO reference bundle when available.
+ * Never writes the snapshot provider.
  */
 export function performanceGuidance(car, catalog = {}, {
   surface = 'collection',
   evoGate = EVO_PRODUCT_GATE,
+  catalogViews = null,
 } = {}) {
   const options = {surface, evoGate};
+  const views = catalogViews || catalog?.__catalogViews || null;
   return Object.freeze({
-    asec: guidanceForProvider(car, catalog, 'asec', options),
-    a9garage: guidanceForProvider(car, catalog, 'a9garage', options),
+    asec: guidanceForProvider(car, catalog, views, 'asec', options),
+    a9garage: guidanceForProvider(car, catalog, views, 'a9garage', options),
   });
 }
 

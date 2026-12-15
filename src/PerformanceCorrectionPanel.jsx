@@ -5,6 +5,11 @@
  */
 import React, {useState} from 'react';
 import {
+  formatPerfStat,
+  formatRank,
+  formatTopSpeedMph,
+} from './asphalt-format.js';
+import {
   PERF_CORRECTION_METRICS,
   activePerformanceCorrections,
   buildCorrectionRaw,
@@ -32,39 +37,54 @@ const SPEED = new Set([
   'nitro_mode_nitro', 'nitro_mode_explosive', 'nitro_mode_perfect', 'nitro_mode_shock',
 ]);
 
-function currentOf(snapshot, key) {
+const PRIMARY = new Set(['ground_acceleration', 'handling', 'nitro_basic']);
+
+function formatMetricValue(key, value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  if (SPEED.has(key)) return formatTopSpeedMph(value, {unit: true});
+  if (key === 'rank') return formatRank(Math.round(value));
+  if (PRIMARY.has(key) || key === 'steering' || key === 'air_acceleration') return formatPerfStat(value);
+  if (key === 'weight') return `${Math.round(value)} kg`;
+  return String(value);
+}
+
+function currentOf(snapshot, key, activeRow) {
   const metrics = snapshot?.metrics;
-  if (!metrics) return {text: '—', availability: 'unavailable'};
+  if (!metrics) return {text: '—', availability: 'unavailable', overridden: false};
+  let value = null;
+  let availability = 'unavailable';
   if (key === 'ground_top_speed' || key === 'maximum_air_speed' || key === 'corrected_real_air') {
     const field = key === 'ground_top_speed' ? 'groundTopSpeed'
       : key === 'maximum_air_speed' ? 'maximumAirSpeed'
         : 'correctedRealAir';
     const row = metrics[field];
-    return {
-      text: typeof row?.valueMph === 'number' ? `${row.valueMph} mph` : '—',
-      availability: row?.availability || 'unavailable',
-    };
-  }
-  if (key.startsWith('nitro_mode_')) {
+    value = row?.valueMph;
+    availability = row?.availability || 'unavailable';
+  } else if (key.startsWith('nitro_mode_')) {
     const mode = key.slice('nitro_mode_'.length);
     const row = metrics.nitroModes?.find((entry) => entry.mode === mode);
-    return {
-      text: typeof row?.absoluteMph === 'number' ? `${row.absoluteMph} mph` : '—',
-      availability: row?.availability || 'unavailable',
-    };
+    value = row?.absoluteMph;
+    availability = row?.availability || 'unavailable';
+  } else {
+    const dynKey = {
+      ground_acceleration: 'acceleration_ground',
+      air_acceleration: 'acceleration_air',
+      handling: 'handling',
+      steering: 'handling_steer',
+      nitro_basic: 'nitro_basic',
+      weight: 'weight',
+      rank: 'rank',
+    }[key];
+    const row = metrics.dynamics?.find((entry) => entry.key === dynKey);
+    value = row?.value;
+    availability = row?.availability || 'unavailable';
   }
-  const dynKey = {
-    ground_acceleration: 'acceleration_ground',
-    air_acceleration: 'acceleration_air',
-    handling: 'handling',
-    steering: 'handling_steer',
-    nitro_basic: 'nitro_basic',
-    weight: 'weight',
-    rank: 'rank',
-  }[key];
-  const row = metrics.dynamics?.find((entry) => entry.key === dynKey);
-  const text = row?.value == null ? '—' : (key === 'weight' ? `${row.value} kg` : String(row.value));
-  return {text, availability: row?.availability || 'unavailable'};
+  const text = formatMetricValue(key, value) || '—';
+  return {
+    text,
+    availability,
+    overridden: !!activeRow,
+  };
 }
 
 function seedDraft(car) {
@@ -83,11 +103,9 @@ function seedDraft(car) {
   return draft;
 }
 
-function providerCaption(suggestion, name) {
-  if (!suggestion) return null;
-  const pkg = suggestion.referencePackage ? `${suggestion.referencePackage} reference package` : null;
-  const formula = suggestion.label || null;
-  return [name, pkg, formula].filter(Boolean).join(' · ');
+function suggestionButtonLabel(providerName, key, value) {
+  const formatted = formatMetricValue(key, value);
+  return formatted ? `Use ${providerName} · ${formatted}` : `Use ${providerName}`;
 }
 
 export function PerformanceCorrectionPanel({
@@ -102,9 +120,11 @@ export function PerformanceCorrectionPanel({
 }) {
   const [draft, setDraft] = useState(() => seedDraft(car));
   const [error, setError] = useState('');
-  const staleCount = Object.keys(activePerformanceCorrections(car).stale).length;
+  const {active, stale} = activePerformanceCorrections(car);
+  const staleCount = Object.keys(stale).length;
   const asec = guidance?.asec || null;
   const a9 = guidance?.a9garage || null;
+  const name = car?.raw?.car || car?.raw?.carId || 'Vehicle';
 
   function commit(kind) {
     setError('');
@@ -139,14 +159,15 @@ export function PerformanceCorrectionPanel({
 
   return (
     <section className="perf-correction-panel" aria-label="Correct values">
-      <h3>Correct values</h3>
-      <p className="muted">
-        Overrides apply to this configuration only. They do not switch the saved provider
-        and they do not put the whole car in Manual mode. Guidance is a catalog formula,
-        not an in-game verification.
-        {providerCaption(asec, 'ASEC') ? ` ${providerCaption(asec, 'ASEC')}.` : ''}
-        {providerCaption(a9, 'A9Garage') ? ` ${providerCaption(a9, 'A9Garage')}.` : ''}
-      </p>
+      <header className="perf-correction-identity">
+        <p className="eyebrow">Correct values</p>
+        <h3>{name}</h3>
+        <p className="muted">
+          Overrides apply to this configuration only. They do not switch the saved provider
+          and they do not put the whole car in Manual mode. Guidance is a catalog reference,
+          not an in-game verification.
+        </p>
+      </header>
       {staleCount > 0 ? (
         <p className="muted" data-stale-corrections={staleCount}>
           {staleCount === 1
@@ -156,24 +177,28 @@ export function PerformanceCorrectionPanel({
       ) : null}
       <div className="perf-correction-rows">
         {PERF_CORRECTION_METRICS.map((key) => {
-          const current = currentOf(snapshot, key);
+          const current = currentOf(snapshot, key, active[key]);
           const row = draft[key];
           const asecValue = asec?.values?.[key];
           const a9Value = a9?.values?.[key];
+          const asecReason = asec?.unavailable?.[key] || asec?.reason || 'No ASEC suggestion for this metric';
+          const a9Reason = a9?.unavailable?.[key] || a9?.reason || 'No A9Garage suggestion for this metric';
+          const hasOverride = !!active[key] || (row?.text !== '' && !row?.reset);
           return (
-            <div key={key} className="perf-correction-row" data-metric={key}>
+            <div key={key} className="perf-correction-row" data-metric={key} data-overridden={hasOverride ? 'true' : 'false'}>
               <div className="perf-correction-label">
                 <strong>{LABELS[key] || key}</strong>
                 <small className="muted">
                   Current {current.text}
                   {current.availability && current.availability !== 'calculated' ? ` · ${current.availability}` : ''}
-                  {SPEED.has(key) ? ' · mph' : ''}
+                  {current.overridden ? ' · override active' : ''}
                 </small>
               </div>
               <input
                 aria-label={LABELS[key] || key}
                 inputMode="decimal"
                 value={row?.text ?? ''}
+                placeholder={SPEED.has(key) ? 'mph' : ''}
                 onChange={(event) => {
                   const text = event.target.value;
                   setDraft((prev) => ({
@@ -185,28 +210,39 @@ export function PerformanceCorrectionPanel({
               <div className="perf-correction-actions">
                 <button
                   type="button"
+                  title={typeof asecValue === 'number' ? undefined : asecReason}
                   disabled={typeof asecValue !== 'number'}
                   onClick={() => useValue(key, 'asec')}
                 >
-                  Use ASEC{asec?.referencePackage ? ` ${asec.referencePackage}` : ''}
+                  {typeof asecValue === 'number'
+                    ? suggestionButtonLabel('ASEC', key, asecValue)
+                    : 'ASEC unavailable'}
                 </button>
                 <button
                   type="button"
+                  title={typeof a9Value === 'number' ? undefined : a9Reason}
                   disabled={typeof a9Value !== 'number'}
                   onClick={() => useValue(key, 'a9garage')}
                 >
-                  Use A9Garage{a9?.referencePackage ? ` ${a9.referencePackage}` : ''}
+                  {typeof a9Value === 'number'
+                    ? suggestionButtonLabel('A9Garage', key, a9Value)
+                    : 'A9Garage unavailable'}
                 </button>
                 <button
                   type="button"
+                  disabled={!hasOverride && !row?.text}
+                  title={hasOverride || row?.text ? 'Clear override and restore automatic resolution' : 'No override on this metric'}
                   onClick={() => setDraft((prev) => ({
                     ...prev,
                     [key]: {text: '', source: 'manual_entry', provider: null, note: null, reset: true},
                   }))}
                 >
-                  Reset
+                  {hasOverride || row?.text ? 'Reset to automatic' : 'No override'}
                 </button>
               </div>
+              {typeof asecValue !== 'number' && typeof a9Value !== 'number' ? (
+                <p className="muted perf-correction-reason">{a9Reason || asecReason}</p>
+              ) : null}
             </div>
           );
         })}
