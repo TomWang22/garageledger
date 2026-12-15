@@ -31,20 +31,29 @@ function readStarMetric(row, stars, metric) {
 
 function writeStarMetric(row, stars, metric, value) {
   const next = clone(row);
-  const ensureProfiles = (target) => {
-    if (!isObject(target.star_profiles)) target.star_profiles = {};
+  const patchProfiles = (target) => {
+    if (!isObject(target?.star_profiles)) return false;
     const key = String(stars);
     const numericKey = Number.isInteger(stars) ? stars : key;
     const existing = target.star_profiles[numericKey] ?? target.star_profiles[key];
-    const profile = isObject(existing) ? existing : {};
-    const stats = isObject(profile.stats) ? {...profile.stats} : {};
-    stats[metric] = value;
-    const written = {...profile, stats};
+    if (!isObject(existing?.stats)) {
+      throw new Error(`star_profiles[${stars}].stats missing; refusing partial create`);
+    }
+    const stats = {...existing.stats, [metric]: value};
+    const written = {...existing, stats};
     target.star_profiles[numericKey] = written;
     if (key !== String(numericKey)) target.star_profiles[key] = written;
+    return true;
   };
-  if (isObject(next.raw)) ensureProfiles(next.raw);
-  ensureProfiles(next);
+  // Prefer the existing storage site. Merged catalogViews rows keep profiles under
+  // raw only — never invent a partial top-level star_profiles map.
+  const patchedRaw = isObject(next.raw) && isObject(next.raw.star_profiles)
+    ? patchProfiles(next.raw)
+    : false;
+  const patchedTop = isObject(next.star_profiles) ? patchProfiles(next) : false;
+  if (!patchedRaw && !patchedTop) {
+    throw new Error('star_profiles missing on row; refusing overlay');
+  }
   return next;
 }
 
@@ -70,10 +79,11 @@ export function remergeProviderPair(asecRow, a9Row, {carId} = {}) {
       provider: asecProvider,
       release_id: providerReleaseId(asecRow, asecProvider),
       // Prefer top-level fields for merge; fall back to raw blob.
-      star_profiles: asecRow.star_profiles ?? asecRow.raw?.star_profiles,
-      no_eip_stats: asecRow.no_eip_stats ?? asecRow.raw?.no_eip_stats,
-      max_stats: asecRow.max_stats ?? asecRow.raw?.max_stats,
-      stock_stats: asecRow.stock_stats ?? asecRow.raw?.stock_stats,
+      // Always prefer the full raw profile map for rematch — never a partial top-level.
+      star_profiles: asecRow.raw?.star_profiles ?? asecRow.star_profiles,
+      no_eip_stats: asecRow.raw?.no_eip_stats ?? asecRow.no_eip_stats,
+      max_stats: asecRow.raw?.max_stats ?? asecRow.max_stats,
+      stock_stats: asecRow.raw?.stock_stats ?? asecRow.stock_stats,
       max_stars: asecRow.max_stars ?? asecRow.raw?.max_stars,
       raw: asecRow.raw ?? asecRow,
     },
@@ -82,10 +92,10 @@ export function remergeProviderPair(asecRow, a9Row, {carId} = {}) {
       car_id: id,
       provider: a9Provider,
       release_id: providerReleaseId(a9Row, a9Provider),
-      star_profiles: a9Row.star_profiles ?? a9Row.raw?.star_profiles,
-      no_eip_stats: a9Row.no_eip_stats ?? a9Row.raw?.no_eip_stats,
-      max_stats: a9Row.max_stats ?? a9Row.raw?.max_stats,
-      stock_stats: a9Row.stock_stats ?? a9Row.raw?.stock_stats,
+      star_profiles: a9Row.raw?.star_profiles ?? a9Row.star_profiles,
+      no_eip_stats: a9Row.raw?.no_eip_stats ?? a9Row.no_eip_stats,
+      max_stats: a9Row.raw?.max_stats ?? a9Row.max_stats,
+      stock_stats: a9Row.raw?.stock_stats ?? a9Row.stock_stats,
       max_stars: a9Row.max_stars ?? a9Row.raw?.max_stars,
       raw: a9Row.raw ?? a9Row,
     },

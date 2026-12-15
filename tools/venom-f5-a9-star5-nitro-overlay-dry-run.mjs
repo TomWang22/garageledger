@@ -137,10 +137,33 @@ async function main() {
     };
 
     mkdirSync(OUT_DIR, {recursive: true});
+    const afterFingerprint = sha16({
+      a9: nextState.catalogViews?.a9?.['hennessey-venom-f5'],
+      asec: nextState.catalogViews?.asec?.['hennessey-venom-f5'],
+      merged: nextState.catalogViews?.merged?.['hennessey-venom-f5'],
+      catalog: nextState.catalog?.['hennessey-venom-f5'],
+    });
+    artifact.after = {
+      catalog_fingerprint: afterFingerprint,
+      a9_star5_nitro: diff.a9.after,
+      asec_star5_nitro: diff.asec.after,
+      merged_star5_nitro: diff.merged.after,
+    };
+    artifact.rollback.after_fingerprint = afterFingerprint;
+    artifact.rollback_procedure = [
+      '1. Re-read authoritative workspace revision and require it to match the post-overlay revision (or re-run dry-run).',
+      `2. Verify current Venom catalog fingerprint equals after.catalog_fingerprint (${afterFingerprint}) before restoring.`,
+      '3. Load rollback.restoreA9Row into catalogViews.a9[hennessey-venom-f5] (and a9garage alias if present).',
+      '4. Restore catalogViews.merged[hennessey-venom-f5] from rollback.restoreMerged.',
+      '5. Restore state.catalog[hennessey-venom-f5] from rollback.restoreCatalog.',
+      '6. Durable save with revision check; do not omit reference blobs.',
+      '7. Confirm Prefer A9Garage nitro estimate returns 39.85 again at 0/2 EIP.',
+    ];
     const outPath = join(OUT_DIR, `rev-${revision}-dry-run.json`);
     writeFileSync(outPath, `${JSON.stringify(artifact, null, 2)}\n`);
-    writeFileSync(join(OUT_DIR, 'rollback-artifact.json'), `${JSON.stringify({
+    writeFileSync(join(OUT_DIR, `rev-${revision}-rollback-artifact.json`), `${JSON.stringify({
       authoritative_revision_at_dry_run: revision,
+      after_fingerprint: afterFingerprint,
       rollback,
       procedure: artifact.rollback_procedure,
     }, null, 2)}\n`);

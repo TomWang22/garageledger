@@ -43,7 +43,7 @@
       ]
     },
     "provenance": {
-      "observed_at": "2026-12-15T09:49:39.247Z",
+      "observed_at": "2026-12-15T09:53:54.146Z",
       "source_url": "https://pub-17b83e02b03a4406bf13accc3041b480.r2.dev/api_cars_details.json",
       "source_format": "packed_v1",
       "source_provider": "a9garage",
@@ -71,11 +71,13 @@
     }
   },
   "rollback_procedure": [
-    "1. Load rollback.restoreA9Row into catalogViews.a9[hennessey-venom-f5] (and a9garage alias if present).",
-    "2. Restore catalogViews.merged[hennessey-venom-f5] from rollback.restoreMerged.",
-    "3. Restore state.catalog[hennessey-venom-f5] from rollback.restoreCatalog.",
-    "4. Durable save with revision check against the post-overlay revision (or re-read authoritative head).",
-    "5. Confirm Prefer A9Garage nitro estimate returns 39.85 again at 0/2 EIP."
+    "1. Re-read authoritative workspace revision and require it to match the post-overlay revision (or re-run dry-run).",
+    "2. Verify current Venom catalog fingerprint equals after.catalog_fingerprint (b92772e10414b9d8) before restoring.",
+    "3. Load rollback.restoreA9Row into catalogViews.a9[hennessey-venom-f5] (and a9garage alias if present).",
+    "4. Restore catalogViews.merged[hennessey-venom-f5] from rollback.restoreMerged.",
+    "5. Restore state.catalog[hennessey-venom-f5] from rollback.restoreCatalog.",
+    "6. Durable save with revision check; do not omit reference blobs.",
+    "7. Confirm Prefer A9Garage nitro estimate returns 39.85 again at 0/2 EIP."
   ],
   "rollback": {
     "carId": "hennessey-venom-f5",
@@ -5207,7 +5209,14 @@
         "top_speed_mph": 310.685596118667
       },
       "evo_supported": false
-    }
+    },
+    "after_fingerprint": "b92772e10414b9d8"
   },
-  "personal_write_authorized": false
+  "personal_write_authorized": false,
+  "after": {
+    "catalog_fingerprint": "b92772e10414b9d8",
+    "a9_star5_nitro": 41.09,
+    "asec_star5_nitro": 41.77,
+    "merged_star5_nitro": null
+  }
 }

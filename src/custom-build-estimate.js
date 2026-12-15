@@ -454,7 +454,8 @@ function profileWithSelectedStats(reference, ownedStars, selectedProvider) {
   return {...profile, stats};
 }
 
-function ownedStarBlocksAreProviderResolvable(reference, ownedStars) {
+/** True when every catalog conflict is confined to owned-star published stats. */
+export function ownedStarBlocksAreProviderResolvable(reference, ownedStars) {
   const conflicts = reference?.raw?.conflicts ?? reference?.conflicts;
   if (!Array.isArray(conflicts) || conflicts.length === 0) return false;
   const owned = String(ownedStars);
