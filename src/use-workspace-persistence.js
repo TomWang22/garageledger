@@ -3,6 +3,7 @@ import {localAccountRequestInit} from './local-account.js';
 import {empty, ingest} from './model.js';
 import {saveStatusChip, stableStringify} from './shell-chrome.js';
 import {cacheWorkspaceLocally} from './workspace-browser-cache.js';
+import {assessReferenceMutationReadiness} from './workspace-concurrency-guards.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 
 /** @typedef {'loading'|'ready'|'empty'|'error'} GarageStatus */
@@ -272,6 +273,37 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }
 
   const workspaceDirty = db.savedGen !== editGeneration;
+
+  /**
+   * Gate for future selective reference refresh / overlay apply.
+   * Preview tooling may ignore a failing result; mutators must not.
+   * Cache-budget sentinels never prove a clean multi-tab working copy.
+   */
+  function referenceMutationReadiness(extra = {}) {
+    let cacheBudgetStatus = null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
+        cacheBudgetStatus = 'skipped_over_budget';
+      }
+    } catch {
+      /* ignore unreadable cache */
+    }
+    return assessReferenceMutationReadiness({
+      expectedRevision: extra.expectedRevision ?? db.dbRevision,
+      actualRevision: extra.actualRevision ?? db.dbRevision,
+      expectedFingerprint: extra.expectedFingerprint ?? db.referenceFingerprint,
+      actualFingerprint: extra.actualFingerprint ?? db.referenceFingerprint,
+      openTabCount: extra.openTabCount,
+      allowMultiTab: extra.allowMultiTab,
+      cacheBudgetStatus: extra.cacheBudgetStatus ?? cacheBudgetStatus,
+      editGeneration,
+      savedGen: db.savedGen,
+      operatorAckAllTabsClean: extra.operatorAckAllTabsClean,
+    });
+  }
+
   return {
     state,
     commit,
@@ -287,6 +319,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     referenceFingerprint: db.referenceFingerprint ?? null,
     /** True when browser editGeneration differs from last successful PostgreSQL save. */
     workspaceDirty,
+    /** Concurrent-tab / revision / dirty-session readiness for reference mutation (preview-safe). */
+    referenceMutationReadiness,
     garageStatus,
     garageError,
     retryHydrate,

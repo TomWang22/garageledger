@@ -67,7 +67,7 @@ node tools/coverage_audit.mjs private/garage.json private/asec-cohort-normalized
 ```
 
 ### A9Garage details (v0.9.3)
-Observed `api_cars_details.json` rows expose per-star performance (`stars.star_N`), ASEC-compatible part patterns (`upg_patterns.stars`), and `upg_cost` schedules. GarageLedger normalizes these via `src/a9-details.js` / `tools/a9_details_import.mjs`. **EIP slot effects are still not validated** from total deltas. Redistribution remains unauthorized — keep raw JSON under `private/`.
+Observed `api_cars_details.json` rows expose per-star performance (`stars.star_N`), ASEC-compatible part patterns (`upg_patterns.stars`), and `upg_cost` schedules. GarageLedger normalizes these via `src/a9-details.js` / `tools/a9_details_import.mjs`. The importer accepts **legacy list-shaped** details arrays and current R2 **packed `v:1`** `{v:1,cars:[]}` documents (`detectA9DetailsFormat` / `expandPackedV1Details`); unknown `v` values fail closed. **EIP slot effects are still not validated** from total deltas. Newer live values are **not** assumed universally correct — selective refresh stays preview-only until separately authorized (`tools/a9-reference-refresh-preview.mjs`). Redistribution remains unauthorized — keep raw JSON under `private/`.
 
 ## v0.8.4 cohort (measured 2026-12-09)
 | Vehicle | ASEC id | A9 slug | Garage |
