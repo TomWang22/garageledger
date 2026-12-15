@@ -27,6 +27,15 @@ function windowInjectedDocument() {
   return doc && typeof doc === 'object' ? doc : null;
 }
 
+function isCiSyntheticFixture(doc) {
+  return doc?.kind === 'synthetic_fixture'
+    && doc?.ci_synthetic_allow === true
+    && doc?.reuse_authorized !== true
+    && doc?.reuse_attested !== true
+    && typeof doc?.release_id === 'string'
+    && doc.release_id.startsWith('synthetic-');
+}
+
 function assertActivatable(doc, {syntheticTestInject = false} = {}) {
   const check = validateStandardExtendedDocument(doc);
   if (!check.ok) {
@@ -35,12 +44,12 @@ function assertActivatable(doc, {syntheticTestInject = false} = {}) {
   if (doc.reuse_authorized === true && doc.reuse_attested === true) {
     return 'authorized';
   }
-  if (syntheticTestInject === true && doc.kind === 'synthetic_fixture') {
+  if (syntheticTestInject === true && isCiSyntheticFixture(doc)) {
     return 'synthetic_test_inject';
   }
   throw new Error(
     'Standard-extended activation refused: reuse not authorized and attested '
-    + '(synthetic fixtures require syntheticTestInject: true)',
+    + '(synthetic fixtures require syntheticTestInject: true and ci_synthetic_allow)',
   );
 }
 
@@ -78,10 +87,9 @@ function assertResolvableDocument(doc, {allowSynthetic = true} = {}) {
     throw new Error(`Invalid standard-extended document: ${check.errors.join('; ')}`);
   }
   if (doc.reuse_authorized === true && doc.reuse_attested === true) return doc;
-  if (allowSynthetic && doc.kind === 'synthetic_fixture'
-    && doc.reuse_authorized !== true && doc.reuse_attested !== true) {
-    return doc;
-  }
+  // kind alone is not enough — require explicit CI synthetic marker so a relabeled
+  // recovered bake cannot spoof activation via window/options inject.
+  if (allowSynthetic && isCiSyntheticFixture(doc)) return doc;
   throw new Error(
     'Standard-extended document refused: reuse not authorized and attested '
     + '(non-synthetic recovered documents cannot be injected without attestation)',
@@ -109,7 +117,11 @@ export function resolveStandardExtendedNormalized(options = {}) {
       && options.standardExtendedNormalized.reuse_attested === true) {
       return options.standardExtendedNormalized;
     }
-    if (releaseKind === 'synthetic_fixture') return options.standardExtendedNormalized;
+    if (releaseKind === 'synthetic_fixture'
+      && options.standardExtendedNormalized.ci_synthetic_allow === true
+      && String(options.standardExtendedNormalized.release_id || '').startsWith('synthetic-')) {
+      return options.standardExtendedNormalized;
+    }
     throw new Error('standardExtendedNormalized refused: not synthetic and not attested');
   }
   if (activeNormalized) return activeNormalized;

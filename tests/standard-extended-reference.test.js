@@ -148,9 +148,9 @@ test('resolveStandardExtendedDocument prefers explicit options inject over activ
   clearStandardExtendedDocument();
   const doc = syntheticDoc();
   activateStandardExtendedDocument(doc, {syntheticTestInject: true});
-  const other = {...doc, release_id: 'per-call-override'};
+  const other = {...doc, release_id: 'synthetic-per-call-override'};
   const resolved = resolveStandardExtendedDocument({standardExtendedDocument: other});
-  assert.equal(resolved.release_id, 'per-call-override');
+  assert.equal(resolved.release_id, 'synthetic-per-call-override');
   clearStandardExtendedDocument();
 });
 
@@ -168,6 +168,24 @@ test('per-call inject refuses recovered private docs without attestation', () =>
       standardExtendedDocument: {
         schema: STANDARD_EXTENDED_SCHEMA,
         kind: 'recovered_private',
+        reuse_authorized: false,
+        reuse_attested: false,
+        redistribution_authorized: false,
+        vehicles: [],
+      },
+    }),
+    /refused|attested|authorized/i,
+  );
+});
+
+test('relabeling recovered bake as synthetic_fixture without ci_synthetic_allow is refused', () => {
+  clearStandardExtendedDocument();
+  assert.throws(
+    () => resolveStandardExtendedDocument({
+      standardExtendedDocument: {
+        schema: STANDARD_EXTENDED_SCHEMA,
+        kind: 'synthetic_fixture',
+        release_id: 'synthetic-spoof',
         reuse_authorized: false,
         reuse_attested: false,
         redistribution_authorized: false,
