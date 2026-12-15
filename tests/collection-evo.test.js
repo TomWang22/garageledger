@@ -61,11 +61,11 @@ test('active configuration indicator distinguishes Standard and EVO Tuned from t
 
 test('vehicle cards and table show the active configuration indicator', () => {
   const card = fs.readFileSync(new URL('../src/VehicleCard.jsx', import.meta.url), 'utf8');
+  const headline = fs.readFileSync(new URL('../src/VehicleRankHeadline.jsx', import.meta.url), 'utf8');
   const table = fs.readFileSync(new URL('../src/CollectionTable.jsx', import.meta.url), 'utf8');
-  for (const source of [card, table]) {
-    assert.match(source, /evoActiveIndicator\(/);
-    assert.match(source, /data-evo-mode/);
-  }
+  for (const source of [card, table]) assert.match(source, /evoActiveIndicator\(/);
+  assert.match(card, /<VehicleRankHeadline headline=\{headline\} activeConfig=\{activeConfig\}/);
+  for (const source of [headline, table]) assert.match(source, /data-evo-mode/);
 });
 
 test('vehicle cards disclose recorded EVO as imported, not confirmed', () => {

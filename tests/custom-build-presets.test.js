@@ -231,7 +231,7 @@ test('agreeing epic caps keep unusual profile counts, and a disagreeing schedule
   assert.equal(draft.parts.top_speed.epic, 7);
   assert.equal(draft.parts.acceleration.epic, 4);
   assert.equal(draft.parts.nitro.epic, 0);
-  assert.equal(draft.parts.handling.epic, null);
+  assert.equal(draft.parts.handling.epic, 0);
 
   const conflict = reference({
     id: 'weird-epic',
@@ -255,7 +255,7 @@ test('agreeing epic caps keep unusual profile counts, and a disagreeing schedule
   assert.equal(applyPlayerPreset('maxed_custom_eip', {car: owned, reference: conflict, profile: 2}).reason, 'Unknown EIP limits');
 });
 
-test('maxed_custom_eip fills current-star regulars and leaves epic unknown when parts are empty', () => {
+test('maxed_custom_eip fills current-star regulars and defaults unrecorded epics to zero', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
   const {ok, draft} = applyPlayerPreset('maxed_custom_eip', {car: owned, reference: kimera, profile: 5});
   assert.equal(ok, true);
@@ -264,7 +264,8 @@ test('maxed_custom_eip fills current-star regulars and leaves epic unknown when 
   assert.equal(draft.parts.top_speed.common, 8);
   assert.equal(draft.parts.top_speed.rare, 4);
   for (const metric of METRICS) {
-    assert.equal(draft.parts[metric].epic, null);
+    // Explicit custom-EIP init zeros unrecorded slots so the strip is editable.
+    assert.equal(draft.parts[metric].epic, 0);
     assert.notEqual(draft.parts[metric].epic, draft.limits[metric].epic);
   }
   assert.deepEqual(owned.parts, {});
@@ -290,7 +291,8 @@ test('jaguar at 3 stars: maxed_custom_eip keeps asymmetric recorded epics and cl
   assert.equal(draft.parts.top_speed.epic, 1);
   assert.equal(draft.parts.nitro.epic, 1);
   assert.equal(draft.parts.acceleration.epic, 0);
-  assert.equal(draft.parts.handling.epic, null);
+  // Unrecorded handling EIP initializes to 0; recorded counts stay clamped.
+  assert.equal(draft.parts.handling.epic, 0);
   assert.equal(draft.limits.top_speed.epic, 1);
   assert.equal(draft.limits.handling.epic, 0);
 });
@@ -422,17 +424,17 @@ test('lotus below max cannot gold-max; camaro gold-max epic stays 0', () => {
   assert.equal(gold.draft.parts.top_speed.stage, 10);
 });
 
-test('empty parts are unknown, not a full EIP install, including when every epic limit is 0', () => {
+test('empty parts custom-EIP init zeros unrecorded epics; zero-slot cars still get editable zeros', () => {
   const kimeraCar = car({id: 'kimera-evo37', star: 5, maxStars: 5});
   const custom = applyPlayerPreset('maxed_custom_eip', {car: kimeraCar, reference: kimera, profile: 5});
-  assert.equal(custom.draft.parts.nitro.epic, null);
+  assert.equal(custom.draft.parts.nitro.epic, 0);
   assert.equal(custom.draft.limits.nitro.epic, 2);
 
   const camaroCar = car({id: 'chevrolet-camaro-lt', star: 3, maxStars: 3, parts: {}});
   const camaroCustom = applyPlayerPreset('maxed_custom_eip', {car: camaroCar, reference: camaro, profile: 3});
   assert.equal(camaroCustom.ok, true);
   assert.equal(camaroCustom.draft.parts.top_speed.stage, 10);
-  for (const metric of METRICS) assert.equal(camaroCustom.draft.parts[metric].epic, null);
+  for (const metric of METRICS) assert.equal(camaroCustom.draft.parts[metric].epic, 0);
   const upgraded = applyPlayerPreset('fully_upgraded_current', {car: camaroCar, reference: camaro, profile: 3});
   for (const metric of METRICS) assert.equal(upgraded.draft.parts[metric].epic, 0);
 });
@@ -486,7 +488,7 @@ test('a missing epic map falls back to the owned-star schedule and still preserv
   assert.equal(custom.ok, true);
   assert.equal(custom.draft.parts.top_speed.epic, 1);
   assert.equal(custom.draft.parts.acceleration.epic, 0);
-  assert.equal(custom.draft.parts.handling.epic, null);
+  assert.equal(custom.draft.parts.handling.epic, 0);
   const upgraded = applyPlayerPreset('fully_upgraded_current', {car: recorded, reference: noEpic, profile: 5});
   assert.equal(upgraded.ok, true);
   assert.equal(upgraded.draft.parts.top_speed.epic, 2);
@@ -521,13 +523,13 @@ test('changing the draft profile updates limits and keeps recorded installed par
   assert.equal(applied.draft.limits.top_speed.epic, 2);
 });
 
-test('legacy presetDraft bridges player-only kinds without treating unknown epic as installed', () => {
+test('legacy presetDraft bridges player-only kinds and zeros unrecorded custom-EIP slots', () => {
   const owned = car({id: 'kimera-evo37', star: 5, maxStars: 5, parts: {}});
   const bridged = presetDraft('maxed_custom_eip', {car: owned, reference: kimera, profile: 5});
   assert.equal(bridged.ok, true);
   assert.equal(bridged.draft.profile, 5);
   assert.equal(bridged.draft.values.top_speed.stage, '12');
-  assert.equal(bridged.draft.values.top_speed.epic, '');
+  assert.equal(bridged.draft.values.top_speed.epic, '0');
   const options = presetOptions(owned, kimera, 5);
   assert.ok(options.some((option) => option.kind === 'maxed_custom_eip' && option.ok));
   assert.equal(options.filter((option) => option.kind === 'gold_max').length, 1);

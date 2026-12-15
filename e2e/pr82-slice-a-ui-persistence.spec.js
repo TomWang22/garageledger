@@ -52,7 +52,7 @@ async function openEditor(page) {
 
 function editor(dialog) {
   return {
-    chip: (name) => dialog.getByRole('group', {name: 'Upgrade status options'}).getByRole('button', {name, exact: true}),
+    chip: (name) => dialog.getByRole('group', {name: 'Installed package options'}).getByRole('button', {name, exact: true}),
     installedMax: (attribute) => dialog.locator(`li[data-attribute="${attribute}"] .cb-installed-max`),
   };
 }
@@ -116,7 +116,10 @@ test('disposable: Cancel / Apply WC / Save changes durable / reload', async ({pa
       await dialog.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
       await expect(dialog).toHaveCount(0);
       const again = await openEditor(page);
-      await expect(editor(again).installedMax('nitro')).toHaveText('unknown/2');
+      // Cancel left parts unknown, but historical upgStar still selects a package — calculator stays open.
+      await expect(again.locator('[aria-label="Attribute calculator"]')).toBeVisible();
+      await editor(again).chip('Maxed with custom EIPs').click();
+      await expect(editor(again).installedMax('nitro')).toHaveText('0/2');
       await again.locator('footer').getByRole('button', {name: 'Cancel', exact: true}).click();
     });
 

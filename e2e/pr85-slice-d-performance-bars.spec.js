@@ -130,8 +130,9 @@ test('disposable: Collection bars show completion vs current-star target', async
 
     const kimeraCard = card(page, KIMERA);
     await expect(kimeraCard.locator('.stat-display')).toHaveAttribute('data-completion', 'fully_upgraded_current');
-    await expect(kimeraCard.locator('.vehicle-completion')).toContainText('Fully upgraded at current stars');
-    await expect(kimeraCard.locator('.vehicle-completion')).not.toContainText('Gold-max');
+    await expect(kimeraCard.locator('.vehicle-completion-chip')).toHaveText('Complete at 2★');
+    await expect(kimeraCard.locator('.vehicle-completion-chip')).toHaveAttribute('data-completion-tone', 'green');
+    await expect(kimeraCard.locator('.vehicle-completion-chip')).not.toContainText('Gold-max');
     await expect(kimeraCard.locator('.vehicle-perf-track').first()).toBeVisible();
     await expect(kimeraCard.locator('[data-stat="top_speed_mph"] .vehicle-stat-foot')).toContainText('Target');
     await expect(kimeraCard.locator('[data-stat="top_speed_mph"] b')).not.toHaveText('—');
