@@ -693,48 +693,161 @@ test('below max still withholds when neither a same-star nor a max-star no-EIP e
   assert.deepEqual(result.attributes, {});
 });
 
-/** Hennessey Venom F5: below-max regular-complete transfer candidate (retained mph). */
-function venomReference() {
+/** Hennessey Venom F5: below-max regular-complete transfer candidate (canonical mph). */
+const VENOM_STAR5_SHARED = {
+  rank: 4889,
+  top_speed_mph: 316.83717092181655,
+  acceleration: 79.99,
+  handling: 47.87,
+  star: 5,
+};
+const VENOM_STAR6 = {
+  rank: 5114,
+  top_speed_mph: 318.3284617831861,
+  acceleration: 80.66,
+  handling: 49.07,
+  nitro: 45.61,
+  star: 6,
+};
+const VENOM_NO_EIP = {
+  rank: 4894,
+  top_speed_mph: 317.0857193987115,
+  acceleration: 79.94,
+  handling: 47.79,
+  nitro: 41.77,
+  star: 6,
+};
+const VENOM_NITRO_PER_EIP = (45.61 - 41.77) / 4; // 0.96 — unchanged model
+
+function venomReference({nitro5 = 41.09} = {}) {
   return {
     car_id: 'hennessey-venom-f5',
     max_stars: 6,
     star_profiles: {
       5: {
         epic: epic(2, 2, 2, 2),
-        stats: {
-          rank: 4889,
-          top_speed_mph: 316.83717092181655,
-          acceleration: 79.99,
-          handling: 47.87,
-          nitro: 41.77,
-          star: 5,
-        },
+        stats: {...VENOM_STAR5_SHARED, nitro: nitro5},
       },
       6: {
         epic: epic(4, 4, 4, 4),
-        stats: {
-          rank: 5114,
-          top_speed_mph: 318.3284617831861,
-          acceleration: 80.66,
-          handling: 49.07,
-          nitro: 45.61,
-          star: 6,
-        },
+        stats: VENOM_STAR6,
       },
     },
-    no_eip_stats: {
-      rank: 4894,
-      top_speed_mph: 317.0857193987115,
-      acceleration: 79.94,
-      handling: 47.79,
-      nitro: 41.77,
-      star: 6,
+    no_eip_stats: VENOM_NO_EIP,
+    max_stats: VENOM_STAR6,
+  };
+}
+
+/** Merged Venom after A9 41.09 vs ASEC 41.77 surgical correction — nitro conflict only. */
+function venomMergedConflictedReference() {
+  return {
+    car_id: 'hennessey-venom-f5',
+    provider: 'merged',
+    release_id: '[["a9","a9:live"],["asec","asec:live"]]',
+    max_stars: 6,
+    calculation_blocked: true,
+    star_profiles: {
+      5: {
+        epic: epic(2, 2, 2, 2),
+        stats: {...VENOM_STAR5_SHARED, nitro: null},
+      },
+      6: {
+        epic: epic(4, 4, 4, 4),
+        stats: VENOM_STAR6,
+      },
+    },
+    no_eip_stats: VENOM_NO_EIP,
+    max_stats: VENOM_STAR6,
+    raw: {
+      max_stars: 6,
+      calculation_blocked: true,
+      star_profiles: {
+        5: {
+          epic: epic(2, 2, 2, 2),
+          stats: {...VENOM_STAR5_SHARED, nitro: null},
+        },
+        6: {
+          epic: epic(4, 4, 4, 4),
+          stats: VENOM_STAR6,
+        },
+      },
+      no_eip_stats: VENOM_NO_EIP,
+      max_stats: VENOM_STAR6,
+      conflicts: [{
+        path: 'star_profiles.5.stats.nitro',
+        alternatives: [
+          {source: 'a9:live', value: 41.09},
+          {source: 'asec:live', value: 41.77},
+        ],
+      }],
+      source_releases: [
+        {provider: 'a9', release_id: 'a9:live'},
+        {provider: 'asec', release_id: 'asec:live'},
+      ],
     },
   };
 }
 
-test('Venom F5 below-max regular-complete zero EIP uses owned full minus max-star gains', () => {
-  const reference = venomReference();
+test('Venom F5 Prefer A9Garage: 0/1/2 nitro EIP progression uses corrected 41.09 full', () => {
+  const reference = venomMergedConflictedReference();
+  const expected = [39.17, 40.13, 41.09];
+  for (let installed = 0; installed <= 2; installed++) {
+    const result = estimateCustomBuildStats({
+      reference,
+      ownedStars: 5,
+      installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: installed},
+      enabled: true,
+      modifiers: {regularsComplete: true},
+      selectedProvider: 'a9garage',
+    });
+    assert.equal(result.ok, true, `installed=${installed}`);
+    assert.equal(result.model, 'cross_star_fixed_per_eip');
+    close(result.attributes.nitro.estimatedStat, expected[installed]);
+    if (installed < 2) {
+      close(result.attributes.nitro.estimatedPerEip, VENOM_NITRO_PER_EIP);
+      close(result.attributes.nitro.estimatedMissingGain, 41.09 - expected[installed]);
+    }
+    // Non-nitro metrics unchanged vs A9/ASEC-agreeing owned full minus max gains.
+    close(result.attributes.top_speed.estimatedStat,
+      VENOM_STAR5_SHARED.top_speed_mph - 2 * ((VENOM_STAR6.top_speed_mph - VENOM_NO_EIP.top_speed_mph) / 4));
+    close(result.attributes.acceleration.estimatedStat,
+      VENOM_STAR5_SHARED.acceleration - 2 * ((VENOM_STAR6.acceleration - VENOM_NO_EIP.acceleration) / 4));
+    close(result.attributes.handling.estimatedStat,
+      VENOM_STAR5_SHARED.handling - 2 * ((VENOM_STAR6.handling - VENOM_NO_EIP.handling) / 4));
+  }
+});
+
+test('Venom F5 Prefer ASEC keeps retained 41.77 full and 39.85 at zero EIP', () => {
+  const result = estimateCustomBuildStats({
+    reference: venomMergedConflictedReference(),
+    ownedStars: 5,
+    installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+    enabled: true,
+    modifiers: {regularsComplete: true},
+    selectedProvider: 'asec',
+  });
+  assert.equal(result.ok, true);
+  close(result.attributes.nitro.estimatedPerEip, VENOM_NITRO_PER_EIP);
+  close(result.attributes.nitro.estimatedStat, 39.85);
+  close(result.attributes.nitro.estimatedMissingGain, 1.92);
+});
+
+test('Venom F5 withhold preserves genuine nitro conflict without inventing an estimate', () => {
+  const result = estimateCustomBuildStats({
+    reference: venomMergedConflictedReference(),
+    ownedStars: 5,
+    installedEpics: {top_speed: 0, acceleration: 0, handling: 0, nitro: 0},
+    enabled: true,
+    modifiers: {regularsComplete: true},
+    selectedProvider: null,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'calculation_blocked');
+  assert.deepEqual(result.attributes, {});
+});
+
+test('Venom F5 single-provider A9 reference still yields 39.17 at zero EIP', () => {
+  const reference = venomReference({nitro5: 41.09});
   const result = estimateCustomBuildStats({
     reference,
     ownedStars: 5,
@@ -744,17 +857,9 @@ test('Venom F5 below-max regular-complete zero EIP uses owned full minus max-sta
   });
   assert.equal(result.ok, true);
   assert.equal(result.model, 'cross_star_fixed_per_eip');
-  const gain = (full, no) => (full - no) / 4;
-  const owned = reference.star_profiles[5].stats;
-  const maxFull = reference.star_profiles[6].stats;
-  const maxNo = reference.no_eip_stats;
-  close(result.attributes.top_speed.estimatedPerEip, gain(maxFull.top_speed_mph, maxNo.top_speed_mph));
-  close(result.attributes.top_speed.estimatedStat, owned.top_speed_mph - 2 * gain(maxFull.top_speed_mph, maxNo.top_speed_mph));
-  close(result.attributes.acceleration.estimatedStat, owned.acceleration - 2 * gain(maxFull.acceleration, maxNo.acceleration));
-  close(result.attributes.handling.estimatedStat, owned.handling - 2 * gain(maxFull.handling, maxNo.handling));
-  close(result.attributes.nitro.estimatedPerEip, gain(maxFull.nitro, maxNo.nitro));
-  close(result.attributes.nitro.estimatedStat, owned.nitro - 2 * gain(maxFull.nitro, maxNo.nitro));
-  assert.ok(Math.abs(result.attributes.top_speed.estimatedStat - maxNo.top_speed_mph) > 0.01);
+  close(result.attributes.nitro.estimatedPerEip, VENOM_NITRO_PER_EIP);
+  close(result.attributes.nitro.estimatedStat, 39.17);
+  assert.ok(Math.abs(result.attributes.top_speed.estimatedStat - VENOM_NO_EIP.top_speed_mph) > 0.01);
 });
 
 test('Ferrari 12 Cilindri and Mosler Super GT withhold when calculation_blocked', () => {
