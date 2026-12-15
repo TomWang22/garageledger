@@ -15,16 +15,18 @@
  *
  * `modifiers.evo`, `modifiers.oc`, or `modifiers.overclock` withhold the
  * estimate. `modifiers.regularsComplete === false` withholds it. A
- * calculation-blocked catalog withholds it. Source and release must agree
- * when any endpoint, reference, or modifier provides them. Applicable slots
- * come from the shared owned-star resolver; an attribute whose cap is unknown
- * or in conflict is never estimated.
+ * calculation-blocked catalog withholds it unless `selectedProvider` resolves
+ * the owned-star published package metrics that the estimate needs. Source and
+ * release must agree when any endpoint, reference, or modifier provides them.
+ * Applicable slots come from the shared owned-star resolver; an attribute
+ * whose cap is unknown or in conflict is never estimated.
  *
  * Gains are computed here and are not written back as epic effect records.
  * `deriveEpicPackageCandidates` rounds to 8 decimals and builds effect
  * records, so it is not the source of these gains.
  */
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
 import {KMH_PER_MPH, normalizeUnitLabel, toCanonicalMph} from './speed-units.js';
 
 const LABEL = 'equal-increment assumption (unvalidated)';
@@ -430,15 +432,60 @@ function crossStarEstimate({reference, ownedStars, maxStars, profile, installedE
 }
 
 /**
+ * Overlay selected-provider published stats onto an owned-star profile when
+ * merged conflicts left individual metrics null. Never invents values.
+ */
+function profileWithSelectedStats(reference, ownedStars, selectedProvider) {
+  const profile = profileAt(reference, ownedStars);
+  if (!isObject(profile?.stats)) return null;
+  if (selectedProvider !== 'asec' && selectedProvider !== 'a9garage') {
+    return profile;
+  }
+  const read = readPublishedEndpointMetrics(reference, {
+    endpoint: 'star_profile',
+    stars: ownedStars,
+    selectedProvider,
+  });
+  if (!read?.ok || !isObject(read.stats)) return profile;
+  const stats = {...profile.stats};
+  for (const [key, value] of Object.entries(read.stats)) {
+    if (typeof value === 'number' && Number.isFinite(value)) stats[key] = value;
+  }
+  return {...profile, stats};
+}
+
+function ownedStarBlocksAreProviderResolvable(reference, ownedStars) {
+  const conflicts = reference?.raw?.conflicts ?? reference?.conflicts;
+  if (!Array.isArray(conflicts) || conflicts.length === 0) return false;
+  const owned = String(ownedStars);
+  return conflicts.every((entry) => {
+    const path = entry?.path;
+    if (typeof path !== 'string') return false;
+    return path === 'star_profiles'
+      || path === `star_profiles.${owned}`
+      || path === `star_profiles.${owned}.stats`
+      || path.startsWith(`star_profiles.${owned}.stats.`);
+  });
+}
+
+/**
  * @param {{
  *   reference: object,
  *   ownedStars: number,
  *   installedEpics: Record<string, number>,
  *   enabled: boolean,
  *   modifiers?: object,
+ *   selectedProvider?: 'asec'|'a9garage'|null,
  * }} input
  */
-export function estimateCustomBuildStats({reference, ownedStars, installedEpics, enabled, modifiers} = {}) {
+export function estimateCustomBuildStats({
+  reference,
+  ownedStars,
+  installedEpics,
+  enabled,
+  modifiers,
+  selectedProvider = null,
+} = {}) {
   if (enabled !== true) return withheld('disabled');
   const modifierReason = modifierGate(modifiers);
   if (modifierReason) return withheld(modifierReason);
@@ -448,9 +495,13 @@ export function estimateCustomBuildStats({reference, ownedStars, installedEpics,
   if (!Number.isInteger(ownedStars) || ownedStars < 1 || maxStars == null || ownedStars > maxStars) {
     return withheld('invalid_stars');
   }
-  if (calculationBlocked(reference)) return withheld('calculation_blocked');
+  if (calculationBlocked(reference)) {
+    const canResolve = (selectedProvider === 'asec' || selectedProvider === 'a9garage')
+      && ownedStarBlocksAreProviderResolvable(reference, ownedStars);
+    if (!canResolve) return withheld('calculation_blocked');
+  }
 
-  const profile = profileAt(reference, ownedStars);
+  const profile = profileWithSelectedStats(reference, ownedStars, selectedProvider);
   if (!isObject(profile?.stats)) return withheld('endpoint_unavailable');
 
   const sameStarNoEip = isObject(profile.no_eip_stats) ? profile.no_eip_stats : null;

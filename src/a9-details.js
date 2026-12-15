@@ -189,7 +189,33 @@ export function parseA9DetailsCar(detail, lite) {
   };
 }
 
+/**
+ * Detect A9Garage details document shape.
+ * @returns {'list'|'packed_v1'}
+ */
+export function detectA9DetailsFormat(detailsDoc) {
+  if (Array.isArray(detailsDoc)) {
+    if (detailsDoc.length === 0) return 'list';
+    const first = detailsDoc[0];
+    if (first && typeof first === 'object' && !Array.isArray(first) && Number.isInteger(first.id)) {
+      return 'list';
+    }
+    throw new Error('unknown A9 details format: list expected object rows with integer id');
+  }
+  if (detailsDoc && typeof detailsDoc === 'object') {
+    if (detailsDoc.v === 1 && Array.isArray(detailsDoc.cars)) return 'packed_v1';
+    if (detailsDoc.v != null) {
+      throw new Error(`unknown A9 details format: unsupported packed major version ${detailsDoc.v}`);
+    }
+  }
+  throw new Error('unknown A9 details format');
+}
+
 export function unpackA9Details(detailsDoc, liteDoc) {
+  const format = detectA9DetailsFormat(detailsDoc);
+  if (format !== 'list') {
+    throw new Error(`A9 details packed_v1 unpack is not implemented in this release (got ${format})`);
+  }
   if (!Array.isArray(detailsDoc)) throw new Error('A9 details document must be an array');
   if (!liteDoc || liteDoc.v !== 1 || !Array.isArray(liteDoc.cars)) throw new Error('Matching A9 lite document required');
   const byId = new Map(liteDoc.cars.map((r) => [r[0], r]));
