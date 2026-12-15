@@ -341,6 +341,7 @@ function CompareResults({
                   car={c}
                   reference={catalog?.[c?.raw?.carId] || null}
                   evoGoldMaxComparison={resolution.evoComparison}
+                  workspaceEndpointPref={workspaceEndpointPref}
                 />
                 <div className="vehicle-card-actions">
                   <button type="button" onClick={() => onRemove?.(c.raw.carId)}>Remove</button>
