@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   expandPackedV1Details,
+  expandPackedV1Car,
   unpackA9Details,
   parseA9DetailsCar,
 } from '../src/a9-details.js';
@@ -45,4 +46,15 @@ test('legacy list unpack still works', () => {
   const liteDoc = load('venom-lite-row.json');
   const out = unpackA9Details([load('venom-list-detail.json')], liteDoc);
   assert.equal(out[0].star_profiles[5].stats.nitro, 41.09);
+});
+
+test('packed schedule indices without tables fail closed', () => {
+  const packed = load('venom-packed-v1-snippet.json');
+  // Synthetic fixture has empty tables; add fake indices so expansion must refuse.
+  packed.cars[0][4] = 0;
+  packed.cars[0][5] = 0;
+  packed.cars[0][6] = 0;
+  packed.cars[0][9] = 0;
+  packed.bp_tables = undefined;
+  assert.throws(() => expandPackedV1Details(packed), /missing bp_tables|schedule table indices present|tables missing/);
 });
