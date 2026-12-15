@@ -12,6 +12,7 @@ import {CATALOG_POLICIES, CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {CLASS_ORDER, classBadgeProps} from './class-colors.js';
 import {candidateFields} from './display-capture.js';
 import {evoInvestmentCoverage} from './evo-investment.js';
+import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
 
 const number = (v) => (v == null ? '—' : v.toLocaleString());
 
@@ -117,10 +118,23 @@ function ClassCell({cls}) {
   return <span className={badge.className}>{badge.letter}</span>;
 }
 
-export function Investment({cars, catalog, catalogViews = null, catalogPolicy = 'merged_strict', onCatalogPolicy}) {
+export function Investment({
+  cars,
+  catalog,
+  catalogViews = null,
+  catalogPolicy = 'merged_strict',
+  onCatalogPolicy,
+  workspaceId = null,
+  storage = null,
+}) {
+  const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
+  const workspaceEndpointPref = readStandardEndpointPreference(workspaceId, prefStorage);
   const [tab, setTab] = useState('Overview');
   const activeCatalog = catalog;
-  const cov = useMemo(() => investmentCoverage(cars, activeCatalog), [cars, activeCatalog]);
+  const cov = useMemo(
+    () => investmentCoverage(cars, activeCatalog, {workspaceEndpointPref}),
+    [cars, activeCatalog, workspaceEndpointPref],
+  );
   const evoCov = useMemo(() => evoInvestmentCoverage(cars), [cars]);
   const rows = cars.map((c) => {
     const ref = activeCatalog[c.raw.carId];

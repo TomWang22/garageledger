@@ -520,7 +520,7 @@ function installedMap(parts) {
 }
 
 /** Read-only counts for Investment / coverage. Does not mutate cars or catalog. */
-export function summarizePublishedEndpoints(cars, catalog = {}) {
+export function summarizePublishedEndpoints(cars, catalog = {}, {workspaceEndpointPref = null} = {}) {
   let recoveredRank = 0;
   let withheldRank = 0;
   let selectionRequired = 0;
@@ -533,7 +533,7 @@ export function summarizePublishedEndpoints(cars, catalog = {}) {
       && installed && isCompletePackage(ref, car.raw.upgStar, installed)
       ? car.raw.upgStar
       : null;
-    const selectedProvider = resolveEffectiveEndpointProvider(car).selectedProvider;
+    const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
     const stock = isStockPartsConfirmedZero(car?.parts);
     const published = configuredPublishedRank(ref, {
       ownedStars: car?.raw?.star,
