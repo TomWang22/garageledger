@@ -2,6 +2,7 @@ import React, {useMemo, useState} from 'react';
 import {formatCredits} from './asphalt-format.js';
 import {classAccent, classBadgeProps} from './class-colors.js';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
+import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
 import {garageProgressionTallies, garageResourceSummary} from './garage-progression.js';
 import {
   CANDIDATE_CATEGORIES,
@@ -190,16 +191,19 @@ export function OverviewDashboard({
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
+  const workspaceEndpointPref = readStandardEndpointPreference(workspaceId, prefStorage);
   const tallies = useMemo(() => garageProgressionTallies({cars, records, catalog}), [cars, records, catalog]);
   const resources = useMemo(() => garageResourceSummary({cars, records, catalog}), [cars, records, catalog]);
   const evoTally = useMemo(
-    () => evoDisclosureTallies({cars, catalog, estimateEnabled}),
-    [cars, catalog, estimateEnabled],
+    () => evoDisclosureTallies({cars, catalog, estimateEnabled, workspaceEndpointPref}),
+    [cars, catalog, estimateEnabled, workspaceEndpointPref],
   );
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const diagnostics = useMemo(
-    () => (diagnosticsOpen ? overviewTallies({cars, records, catalog, estimateEnabled}) : null),
-    [cars, records, catalog, diagnosticsOpen, estimateEnabled],
+    () => (diagnosticsOpen
+      ? overviewTallies({cars, records, catalog, estimateEnabled, workspaceEndpointPref})
+      : null),
+    [cars, records, catalog, diagnosticsOpen, estimateEnabled, workspaceEndpointPref],
   );
   if (!tallies.ownership.tracked) {
     return (

@@ -277,13 +277,26 @@ function buildCell(build, key) {
   return buildStatText(build, key);
 }
 
-export function EndpointProviderChoices({selection, onSelect}) {
+/**
+ * @param {{selection: object, storedProvider?: 'asec'|'a9garage'|'withhold'|null,
+ *   effectiveReason?: string|null, onSelect?: Function}} props
+ * Radios follow the vehicle-stored choice (not workspace-effective fills).
+ */
+export function EndpointProviderChoices({
+  selection,
+  storedProvider = null,
+  effectiveReason = null,
+  onSelect,
+}) {
   if (!selection?.choices?.length) return null;
+  const stored = storedProvider === 'asec' || storedProvider === 'a9garage' || storedProvider === 'withhold'
+    ? storedProvider
+    : null;
   return (
     <fieldset
       className="cb-provider-selection cb-provider-compact"
       title={selection.required
-        ? 'These providers disagree on the listed metrics. Pick one for this car, or keep those metrics withheld. Agreeing published metrics stay as they are.'
+        ? 'These providers disagree on the listed metrics. Pick one for this car, withhold them, or follow the workspace preference. Agreeing published metrics stay as they are.'
         : 'Conflicted metrics follow the provider chosen for this car. Agreeing published metrics stay as they are.'}
     >
       <legend>Provider for {selection.metrics.join(', ')}</legend>
@@ -292,8 +305,17 @@ export function EndpointProviderChoices({selection, onSelect}) {
           <input
             type="radio"
             name="compatible-endpoint-provider"
-            checked={!selection.selectedProvider}
+            checked={stored == null}
             onChange={() => onSelect?.(null)}
+          />{' '}
+          Workspace preference
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="compatible-endpoint-provider"
+            checked={stored === 'withhold'}
+            onChange={() => onSelect?.('withhold')}
           />{' '}
           Withhold
         </label>
@@ -302,7 +324,7 @@ export function EndpointProviderChoices({selection, onSelect}) {
             <input
               type="radio"
               name="compatible-endpoint-provider"
-              checked={selection.selectedProvider === choice.provider}
+              checked={stored === choice.provider}
               onChange={() => onSelect?.(choice.provider)}
             />{' '}
             {choice.label}
@@ -314,12 +336,24 @@ export function EndpointProviderChoices({selection, onSelect}) {
           </label>
         ))}
       </div>
+      {effectiveReason === 'workspace_preference' && stored == null ? (
+        <p className="muted" role="status">
+          Conflicted metrics currently follow the workspace preference (not saved on this car).
+        </p>
+      ) : null}
     </fieldset>
   );
 }
 
 /** Live Calculated-mode summary. Updates with the draft. */
-export function BuildSummarySection({summary, estimateOn, onEstimateToggle, onEndpointProvider}) {
+export function BuildSummarySection({
+  summary,
+  estimateOn,
+  onEstimateToggle,
+  onEndpointProvider,
+  storedEndpointProvider = null,
+  endpointEffectiveReason = null,
+}) {
   if (!summary) return null;
   return (
     <section className="cb-build-summary" aria-label="Build summary">
@@ -373,7 +407,12 @@ export function BuildSummarySection({summary, estimateOn, onEstimateToggle, onEn
           ? '≈ values are planning estimates between published endpoints — not exact per-EIP effects.'
           : 'Showing published endpoints only. Turn on planning estimates for partial EIP builds.'}
       </p>
-      <EndpointProviderChoices selection={summary.providerSelection} onSelect={onEndpointProvider} />
+      <EndpointProviderChoices
+        selection={summary.providerSelection}
+        storedProvider={storedEndpointProvider}
+        effectiveReason={endpointEffectiveReason}
+        onSelect={onEndpointProvider}
+      />
       <details className="cb-calc-details">
         <summary>Calculation details</summary>
         {summary.disclosure ? <p>{summary.disclosure}</p> : null}

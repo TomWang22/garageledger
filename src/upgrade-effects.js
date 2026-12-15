@@ -1,6 +1,7 @@
 import {readCompatibleStockStats} from './installed-build.js';
 import {readGoldMaxReferenceMetrics, readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
 import {resolveOwnedStarSlotLimits} from './owned-star-slot-limits.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const attributes = ['top_speed', 'acceleration', 'handling', 'nitro'];
 
@@ -142,7 +143,9 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
   effects = [],
   gameVersion = 'unknown',
   totalEipCount = null,
+  workspaceEndpointPref = null,
 } = {}) {
+  const {selectedProvider} = resolveEffectiveEndpointProvider(car, workspaceEndpointPref);
   const result = {
     stats: {rank: null, ...Object.fromEntries(keys.map((k) => [k, null]))},
     fieldStatus: {},
@@ -174,8 +177,12 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
     if (direct) {
       const maxStars = reference.max_stars ?? reference.raw?.max_stars;
       const read = Number.isInteger(maxStars) && profile === maxStars
-        ? readGoldMaxReferenceMetrics(reference)
-        : readPublishedEndpointMetrics(reference, {endpoint: 'star_profile', stars: profile});
+        ? readGoldMaxReferenceMetrics(reference, {selectedProvider})
+        : readPublishedEndpointMetrics(reference, {
+          endpoint: 'star_profile',
+          stars: profile,
+          selectedProvider,
+        });
       if (read.ok) {
         result.stats = read.stats;
         result.provenance.push({
@@ -183,6 +190,7 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
           endpoint: Number.isInteger(maxStars) && profile === maxStars ? 'max_stats' : `star_profile_${profile}`,
           withheld: read.withheld,
           providerSelection: read.providerSelection,
+          selectedProvider,
         });
         result.fieldStatus = fieldStatus(result.stats);
         if (read.providerSelection?.required) {
@@ -239,6 +247,7 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
         ownedStars: car.raw?.star,
         packageProfile: 0,
         parts: car.parts,
+        selectedProvider,
       });
       if (!stockRead.ok) return fail('Conflicting catalog fields require review');
       result.stats = stockRead.stats;
@@ -247,6 +256,7 @@ export function calculateConfiguration(car, reference, profile, missing = {}, {
         endpoint: 'stock',
         withheld: stockRead.withheld,
         metricProvenance: stockRead.provenance,
+        selectedProvider,
       });
       result.fieldStatus = fieldStatus(result.stats);
       return result;

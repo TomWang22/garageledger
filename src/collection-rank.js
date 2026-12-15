@@ -94,12 +94,14 @@ export function resolveGarageRank(car, {
   resolution = null,
   surface = 'collection',
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const mode = displayMode || 'Auto';
   const savedFor = (shown) => shown?.savedBuild || resolveSavedBuildForWorkspace(car, catalog, {
     surface,
     estimateEnabled: estimateEnabled === true,
     gate: evoGate,
+    workspaceEndpointPref,
   });
 
   const verifiedRank = currentVerifiedRank(car);
@@ -117,14 +119,14 @@ export function resolveGarageRank(car, {
   }
 
   if (mode === 'Stock') {
-    const stockRank = referenceSide(car, catalog, 'stock').stats?.rank;
+    const stockRank = referenceSide(car, catalog, 'stock', {workspaceEndpointPref}).stats?.rank;
     return finite(stockRank)
       ? result(stockRank, 'stock_reference')
       : result(null, 'unknown');
   }
 
   if (mode === 'Gold-max') {
-    return resolveGoldMaxReferenceRank(car, {catalog});
+    return resolveGoldMaxReferenceRank(car, {catalog, workspaceEndpointPref});
   }
 
   const shown = resolution || resolveCollectionStats(car, {
@@ -133,6 +135,7 @@ export function resolveGarageRank(car, {
     estimateEnabled,
     surface,
     evoGate,
+    workspaceEndpointPref,
   });
 
   if (mode === 'Calculated') {
@@ -167,8 +170,8 @@ export function resolveGarageRank(car, {
   return result(null, 'unknown');
 }
 
-export function resolveGoldMaxReferenceRank(car, {catalog} = {}) {
-  const rank = referenceSide(car, catalog, 'gold_max').stats?.rank;
+export function resolveGoldMaxReferenceRank(car, {catalog, workspaceEndpointPref = null} = {}) {
+  const rank = referenceSide(car, catalog, 'gold_max', {workspaceEndpointPref}).stats?.rank;
   return finite(rank) ? result(rank, 'gold_max_reference') : result(null, 'unknown');
 }
 

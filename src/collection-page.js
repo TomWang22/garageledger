@@ -182,17 +182,18 @@ export function sortCollectionCars(
   sortKey,
   direction = 'asc',
   groupByClass = false,
-  {estimateEnabled = false} = {},
+  {estimateEnabled = false, workspaceEndpointPref = null} = {},
 ) {
   if (!SORT_DIRECTIONS.has(direction)) throw new Error('Unknown sort direction: ' + direction);
   const progressionKey = sortKey === 'next_star_shortfall' ? 'nextShortfall'
     : sortKey === 'closest_to_next_star' ? 'nextProgress' : null;
   const decorated = (cars || []).map((car, index) => {
-    const resolution = resolveCollectionStats(car, {mode, catalog, estimateEnabled});
+    const resolution = resolveCollectionStats(car, {mode, catalog, estimateEnabled, workspaceEndpointPref});
     const garageRank = resolveGarageRank(car, {
       catalog,
       displayMode: mode,
       estimateEnabled,
+      workspaceEndpointPref,
       resolution,
     });
     return {
@@ -203,7 +204,7 @@ export function sortCollectionCars(
       resolution,
       garageRank,
       goldMaxRank: sortKey === 'gold_max_rank'
-        ? resolveGoldMaxReferenceRank(car, {catalog})
+        ? resolveGoldMaxReferenceRank(car, {catalog, workspaceEndpointPref})
         : null,
     };
   });

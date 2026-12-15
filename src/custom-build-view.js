@@ -15,6 +15,7 @@ import {
   readGoldMaxReferenceMetrics,
   readPublishedEndpointMetrics,
 } from './published-endpoint-metrics.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const OBSERVATION_FIELDS = [
   {key: 'rank', label: 'Rank', input: 'Observed rank'},
@@ -312,6 +313,7 @@ export function buildPerformanceRows({
   validatedStats,
   rankReference,
   installedBuild = null,
+  workspaceEndpointPref = null,
 } = {}) {
   const rows = eipAttributeRows(limits, draft);
   const targets = referenceTargets(car, reference);
@@ -326,7 +328,7 @@ export function buildPerformanceRows({
     || installedBuild?.kind === 'stock_declared'
     || installedProfile === 0;
   // Stock reader: publish agreeing stock_stats (metric-scoped under conflicts / calculation_blocked).
-  const selectedProvider = car?.raw?.compatible_endpoint_provider ?? null;
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
   const compatibleStock = stockDeclared
     ? readCompatibleStockStats(reference, {
       ownedStars,

@@ -51,6 +51,7 @@ export function preview(car, reference, profile, missing = {}, options = {}) {
     effects: options.effects || effectsFromReference(reference, profile, carId),
     gameVersion: options.gameVersion || reference?.raw?.game_version || reference?.game_version || 'unknown',
     totalEipCount: options.totalEipCount ?? null,
+    workspaceEndpointPref: options.workspaceEndpointPref ?? null,
   });
   return {
     stats: calc.stats,
