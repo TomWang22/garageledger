@@ -127,8 +127,11 @@ export function calculationBlockedAffectsRank(reference) {
   const blocked = reference?.raw?.calculation_blocked === true
     || reference?.calculation_blocked === true;
   if (!blocked) return false;
-  const conflicts = reference?.raw?.conflicts ?? reference?.conflicts;
-  if (!Array.isArray(conflicts) || conflicts.length === 0) return true;
+  // Combine raw + top-level lists (same as owned-star-slot-limits); do not let a
+  // non-empty raw list hide a rank conflict that exists only on `conflicts`.
+  const conflicts = [reference?.raw?.conflicts, reference?.conflicts]
+    .flatMap((list) => (Array.isArray(list) ? list : []));
+  if (conflicts.length === 0) return true;
   return conflicts.some((entry) => conflictPathAffectsRankArithmetic(entry?.path));
 }
 
