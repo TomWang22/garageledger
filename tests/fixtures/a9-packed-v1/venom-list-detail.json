@@ -1,0 +1,668 @@
+{
+  "evo": false,
+  "bp_patterns": {
+    "star2": 25,
+    "star3": 29,
+    "star4": 38,
+    "star5": 54,
+    "star6": 69,
+    "unlock": 85,
+    "exp_star2": 23062,
+    "exp_star3": 26752,
+    "exp_star4": 35055,
+    "exp_star5": 49815,
+    "exp_star6": 63652,
+    "exp_unlock": 78412
+  },
+  "upg_patterns": {
+    "stars": {
+      "star_1": [
+        3,
+        3,
+        3,
+        0,
+        0,
+        0,
+        0
+      ],
+      "star_2": [
+        6,
+        4,
+        4,
+        1,
+        1,
+        0,
+        0
+      ],
+      "star_3": [
+        8,
+        6,
+        6,
+        2,
+        2,
+        0,
+        0
+      ],
+      "star_4": [
+        10,
+        7,
+        6,
+        2,
+        3,
+        1,
+        1
+      ],
+      "star_5": [
+        12,
+        7,
+        6,
+        3,
+        5,
+        2,
+        2
+      ],
+      "star_6": [
+        13,
+        7,
+        7,
+        5,
+        5,
+        4,
+        4
+      ]
+    }
+  },
+  "upg_cost": {
+    "lvl_cost": [
+      23000,
+      37500,
+      60000,
+      90000,
+      130000,
+      182000,
+      255000,
+      356500,
+      499500,
+      699000,
+      979000,
+      1370000,
+      2250000
+    ],
+    "parts_cost": [
+      90000,
+      180000,
+      540000
+    ]
+  },
+  "upg_exp": {
+    "lvl_exp": [
+      230,
+      375,
+      600,
+      900,
+      1300,
+      1820,
+      2550,
+      3565,
+      4995,
+      6990,
+      9790,
+      13700,
+      22500
+    ],
+    "parts_exp": [
+      1647,
+      6918,
+      11531
+    ]
+  },
+  "upgrades_summary": {
+    "unc": {
+      "count": 28,
+      "cost": 90000,
+      "total": 2520000
+    },
+    "rare": {
+      "count": 20,
+      "cost": 180000,
+      "total": 3600000
+    },
+    "epic": {
+      "count": 16,
+      "cost": 540000,
+      "total": 8640000
+    }
+  },
+  "cost_details": [
+    {
+      "star": 1,
+      "stage": 3,
+      "stage_cost": 482000,
+      "grid_unc": [
+        3,
+        3,
+        3,
+        3
+      ],
+      "grid_rare": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_cost": 1080000,
+      "rare_cost": 0,
+      "epic_cost": 0,
+      "total_parts_cost": 1080000,
+      "cumulative": 1562000
+    },
+    {
+      "star": 2,
+      "stage": 6,
+      "stage_cost": 2090000,
+      "grid_unc": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "grid_rare": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_cost": 1440000,
+      "rare_cost": 720000,
+      "epic_cost": 0,
+      "total_parts_cost": 2160000,
+      "cumulative": 4250000
+    },
+    {
+      "star": 3,
+      "stage": 8,
+      "stage_cost": 4536000,
+      "grid_unc": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "grid_rare": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_cost": 2160000,
+      "rare_cost": 1440000,
+      "epic_cost": 0,
+      "total_parts_cost": 3600000,
+      "cumulative": 8136000
+    },
+    {
+      "star": 4,
+      "stage": 10,
+      "stage_cost": 9330000,
+      "grid_unc": [
+        7,
+        6,
+        6,
+        7
+      ],
+      "grid_rare": [
+        2,
+        3,
+        3,
+        2
+      ],
+      "grid_epic": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "unc_cost": 2340000,
+      "rare_cost": 1800000,
+      "epic_cost": 2160000,
+      "total_parts_cost": 6300000,
+      "cumulative": 15630000
+    },
+    {
+      "star": 5,
+      "stage": 12,
+      "stage_cost": 18726000,
+      "grid_unc": [
+        7,
+        6,
+        6,
+        7
+      ],
+      "grid_rare": [
+        3,
+        5,
+        5,
+        3
+      ],
+      "grid_epic": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "unc_cost": 2340000,
+      "rare_cost": 2880000,
+      "epic_cost": 4320000,
+      "total_parts_cost": 9540000,
+      "cumulative": 28266000
+    },
+    {
+      "star": 6,
+      "stage": 13,
+      "stage_cost": 27726000,
+      "grid_unc": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "grid_rare": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "grid_epic": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "unc_cost": 2520000,
+      "rare_cost": 3600000,
+      "epic_cost": 8640000,
+      "total_parts_cost": 14760000,
+      "cumulative": 42486000
+    }
+  ],
+  "xp_summary": {
+    "unc": {
+      "count": 28,
+      "xp": 1647,
+      "total": 46116
+    },
+    "rare": {
+      "count": 20,
+      "xp": 6918,
+      "total": 138360
+    },
+    "epic": {
+      "count": 16,
+      "xp": 11531,
+      "total": 184496
+    }
+  },
+  "exp_details": [
+    {
+      "star": 1,
+      "stage": 3,
+      "stage_exp": 4820,
+      "unlock_exp": 0,
+      "grid_unc": [
+        3,
+        3,
+        3,
+        3
+      ],
+      "grid_rare": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_exp": 19764,
+      "rare_exp": 0,
+      "epic_exp": 0,
+      "total_parts_exp": 19764,
+      "cumulative": 24584
+    },
+    {
+      "star": 2,
+      "stage": 6,
+      "stage_exp": 20900,
+      "unlock_exp": 23062,
+      "grid_unc": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "grid_rare": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_exp": 26352,
+      "rare_exp": 27672,
+      "epic_exp": 0,
+      "total_parts_exp": 54024,
+      "cumulative": 97986
+    },
+    {
+      "star": 3,
+      "stage": 8,
+      "stage_exp": 45360,
+      "unlock_exp": 49814,
+      "grid_unc": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "grid_rare": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "grid_epic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "unc_exp": 39528,
+      "rare_exp": 55344,
+      "epic_exp": 0,
+      "total_parts_exp": 94872,
+      "cumulative": 190046
+    },
+    {
+      "star": 4,
+      "stage": 10,
+      "stage_exp": 93300,
+      "unlock_exp": 84869,
+      "grid_unc": [
+        7,
+        6,
+        6,
+        7
+      ],
+      "grid_rare": [
+        2,
+        3,
+        3,
+        2
+      ],
+      "grid_epic": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "unc_exp": 42822,
+      "rare_exp": 69180,
+      "epic_exp": 46124,
+      "total_parts_exp": 158126,
+      "cumulative": 336295
+    },
+    {
+      "star": 5,
+      "stage": 12,
+      "stage_exp": 187260,
+      "unlock_exp": 134684,
+      "grid_unc": [
+        7,
+        6,
+        6,
+        7
+      ],
+      "grid_rare": [
+        3,
+        5,
+        5,
+        3
+      ],
+      "grid_epic": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "unc_exp": 42822,
+      "rare_exp": 110688,
+      "epic_exp": 92248,
+      "total_parts_exp": 245758,
+      "cumulative": 567702
+    },
+    {
+      "star": 6,
+      "stage": 13,
+      "stage_exp": 277260,
+      "unlock_exp": 198336,
+      "grid_unc": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "grid_rare": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "grid_epic": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "unc_exp": 46116,
+      "rare_exp": 138360,
+      "epic_exp": 184496,
+      "total_parts_exp": 368972,
+      "cumulative": 844568
+    }
+  ],
+  "unlock_exp": 78412,
+  "oc_boosted": {
+    "stock": {
+      "rank": 4016,
+      "tr": 4806,
+      "stats": [
+        501.3,
+        77.03999999999999,
+        42.559999999999995,
+        26.43
+      ]
+    },
+    "no_eip": {
+      "rank": 5029,
+      "tr": 4961,
+      "stats": [
+        511.6,
+        80.38,
+        48.589999999999996,
+        44.13
+      ]
+    },
+    "star_1": {
+      "rank": 4180,
+      "tr": 4835,
+      "stats": [
+        503.1,
+        77.57,
+        43.5,
+        29.24
+      ]
+    },
+    "star_2": {
+      "rank": 4370,
+      "tr": 4868,
+      "stats": [
+        505.1,
+        78.19,
+        44.62,
+        32.54
+      ]
+    },
+    "star_3": {
+      "rank": 4571,
+      "tr": 4903,
+      "stats": [
+        507.1,
+        78.86,
+        45.82,
+        36.01
+      ]
+    },
+    "star_4": {
+      "rank": 4777,
+      "tr": 4920,
+      "stats": [
+        509.1,
+        79.57,
+        47.12,
+        39.55
+      ]
+    },
+    "star_5": {
+      "rank": 5024,
+      "tr": 4959,
+      "stats": [
+        511.2,
+        80.42999999999999,
+        48.669999999999995,
+        44.13
+      ]
+    },
+    "star_6": {
+      "rank": 5249,
+      "tr": 4995,
+      "stats": [
+        513.5999999999999,
+        81.1,
+        49.87,
+        47.97
+      ]
+    }
+  },
+  "garage_level": null,
+  "id": 301,
+  "orig_index": 331,
+  "stars": {
+    "star_1": {
+      "rank": 4045,
+      "stats": [
+        501.8,
+        77.13,
+        42.7,
+        26.88
+      ],
+      "tr": 4812,
+      "tr_oc": 4835,
+      "ig_oc": 4180
+    },
+    "star_2": {
+      "rank": 4235,
+      "stats": [
+        503.8,
+        77.75,
+        43.82,
+        30.18
+      ],
+      "tr": 4845,
+      "tr_oc": 4868,
+      "ig_oc": 4370
+    },
+    "star_3": {
+      "rank": 4436,
+      "stats": [
+        505.8,
+        78.42,
+        45.02,
+        33.65
+      ],
+      "tr": 4880,
+      "tr_oc": 4903,
+      "ig_oc": 4571
+    },
+    "star_4": {
+      "rank": 4642,
+      "stats": [
+        507.8,
+        79.13,
+        46.32,
+        37.19
+      ],
+      "tr": 4898,
+      "tr_oc": 4920,
+      "ig_oc": 4777
+    },
+    "star_5": {
+      "rank": 4889,
+      "stats": [
+        509.9,
+        79.99,
+        47.87,
+        41.09
+      ],
+      "tr": 4937,
+      "tr_oc": 4959,
+      "ig_oc": 5024
+    },
+    "star_6": {
+      "rank": 5114,
+      "stats": [
+        512.3,
+        80.66,
+        49.07,
+        45.61
+      ],
+      "tr": 4974,
+      "tr_oc": 4995,
+      "ig_oc": 5249
+    }
+  },
+  "speed": {
+    "air": 600,
+    "nitro": [
+      "-",
+      "-",
+      "-",
+      "-"
+    ]
+  }
+}
