@@ -25,6 +25,7 @@ function providerLabel(provider) {
 export function VehicleDetailsPanel({
   car,
   catalog,
+  catalogViews = null,
   state = null,
   workspaceId = null,
   prefStorage = typeof localStorage === 'undefined' ? null : localStorage,
@@ -38,6 +39,7 @@ export function VehicleDetailsPanel({
   const [saveError, setSaveError] = useState('');
   const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
   const workspaceEndpointPref = readStandardEndpointPreference(workspaceId, prefStorage);
+  const views = catalogViews || state?.catalogViews || null;
   const evoRow = useEvoVehicleRow(car);
   const snapshot = useMemo(
     () => (car
@@ -50,8 +52,8 @@ export function VehicleDetailsPanel({
     [car, catalog, estimateEnabled, workspaceEndpointPref, evoRow],
   );
   const guidance = useMemo(
-    () => (car ? performanceGuidance(car, catalog) : null),
-    [car, catalog, evoRow],
+    () => (car ? performanceGuidance(car, catalog, {catalogViews: views}) : null),
+    [car, catalog, views, evoRow],
   );
 
   useEffect(() => {
@@ -147,43 +149,45 @@ export function VehicleDetailsPanel({
         {formula ? ` · ${formula}` : ''}
         {snapshot?.source ? ` · ${snapshot.source}` : ''}
       </p>
-      {correcting ? (
-        <PerformanceCorrectionPanel
-          car={car}
-          snapshot={snapshot}
-          guidance={guidance}
-          canSave={typeof onPersistDurable === 'function'}
-          saving={saving}
-          onCancel={() => {
-            setSaveError('');
-            setCorrecting(false);
-          }}
-          onApply={(raw) => writeRaw(raw, {save: false})}
-          onSave={(raw) => writeRaw(raw, {save: true})}
-        />
-      ) : (
-        <>
-          <SpeedAerodynamicsSection snapshot={snapshot} />
-          <VehicleDynamicsSection snapshot={snapshot} />
-          <details className="perf-source-details">
-            <summary>Source & calculation details</summary>
-            {(snapshot?.disclosures || []).length ? (
-              <ul className="vehicle-details-disclosures">
-                {snapshot.disclosures.map((text) => <li key={text}>{text}</li>)}
-              </ul>
-            ) : <p className="muted">No extra calculation notes.</p>}
-          </details>
-        </>
-      )}
-      {saveError ? <p className="negative" role="alert">{saveError}</p> : null}
-      <footer className="vehicle-details-footer">
-        {correcting ? null : (
+      <div className="vehicle-details-body">
+        {correcting ? (
+          <PerformanceCorrectionPanel
+            car={car}
+            snapshot={snapshot}
+            guidance={guidance}
+            canSave={typeof onPersistDurable === 'function'}
+            saving={saving}
+            onCancel={() => {
+              setSaveError('');
+              setCorrecting(false);
+            }}
+            onApply={(raw) => writeRaw(raw, {save: false})}
+            onSave={(raw) => writeRaw(raw, {save: true})}
+          />
+        ) : (
+          <>
+            <SpeedAerodynamicsSection snapshot={snapshot} />
+            <VehicleDynamicsSection snapshot={snapshot} />
+            <details className="perf-source-details">
+              <summary>Source & calculation details</summary>
+              {(snapshot?.disclosures || []).length ? (
+                <ul className="vehicle-details-disclosures">
+                  {snapshot.disclosures.map((text) => <li key={text}>{text}</li>)}
+                </ul>
+              ) : <p className="muted">No extra calculation notes.</p>}
+            </details>
+          </>
+        )}
+        {saveError ? <p className="negative" role="alert">{saveError}</p> : null}
+      </div>
+      {correcting ? null : (
+        <footer className="vehicle-details-footer">
           <button type="button" data-action="correct-values" onClick={() => setCorrecting(true)}>
             Correct values…
           </button>
-        )}
-        <button type="button" onClick={() => onClose?.()}>Close</button>
-      </footer>
+          <button type="button" onClick={() => onClose?.()}>Close</button>
+        </footer>
+      )}
     </dialog>
   );
 }
