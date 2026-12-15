@@ -82,7 +82,9 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
 
     await page.getByRole('button', {name: '↓ Export'}).click();
     await expect(page.getByRole('heading', {name: 'Export'})).toBeVisible();
-    await expect(page.getByText('Export 2 vehicles')).toBeVisible();
+    await expect(page.getByText('Selected: 2 vehicles')).toBeVisible();
+    await expect(page.getByText('Detailed speed and nitro: Off')).toBeVisible();
+    await expect(page.getByText(/1 locked \(inactive\) excluded/i)).toBeVisible();
     await expect(page.getByRole('button', {name: '↓ Backup JSON'})).toBeVisible();
     await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog-desktop.png'), animations: 'disabled'});
     await page.setViewportSize({width: 390, height: 844});
@@ -92,32 +94,40 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
     const jsonDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const jsonDownload = await jsonDownloadPromise;
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded JSON for 2 vehicles/i);
     const jsonText = await readFile(await jsonDownload.path(), 'utf8');
     const json = JSON.parse(jsonText);
     expect(json.schema).toBe('garageledger-export-1');
     expect(json.vehicle_count).toBe(2);
     expect(jsonText).not.toMatch(/csrf|password|session/i);
     expect(json.notes.join(' ')).toMatch(/not a full workspace recovery|re-import/i);
+    await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: '↓ Export'}).click();
     await page.getByLabel('CSV').click();
     const csvDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const csvDownload = await csvDownloadPromise;
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded CSV for 2 vehicles/i);
     const csvText = await readFile(await csvDownload.path(), 'utf8');
     expect(csvText.split('\n')[0]).toContain('car_id');
     expect(csvText).toContain('Export One');
     expect(csvText).not.toContain('Export Three');
+    await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: '↓ Export'}).click();
     await page.getByLabel('Print / Save as PDF').click();
     const popupPromise = page.waitForEvent('popup');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const popup = await popupPromise;
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Opened print window for 2 vehicles/i);
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/did not write a PDF file/i);
     await expect(popup.locator('body')).toContainText('Print / Save as PDF');
     await expect(popup.locator('body')).toContainText('Export One');
+    await expect(popup.locator('body')).toContainText('Vehicles 2');
     await popup.screenshot({path: join(SCREENSHOTS, '02-print-report.png'), animations: 'disabled'});
     await popup.close();
+    await page.getByRole('button', {name: 'Close'}).click();
 
     const after = await page.evaluate(async (apiBase) => {
       const response = await fetch(`${apiBase}/workspace`, {credentials: 'include'});
