@@ -4,10 +4,129 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {
+  ownedStarTargetStats,
   resolveConfigurationCompletion,
   resolveMetricProgress,
   resolvePerformanceProgress,
 } from '../src/performance-progress.js';
+
+/** Ferrari 12 Cilindri–class: owned 1★ stock; 1★ full package conflicts on rank/handling/nitro. */
+function conflictedOwnedStarReference() {
+  const star1 = {
+    rank: null,
+    top_speed_mph: 212.3,
+    acceleration: 75.16,
+    handling: null,
+    nitro: null,
+  };
+  return {
+    max_stars: 6,
+    stock_stats: {
+      rank: 2265,
+      top_speed_mph: 211.3,
+      acceleration: 73.9,
+      handling: null,
+      nitro: null,
+    },
+    star_profiles: {1: {stats: star1}},
+    raw: {
+      max_stars: 6,
+      calculation_blocked: true,
+      stock_stats: {
+        rank: 2265,
+        top_speed_mph: 211.3,
+        acceleration: 73.9,
+        handling: null,
+        nitro: null,
+      },
+      star_profiles: {1: {stats: star1}},
+      conflicts: [
+        {
+          path: 'star_profiles.1.stats.rank',
+          alternatives: [
+            {source: 'a9garage-details:a9garage-details:v1', value: 2517},
+            {source: 'asec:asec:live', value: 2515},
+          ],
+        },
+        {
+          path: 'star_profiles.1.stats.handling',
+          alternatives: [
+            {source: 'a9garage-details:a9garage-details:v1', value: 57.33},
+            {source: 'asec:asec:live', value: 50.59},
+          ],
+        },
+        {
+          path: 'star_profiles.1.stats.nitro',
+          alternatives: [
+            {source: 'a9garage-details:a9garage-details:v1', value: 51.25},
+            {source: 'asec:asec:live', value: 54.75},
+          ],
+        },
+      ],
+    },
+  };
+}
+
+test('owned-star targets honor selectedProvider for conflicted published 1★ ranks', () => {
+  const reference = conflictedOwnedStarReference();
+  const installed = {
+    kind: 'stock',
+    owned: 1,
+    installedProfileForCalc: 0,
+    targets: {
+      currentOwnedStarFull: {stats: reference.raw.star_profiles[1].stats},
+    },
+  };
+  assert.equal(ownedStarTargetStats(installed)?.rank, null);
+  assert.equal(ownedStarTargetStats(installed, {reference, selectedProvider: null})?.rank, null);
+  assert.equal(ownedStarTargetStats(installed, {reference, selectedProvider: 'a9garage'})?.rank, 2517);
+  assert.equal(ownedStarTargetStats(installed, {reference, selectedProvider: 'a9garage'})?.handling, 57.33);
+  assert.equal(ownedStarTargetStats(installed, {reference, selectedProvider: 'asec'})?.rank, 2515);
+  assert.equal(ownedStarTargetStats(installed, {reference, selectedProvider: 'asec'})?.nitro, 54.75);
+  // Never substitute ultimate 6★ gold-max.
+  assert.notEqual(ownedStarTargetStats(installed, {reference, selectedProvider: 'a9garage'})?.rank, 4294);
+});
+
+test('resolvePerformanceProgress fills Full 1★ rank when workspace prefers A9Garage', () => {
+  const reference = conflictedOwnedStarReference();
+  const car = {
+    raw: {carId: 'ferrari-12-cilindri', star: 1, upgStar: 0},
+    parts: {
+      top_speed: {stage: 0, common: 0, rare: 0, epic: 0},
+      acceleration: {stage: 0, common: 0, rare: 0, epic: 0},
+      handling: {stage: 0, common: 0, rare: 0, epic: 0},
+      nitro: {stage: 0, common: 0, rare: 0, epic: 0},
+    },
+  };
+  const withheld = resolvePerformanceProgress({
+    resolution: {
+      stats: {rank: 2265, top_speed_mph: 211.3, acceleration: 73.9, handling: null, nitro: null},
+      source: 'saved_build_calculated',
+      providerSelection: {required: true, metrics: ['handling', 'nitro']},
+    },
+    car,
+    reference,
+    garageRank: {rank: 2265, label: 'Calculated'},
+    workspaceEndpointPref: null,
+  });
+  assert.equal(withheld.metrics.rank.target, null);
+  assert.equal(withheld.providerSelection?.required, true);
+
+  const preferred = resolvePerformanceProgress({
+    resolution: {
+      stats: {rank: 2265, top_speed_mph: 211.3, acceleration: 73.9, handling: 55.63, nitro: 47.64},
+      source: 'saved_build_calculated',
+    },
+    car,
+    reference,
+    garageRank: {rank: 2265, label: 'Calculated'},
+    workspaceEndpointPref: 'a9garage',
+  });
+  assert.equal(preferred.metrics.rank.target, 2517);
+  assert.equal(preferred.metrics.handling.target, 57.33);
+  assert.equal(preferred.metrics.nitro.target, 51.25);
+  assert.equal(preferred.providerSelection?.required, false);
+});
 
 test('fully upgraded at 2★ (max 6) is current-star complete, not gold-max', () => {
   const completion = resolveConfigurationCompletion({

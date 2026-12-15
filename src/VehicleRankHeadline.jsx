@@ -17,8 +17,32 @@ function deltaClass(tone) {
   }
 }
 
+function conflictMetricLabels(selection) {
+  const metrics = Array.isArray(selection?.metrics) ? selection.metrics : [];
+  if (!metrics.length) return 'some metrics';
+  return metrics.map((key) => {
+    switch (key) {
+      case 'top_speed_mph': return 'top speed';
+      case 'acceleration': return 'acceleration';
+      case 'handling': return 'handling';
+      case 'nitro': return 'nitro';
+      case 'rank': return 'rank';
+      default: return key;
+    }
+  }).join(', ');
+}
+
 function StandardDetail({headline}) {
   const stars = headline.targetStars;
+  const selection = headline.providerSelection;
+  if (selection?.required) {
+    const labels = conflictMetricLabels(selection);
+    return (
+      <span data-provider-selection-required="true">
+        Published endpoints disagree on {labels}. Choose Prefer A9Garage or Prefer ASEC in Settings, or set Compatible endpoint provider for this car in Custom Build.
+      </span>
+    );
+  }
   if (headline.remainingText) return <span>{headline.remainingText}</span>;
   if (headline.targetDisplay) return <span>Remaining withheld · parts unknown</span>;
   return <span>{Number.isInteger(stars) ? `Full ${stars}★ rank unavailable` : 'Owned-star rank unavailable'}</span>;
