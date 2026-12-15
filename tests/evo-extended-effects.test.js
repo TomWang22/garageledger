@@ -191,6 +191,39 @@ test('speed breakdown exposes distinct ground / air / realAir and nitro mode com
   assert.ok(typeof normal.evoDeltaKmh === 'number');
 });
 
+test('speed breakdown does not substitute gold-max when tuned inputs are missing', () => {
+  const breakdown = buildSpeedBreakdown({
+    baseline: {topSpeed: 299.9, topSpeedAir: 387, realAir: 400},
+    tuned: null,
+    baselineStats: {nitro: nitro(13.1)},
+    tunedStats: null,
+    encoding: NITRO_BOOST_ENCODINGS.additive_boost,
+  });
+  const normal = breakdown.nitroModes.find((row) => row.mode === 'nitro');
+  assert.equal(normal.goldMax.absoluteKmh, 313);
+  assert.equal(normal.tuned.absoluteKmh, null);
+  assert.equal(normal.tuned.availability, 'unavailable');
+  assert.equal(normal.evoDeltaKmh, null);
+  assert.equal(breakdown.groundTopSpeed.tuned, null);
+});
+
+test('corrected real air absolute is reference-only on A9 Lab encoding', () => {
+  const breakdown = buildSpeedBreakdown({
+    baseline: {topSpeed: 299.9, topSpeedAir: 387, realAir: 400},
+    tuned: {topSpeed: 303.2, topSpeedAir: 390.27, realAir: 405},
+    baselineStats: {nitro: nitro(13.1)},
+    tunedStats: {nitro: nitro(15.4)},
+    encoding: NITRO_BOOST_ENCODINGS.a9_lab_unproductized,
+  });
+  assert.equal(breakdown.correctedRealAir.availability, 'reference_only');
+  assert.equal(breakdown.correctedRealAir.goldMax, null);
+  assert.equal(breakdown.correctedRealAir.tuned, null);
+  assert.equal(breakdown.correctedRealAir.referenceKmh.goldMax, 400);
+  const normal = breakdown.nitroModes.find((row) => row.mode === 'nitro');
+  assert.equal(normal.tuned.availability, 'reference_only');
+  assert.equal(normal.tuned.absoluteKmh, null);
+});
+
 test('production evaluation attaches extended disclosure without inventing accel.air', () => {
   const bundle = normalizeAsecEvoDocument(shelbyRaw(), {asecId: 21, acquiredAt: 'fixture-t0'});
   const result = evaluateProductionEvo({

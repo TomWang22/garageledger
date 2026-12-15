@@ -259,14 +259,23 @@ export function buildSpeedBreakdown({
     nitroStats: baselineStats?.nitro ?? null,
     encoding,
   });
+  // Tuned path never falls back to gold-max ground/nitro — unknown ≠ gold-max.
   const tunedModes = deriveNitroModeSpeeds({
-    groundKmh: groundTuned ?? groundBase,
-    nitroStats: tunedStats?.nitro ?? baselineStats?.nitro ?? null,
+    groundKmh: groundTuned,
+    nitroStats: tunedStats?.nitro ?? null,
     encoding,
   });
   const nitroModes = Object.freeze(
     NITRO_MODES.map((mode) => nitroModeComparison(mode, goldModes, tunedModes)),
   );
+
+  const asecRealAir = encoding === NITRO_BOOST_ENCODINGS.additive_boost;
+  const realAirAvailability = (() => {
+    if (!finite(realTuned) && !finite(realBase)) return 'unavailable';
+    if (asecRealAir) return 'calculated';
+    if (encoding === NITRO_BOOST_ENCODINGS.a9_lab_unproductized) return 'reference_only';
+    return 'unavailable';
+  })();
 
   return Object.freeze({
     groundTopSpeed: Object.freeze({
@@ -297,15 +306,24 @@ export function buildSpeedBreakdown({
     correctedRealAir: Object.freeze({
       key: 'corrected_real_air',
       label: 'Corrected real air speed',
-      goldMax: mphRow(realBase),
-      tuned: mphRow(realTuned),
-      evoDeltaKmh: sub(realTuned, realBase),
+      // Absolute MPH only on the established ASEC path; A9 retains reference annotation.
+      goldMax: asecRealAir ? mphRow(realBase) : null,
+      tuned: asecRealAir ? mphRow(realTuned) : null,
+      evoDeltaKmh: asecRealAir ? sub(realTuned, realBase) : null,
       evoDeltaMph: (() => {
+        if (!asecRealAir) return null;
         const d = sub(realTuned, realBase);
         return d == null ? null : kmhGroundToDisplayMph(d);
       })(),
-      availability: finite(realTuned) || finite(realBase) ? 'calculated' : 'unavailable',
-      note: 'ASEC correctedRealAirKmH viewer formula when inputs present',
+      availability: realAirAvailability,
+      note: asecRealAir
+        ? 'ASEC correctedRealAirKmH viewer formula when inputs present'
+        : (encoding === NITRO_BOOST_ENCODINGS.a9_lab_unproductized
+          ? 'Corrected real air absolute withheld on A9 Lab path — formula not productized for this provider'
+          : 'Corrected real air unavailable without established formula inputs'),
+      referenceKmh: !asecRealAir && (finite(realBase) || finite(realTuned))
+        ? Object.freeze({goldMax: finite(realBase) ? realBase : null, tuned: finite(realTuned) ? realTuned : null})
+        : null,
     }),
     nitroModes,
     encoding,
