@@ -80,6 +80,7 @@ async function main() {
     user: 'garageledger', password,
   });
   try {
+    await pool.query('BEGIN READ ONLY');
     const {rows} = await pool.query(`SELECT id, revision, state FROM workspaces WHERE id = $1`, [OWNER]);
     if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
     const state = rows[0].state;
@@ -157,6 +158,7 @@ async function main() {
     }
     await writeFile(join(OUT, 'guidance-coverage.csv'), `${lines.join('\n')}\n`);
     console.log(JSON.stringify({unlocked: cars.length, out: OUT, kinds, sample: matrix.ground_top_speed}, null, 2));
+    await pool.query('ROLLBACK');
   } finally {
     setEvoReferenceIndex(null);
     clearSavedBuildResolutionCache();

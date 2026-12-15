@@ -198,7 +198,7 @@ export function PerformanceCorrectionPanel({
                 aria-label={LABELS[key] || key}
                 inputMode="decimal"
                 value={row?.text ?? ''}
-                placeholder={SPEED.has(key) ? 'mph' : ''}
+                placeholder={SPEED.has(key) ? 'Override (mph)' : 'Override'}
                 onChange={(event) => {
                   const text = event.target.value;
                   setDraft((prev) => ({
