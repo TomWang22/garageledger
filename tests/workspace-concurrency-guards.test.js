@@ -19,6 +19,23 @@ test('matching revision + fingerprint + single tab is clean', () => {
   assert.equal(r.clean_working_copy_proven, true);
 });
 
+test('null/undefined revisions are unavailable (Number(null) must not become 0)', () => {
+  const bothNull = evaluateConcurrencyGuards({
+    expectedRevision: null,
+    actualRevision: null,
+    openTabCount: 1,
+  });
+  assert.equal(bothNull.ok, false);
+  assert.ok(bothNull.reasons.includes('revision_unavailable'));
+  assert.equal(bothNull.clean_working_copy_proven, false);
+
+  const missing = evaluateConcurrencyGuards({
+    openTabCount: 1,
+  });
+  assert.equal(missing.ok, false);
+  assert.ok(missing.reasons.includes('revision_unavailable'));
+});
+
 test('revision mismatch blocks', () => {
   const r = evaluateConcurrencyGuards({
     expectedRevision: 78,
