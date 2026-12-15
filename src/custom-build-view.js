@@ -204,17 +204,33 @@ function starProfileStats(reference, star) {
 }
 
 /** Catalog endpoints only. These are reference numbers, never observations. */
-export function referenceTargets(car, reference) {
+export function referenceTargets(car, reference, {selectedProvider = null} = {}) {
   const owned = Number.isInteger(car?.raw?.star) ? car.raw.star : null;
   const maxStars = Number.isInteger(car?.maxStars)
     ? car.maxStars
     : (reference?.max_stars ?? reference?.raw?.max_stars ?? null);
   const goldNode = reference?.max_stats || reference?.raw?.max_stats
     || (Number.isInteger(maxStars) ? starProfileStats(reference, maxStars) : null);
+  let currentStar = owned == null ? null : starProfileStats(reference, owned);
+  if (currentStar && (selectedProvider === 'asec' || selectedProvider === 'a9garage')) {
+    const read = readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: owned,
+      selectedProvider,
+    });
+    if (read?.ok && read.stats) {
+      currentStar = {
+        ...currentStar,
+        ...Object.fromEntries(
+          Object.entries(read.stats).filter(([, value]) => typeof value === 'number' && Number.isFinite(value)),
+        ),
+      };
+    }
+  }
   return {
     ownedStars: owned,
     maxStars: Number.isInteger(maxStars) ? maxStars : null,
-    currentStar: owned == null ? null : starProfileStats(reference, owned),
+    currentStar,
     goldMax: statsOf(goldNode),
   };
 }
@@ -316,7 +332,8 @@ export function buildPerformanceRows({
   workspaceEndpointPref = null,
 } = {}) {
   const rows = eipAttributeRows(limits, draft);
-  const targets = referenceTargets(car, reference);
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
+  const targets = referenceTargets(car, reference, {selectedProvider});
   const {ownedStars, maxStars} = targets;
   const atMax = ownedStars != null && ownedStars === maxStars;
   const enabled = estimateEnabled === true;
@@ -328,7 +345,6 @@ export function buildPerformanceRows({
     || installedBuild?.kind === 'stock_declared'
     || installedProfile === 0;
   // Stock reader: publish agreeing stock_stats (metric-scoped under conflicts / calculation_blocked).
-  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
   const compatibleStock = stockDeclared
     ? readCompatibleStockStats(reference, {
       ownedStars,
@@ -352,6 +368,7 @@ export function buildPerformanceRows({
     enabled,
     modifiers,
     packageProfile: installedBuild?.packageProfile ?? null,
+    selectedProvider,
   });
 
   return rows.map((row) => {

@@ -454,7 +454,9 @@ export function ConfigurationEditor({
   const parsedManual = useMemo(() => parseManualPerformanceText(manualText), [manualText]);
   const initialManualValues = useMemo(() => parseManualPerformanceText(initialManual).values, [initialManual]);
   const manualEdited = observationEdited(initialManualValues, parsedManual.values);
-  const targets = useMemo(() => referenceTargets(draftCar, reference), [draftCar, reference]);
+  const targets = useMemo(() => referenceTargets(draftCar, reference, {
+    selectedProvider: resolveEffectiveEndpointProvider(statusCar, workspaceEndpointPref).selectedProvider,
+  }), [draftCar, reference, statusCar, workspaceEndpointPref]);
   // Standard calculator path never inherits historical raw.evo as a modifier.
   // Active EVO Tuned uses evaluateProductionEvo / resolveSavedBuild separately.
   const standardEvoModifier = false;
