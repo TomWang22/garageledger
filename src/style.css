@@ -1178,15 +1178,23 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 
 /* Read-only Vehicle Details */
 .vehicle-details-dialog{
-  width:min(42rem,96vw);max-height:90vh;overflow:auto;
-  padding:1rem 1.25rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);
+  width:min(72rem,calc(100vw - 2rem));max-height:92vh;overflow:auto;
+  padding:1.1rem 1.35rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);
   background:var(--gl-surface);color:inherit
 }
+@media(min-width:960px){
+  .vehicle-details-dialog{width:min(76rem,calc(100vw - 4rem))}
+}
 .vehicle-details-dialog::backdrop{background:rgba(0,0,0,.45)}
-.vehicle-details-header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.vehicle-details-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.vehicle-details-identity{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-start;min-width:0}
+.vehicle-details-rank{min-width:9rem;padding:10px 14px}
+.vehicle-details-rank .vehicle-rank-label{grid-area:label}
+.vehicle-details-rank .vehicle-rank-value{grid-area:value;font-size:clamp(2rem,4vw,2.6rem)}
+.vehicle-details-rank .vehicle-rank-provenance{grid-area:detail}
 .vehicle-details-header h2{margin:.15rem 0 .35rem}
 .vehicle-details-disclosures{margin:0 0 1rem;padding-left:1.2rem;color:var(--gl-muted);font-size:var(--gl-font-sm)}
-.vehicle-details-footer{display:flex;justify-content:flex-end;margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--gl-border)}
+.vehicle-details-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--gl-border)}
 
 .perf-snapshot-speed,.perf-snapshot-dynamics,.perf-compare-speed,.perf-compare-dynamics{margin:1rem 0}
 .perf-snapshot-speed h3,.perf-snapshot-dynamics h3,.perf-compare-speed h3,.perf-compare-dynamics h3{margin:0 0 .5rem}
@@ -1204,7 +1212,29 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 .perf-snapshot-speed-grid dd,.perf-snapshot-dynamics-list dd{
   margin:0;font-size:var(--gl-font-lg);font-variant-numeric:tabular-nums;font-weight:600
 }
+.perf-speed-card dd{font-size:clamp(1.35rem,2vw,1.7rem);font-family:var(--gl-font-display)}
 .perf-snapshot-nitro{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.perf-snapshot-nitro tr[data-nitro-mode="nitro"] th[scope="row"]{color:var(--gl-gold);box-shadow:inset 3px 0 0 var(--gl-gold)}
+.perf-snapshot-nitro tr[data-nitro-mode="explosive"] th[scope="row"]{color:var(--gl-complete-amber);box-shadow:inset 3px 0 0 var(--gl-complete-amber)}
+.perf-snapshot-nitro tr[data-nitro-mode="perfect"] th[scope="row"]{color:var(--gl-complete-blue);box-shadow:inset 3px 0 0 var(--gl-complete-blue)}
+.perf-snapshot-nitro tr[data-nitro-mode="shock"] th[scope="row"]{color:var(--gl-class-s);box-shadow:inset 3px 0 0 var(--gl-class-s)}
+.perf-source-details{margin:1rem 0;color:var(--gl-muted);font-size:var(--gl-font-sm)}
+.perf-source-details summary{cursor:pointer;color:var(--gl-text);font-weight:600}
+.perf-correction-panel{display:grid;gap:12px;margin:1rem 0}
+.perf-correction-rows{display:grid;gap:10px}
+.perf-correction-row{
+  display:grid;grid-template-columns:minmax(10rem,1.2fr) minmax(7rem,.6fr) minmax(0,1.6fr);
+  gap:8px 12px;align-items:center;padding:.65rem .75rem;
+  border:1px solid var(--gl-border);border-radius:var(--gl-radius-sm);background:var(--gl-surface-2)
+}
+.perf-correction-label{min-width:0}
+.perf-correction-label strong{display:block}
+.perf-correction-actions{display:flex;flex-wrap:wrap;gap:6px}
+.perf-correction-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+@media(max-width:720px){
+  .perf-correction-row{grid-template-columns:1fr}
+  .vehicle-details-dialog{width:min(100vw - 1rem,72rem);padding:.85rem}
+}
 .perf-snapshot-nitro th,.perf-snapshot-nitro td{padding:.4rem .5rem;border-bottom:1px solid var(--gl-border);text-align:left}
 .perf-snapshot-nitro th[scope="col"]{color:var(--gl-muted);font-size:var(--gl-font-xs);text-transform:uppercase;letter-spacing:.04em}
 .perf-compare-panels{display:grid;gap:1.25rem}

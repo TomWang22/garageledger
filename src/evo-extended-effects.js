@@ -30,13 +30,28 @@ export const NITRO_MODE_LABELS = Object.freeze({
 
 const NITRO_MODES = Object.freeze(['nitro', 'explosive', 'perfect', 'shock']);
 
-/** How nested topSpeedBoost is interpreted for absolute mode speeds. */
+/**
+ * How nested topSpeedBoost is interpreted for absolute mode speeds.
+ * `a9_lab_corrected` is the productized Lab line. `a9_lab_unproductized` remains
+ * the nominal A9 provider tag until stock ground, current ground, and boost are
+ * all finite — missing inputs stay reference-only.
+ */
 export const NITRO_BOOST_ENCODINGS = Object.freeze({
   additive_boost: 'additive_boost',
   absolute_speed: 'absolute_speed',
+  a9_lab_corrected: 'a9_lab_corrected',
   a9_lab_unproductized: 'a9_lab_unproductized',
   unknown: 'unknown',
 });
+
+/**
+ * A9 Lab coefficient from evo.js.
+ * B_stored is the nested topSpeedBoost on combined stats, not a separate field.
+ * V_kmh = V_ground + B_stored + A9_LAB_GROUND_DELTA_FACTOR × (V_ground − V_stock)
+ */
+export const A9_LAB_GROUND_DELTA_FACTOR = 0.72;
+
+const A9_LAB_NOTE = 'V_kmh = V_ground + B_stored + 0.72×(V_ground − V_stock). B_stored is the nested topSpeedBoost from combined stats.';
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -47,14 +62,46 @@ function sub(a, b) {
 }
 
 /**
- * Infer boost encoding from EVO reference provider.
- * ASEC: established additive (ground + boost). A9 Lab uses an extra 0.72 factor —
- * withhold absolute mode speeds until that formula is productized.
+ * Infer the nominal boost encoding from an EVO reference provider.
+ * ASEC is additive (ground + boost). A9 starts as `a9_lab_unproductized` and
+ * upgrades to `a9_lab_corrected` only when stock ground, current ground, and
+ * nested topSpeedBoost are all finite. Corrected real air is not part of this.
  */
 export function nitroBoostEncodingForProvider(provider) {
   if (provider === 'asec') return NITRO_BOOST_ENCODINGS.additive_boost;
   if (provider === 'a9garage') return NITRO_BOOST_ENCODINGS.a9_lab_unproductized;
   return NITRO_BOOST_ENCODINGS.unknown;
+}
+
+export function isA9LabEncoding(encoding) {
+  return encoding === NITRO_BOOST_ENCODINGS.a9_lab_unproductized
+    || encoding === NITRO_BOOST_ENCODINGS.a9_lab_corrected;
+}
+
+/** Friendly label for primary UI. Never echoes raw encoding tokens. */
+export function nitroEncodingLabel(encoding) {
+  switch (encoding) {
+    case NITRO_BOOST_ENCODINGS.a9_lab_corrected:
+    case NITRO_BOOST_ENCODINGS.a9_lab_unproductized:
+      return 'A9Garage Lab formula';
+    case NITRO_BOOST_ENCODINGS.additive_boost:
+      return 'ASEC additive';
+    case NITRO_BOOST_ENCODINGS.absolute_speed:
+      return 'Provider absolute speed';
+    case NITRO_BOOST_ENCODINGS.unknown:
+    case null:
+    case undefined:
+      return null;
+    default: {
+      const unknown = encoding;
+      void unknown;
+      return null;
+    }
+  }
+}
+
+function round3(value) {
+  return Math.round(value * 1000) / 1000;
 }
 
 /**
@@ -128,12 +175,32 @@ export function nestedNitroReference(statsNitro) {
   return Object.freeze(rows);
 }
 
+function calculatedSpeedRow(base, absoluteKmh, boostOverGroundKmh, note) {
+  return Object.freeze({
+    ...base,
+    absoluteKmh,
+    absoluteMph: kmhGroundToDisplayMph(absoluteKmh),
+    boostOverGroundKmh,
+    boostOverGroundMph: boostOverGroundKmh == null ? null : kmhGroundToDisplayMph(boostOverGroundKmh),
+    availability: 'calculated',
+    note,
+  });
+}
+
 /**
  * Derive absolute nitro-mode speeds from ground + nested boost under locked policy.
- * @param {{groundKmh: number|null, nitroStats: object|null, encoding: string}} input
+ * A9 Lab (`a9_lab_corrected`) needs stock ground, the ground being evaluated, and
+ * nested topSpeedBoost together. Any missing input stays reference-only.
+ * B_stored is that nested topSpeedBoost.
+ * @param {{groundKmh?: number|null, stockGroundKmh?: number|null, nitroStats?: object|null, encoding?: string}} input
  * @returns {readonly object[]}
  */
-export function deriveNitroModeSpeeds({groundKmh = null, nitroStats = null, encoding = NITRO_BOOST_ENCODINGS.unknown} = {}) {
+export function deriveNitroModeSpeeds({
+  groundKmh = null,
+  stockGroundKmh = null,
+  nitroStats = null,
+  encoding = NITRO_BOOST_ENCODINGS.unknown,
+} = {}) {
   const enc = NITRO_BOOST_ENCODINGS[encoding] ? encoding : NITRO_BOOST_ENCODINGS.unknown;
   const rows = [];
   for (const mode of NITRO_MODES) {
@@ -160,18 +227,33 @@ export function deriveNitroModeSpeeds({groundKmh = null, nitroStats = null, enco
       }));
       continue;
     }
-    if (enc === NITRO_BOOST_ENCODINGS.a9_lab_unproductized || enc === NITRO_BOOST_ENCODINGS.unknown) {
+    if (isA9LabEncoding(enc)) {
+      if (!finite(stockGroundKmh) || !finite(groundKmh)) {
+        rows.push(Object.freeze({
+          ...base,
+          availability: 'reference_only',
+          note: 'A9 Lab nitro needs stock ground, tuned ground, and nested topSpeedBoost — absolute speed withheld',
+        }));
+        continue;
+      }
+      // V_kmh = V_ground + B_stored + 0.72 × (V_ground − V_stock)
+      const absoluteKmh = round3(groundKmh + boost + A9_LAB_GROUND_DELTA_FACTOR * (groundKmh - stockGroundKmh));
+      rows.push(calculatedSpeedRow(
+        {...base, encoding: NITRO_BOOST_ENCODINGS.a9_lab_corrected},
+        absoluteKmh,
+        round3(absoluteKmh - groundKmh),
+        A9_LAB_NOTE,
+      ));
+      continue;
+    }
+    if (enc === NITRO_BOOST_ENCODINGS.unknown) {
       rows.push(Object.freeze({
         ...base,
         availability: 'reference_only',
-        note: enc === NITRO_BOOST_ENCODINGS.a9_lab_unproductized
-          ? 'A9 Lab nitro speed uses an unproductized 0.72×(final−stock) factor — absolute speed withheld'
-          : 'Boost encoding not established — absolute speed withheld',
+        note: 'Boost encoding not established — absolute speed withheld',
       }));
       continue;
     }
-    let absoluteKmh = null;
-    let boostOverGroundKmh = null;
     if (enc === NITRO_BOOST_ENCODINGS.additive_boost) {
       if (!finite(groundKmh)) {
         rows.push(Object.freeze({
@@ -181,31 +263,30 @@ export function deriveNitroModeSpeeds({groundKmh = null, nitroStats = null, enco
         }));
         continue;
       }
-      absoluteKmh = Math.round((groundKmh + boost) * 1000) / 1000;
-      boostOverGroundKmh = boost;
-    } else if (enc === NITRO_BOOST_ENCODINGS.absolute_speed) {
-      absoluteKmh = boost;
-      boostOverGroundKmh = finite(groundKmh)
-        ? Math.round((absoluteKmh - groundKmh) * 1000) / 1000
-        : null;
-    } else {
-      rows.push(Object.freeze({
-        ...base,
-        availability: 'reference_only',
-        note: 'Unsupported encoding — absolute speed withheld',
-      }));
+      rows.push(calculatedSpeedRow(
+        base,
+        round3(groundKmh + boost),
+        boost,
+        'V_mode = V_ground + topSpeedBoost (ASEC additive)',
+      ));
       continue;
     }
+    if (enc === NITRO_BOOST_ENCODINGS.absolute_speed) {
+      const boostOverGroundKmh = finite(groundKmh) ? round3(boost - groundKmh) : null;
+      rows.push(calculatedSpeedRow(
+        base,
+        boost,
+        boostOverGroundKmh,
+        'topSpeedBoost treated as absolute speed (provider-established)',
+      ));
+      continue;
+    }
+    const unsupported = enc;
     rows.push(Object.freeze({
       ...base,
-      absoluteKmh,
-      absoluteMph: kmhGroundToDisplayMph(absoluteKmh),
-      boostOverGroundKmh,
-      boostOverGroundMph: boostOverGroundKmh == null ? null : kmhGroundToDisplayMph(boostOverGroundKmh),
-      availability: 'calculated',
-      note: enc === NITRO_BOOST_ENCODINGS.additive_boost
-        ? 'V_mode = V_ground + topSpeedBoost (ASEC additive)'
-        : 'topSpeedBoost treated as absolute speed (provider-established)',
+      encoding: unsupported,
+      availability: 'reference_only',
+      note: 'Unsupported encoding — absolute speed withheld',
     }));
   }
   return Object.freeze(rows);
@@ -253,27 +334,34 @@ export function buildSpeedBreakdown({
   const airTuned = finite(tuned?.topSpeedAir) ? tuned.topSpeedAir : null;
   const realBase = finite(baseline?.realAir) ? baseline.realAir : null;
   const realTuned = finite(tuned?.realAir) ? tuned.realAir : null;
+  // Stock ground is the unevolved catalog ground. Tuned ground is never copied into it.
+  const stockGround = groundBase;
 
   const goldModes = deriveNitroModeSpeeds({
     groundKmh: groundBase,
+    stockGroundKmh: stockGround,
     nitroStats: baselineStats?.nitro ?? null,
     encoding,
   });
   // Tuned path never falls back to gold-max ground/nitro — unknown ≠ gold-max.
   const tunedModes = deriveNitroModeSpeeds({
     groundKmh: groundTuned,
+    stockGroundKmh: stockGround,
     nitroStats: tunedStats?.nitro ?? null,
     encoding,
   });
   const nitroModes = Object.freeze(
     NITRO_MODES.map((mode) => nitroModeComparison(mode, goldModes, tunedModes)),
   );
+  const resolvedEncoding = isA9LabEncoding(encoding) && tunedModes.some((row) => row.encoding === NITRO_BOOST_ENCODINGS.a9_lab_corrected && row.availability === 'calculated')
+    ? NITRO_BOOST_ENCODINGS.a9_lab_corrected
+    : encoding;
 
   const asecRealAir = encoding === NITRO_BOOST_ENCODINGS.additive_boost;
   const realAirAvailability = (() => {
     if (!finite(realTuned) && !finite(realBase)) return 'unavailable';
     if (asecRealAir) return 'calculated';
-    if (encoding === NITRO_BOOST_ENCODINGS.a9_lab_unproductized) return 'reference_only';
+    if (isA9LabEncoding(encoding) || isA9LabEncoding(resolvedEncoding)) return 'reference_only';
     return 'unavailable';
   })();
 
@@ -318,15 +406,15 @@ export function buildSpeedBreakdown({
       availability: realAirAvailability,
       note: asecRealAir
         ? 'ASEC correctedRealAirKmH viewer formula when inputs present'
-        : (encoding === NITRO_BOOST_ENCODINGS.a9_lab_unproductized
-          ? 'Corrected real air absolute withheld on A9 Lab path — formula not productized for this provider'
+        : (isA9LabEncoding(encoding) || isA9LabEncoding(resolvedEncoding)
+          ? 'Corrected real air stays reference-only on the A9Garage path — no established A9 formula'
           : 'Corrected real air unavailable without established formula inputs'),
       referenceKmh: !asecRealAir && (finite(realBase) || finite(realTuned))
         ? Object.freeze({goldMax: finite(realBase) ? realBase : null, tuned: finite(realTuned) ? realTuned : null})
         : null,
     }),
     nitroModes,
-    encoding,
+    encoding: resolvedEncoding,
   });
 }
 
