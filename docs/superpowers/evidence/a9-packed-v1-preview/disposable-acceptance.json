@@ -50,7 +50,9 @@
   "notes": [
     "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
     "276 unlocked configs previewed read-only; provenance fields emitted by the preview tool",
-    "Stop before merge / publish / apply / attest"
+    "Stop before merge / publish / apply / attest",
+    "Rebased onto main after #103 merge d5476d1; stop before apply/publish/attest"
   ],
-  "head": "598ecf3"
+  "head": "70ccce1",
+  "rebased_onto": "d5476d1"
 }
