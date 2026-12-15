@@ -11,7 +11,7 @@
   "before": {
     "a9_star5_nitro": 41.77,
     "asec_star5_nitro": 41.77,
-    "catalog_fingerprint": "9894f1b92a9eab70"
+    "catalog_fingerprint": "25722c25ef61de42"
   },
   "diff": {
     "carId": "hennessey-venom-f5",
@@ -43,7 +43,7 @@
       ]
     },
     "provenance": {
-      "observed_at": "2026-12-15T09:53:54.146Z",
+      "observed_at": "2026-12-15T09:58:23.689Z",
       "source_url": "https://pub-17b83e02b03a4406bf13accc3041b480.r2.dev/api_cars_details.json",
       "source_format": "packed_v1",
       "source_provider": "a9garage",
@@ -72,7 +72,7 @@
   },
   "rollback_procedure": [
     "1. Re-read authoritative workspace revision and require it to match the post-overlay revision (or re-run dry-run).",
-    "2. Verify current Venom catalog fingerprint equals after.catalog_fingerprint (b92772e10414b9d8) before restoring.",
+    "2. Verify current Venom catalog fingerprint equals after.catalog_fingerprint (a31a9d45cc29b5df) before restoring.",
     "3. Load rollback.restoreA9Row into catalogViews.a9[hennessey-venom-f5] (and a9garage alias if present).",
     "4. Restore catalogViews.merged[hennessey-venom-f5] from rollback.restoreMerged.",
     "5. Restore state.catalog[hennessey-venom-f5] from rollback.restoreCatalog.",
@@ -5210,11 +5210,11 @@
       },
       "evo_supported": false
     },
-    "after_fingerprint": "b92772e10414b9d8"
+    "after_fingerprint": "a31a9d45cc29b5df"
   },
   "personal_write_authorized": false,
   "after": {
-    "catalog_fingerprint": "b92772e10414b9d8",
+    "catalog_fingerprint": "a31a9d45cc29b5df",
     "a9_star5_nitro": 41.09,
     "asec_star5_nitro": 41.77,
     "merged_star5_nitro": null
