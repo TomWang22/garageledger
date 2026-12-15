@@ -60,5 +60,6 @@
     "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
     "276 unlocked configs previewed read-only against tmp/tw5126-unlocked-slim-rev78.json",
     "Stop before merge / publish / apply / attest"
-  ]
+  ],
+  "head": "250f87a"
 }
