@@ -73,6 +73,70 @@ function DynamicsValue({row}) {
   );
 }
 
+/** Published gold-max-class Standard-extended reference (separate from configured/actual). */
+export function PublishedGoldMaxReferenceSection({snapshot}) {
+  const pub = snapshot?.publishedGoldMaxReference;
+  if (!pub) return null;
+  if (!pub.available && !pub.withheldDueToDisagreement) return null;
+  return (
+    <section
+      className="perf-snapshot-published-ref"
+      aria-label="Published gold-max reference"
+      data-package-context={pub.packageContext || undefined}
+      data-provider={pub.provider || undefined}
+      data-available={pub.available ? 'true' : 'false'}
+    >
+      <h3>Published gold-max reference</h3>
+      <p className="muted">
+        Provider-published Standard-extended absolute speeds for the gold-max-class package.
+        Not installed or partial performance. Ground / max air / corrected real air stay distinct.
+        {pub.provider ? <> Provider: {pub.provider}.</> : null}
+        {pub.withheldDueToDisagreement ? <> Disputed metrics withheld — providers disagree.</> : null}
+      </p>
+      {!pub.available ? (
+        <p className="muted">No agreed published extended reference for this vehicle.</p>
+      ) : (
+        <>
+          <dl className="perf-snapshot-speed-grid">
+            <div className="perf-speed-card" data-metric="published_maximum_air_speed">
+              <dt>Maximum air (published)</dt>
+              <dd>
+                {typeof pub.maximumAirSpeedMph === 'number'
+                  ? formatTopSpeedMph(pub.maximumAirSpeedMph, {unit: true})
+                  : '—'}
+                <small className="muted"> · Reference package</small>
+              </dd>
+            </div>
+          </dl>
+          <table className="perf-snapshot-nitro" data-basis="published_gold_max_reference">
+            <thead>
+              <tr>
+                <th scope="col">Mode</th>
+                <th scope="col">Published absolute</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(pub.nitroModes || []).map((row) => (
+                <tr key={row.mode} data-nitro-mode={row.mode} data-availability={row.availability}>
+                  <th scope="row">{row.mode === 'nitro' ? 'Normal' : row.mode === 'explosive' ? 'Triple-tap' : row.mode === 'perfect' ? 'Perfect' : 'Shockwave'}</th>
+                  <td>
+                    {typeof row.absoluteMph === 'number' && row.availability === 'reference_only'
+                      ? (formatTopSpeedMph(row.absoluteMph) || '—')
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!pub.boostCompatible ? (
+            <p className="muted">Boost over ground is not shown for this published package (baseline incompatible).</p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Speed & Aerodynamics block — ground, max air, corrected real air, nitro table. */
 export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynamics'}) {
   if (!snapshot?.metrics) return null;
@@ -172,22 +236,70 @@ function SnapshotMeta({snapshot}) {
   );
 }
 
-/** Compare two snapshots: subject vs baseline, Speed & Nitro deltas. */
-export function CompareSpeedNitroSection({subject, baseline, subjectName, baselineName}) {
+function publishedAirMetric(snapshot) {
+  const pub = snapshot?.publishedGoldMaxReference;
+  if (!pub?.available || typeof pub.maximumAirSpeedMph !== 'number') {
+    return {valueMph: null, availability: 'unavailable'};
+  }
+  return {valueMph: pub.maximumAirSpeedMph, availability: 'reference_only'};
+}
+
+function publishedNitroModes(snapshot) {
+  return (snapshot?.publishedGoldMaxReference?.nitroModes || []).map((row) => ({
+    mode: row.mode,
+    label: row.mode === 'nitro' ? 'Normal' : row.mode === 'explosive' ? 'Triple-tap' : row.mode === 'perfect' ? 'Perfect' : 'Shockwave',
+    absoluteMph: row.availability === 'reference_only' ? row.absoluteMph : null,
+  }));
+}
+
+/**
+ * Compare two snapshots: subject vs baseline, Speed & Nitro deltas.
+ * @param {'configured'|'published_gold_max_reference'} [comparisonBasis]
+ */
+export function CompareSpeedNitroSection({
+  subject,
+  baseline,
+  subjectName,
+  baselineName,
+  comparisonBasis = 'configured',
+}) {
   if (!subject?.metrics) return null;
-  const baseModes = new Map((baseline?.metrics?.nitroModes || []).map((row) => [row.mode, row]));
-  const speedKeys = [
-    ['groundTopSpeed', 'Ground top speed'],
-    ['maximumAirSpeed', 'Maximum air speed'],
-    ['correctedRealAir', 'Corrected real air'],
-  ];
+  const publishedBasis = comparisonBasis === 'published_gold_max_reference';
+  const subjectModes = publishedBasis
+    ? publishedNitroModes(subject)
+    : (subject.metrics.nitroModes || []);
+  const baseModes = new Map(
+    (publishedBasis ? publishedNitroModes(baseline) : (baseline?.metrics?.nitroModes || []))
+      .map((row) => [row.mode, row]),
+  );
+  const speedKeys = publishedBasis
+    ? [['publishedMaximumAir', 'Maximum air (published ref)']]
+    : [
+      ['groundTopSpeed', 'Ground top speed'],
+      ['maximumAirSpeed', 'Maximum air speed'],
+      ['correctedRealAir', 'Corrected real air'],
+    ];
+  const subjectSpeed = {
+    ...subject.metrics,
+    publishedMaximumAir: publishedAirMetric(subject),
+  };
+  const baselineSpeed = baseline ? {
+    ...baseline.metrics,
+    publishedMaximumAir: publishedAirMetric(baseline),
+  } : null;
   return (
-    <section className="perf-compare-speed" aria-label="Speed & Nitro comparison">
+    <section
+      className="perf-compare-speed"
+      aria-label="Speed & Nitro comparison"
+      data-comparison-basis={comparisonBasis}
+    >
       <h3>Speed & Nitro</h3>
       <SnapshotMeta snapshot={subject} />
       <p className="muted">
         {subjectName || 'Subject'} vs {baselineName || 'baseline'}. Unknown / incompatible cells stay blank — no winner highlight.
-        Standard air/nitro values are gold-max reference package numbers under the saved provider selection, not silently treated as installed tuned.
+        {publishedBasis
+          ? ' Comparison basis: published gold-max-class Standard-extended reference (not configured/installed).'
+          : ' Comparison basis: configured performance. Standard air/nitro reference-package numbers are not silently treated as installed tuned.'}
       </p>
       <table className="perf-snapshot-nitro">
         <thead>
@@ -200,11 +312,12 @@ export function CompareSpeedNitroSection({subject, baseline, subjectName, baseli
         </thead>
         <tbody>
           {speedKeys.map(([key, label]) => {
-            const a = subject.metrics[key];
-            const b = baseline?.metrics?.[key];
+            const a = subjectSpeed[key];
+            const b = baselineSpeed?.[key];
             const av = typeof a?.valueMph === 'number' ? a.valueMph : null;
             const bv = typeof b?.valueMph === 'number' ? b.valueMph : null;
-            const delta = av != null && bv != null ? Math.round((av - bv) * 10) / 10 : null;
+            const compatible = a?.availability !== 'unavailable' && b?.availability !== 'unavailable';
+            const delta = compatible && av != null && bv != null ? Math.round((av - bv) * 10) / 10 : null;
             return (
               <tr key={key} data-metric={key}>
                 <th scope="row">{label}</th>
@@ -214,7 +327,7 @@ export function CompareSpeedNitroSection({subject, baseline, subjectName, baseli
               </tr>
             );
           })}
-          {(subject.metrics.nitroModes || []).map((row) => {
+          {subjectModes.map((row) => {
             const other = baseModes.get(row.mode);
             const av = typeof row.absoluteMph === 'number' ? row.absoluteMph : null;
             const bv = typeof other?.absoluteMph === 'number' ? other.absoluteMph : null;
@@ -230,6 +343,7 @@ export function CompareSpeedNitroSection({subject, baseline, subjectName, baseli
           })}
         </tbody>
       </table>
+      {publishedBasis ? <PublishedGoldMaxReferenceSection snapshot={subject} /> : null}
     </section>
   );
 }

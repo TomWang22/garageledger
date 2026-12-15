@@ -1,0 +1,135 @@
+/**
+ * Permission-gated Standard-extended document activation.
+ *
+ * Recovered private artifacts stay inactive until reuse_authorized AND
+ * reuse_attested. Synthetic fixtures may be injected for CI via
+ * {syntheticTestInject: true} without flipping those flags.
+ *
+ * Never serves private recovered paths through public/unauthenticated APIs.
+ */
+
+import {
+  STANDARD_EXTENDED_SCHEMA,
+  normalizeStandardExtendedDocument,
+  validateStandardExtendedDocument,
+} from './standard-extended-reference.js';
+
+let activeDocument = null;
+let activeNormalized = null;
+
+/**
+ * Disposable Playwright / browser fixtures may inject via
+ * window.__GL_STANDARD_EXTENDED_DOCUMENT__ (synthetic only).
+ */
+function windowInjectedDocument() {
+  if (typeof window === 'undefined') return null;
+  const doc = window.__GL_STANDARD_EXTENDED_DOCUMENT__;
+  return doc && typeof doc === 'object' ? doc : null;
+}
+
+function assertActivatable(doc, {syntheticTestInject = false} = {}) {
+  const check = validateStandardExtendedDocument(doc);
+  if (!check.ok) {
+    throw new Error(`Standard-extended activation refused: ${check.errors.join('; ')}`);
+  }
+  if (doc.reuse_authorized === true && doc.reuse_attested === true) {
+    return 'authorized';
+  }
+  if (syntheticTestInject === true && doc.kind === 'synthetic_fixture') {
+    return 'synthetic_test_inject';
+  }
+  throw new Error(
+    'Standard-extended activation refused: reuse not authorized and attested '
+    + '(synthetic fixtures require syntheticTestInject: true)',
+  );
+}
+
+/**
+ * Activate a document globally for the process (tests / future authorized load).
+ * Does not mutate the document's reuse flags.
+ */
+export function activateStandardExtendedDocument(doc, options = {}) {
+  assertActivatable(doc, options);
+  activeDocument = doc;
+  activeNormalized = normalizeStandardExtendedDocument(doc);
+  return activeNormalized;
+}
+
+export function clearStandardExtendedDocument() {
+  activeDocument = null;
+  activeNormalized = null;
+}
+
+export function getActiveStandardExtendedDocument() {
+  return activeDocument;
+}
+
+export function getActiveStandardExtendedNormalized() {
+  return activeNormalized;
+}
+
+/**
+ * Resolve which document applies for a snapshot call.
+ * Per-call `options.standardExtendedDocument` wins; else active document.
+ */
+export function resolveStandardExtendedDocument(options = {}) {
+  if (options.standardExtendedDocument) {
+    const check = validateStandardExtendedDocument(options.standardExtendedDocument);
+    if (!check.ok) {
+      throw new Error(`Invalid standardExtendedDocument option: ${check.errors.join('; ')}`);
+    }
+    return options.standardExtendedDocument;
+  }
+  if (activeDocument) return activeDocument;
+  const injected = windowInjectedDocument();
+  if (injected?.kind === 'synthetic_fixture') return injected;
+  return null;
+}
+
+export function resolveStandardExtendedNormalized(options = {}) {
+  if (options.standardExtendedDocument) {
+    return normalizeStandardExtendedDocument(options.standardExtendedDocument);
+  }
+  if (options.standardExtendedNormalized) {
+    return options.standardExtendedNormalized;
+  }
+  if (activeNormalized) return activeNormalized;
+  const injected = windowInjectedDocument();
+  if (injected?.kind === 'synthetic_fixture') {
+    return normalizeStandardExtendedDocument(injected);
+  }
+  return null;
+}
+
+/**
+ * Local filesystem load is permission-gated. Default refuse — no silent
+ * activation of private recovered bake paths.
+ */
+export function loadStandardExtendedFromLocalPath(_path, options = {}) {
+  if (options.reuseAuthorizedAndAttested !== true) {
+    throw new Error(
+      'Standard-extended local path load refused: requires explicit '
+      + 'reuseAuthorizedAndAttested: true after provider permission + attestation',
+    );
+  }
+  throw new Error(
+    'Standard-extended local path load not implemented in this build — '
+    + 'use activateStandardExtendedDocument with an attested document',
+  );
+}
+
+export function standardExtendedLoaderStatus() {
+  return {
+    schema: STANDARD_EXTENDED_SCHEMA,
+    active: activeDocument != null,
+    release_id: activeDocument?.release_id ?? null,
+    kind: activeDocument?.kind ?? null,
+    reuse_authorized: activeDocument?.reuse_authorized === true,
+    reuse_attested: activeDocument?.reuse_attested === true,
+    redistribution_authorized: activeDocument?.redistribution_authorized === true,
+    authorized_active_coverage: activeDocument?.reuse_authorized === true
+      && activeDocument?.reuse_attested === true
+      ? (activeNormalized?.vehicles?.length ?? 0)
+      : 0,
+  };
+}
