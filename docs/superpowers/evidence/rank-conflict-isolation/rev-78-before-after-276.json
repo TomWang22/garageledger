@@ -42,14 +42,8 @@
         "predicted": 4787,
         "remaining_eip_rank": 102,
         "model": "same_star_full_minus_missing_eip_pr"
-      },
-      {
-        "id": "mosler-super-gt",
-        "owned": 3,
-        "predicted": 3944,
-        "remaining_eip_rank": 0,
-        "model": "published_stock_endpoint"
       }
-    ]
+    ],
+    "non_rank_blocked_flag_but_rank_calculated_note": "Mosler stock endpoint path never consulted calculation_blocked; excluded from recovery claim"
   }
 }

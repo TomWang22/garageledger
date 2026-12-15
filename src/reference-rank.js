@@ -101,9 +101,17 @@ export function conflictPathAffectsRankArithmetic(path) {
   if (typeof path !== 'string' || !path) return false;
   if (/^rank_(stages|effects|reference)(\.|$)/.test(path)) return true;
   if (/^(class|max_stars)(\.|$)/.test(path)) return true;
+  // Rank leaves and their parent containers (merge may null a whole subtree).
+  // Do NOT match performance-only leaves such as star_profiles.N.stats.nitro.
+  if (/^(stock_stats|max_stats|no_eip_stats)$/.test(path)) return true;
   if (/^(stock_stats|max_stats|no_eip_stats)\.rank(\.|$)/.test(path)) return true;
+  if (/^star_profiles$/.test(path)) return true;
+  if (/^star_profiles\.\d+$/.test(path)) return true;
+  if (/^star_profiles\.\d+\.stats$/.test(path)) return true;
   if (/^star_profiles\.\d+\.rank(\.|$)/.test(path)) return true;
   if (/^star_profiles\.\d+\.stats\.rank(\.|$)/.test(path)) return true;
+  if (/^epic_effects$/.test(path)) return true;
+  if (/^epic_effects\.[^.]+$/.test(path)) return true;
   if (/^epic_effects\.[^.]+\.rank(_gain|_validated)?(\.|$)/.test(path)) return true;
   return false;
 }
