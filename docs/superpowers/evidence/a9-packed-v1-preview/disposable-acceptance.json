@@ -1,0 +1,58 @@
+{
+  "pr": 104,
+  "wrote_workspace": false,
+  "publication_authorized": false,
+  "refresh_apply_authorized": false,
+  "attestation_authorized": false,
+  "revision_after_preview": 78,
+  "denominators": {
+    "historical_umbrella_label": 49,
+    "star_delta_rows": 45,
+    "unique_vehicle_identities": 23,
+    "audit_material_star_delta_rows": 29,
+    "noise_rounding_preview_rows": 16,
+    "preview_material_rows": 55,
+    "unlocked_workspace_configs_preview_target": 276,
+    "live_only_cars": 24
+  },
+  "preview_summary": {
+    "row_count": 71,
+    "counts": {
+      "configured_performance_change": 5,
+      "target_only_change": 24,
+      "newly_resolved_field": 26,
+      "genuine_conflict": 0,
+      "noise_rounding": 16
+    }
+  },
+  "concurrency_guard_clean_sample": {
+    "ok": true,
+    "clean_working_copy_proven": true,
+    "inputs": {
+      "expected_revision": "78",
+      "actual_revision": "78",
+      "expected_fingerprint": "rev78-independent-preview-fp",
+      "actual_fingerprint": "rev78-independent-preview-fp",
+      "open_tab_count": "1",
+      "cache_budget_status": null,
+      "note": "actual_* must be an independent server/workspace read; matching values are evidence-only when both sides are fixture-supplied"
+    }
+  },
+  "concurrency_guard_sentinel_insufficient": {
+    "ok": false,
+    "reasons": [
+      "concurrent_tabs",
+      "cache_budget_sentinel_insufficient"
+    ],
+    "clean_working_copy_proven": false
+  },
+  "noise_rule": "|round(a*100)-round(b*100)| <= 1",
+  "notes": [
+    "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
+    "276 unlocked configs previewed read-only; provenance fields emitted by the preview tool",
+    "Stop before merge / publish / apply / attest",
+    "Rebased onto main after #103 merge d5476d1; stop before apply/publish/attest"
+  ],
+  "head": "70ccce1",
+  "rebased_onto": "d5476d1"
+}
