@@ -9,7 +9,7 @@
     "after": {
       "calculated": 261,
       "withheld": 15,
-      "recovered_from_non_rank_calculation_blocked": 2,
+      "recovered_from_non_rank_calculation_blocked": 1,
       "still_rank_relevant_calculation_blocked": 2
     },
     "venom": {
@@ -68,17 +68,6 @@
         "remaining_eip_rank": 102,
         "model": "same_star_full_minus_missing_eip_pr",
         "reasons": []
-      },
-      {
-        "id": "mosler-super-gt",
-        "owned": 3,
-        "before_hard_calculation_blocked": true,
-        "after_calculation_blocked_affects_rank": false,
-        "after_status": "calculated",
-        "predicted": 3944,
-        "remaining_eip_rank": 0,
-        "model": "published_stock_endpoint",
-        "reasons": []
       }
     ],
     "still_blocked_examples": [
@@ -126,7 +115,12 @@
       "export_document": "pass_rank_4787_target_4889_nitro_39.17",
       "investment": "aggregate_cost_surface_no_per_vehicle_rank_in_viewport",
       "analytics": "route_or_viewport_did_not_expose_venom_row_in_smoke"
-    }
+    },
+    "notes": [
+      "Venom is the primary recovery from dependency-aware calculation_blocked isolation.",
+      "Mosler published_stock_endpoint was never gated by calculation_blocked; not counted as a #103 recovery.",
+      "still_rank_relevant_calculation_blocked remains fail-closed (Murcielago, CLK-GTR)."
+    ]
   },
   "matrix": [
     {

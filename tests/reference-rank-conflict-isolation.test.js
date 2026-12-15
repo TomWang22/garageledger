@@ -157,6 +157,8 @@ test('Venom-shaped nitro conflict recovers 4787 / 4889 / +102 via same-star subt
 
 test('genuine rank leaf conflict still withholds configured rank', () => {
   const reference = venomShapedReference();
+  // Keep rank value present so withhold depends on calculation_blocked gate,
+  // not merely on a null same-star endpoint.
   reference.raw.conflicts = [{
     path: 'star_profiles.5.stats.rank',
     alternatives: [
@@ -164,8 +166,7 @@ test('genuine rank leaf conflict still withholds configured rank', () => {
       {source: 'a9garage:b', value: 4889},
     ],
   }];
-  reference.star_profiles[5].stats.rank = null;
-  reference.raw.star_profiles[5].stats.rank = null;
+  assert.equal(reference.star_profiles[5].stats.rank, 4889);
   const out = calculateReferenceRank({
     reference,
     ownedStars: 5,
@@ -173,6 +174,29 @@ test('genuine rank leaf conflict still withholds configured rank', () => {
   });
   assert.equal(out.status, 'withheld');
   assert.equal(out.predicted_rank, null);
+  assert.equal(out.reasons.includes('calculation_blocked'), true);
+});
+
+test('parent star_profiles container conflict withholds; nitro leaf still does not', () => {
+  const parent = venomShapedReference();
+  parent.raw.conflicts = [{path: 'star_profiles.5.stats'}];
+  const parentOut = calculateReferenceRank({
+    reference: parent,
+    ownedStars: 5,
+    installed: venomInstalled(),
+  });
+  assert.equal(parentOut.reasons.includes('calculation_blocked'), true);
+
+  const nitro = venomShapedReference();
+  nitro.raw.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
+  const nitroOut = calculateReferenceRank({
+    reference: nitro,
+    ownedStars: 5,
+    installed: venomInstalled(),
+  });
+  assert.equal(nitroOut.status, 'calculated');
+  assert.equal(nitroOut.predicted_rank, 4787);
+  assert.equal(nitroOut.reasons.includes('calculation_blocked'), false);
 });
 
 test('incomplete regulars still withhold absolute subtractive rank', () => {
