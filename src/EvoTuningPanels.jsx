@@ -690,11 +690,11 @@ export function EvoPerformanceComparisonSection({
     },
     {
       key: 'real_air',
-      label: 'Nitro-mode boosted speed',
+      label: 'Corrected real air speed',
       baseText: formatStat('top_speed_mph', baseRealMph, {unit: true}) ?? '—',
       tunedText: formatStat('top_speed_mph', tunedRealMph, {unit: true}) ?? '—',
       delta: formatStatDelta('top_speed_mph', deltaRealMph),
-      note: 'ASEC correctedRealAirKmH',
+      note: 'ASEC correctedRealAirKmH — distinct from ground and catalog air',
     },
     {
       key: 'acceleration',
@@ -784,17 +784,54 @@ export function EvoPerformanceComparisonSection({
           })}
         </tbody>
       </table>
-      {(evaluation.metrics?.extended?.referenceOnly || []).length ? (
+      {evaluation.metrics?.extended?.speedBreakdown ? (
+        <div className="cb-evo-nitro-modes" aria-label="Nitro mode speeds">
+          <h4>Nitro mode speeds</h4>
+          <p className="muted">
+            Absolute mph and boost over unboosted ground. Encoding:{' '}
+            {evaluation.metrics.extended.speedBreakdown.encoding}. Identical mode speeds are valid.
+          </p>
+          <table className="cb-evo-table">
+            <thead>
+              <tr>
+                <th scope="col">Mode</th>
+                <th scope="col">Original</th>
+                <th scope="col">Tuned</th>
+                <th scope="col">Boost</th>
+                <th scope="col">EVO Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {evaluation.metrics.extended.speedBreakdown.nitroModes.map((row) => {
+                const tunedMph = row.tuned?.absoluteMph;
+                const goldMph = row.goldMax?.absoluteMph;
+                const boostMph = row.tuned?.boostOverGroundMph ?? row.goldMax?.boostOverGroundMph;
+                const avail = row.tuned?.availability || row.goldMax?.availability || 'unavailable';
+                return (
+                  <tr key={row.mode} data-nitro-mode={row.mode} data-availability={avail}>
+                    <th scope="row">{row.label}</th>
+                    <td>{typeof goldMph === 'number' ? `${goldMph} mph` : '—'}</td>
+                    <td>{typeof tunedMph === 'number' ? `${tunedMph} mph` : '—'}</td>
+                    <td>{typeof boostMph === 'number' ? `+${boostMph}` : '—'}</td>
+                    <td>{typeof row.evoDeltaMph === 'number' ? `${row.evoDeltaMph > 0 ? '+' : ''}${row.evoDeltaMph}` : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {(evaluation.metrics?.extended?.referenceOnly || []).length
+        && evaluation.metrics?.extended?.speedBreakdown?.encoding !== 'additive_boost' ? (
         <div className="cb-evo-reference-only" aria-label="Reference-only nested nitro">
           <h4>Reference-only nested nitro</h4>
           <p className="muted">
-            Nested nitro mode fields are retained from the catalog and may be absolute on A9.
-            They are not treated as additive signed deltas.
+            Nested boost fields retained; absolute mode speeds withheld for this encoding.
           </p>
           <ul>
             {evaluation.metrics.extended.referenceOnly.map((row) => (
               <li key={row.mode}>
-                {row.mode}: topSpeedBoost {row.topSpeedBoost ?? '—'}
+                {row.label || row.mode}: topSpeedBoost {row.topSpeedBoost ?? '—'}
                 {row.accelBoost != null ? ` · accelBoost ${row.accelBoost}` : ''}
                 {row.time != null ? ` · time ${row.time}` : ''}
               </li>
