@@ -1144,3 +1144,52 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
   .overview-kpis,.overview-resources{grid-template-columns:repeat(2,minmax(0,1fr))}
   .overview-classes th:first-child{width:2.6rem}
 }
+
+/* Presentation — looser EVO Collection cards (rank + primary only; Details holds extended). */
+.vehicle-card.is-evo-tuned{
+  gap:12px;
+  padding:14px 14px 12px;
+  border-color:color-mix(in srgb,var(--gl-evo-tuned) 35%,var(--gl-border));
+}
+.vehicle-card.is-evo-tuned .vehicle-rank-headline{
+  row-gap:6px;padding:10px 10px 8px 12px;
+}
+.vehicle-card.is-evo-tuned .vehicle-rank-chips{gap:6px}
+.vehicle-card.is-evo-tuned .stat-display{row-gap:6px}
+.vehicle-card.is-evo-tuned .vehicle-card-actions{gap:6px}
+.vehicle-card-actions button{flex:1;min-width:0}
+
+/* Read-only Vehicle Details */
+.vehicle-details-dialog{
+  width:min(42rem,96vw);max-height:90vh;overflow:auto;
+  padding:1rem 1.25rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);
+  background:var(--gl-surface);color:inherit
+}
+.vehicle-details-dialog::backdrop{background:rgba(0,0,0,.45)}
+.vehicle-details-header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.vehicle-details-header h2{margin:.15rem 0 .35rem}
+.vehicle-details-disclosures{margin:0 0 1rem;padding-left:1.2rem;color:var(--gl-muted);font-size:var(--gl-font-sm)}
+.vehicle-details-footer{display:flex;justify-content:flex-end;margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--gl-border)}
+
+.perf-snapshot-speed,.perf-snapshot-dynamics,.perf-compare-speed,.perf-compare-dynamics{margin:1rem 0}
+.perf-snapshot-speed h3,.perf-snapshot-dynamics h3,.perf-compare-speed h3,.perf-compare-dynamics h3{margin:0 0 .5rem}
+.perf-snapshot-speed h4{margin:.85rem 0 .35rem;font-size:var(--gl-font-md)}
+.perf-snapshot-speed-grid,.perf-snapshot-dynamics-list{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem 1rem;margin:0
+}
+.perf-snapshot-speed-grid>div,.perf-snapshot-dynamics-list>div{
+  margin:0;padding:.55rem .65rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-sm);
+  background:var(--gl-surface-2)
+}
+.perf-snapshot-speed-grid dt,.perf-snapshot-dynamics-list dt{
+  margin:0 0 .2rem;color:var(--gl-muted);font-size:var(--gl-font-xs);letter-spacing:.04em;text-transform:uppercase
+}
+.perf-snapshot-speed-grid dd,.perf-snapshot-dynamics-list dd{
+  margin:0;font-size:var(--gl-font-lg);font-variant-numeric:tabular-nums;font-weight:600
+}
+.perf-snapshot-nitro{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.perf-snapshot-nitro th,.perf-snapshot-nitro td{padding:.4rem .5rem;border-bottom:1px solid var(--gl-border);text-align:left}
+.perf-snapshot-nitro th[scope="col"]{color:var(--gl-muted);font-size:var(--gl-font-xs);text-transform:uppercase;letter-spacing:.04em}
+.perf-compare-panels{display:grid;gap:1.25rem}
+.perf-compare-panel{padding:1rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);background:var(--gl-surface-2)}
+.perf-compare-panel h2{margin:0 0 .5rem;font-size:var(--gl-font-lg)}
