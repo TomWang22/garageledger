@@ -728,6 +728,8 @@ dialog.export-dialog::backdrop{background:rgba(8,12,20,.72)}
 dialog.export-dialog fieldset{border:1px solid var(--gl-line, #d7dee8);border-radius:8px;margin:0 0 12px;padding:8px 12px}
 dialog.export-dialog label{display:flex;gap:8px;align-items:baseline;margin:4px 0}
 dialog.export-dialog small{color:var(--gl-muted, #5c6b80)}
+.export-dialog-summary{margin:8px 0 12px;padding:8px 12px;border:1px solid var(--gl-line, #d7dee8);border-radius:8px}
+.export-dialog-summary p{margin:4px 0}
 dialog.refresh-dialog::backdrop{background:rgba(8,12,20,.72)}
 .refresh-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .refresh-dialog-head h2{margin:0}

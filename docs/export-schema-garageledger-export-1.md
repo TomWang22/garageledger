@@ -25,7 +25,7 @@ Export reads performance only through `resolvePerformanceSnapshot`. It does not 
 
 | Field | Meaning |
 | --- | --- |
-| `scope` | `roster` (active cars), `unlocked` (`raw.locked !== true`), `filtered` (current Collection filters), or `selection` (Compare selection) |
+| `scope` | `roster` (active cars only — soft-removed locked cars are excluded), `unlocked` (active and `raw.locked !== true`), `filtered` (current Collection filters), or `selection` (Compare selection) |
 | `source` | `working_copy` or `durable`. Durable is the last PostgreSQL snapshot kept in the session. If it is missing, export fails instead of silently using the working copy. |
 | `workspace_revision` | Last durable revision when that revision describes the exported cars. Null when a dirty working copy is exported. |
 | `include_extended` | When true, each vehicle may include ground / air / corrected real air and nitro-mode rows. |
@@ -41,7 +41,7 @@ Included:
 
 - Identity: `car_id`, `name`, `class`, `owned_stars`, `max_stars`, `locked`
 - Package: kind, package profile, installed profile, package endpoint, and recorded part counts (`stage`, `common`, `rare`, `epic` numbers only)
-- Completion tone and label from the Collection completion helpers
+- Completion tone and label from the Collection package-completion helpers (EVO Tuned is additive under `evo`, not a replacement completion kind)
 - `performance_source.recorded` (`manual`, `calculated`, `imported`, or null) and `performance_source.snapshot` from the shared snapshot
 - Rank: configured value from the snapshot, plus the current-owned-star target rank when the installed-build helper has one (`target_availability: reference`, not an installed absolute)
 - Primary top speed, acceleration, handling, and nitro, each with `value`, `availability`, and `provenance`
