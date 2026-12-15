@@ -34,6 +34,11 @@ const FORMAT_LABELS = Object.freeze({
   print: 'Print / Save as PDF',
 });
 
+const SOURCE_LABELS = Object.freeze({
+  working_copy: 'Working copy',
+  durable: 'Durable PostgreSQL snapshot',
+});
+
 function stateCars(state) {
   return Array.isArray(state?.cars) ? state.cars : [];
 }
@@ -55,6 +60,10 @@ function filenameFor(format, exportedAt) {
       throw new Error('Unknown export format: ' + unknown);
     }
   }
+}
+
+function vehicleWord(count) {
+  return count === 1 ? 'vehicle' : 'vehicles';
 }
 
 export function GarageExportDialog({
@@ -84,6 +93,7 @@ export function GarageExportDialog({
   const previewState = source === 'durable' && durableSelectable ? durableState : (workingCopy ?? {cars});
   const previewCars = stateCars(previewState);
   const previewFiltered = alignFiltered(previewCars, filteredCars);
+  const inactiveLockedCount = previewCars.filter((car) => car?.active !== true && car?.raw?.locked === true).length;
 
   const scopeChoices = useMemo(() => EXPORT_SCOPES.map((name) => {
     const picked = selectExportCars({
@@ -160,15 +170,22 @@ export function GarageExportDialog({
       dirty: workspaceDirty,
     };
     const doc = buildExportDocument({vehicles, meta});
+    const n = vehicles.length;
     switch (format) {
-      case 'json':
-        downloadBlob(serializeExportJson(doc), filenameFor(format, exportedAt), 'application/json');
-        onClose?.();
+      case 'json': {
+        const saved = downloadBlob(serializeExportJson(doc), filenameFor(format, exportedAt), 'application/json');
+        setMessage(saved.ok
+          ? `Downloaded JSON for ${n} ${vehicleWord(n)}.`
+          : 'JSON download is unavailable in this environment.');
         return;
-      case 'csv':
-        downloadBlob(buildExportCsv(vehicles, {includeExtended}), filenameFor(format, exportedAt), 'text/csv');
-        onClose?.();
+      }
+      case 'csv': {
+        const saved = downloadBlob(buildExportCsv(vehicles, {includeExtended}), filenameFor(format, exportedAt), 'text/csv');
+        setMessage(saved.ok
+          ? `Downloaded CSV for ${n} ${vehicleWord(n)}.`
+          : 'CSV download is unavailable in this environment.');
         return;
+      }
       case 'print': {
         const opened = openPrintReport(buildExportPrintHtml(vehicles, meta));
         if (!opened.ok) {
@@ -177,7 +194,7 @@ export function GarageExportDialog({
             : 'The print report could not be opened.');
           return;
         }
-        onClose?.();
+        setMessage(`Opened print window for ${n} ${vehicleWord(n)}. Use the browser dialog to Save as PDF if desired — GarageLedger did not write a PDF file.`);
         return;
       }
       default: {
@@ -219,6 +236,9 @@ export function GarageExportDialog({
             {choice.reason ? <small>{choice.reason}</small> : null}
           </label>
         ))}
+        {(scope === 'roster' || scope === 'unlocked') && inactiveLockedCount > 0 ? (
+          <p className="muted">{inactiveLockedCount} locked (inactive) excluded — Entire roster and Unlocked export active cars only.</p>
+        ) : null}
       </fieldset>
       <fieldset>
         <legend>Source</legend>
@@ -245,7 +265,13 @@ export function GarageExportDialog({
         <input type="checkbox" checked={includeExtended} onChange={(event) => setIncludeExtended(event.target.checked)}/>
         Include detailed speed and nitro
       </label>
-      <p>Export {count} {count === 1 ? 'vehicle' : 'vehicles'}</p>
+      <div className="export-dialog-summary" data-export-summary="true">
+        <p>Selected: {count} {vehicleWord(count)}</p>
+        <p>Source: {sourceReady ? (SOURCE_LABELS[source] || source) : 'Choose a source'}</p>
+        <p>Scope: {SCOPE_LABELS[scope] || scope}</p>
+        <p>Detailed speed and nitro: {includeExtended ? 'On' : 'Off'}</p>
+        <p>Performance categories: primary always; extended only when On; inactive Standard-extended references stay withheld.</p>
+      </div>
       {message && <p role="status">{message}</p>}
       <button type="button" disabled={!sourceReady || count === 0} onClick={confirm}>Confirm export</button>
     </dialog>
