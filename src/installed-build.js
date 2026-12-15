@@ -35,7 +35,7 @@ function partsAbsentOrUnknown(parts) {
     && PART_METRICS.every((metric) => REGULAR_KINDS.concat('epic').every((kind) => parts?.[metric]?.[kind] == null));
 }
 
-function regularsMatchPackage(parts, reference, packageStars) {
+export function regularsMatchPackage(parts, reference, packageStars) {
   if (!Number.isInteger(packageStars) || packageStars < 1) return false;
   const expected = compatiblePackageParts(reference, packageStars, 'none_installed')?.parts ?? null;
   if (!expected) return false;
@@ -44,11 +44,13 @@ function regularsMatchPackage(parts, reference, packageStars) {
   ));
 }
 
-function epicsMatchPackage(parts, reference, packageStars) {
-  if (!Number.isInteger(packageStars) || packageStars < 1) return false;
-  return packageMatchesEndpoint(parts, reference, 'star_profile', packageStars)
-    || packageMatchesEndpoint(parts, reference, 'no_eip', packageStars)
-    || packageMatchesEndpoint(parts, reference, 'gold_max', packageStars);
+/** Published endpoint the full parts record equals at `packageStars`, or null. */
+function matchedPackageEndpoint(parts, reference, packageStars) {
+  if (!Number.isInteger(packageStars) || packageStars < 1) return null;
+  for (const endpoint of ['star_profile', 'gold_max', 'no_eip']) {
+    if (packageMatchesEndpoint(parts, reference, endpoint, packageStars)) return endpoint;
+  }
+  return null;
 }
 
 /**
@@ -59,6 +61,7 @@ function epicsMatchPackage(parts, reference, packageStars) {
  *   packageProfile: number|null,
  *   parts: object|null|undefined,
  *   kind: string,
+ *   packageEndpoint?: 'star_profile'|'gold_max'|'no_eip',  // package_fill only
  *   installedProfileForCalc: number|'custom'|null,
  *   targets: {
  *     currentOwnedStarFull: object|null,
@@ -120,9 +123,10 @@ export function resolveInstalledBuild(car, reference) {
   }
 
   for (const n of candidateProfiles) {
-    if (epicsMatchPackage(parts, reference, n) || packageMatchesEndpoint(parts, reference, 'star_profile', n)) {
+    const packageEndpoint = matchedPackageEndpoint(parts, reference, n);
+    if (packageEndpoint) {
       return {
-        owned, packageProfile, parts, kind: 'package_fill',
+        owned, packageProfile, parts, kind: 'package_fill', packageEndpoint,
         installedProfileForCalc: n, targets: {
           ...targets,
           installedPackageFull: profileAt(reference, n),

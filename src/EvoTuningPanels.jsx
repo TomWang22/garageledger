@@ -371,11 +371,6 @@ export function EvoReferenceSelectionSection({
   return (
     <section className="cb-evo-reference" aria-label="EVO reference selection">
       <h3>EVO reference</h3>
-      <p className="muted">
-        Explicit provider selection. Conflicts are never auto-merged. Selection persists only on Save.
-        Saved selection always wins over workspace preference and auto-select.
-      </p>
-      <p className="muted">{sourceAvailabilityText(compatibility, bundles)}</p>
       {gatedPolicy ? (
         <p role="status" className="config-warn">
           {confirmA9OnlyVisible
@@ -410,27 +405,35 @@ export function EvoReferenceSelectionSection({
           <span>A9Garage{a9 ? ` · ${goldMaxRankLabel(a9)}` : ' · unavailable'}</span>
         </label>
       </div>
-      {selection?.version ? <p className="muted">Selected version: {selection.version}</p> : null}
-      {typeof onPreferredProviderChange === 'function' ? (
-        <div className="cb-mode-row" role="radiogroup" aria-label="Workspace catalog preference">
-          <span className="muted">Workspace preference (new drafts only):</span>
-          {[
-            {value: null, label: 'None'},
-            {value: 'asec', label: 'Prefer ASEC catalog'},
-            {value: 'a9garage', label: 'Prefer A9Garage catalog'},
-          ].map((option) => (
-            <label key={String(option.value)} className="cb-chip">
-              <input
-                type="radio"
-                name="evo-preferred-provider"
-                checked={preferredProvider === option.value}
-                onChange={() => onPreferredProviderChange(option.value)}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </div>
-      ) : null}
+      <details className="cb-about cb-evo-provider-details">
+        <summary>Provider details{selection?.version ? ` · ${selection.version}` : ''}</summary>
+        <p className="muted">
+          Explicit provider selection. Conflicts are never auto-merged. Selection persists only on Save.
+          Saved selection always wins over workspace preference and auto-select.
+        </p>
+        <p className="muted">{sourceAvailabilityText(compatibility, bundles)}</p>
+        {selection?.version ? <p className="muted">Selected version: {selection.version}</p> : null}
+        {typeof onPreferredProviderChange === 'function' ? (
+          <div className="cb-mode-row" role="radiogroup" aria-label="Workspace catalog preference">
+            <span className="muted">Workspace preference (new drafts only):</span>
+            {[
+              {value: null, label: 'None'},
+              {value: 'asec', label: 'Prefer ASEC catalog'},
+              {value: 'a9garage', label: 'Prefer A9Garage catalog'},
+            ].map((option) => (
+              <label key={String(option.value)} className="cb-chip">
+                <input
+                  type="radio"
+                  name="evo-preferred-provider"
+                  checked={preferredProvider === option.value}
+                  onChange={() => onPreferredProviderChange(option.value)}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </details>
     </section>
   );
 }
