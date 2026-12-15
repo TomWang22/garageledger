@@ -1,0 +1,55 @@
+{
+  "mode": "read_only_audit",
+  "wrote_workspace": false,
+  "revision_preserved": "78",
+  "before_from_investigation": {
+    "note": "Pre-#103 behavior from rev-78 investigation (calculation_blocked hard-blocked all rank paths)",
+    "venom": {
+      "status": "withheld",
+      "predicted": null,
+      "reasons": [
+        "calculation_blocked",
+        "missing_rk"
+      ]
+    },
+    "calculation_blocked_cars": 6,
+    "rank_withheld_due_to_calculation_blocked_complete_parts": 3,
+    "similar_to_venom_recoverable": 0
+  },
+  "after_fix_103": {
+    "revision": "78",
+    "unlocked": 276,
+    "venom": {
+      "status": "calculated",
+      "predicted": 4787,
+      "remaining_eip_rank": 102,
+      "same_star_full": 4889,
+      "model": "same_star_full_minus_missing_eip_pr",
+      "reasons": [],
+      "a9_nitro": 41.09,
+      "asec_nitro": 41.77
+    },
+    "calculated": 261,
+    "withheld": 14,
+    "complete_parts_cars": 275,
+    "venom_ok": true,
+    "still_blocked_by_rank_relevant_calculation_blocked": 2,
+    "non_rank_blocked_flag_but_rank_calculated": 2,
+    "examples_recovered": [
+      {
+        "id": "hennessey-venom-f5",
+        "owned": 5,
+        "predicted": 4787,
+        "remaining_eip_rank": 102,
+        "model": "same_star_full_minus_missing_eip_pr"
+      },
+      {
+        "id": "mosler-super-gt",
+        "owned": 3,
+        "predicted": 3944,
+        "remaining_eip_rank": 0,
+        "model": "published_stock_endpoint"
+      }
+    ]
+  }
+}
