@@ -1,4 +1,4 @@
-import React, {useId, useState} from 'react';
+import React, {useEffect, useId, useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {
@@ -18,6 +18,11 @@ import {
 } from './compare-modes.js';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
+import {resolvePerformanceSnapshot} from './resolved-performance.js';
+import {
+  CompareDynamicsSection,
+  CompareSpeedNitroSection,
+} from './PerformanceSnapshotViews.jsx';
 import {metrics} from './model.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -116,8 +121,11 @@ function CompareResults({
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
   const canShowCards = selection.length <= 4;
+  const COMPARE_VIEWS = ['Cards', 'Table', 'Heatmap', 'Speed & Nitro', 'Dynamics'];
   const [tab, setTab] = useState(canShowCards ? 'Cards' : 'Table');
-  if (!canShowCards && tab === 'Cards') setTab('Table');
+  useEffect(() => {
+    if (!canShowCards && tab === 'Cards') setTab('Table');
+  }, [canShowCards, tab]);
 
   const baselineHintId = useId();
   const selected = cars.filter((c) => selection.includes(c.raw.carId));
@@ -204,7 +212,7 @@ function CompareResults({
         <button type="button" onClick={() => setSortDesc((x) => !x)}>{sortDesc ? 'Descending' : 'Ascending'}</button>
       </div>
       <div className="tabs compare-view-tabs" role="group" aria-label="Compare view">
-        {['Cards', 'Table', 'Heatmap'].map((t) => (
+        {COMPARE_VIEWS.map((t) => (
           <button
             key={t}
             type="button"
@@ -219,6 +227,38 @@ function CompareResults({
       </div>
       {!selected.length ? (
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
+      ) : tab === 'Speed & Nitro' || tab === 'Dynamics' ? (
+        <div className="scroll compare-scroll perf-compare-panels">
+          {(() => {
+            const snapOpts = {surface: 'compare', estimateEnabled, workspaceEndpointPref};
+            const baselineSnap = baseline
+              ? resolvePerformanceSnapshot(baseline, catalog, snapOpts)
+              : null;
+            return sorted().filter((c) => !baseline || c.raw.carId !== baseline.raw.carId).map((c) => {
+              const subjectSnap = resolvePerformanceSnapshot(c, catalog, snapOpts);
+              return (
+                <article key={c.raw.carId} className="perf-compare-panel" data-car-id={c.raw.carId}>
+                  <h2>{c.raw.car}</h2>
+                  {tab === 'Speed & Nitro' ? (
+                    <CompareSpeedNitroSection
+                      subject={subjectSnap}
+                      baseline={baselineSnap}
+                      subjectName={c.raw.car}
+                      baselineName={baseline?.raw?.car}
+                    />
+                  ) : (
+                    <CompareDynamicsSection
+                      subject={subjectSnap}
+                      baseline={baselineSnap}
+                      subjectName={c.raw.car}
+                      baselineName={baseline?.raw?.car}
+                    />
+                  )}
+                </article>
+              );
+            });
+          })()}
+        </div>
       ) : tab === 'Cards' ? (
         <div className="cards compare-cards compare-scroll" data-vehicles={selected.length}>
           {sorted().map((c) => {
