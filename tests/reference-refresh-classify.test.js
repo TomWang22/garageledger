@@ -14,8 +14,10 @@ test('classify: newly resolved field', () => {
   assert.equal(classifyReferenceMetricDelta({before: null, after: 41.09}), 'newly_resolved_field');
 });
 
-test('classify: noise rounding under 0.01', () => {
+test('classify: noise rounding at or under one hundredth', () => {
   assert.equal(classifyReferenceMetricDelta({before: 41.09, after: 41.091}), 'noise_rounding');
+  assert.equal(classifyReferenceMetricDelta({before: 39.8, after: 39.79}), 'noise_rounding');
+  assert.equal(classifyReferenceMetricDelta({before: 43.87, after: 43.88}), 'noise_rounding');
 });
 
 test('classify: configured performance change', () => {

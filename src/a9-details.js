@@ -212,11 +212,102 @@ export function detectA9DetailsFormat(detailsDoc) {
 }
 
 /**
+ * Packed v:1 cars[] table indices (observed R2 layout):
+ * [4]=bp_tables, [5]=upg_tables, [6]=cost_tables, [7]=exp_tables,
+ * [8]=sum_tables, [9]=cd_tables.
+ */
+const PACKED_TABLE_SLOTS = Object.freeze([
+  {tupleIndex: 4, tableKey: 'bp_tables', field: 'bp'},
+  {tupleIndex: 5, tableKey: 'upg_tables', field: 'upg'},
+  {tupleIndex: 6, tableKey: 'cost_tables', field: 'cost'},
+  {tupleIndex: 7, tableKey: 'exp_tables', field: 'exp'},
+  {tupleIndex: 8, tableKey: 'sum_tables', field: 'sum'},
+  {tupleIndex: 9, tableKey: 'cd_tables', field: 'cd'},
+]);
+
+function tableEntry(tables, tableKey, index, carId) {
+  const table = tables?.[tableKey];
+  if (!Array.isArray(table)) {
+    throw new Error(`packed_v1 car ${carId}: missing ${tableKey} for schedule expansion`);
+  }
+  if (!Number.isInteger(index) || index < 0 || index >= table.length) {
+    throw new Error(`packed_v1 car ${carId}: ${tableKey} index ${index} out of range`);
+  }
+  return table[index];
+}
+
+function bpPatternsFromPackedRow(row) {
+  if (!Array.isArray(row) || row.length < 6) return undefined;
+  const [star2, star3, star4, star5, star6, unlock, exp2, exp3, exp4, exp5, exp6, expUnlock] = row;
+  const out = {};
+  if (star2 != null) out.star2 = star2;
+  if (star3 != null) out.star3 = star3;
+  if (star4 != null) out.star4 = star4;
+  if (star5 != null) out.star5 = star5;
+  if (star6 != null) out.star6 = star6;
+  if (unlock != null) out.unlock = unlock;
+  if (exp2 != null) out.exp_star2 = exp2;
+  if (exp3 != null) out.exp_star3 = exp3;
+  if (exp4 != null) out.exp_star4 = exp4;
+  if (exp5 != null) out.exp_star5 = exp5;
+  if (exp6 != null) out.exp_star6 = exp6;
+  if (expUnlock != null) out.exp_unlock = expUnlock;
+  return out;
+}
+
+function upgPatternsFromPackedRows(rows) {
+  if (!Array.isArray(rows)) return undefined;
+  const stars = {};
+  rows.forEach((pattern, i) => {
+    if (Array.isArray(pattern) && pattern.length >= 1) {
+      stars[`star_${i + 1}`] = pattern;
+    }
+  });
+  return Object.keys(stars).length ? {stars} : undefined;
+}
+
+function upgCostFromPackedRow(row) {
+  if (!Array.isArray(row) || row.length < 2) return undefined;
+  const [lvl, parts] = row;
+  if (!Array.isArray(lvl) || !Array.isArray(parts)) return undefined;
+  return {lvl_cost: lvl, parts_cost: parts};
+}
+
+function costDetailsFromPackedRows(rows) {
+  if (!Array.isArray(rows)) return undefined;
+  return rows.map((row) => {
+    if (!Array.isArray(row) || row.length < 11) {
+      throw new Error('packed_v1 cost_details row incomplete');
+    }
+    return {
+      star: row[0],
+      stage: row[1],
+      stage_cost: row[2],
+      grid_unc: row[3],
+      grid_rare: row[4],
+      grid_epic: row[5],
+      unc_cost: row[6],
+      rare_cost: row[7],
+      epic_cost: row[8],
+      total_parts_cost: row[9],
+      cumulative: row[10],
+    };
+  });
+}
+
+function tupleReferencesSchedules(tuple) {
+  return PACKED_TABLE_SLOTS.some(({tupleIndex}) => Number.isInteger(tuple?.[tupleIndex]));
+}
+
+/**
  * Expand one packed v:1 cars[] tuple into a list-shaped details record that
  * `parseA9DetailsCar` already understands. Fail closed on malformed tuples.
+ * When schedule table indices are present, `tables` from the packed document
+ * are required — stats-only expansion is not allowed to silently drop costs.
  * @param {unknown} tuple
+ * @param {object|null|undefined} tables
  */
-export function expandPackedV1Car(tuple) {
+export function expandPackedV1Car(tuple, tables = null) {
   if (!Array.isArray(tuple) || tuple.length < 3) {
     throw new Error('packed_v1 car tuple too short');
   }
@@ -247,6 +338,26 @@ export function expandPackedV1Car(tuple) {
     stars,
     evo: false,
   };
+
+  if (tupleReferencesSchedules(tuple)) {
+    if (!tables || typeof tables !== 'object') {
+      throw new Error(
+        `packed_v1 car ${id}: schedule table indices present but packed tables missing — refusing stats-only silent drop`,
+      );
+    }
+    const bp = tableEntry(tables, 'bp_tables', tuple[4], id);
+    const upg = tableEntry(tables, 'upg_tables', tuple[5], id);
+    const cost = tableEntry(tables, 'cost_tables', tuple[6], id);
+    const cd = tableEntry(tables, 'cd_tables', tuple[9], id);
+    detail.bp_patterns = bpPatternsFromPackedRow(bp);
+    detail.upg_patterns = upgPatternsFromPackedRows(upg);
+    detail.upg_cost = upgCostFromPackedRow(cost);
+    detail.cost_details = costDetailsFromPackedRows(cd);
+    if (!detail.upg_patterns?.stars || !detail.upg_cost) {
+      throw new Error(`packed_v1 car ${id}: failed to expand upgrade schedules from tables`);
+    }
+  }
+
   // Optional packed extras when present (full R2 documents; synthetic fixtures may omit).
   if (tuple[10] && typeof tuple[10] === 'object' && !Array.isArray(tuple[10])) {
     detail.oc_boosted = tuple[10];
@@ -268,7 +379,15 @@ export function expandPackedV1Details(detailsDoc) {
   if (detectA9DetailsFormat(detailsDoc) !== 'packed_v1') {
     throw new Error('expandPackedV1Details requires a packed_v1 document');
   }
-  return detailsDoc.cars.map((tuple) => expandPackedV1Car(tuple));
+  const tables = {
+    bp_tables: detailsDoc.bp_tables,
+    upg_tables: detailsDoc.upg_tables,
+    cost_tables: detailsDoc.cost_tables,
+    exp_tables: detailsDoc.exp_tables,
+    sum_tables: detailsDoc.sum_tables,
+    cd_tables: detailsDoc.cd_tables,
+  };
+  return detailsDoc.cars.map((tuple) => expandPackedV1Car(tuple, tables));
 }
 
 export function unpackA9Details(detailsDoc, liteDoc) {
