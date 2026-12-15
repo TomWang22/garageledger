@@ -3,6 +3,7 @@
  * No draft, no Save, no provider writes.
  */
 import React from 'react';
+import {nitroEncodingLabel} from './evo-extended-effects.js';
 
 function availLabel(availability) {
   switch (availability) {
@@ -71,17 +72,17 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
     <section className="perf-snapshot-speed" aria-label={heading} data-configuration={snapshot.configuration}>
       <h3>{heading}</h3>
       <dl className="perf-snapshot-speed-grid">
-        <div data-metric="ground_top_speed">
+        <div className="perf-speed-card" data-metric="ground_top_speed">
           <dt>{groundTopSpeed?.label || 'Ground top speed'}</dt>
           <dd><MphValue metric={groundTopSpeed} /></dd>
           {groundTopSpeed?.note ? <small className="muted">{groundTopSpeed.note}</small> : null}
         </div>
-        <div data-metric="maximum_air_speed">
+        <div className="perf-speed-card" data-metric="maximum_air_speed">
           <dt>{maximumAirSpeed?.label || 'Maximum air speed'}</dt>
           <dd><MphValue metric={maximumAirSpeed} /></dd>
           {maximumAirSpeed?.note ? <small className="muted">{maximumAirSpeed.note}</small> : null}
         </div>
-        <div data-metric="corrected_real_air">
+        <div className="perf-speed-card" data-metric="corrected_real_air">
           <dt>{correctedRealAir?.label || 'Corrected real air speed'}</dt>
           <dd><MphValue metric={correctedRealAir} /></dd>
           {correctedRealAir?.note ? <small className="muted">{correctedRealAir.note}</small> : null}
@@ -90,8 +91,9 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
       <h4>Nitro speed</h4>
       <p className="muted">
         All speeds in mph. Boost is the gain over unboosted ground speed.
-        {snapshot.encoding ? <> Encoding: {snapshot.encoding}.</> : null}
-        {!evo ? <> Absolute column is the gold-max reference package under the saved provider — not an EVO tuned install.</> : null}
+        {nitroEncodingLabel(snapshot.encoding) ? <> {nitroEncodingLabel(snapshot.encoding)}.</> : null}
+        {snapshot.referencePackage ? <> {snapshot.referencePackage} reference package — not a partial installed upgrade.</> : null}
+        {!evo && !snapshot.referencePackage ? <> Absolute column is the gold-max reference package under the saved provider — not an EVO tuned install.</> : null}
       </p>
       <table className="perf-snapshot-nitro">
         <thead>

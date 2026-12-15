@@ -395,8 +395,11 @@ export function CollectionPage({
         <VehicleDetailsPanel
           car={detailing}
           catalog={catalog}
+          state={state}
           workspaceId={workspaceId}
           prefStorage={prefStorage}
+          onCommit={onCommit}
+          onPersistDurable={onPersistDurable}
           onClose={() => setDetailsId(null)}
         />
       ) : null}
