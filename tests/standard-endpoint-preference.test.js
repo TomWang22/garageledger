@@ -209,4 +209,9 @@ test('writeCompatibleEndpointProvider persists withhold distinctly from unset', 
   assert.equal(withheld.cars[0].raw.compatible_endpoint_provider, 'withhold');
   const cleared = writeCompatibleEndpointProvider(withheld, 'ferrari-12-cilindri', null);
   assert.equal(cleared.cars[0].raw.compatible_endpoint_provider, undefined);
+  // Cleared (unset) then follows workspace Prefer again.
+  assert.equal(
+    resolveEffectiveEndpointProvider(cleared.cars[0], 'a9garage').reason,
+    'workspace_preference',
+  );
 });

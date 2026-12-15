@@ -92,7 +92,7 @@ export function referenceStockToProfile(ref, profileStars) {
 }
 
 /** Separate denominators for Investment UI and reports. */
-export function investmentCoverage(cars, catalog) {
+export function investmentCoverage(cars, catalog, {workspaceEndpointPref = null} = {}) {
   let referenceComplete = 0;
   let exactComplete = 0;
   let costConflict = 0;
@@ -168,7 +168,7 @@ export function investmentCoverage(cars, catalog) {
     }
   }
 
-  const publishedEndpoints = summarizePublishedEndpoints(cars, catalog);
+  const publishedEndpoints = summarizePublishedEndpoints(cars, catalog, {workspaceEndpointPref});
 
   return {
     cars: cars.length,

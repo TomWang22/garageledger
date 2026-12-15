@@ -1188,6 +1188,10 @@ export function ConfigurationEditor({
             estimateOn={estimateOn}
             onEstimateToggle={setEstimatePreference}
             onEndpointProvider={setEndpointProvider}
+            storedEndpointProvider={endpointProvider}
+            endpointEffectiveReason={
+              resolveEffectiveEndpointProvider(statusCar, workspaceEndpointPref).reason
+            }
           />
           {showComponents ? (
             <AttributeCalculatorSection

@@ -11,9 +11,12 @@ import {
 
 export function SettingsPage({apiBase, auth, localSession, localClient, onSessionExpired, session, workspaceId,
   storageKey, onAccount, state, commit, database, download, setEdits, setNotice, catalogPolicy, catalogPolicyOptions, setCatalogPolicy,
+  /** Same identity Collection/Compare use (catalogPolicyIdentity). */
+  preferenceWorkspaceId = null,
   prefStorage = typeof localStorage === 'undefined' ? null : localStorage}) {
+  const prefId = preferenceWorkspaceId ?? workspaceId;
   const [endpointPref, setEndpointPref] = useState(
-    () => readStandardEndpointPreference(workspaceId, prefStorage) ?? 'withhold',
+    () => readStandardEndpointPreference(prefId, prefStorage) ?? 'withhold',
   );
   function restore(snapshot) {
     try { if (commit(ingest(empty(), snapshot))) setEdits({}); } catch (e) { setNotice(e.message); }
@@ -32,7 +35,7 @@ export function SettingsPage({apiBase, auth, localSession, localClient, onSessio
     if (commit(next)) setNotice(`Catalog matched ${count} cars. Current observations unchanged.`);
   }
   function setStandardEndpointPref(next) {
-    const written = writeStandardEndpointPreference(next, workspaceId, prefStorage);
+    const written = writeStandardEndpointPreference(next, prefId, prefStorage);
     setEndpointPref(written ?? 'withhold');
   }
   return <div className="settings-sections">
