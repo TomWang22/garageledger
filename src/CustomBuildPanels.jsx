@@ -293,7 +293,7 @@ export function EndpointProviderChoices({selection, onSelect}) {
             type="radio"
             name="compatible-endpoint-provider"
             checked={!selection.selectedProvider}
-            onChange={() => onSelect?.(null)}
+            onChange={() => onSelect?.('withhold')}
           />{' '}
           Withhold
         </label>

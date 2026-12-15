@@ -65,8 +65,19 @@ export function writeCompareMode(mode, storage) {
   return next;
 }
 
-function autoStats(car, catalog, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
-  const resolution = resolveCollectionStats(car, {mode: 'Auto', catalog, estimateEnabled, surface: 'compare', evoGate});
+function autoStats(car, catalog, {
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
+} = {}) {
+  const resolution = resolveCollectionStats(car, {
+    mode: 'Auto',
+    catalog,
+    estimateEnabled,
+    surface: 'compare',
+    evoGate,
+    workspaceEndpointPref,
+  });
   return {
     ...resolution,
     basis: `auto_${resolution.source}`,
@@ -74,12 +85,12 @@ function autoStats(car, catalog, {estimateEnabled = false, evoGate = EVO_PRODUCT
   };
 }
 
-function stockStats(car, catalog) {
-  return referenceSide(car, catalog, 'stock');
+function stockStats(car, catalog, {workspaceEndpointPref = null} = {}) {
+  return referenceSide(car, catalog, 'stock', {workspaceEndpointPref});
 }
 
-function goldMaxStats(car, catalog) {
-  return referenceSide(car, catalog, 'gold_max');
+function goldMaxStats(car, catalog, {workspaceEndpointPref = null} = {}) {
+  return referenceSide(car, catalog, 'gold_max', {workspaceEndpointPref});
 }
 
 function currentStats(car) {
@@ -133,8 +144,19 @@ function trackerStats(car, catalog) {
   };
 }
 
-function calculatedStats(car, catalog, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
-  const resolution = resolveCollectionStats(car, {mode: 'Calculated', catalog, estimateEnabled, surface: 'compare', evoGate});
+function calculatedStats(car, catalog, {
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
+} = {}) {
+  const resolution = resolveCollectionStats(car, {
+    mode: 'Calculated',
+    catalog,
+    estimateEnabled,
+    surface: 'compare',
+    evoGate,
+    workspaceEndpointPref,
+  });
   if (resolution?.stats && resolution.source !== 'unavailable') {
     const evo = resolution.source === 'saved_build_evo_calculated';
     return {
@@ -186,17 +208,21 @@ function calculatedStats(car, catalog, {estimateEnabled = false, evoGate = EVO_P
 }
 
 /** Resolve left/right (or row) values for a compare mode. */
-export function resolveCompareSide(car, catalog, role, mode, {estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
-  const options = {estimateEnabled, evoGate};
+export function resolveCompareSide(car, catalog, role, mode, {
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
+} = {}) {
+  const options = {estimateEnabled, evoGate, workspaceEndpointPref};
   switch (mode) {
     case 'auto_vs_auto':
       return autoStats(car, catalog, options);
     case 'current_vs_current':
       return currentStats(car);
     case 'current_vs_stock':
-      return role === 'baseline' ? stockStats(car, catalog) : currentStats(car);
+      return role === 'baseline' ? stockStats(car, catalog, options) : currentStats(car);
     case 'current_vs_gold_max':
-      return role === 'baseline' ? goldMaxStats(car, catalog) : currentStats(car);
+      return role === 'baseline' ? goldMaxStats(car, catalog, options) : currentStats(car);
     case 'reference_vs_reference':
       return profileStats(car, catalog);
     case 'tracker_vs_tracker':
@@ -224,13 +250,14 @@ export function compareValue(car, catalog, mode, metric, {
   asBaseline = false,
   estimateEnabled = false,
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const side = resolveCompareSide(
     car,
     catalog,
     asBaseline ? 'baseline' : 'subject',
     mode,
-    {estimateEnabled, evoGate},
+    {estimateEnabled, evoGate, workspaceEndpointPref},
   );
   if (!side.stats) {
     return {value: null, basis: side.basis, substituted: false, note: side.note};

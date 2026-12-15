@@ -1,12 +1,20 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {DatabasePanel} from './DatabasePanel.jsx';
 import {LocalAccountSettings} from './LocalAccountForm.jsx';
 import {WorkspaceCopyPanel} from './WorkspaceCopyPanel.jsx';
 import {empty, ingest} from './model.js';
 import {workspaceSettingsTitle} from './shell-chrome.js';
+import {
+  readStandardEndpointPreference,
+  writeStandardEndpointPreference,
+} from './standard-endpoint-preference.js';
 
 export function SettingsPage({apiBase, auth, localSession, localClient, onSessionExpired, session, workspaceId,
-  storageKey, onAccount, state, commit, database, download, setEdits, setNotice, catalogPolicy, catalogPolicyOptions, setCatalogPolicy}) {
+  storageKey, onAccount, state, commit, database, download, setEdits, setNotice, catalogPolicy, catalogPolicyOptions, setCatalogPolicy,
+  prefStorage = typeof localStorage === 'undefined' ? null : localStorage}) {
+  const [endpointPref, setEndpointPref] = useState(
+    () => readStandardEndpointPreference(workspaceId, prefStorage) ?? 'withhold',
+  );
   function restore(snapshot) {
     try { if (commit(ingest(empty(), snapshot))) setEdits({}); } catch (e) { setNotice(e.message); }
   }
@@ -23,6 +31,10 @@ export function SettingsPage({apiBase, auth, localSession, localClient, onSessio
     }
     if (commit(next)) setNotice(`Catalog matched ${count} cars. Current observations unchanged.`);
   }
+  function setStandardEndpointPref(next) {
+    const written = writeStandardEndpointPreference(next, workspaceId, prefStorage);
+    setEndpointPref(written ?? 'withhold');
+  }
   return <div className="settings-sections">
     {localSession ? <>
       <LocalAccountSettings client={localClient} session={localSession} onSignedOut={onSessionExpired}/>
@@ -31,7 +43,18 @@ export function SettingsPage({apiBase, auth, localSession, localClient, onSessio
         <label>Reference catalog <select value={catalogPolicy} onChange={(e) => setCatalogPolicy(e.target.value)}>
           {catalogPolicyOptions.map((p) => <option key={p.value} value={p.value} disabled={p.disabled}>{p.label}</option>)}
         </select></label>
-        <p className="muted">Remembered for this account in this browser.</p>
+        <label>Standard endpoint preference{' '}
+          <select
+            value={endpointPref}
+            onChange={(e) => setStandardEndpointPref(e.target.value)}
+            data-testid="standard-endpoint-preference"
+          >
+            <option value="withhold">Withhold conflicted metrics</option>
+            <option value="a9garage">Prefer A9Garage</option>
+            <option value="asec">Prefer ASEC</option>
+          </select>
+        </label>
+        <p className="muted">Applies only when a car has no explicit provider choice. Per-vehicle Withhold / ASEC / A9Garage in Custom Build wins. Remembered for this account in this browser.</p>
       </article>
     </> : <WorkspaceCopyPanel session={session} workspaceId={workspaceId} state={state} apiBase={apiBase} auth={auth}/>}
     <DatabasePanel apiBase={apiBase} auth={auth} download={download} session={session} localSession={localSession}

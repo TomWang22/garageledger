@@ -17,6 +17,7 @@ import {
   writeCompareMode,
 } from './compare-modes.js';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
+import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
 import {metrics} from './model.js';
 import {CATALOG_POLICY_LABELS} from './catalog-policy.js';
 import {StatDisplay} from './StatDisplay.jsx';
@@ -110,6 +111,7 @@ function CompareResults({
 }) {
   const prefStorage = storage || (typeof localStorage === 'undefined' ? null : localStorage);
   const estimateEnabled = estimatePreferenceEnabled(workspaceId, prefStorage);
+  const workspaceEndpointPref = readStandardEndpointPreference(workspaceId, prefStorage);
   const [mode, setMode] = useState(() => readCompareMode(prefStorage));
   const [sortKey, setSortKey] = useState('rank');
   const [sortDesc, setSortDesc] = useState(true);
@@ -122,7 +124,11 @@ function CompareResults({
   const baseline = selected.find((c) => c.raw.carId === baselineId) || selected[0] || null;
   const opposite = modeUsesOppositeBaseline(mode);
   const baselineResolution = baseline
-    ? compareCardResolution(baseline, catalog, mode, {asBaseline: opposite, estimateEnabled})
+    ? compareCardResolution(baseline, catalog, mode, {
+      asBaseline: opposite,
+      estimateEnabled,
+      workspaceEndpointPref,
+    })
     : null;
 
   function chooseMode(next) {
@@ -133,6 +139,7 @@ function CompareResults({
     const sortValue = (car) => compareValue(car, catalog, mode, sortKey, {
       asBaseline: opposite && car.raw.carId === baseline?.raw.carId,
       estimateEnabled,
+      workspaceEndpointPref,
     }).value;
     return [...selected].sort((a, b) => {
       const av = sortValue(a);
@@ -217,7 +224,11 @@ function CompareResults({
           {sorted().map((c) => {
             const isBaseline = baseline && c.raw.carId === baseline.raw.carId;
             const asBaseline = isBaseline && opposite;
-            const resolution = compareCardResolution(c, catalog, mode, {asBaseline, estimateEnabled});
+            const resolution = compareCardResolution(c, catalog, mode, {
+              asBaseline,
+              estimateEnabled,
+              workspaceEndpointPref,
+            });
             const mixedDisclosure = mode === 'auto_vs_auto' && !isBaseline
               ? mixedSourceDeltaDisclosure(resolution, baselineResolution)
               : null;
@@ -286,7 +297,10 @@ function CompareResults({
             </thead>
             <tbody>
               {sorted().map((c) => {
-                const layout = compareLayoutRow(c, baseline, catalog, mode, {estimateEnabled});
+                const layout = compareLayoutRow(c, baseline, catalog, mode, {
+                  estimateEnabled,
+                  workspaceEndpointPref,
+                });
                 return (
                   <tr key={c.raw.carId} data-baseline={layout.isBaseline || undefined}>
                     <td>
