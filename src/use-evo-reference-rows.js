@@ -8,13 +8,23 @@ import {
   subscribeEvoReferenceIndex,
 } from './evo-reference-index.js';
 
-/** Cars whose EVO reference rows are worth loading: saved EVO config or the historical flag. */
-export function evoReferenceCandidates(cars) {
+/**
+ * Cars whose EVO reference rows are worth loading.
+ * EVO configurations and the historical flag always qualify.
+ * Standard cars qualify when this car saved an endpoint provider, or when the
+ * workspace preference names one and the car has not withheld it.
+ */
+export function evoReferenceCandidates(cars, {workspaceEndpointPref = null} = {}) {
+  const prefOn = workspaceEndpointPref === 'asec' || workspaceEndpointPref === 'a9garage';
   const seen = new Map();
   for (const car of cars ?? []) {
     const carId = car?.raw?.carId;
     if (typeof carId !== 'string' || !carId || seen.has(carId)) continue;
-    if (!car.evo_configuration && car.raw.evo !== true) continue;
+    const stored = car?.raw?.compatible_endpoint_provider;
+    const savedEndpoint = stored === 'asec' || stored === 'a9garage';
+    const withheld = stored === 'withhold';
+    const standardEndpoint = !withheld && (savedEndpoint || (stored == null && prefOn));
+    if (!car.evo_configuration && car.raw?.evo !== true && !standardEndpoint) continue;
     seen.set(carId, evoReleasePinsForCar(car));
   }
   return [...seen].map(([carId, pins]) => ({carId, pins}));
@@ -32,9 +42,9 @@ function useEvoReferenceRevision() {
  * Lazily load EVO reference rows for the garage's EVO cohort. Returns the index
  * revision so derived catalogs recompute when rows arrive.
  */
-export function useEvoReferenceRows({apiBase, cars}) {
+export function useEvoReferenceRows({apiBase, cars, workspaceEndpointPref = null}) {
   const revision = useEvoReferenceRevision();
-  const candidates = evoReferenceCandidates(cars);
+  const candidates = evoReferenceCandidates(cars, {workspaceEndpointPref});
   const key = candidatesKey(candidates);
   useEffect(() => {
     configureEvoReferenceLoader({apiBase});

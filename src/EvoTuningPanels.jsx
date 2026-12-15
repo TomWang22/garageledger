@@ -16,6 +16,7 @@ import {formatDelta} from './stat-display.js';
 import {evoReasonLabel} from './evo-reasons.js';
 import {REVERSE_MATCH_CLASS} from './evo-reverse-match.js';
 import {kmhGroundToDisplayMph} from './evo-gold-max-delta.js';
+import {nitroEncodingLabel} from './evo-extended-effects.js';
 
 /** Evaluator topSpeed is km/h; presentation uses Collection MPH tenths. */
 function kmhToMph(kmh) {
@@ -791,8 +792,11 @@ export function EvoPerformanceComparisonSection({
         <div className="cb-evo-nitro-modes" aria-label="Nitro mode speeds">
           <h4>Nitro mode speeds</h4>
           <p className="muted">
-            Absolute mph and boost over unboosted ground. Encoding:{' '}
-            {evaluation.metrics.extended.speedBreakdown.encoding}. Identical mode speeds are valid.
+            Absolute mph and boost over unboosted ground.
+            {nitroEncodingLabel(evaluation.metrics.extended.speedBreakdown.encoding)
+              ? <> Formula: {nitroEncodingLabel(evaluation.metrics.extended.speedBreakdown.encoding)}.</>
+              : null}
+            {' '}Identical mode speeds are valid.
           </p>
           <table className="cb-evo-table">
             <thead>
@@ -828,7 +832,7 @@ export function EvoPerformanceComparisonSection({
         </div>
       ) : null}
       {(evaluation.metrics?.extended?.referenceOnly || []).length
-        && evaluation.metrics?.extended?.speedBreakdown?.encoding !== 'additive_boost' ? (
+        && evaluation.metrics?.extended?.speedBreakdown?.nitroModes?.every((row) => row.tuned?.availability !== 'calculated') ? (
         <div className="cb-evo-reference-only" aria-label="Reference-only nested nitro">
           <h4>Reference-only nested nitro</h4>
           <p className="muted">

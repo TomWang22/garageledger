@@ -364,7 +364,7 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     await page.setViewportSize({width: 1440, height: 1100});
     await closeDetails(page);
 
-    // A9 reference-only
+    // A9 Lab calculated nitro; corrected real air stays reference-only
     const wsRevA9 = await page.evaluate(async (apiBase) => (
       await (await fetch(`${apiBase}/workspace`, {credentials: 'include'})).json()
     ).revision, api.base);
@@ -375,8 +375,11 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     await page.goto(`${url}/app/garage`, {waitUntil: 'domcontentloaded'});
     await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible({timeout: 30_000});
     dialog = await openDetails(page, SHELBY_ID);
-    await expect(dialog.locator('tr[data-nitro-mode="nitro"]')).toHaveAttribute('data-availability', /reference_only|unavailable/);
-    await expect(dialog).toContainText(/reference-only|A9|Lab|withheld/i);
+    await expect(dialog.locator('tr[data-nitro-mode="nitro"]')).toHaveAttribute('data-availability', 'calculated');
+    await expect(dialog.locator('tr[data-nitro-mode="nitro"] td').nth(1)).not.toHaveText('—');
+    await expect(dialog.locator('[data-metric="corrected_real_air"]')).toContainText(/Reference-only/i);
+    await expect(dialog).toContainText(/A9Garage Lab formula/);
+    await expect(dialog).not.toContainText('a9_lab_corrected');
     await capture(dialog, 'details-a9-evo-desktop');
     await page.setViewportSize({width: 390, height: 844});
     await capture(dialog, 'details-a9-evo-mobile');

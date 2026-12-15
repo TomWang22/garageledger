@@ -3,14 +3,18 @@
  * No draft, no Save, no provider writes.
  */
 import React from 'react';
+import {nitroEncodingLabel} from './evo-extended-effects.js';
 
-function availLabel(availability) {
+function availLabel(availability, provenance = null) {
   switch (availability) {
     case 'calculated': return null;
     case 'estimated': return 'Estimated';
     case 'imported': return 'Imported';
-    case 'manual': return 'Manual';
-    case 'reference_only': return 'Reference-only';
+    case 'manual':
+      if (provenance === 'provider_guidance') return 'Provider guidance';
+      if (provenance === 'manual_entry') return 'Manual entry';
+      return 'Manual';
+    case 'reference_only': return 'Reference package';
     case 'unavailable': return 'Unavailable';
     default: return availability || null;
   }
@@ -19,13 +23,13 @@ function availLabel(availability) {
 function MphValue({metric}) {
   if (!metric) return <>—</>;
   if (metric.availability === 'reference_only' && metric.valueMph == null) {
-    return <>— <small className="muted">Reference-only</small></>;
+    return <>— <small className="muted">Reference package</small></>;
   }
   if (typeof metric.valueMph !== 'number') {
-    const tag = availLabel(metric.availability);
+    const tag = availLabel(metric.availability, metric.provenance);
     return <>—{tag ? <small className="muted"> {tag}</small> : null}</>;
   }
-  const tag = availLabel(metric.availability);
+  const tag = availLabel(metric.availability, metric.provenance);
   return (
     <>
       {metric.valueMph} mph
@@ -42,17 +46,19 @@ function MphValue({metric}) {
 function DynamicsValue({row}) {
   if (!row) return '—';
   if (row.availability === 'unavailable' || row.value == null) {
-    return <>—{row.note ? <small className="muted" title={row.note}> · {availLabel(row.availability) || 'Unavailable'}</small> : null}</>;
+    return <>—{row.note ? <small className="muted" title={row.note}> · {availLabel(row.availability, row.provenance) || 'Unavailable'}</small> : null}</>;
   }
   if (row.availability === 'reference_only') {
-    return <>— <small className="muted">Reference-only</small></>;
+    return <>— <small className="muted">Reference package</small></>;
   }
   const text = typeof row.value === 'number'
     ? (row.key === 'weight' ? `${row.value} kg` : String(row.value))
     : String(row.value);
+  const tag = availLabel(row.availability, row.provenance);
   return (
     <>
       {text}
+      {tag ? <small className="muted"> · {tag}</small> : null}
       {typeof row.delta === 'number' ? (
         <small className={row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : 'muted'}>
           {' '}{row.delta > 0 ? '+' : ''}{row.delta}
@@ -71,17 +77,17 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
     <section className="perf-snapshot-speed" aria-label={heading} data-configuration={snapshot.configuration}>
       <h3>{heading}</h3>
       <dl className="perf-snapshot-speed-grid">
-        <div data-metric="ground_top_speed">
+        <div className="perf-speed-card" data-metric="ground_top_speed">
           <dt>{groundTopSpeed?.label || 'Ground top speed'}</dt>
           <dd><MphValue metric={groundTopSpeed} /></dd>
           {groundTopSpeed?.note ? <small className="muted">{groundTopSpeed.note}</small> : null}
         </div>
-        <div data-metric="maximum_air_speed">
+        <div className="perf-speed-card" data-metric="maximum_air_speed">
           <dt>{maximumAirSpeed?.label || 'Maximum air speed'}</dt>
           <dd><MphValue metric={maximumAirSpeed} /></dd>
           {maximumAirSpeed?.note ? <small className="muted">{maximumAirSpeed.note}</small> : null}
         </div>
-        <div data-metric="corrected_real_air">
+        <div className="perf-speed-card" data-metric="corrected_real_air">
           <dt>{correctedRealAir?.label || 'Corrected real air speed'}</dt>
           <dd><MphValue metric={correctedRealAir} /></dd>
           {correctedRealAir?.note ? <small className="muted">{correctedRealAir.note}</small> : null}
@@ -90,8 +96,10 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
       <h4>Nitro speed</h4>
       <p className="muted">
         All speeds in mph. Boost is the gain over unboosted ground speed.
-        {snapshot.encoding ? <> Encoding: {snapshot.encoding}.</> : null}
-        {!evo ? <> Absolute column is the gold-max reference package under the saved provider — not an EVO tuned install.</> : null}
+        {nitroEncodingLabel(snapshot.encoding) ? <> {nitroEncodingLabel(snapshot.encoding)}.</> : null}
+        {snapshot.referencePackage ? (
+          <> Absolute values are the {snapshot.referencePackage} reference package under the selected provider — not a partial installed upgrade, and not independently verified in-game.</>
+        ) : null}
       </p>
       <table className="perf-snapshot-nitro">
         <thead>
