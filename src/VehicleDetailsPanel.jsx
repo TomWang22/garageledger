@@ -186,8 +186,8 @@ export function VehicleDetailsPanel({
         {snapshot?.source ? ` · ${snapshot.source}` : ''}
       </p>
       {providerSelection?.required ? (
-        <p className="notice" role="status" data-provider-selection-required="true">
-          Published endpoints disagree on {conflictMetricLabels(providerSelection)}.
+        <p className="notice" role="status" data-provider-selection-required="true" data-conflict-kind="provider_disagreement">
+          Published endpoints disagree on {conflictMetricLabels(providerSelection)} (genuine provider disagreement — not missing reference data).
           {' '}Choose Prefer A9Garage or Prefer ASEC in Settings, or set Compatible endpoint provider for this car in Custom Build.
           {' '}Explicit Withhold keeps conflicted metrics unavailable.
         </p>

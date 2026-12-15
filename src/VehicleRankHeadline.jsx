@@ -45,7 +45,14 @@ function StandardDetail({headline}) {
   }
   if (headline.remainingText) return <span>{headline.remainingText}</span>;
   if (headline.targetDisplay) return <span>Remaining withheld · parts unknown</span>;
-  return <span>{Number.isInteger(stars) ? `Full ${stars}★ rank unavailable` : 'Owned-star rank unavailable'}</span>;
+  // Missing published owned-star reference (not a provider disagreement).
+  return (
+    <span data-owned-star-target="missing">
+      {Number.isInteger(stars)
+        ? `Full ${stars}★ rank unavailable — no published owned-star reference for this configuration`
+        : 'Owned-star rank unavailable — no published owned-star reference'}
+    </span>
+  );
 }
 
 function EvoDetail({headline}) {
