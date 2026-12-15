@@ -101,6 +101,10 @@ import {
   writeEvoProviderPreference,
 } from './evo-provider-preference.js';
 import {
+  readStandardEndpointPreference,
+  resolveEffectiveEndpointProvider,
+} from './standard-endpoint-preference.js';
+import {
   ActiveConfigurationSection,
   EvoActualTunedConfirmSection,
   EvoAssistedReconstructionSection,
@@ -284,6 +288,7 @@ export function ConfigurationEditor({
     && performanceMode !== savedPerformanceSource;
   const [writeChoice, setWriteChoice] = useState(null);
   const [estimateOn, setEstimateOn] = useState(() => estimatePreferenceEnabled(workspaceId, prefStorage));
+  const workspaceEndpointPref = readStandardEndpointPreference(workspaceId, prefStorage);
   const [confirming, setConfirming] = useState(false);
   const [persistIntent, setPersistIntent] = useState(/** @type {'working'|'durable'} */ ('working'));
   const [durableBusy, setDurableBusy] = useState(false);
@@ -300,6 +305,7 @@ export function ConfigurationEditor({
   const [recordObs, setRecordObs] = useState(false);
   const savedEndpointProvider = car.raw?.compatible_endpoint_provider === 'asec'
     || car.raw?.compatible_endpoint_provider === 'a9garage'
+    || car.raw?.compatible_endpoint_provider === 'withhold'
     ? car.raw.compatible_endpoint_provider
     : null;
   const [endpointProvider, setEndpointProvider] = useState(savedEndpointProvider);
@@ -352,11 +358,15 @@ export function ConfigurationEditor({
   const conflicts = useMemo(() => retargetOwnedStars({parts: draftParts, profile: draft.profile}, stars, reference).conflicts, [draftParts, draft.profile, stars, reference]);
   const profileConflict = Number.isInteger(stars) && Number.isInteger(draft.profile) && draft.profile > stars ? draft.profile : null;
   const conflictFields = new Set(conflicts.map((conflict) => `${conflict.attribute}.${conflict.kind}`));
-  const statusCar = useMemo(() => ({
-    ...draftCar,
-    parts: draftParts,
-    raw: {...draftCar.raw, compatible_endpoint_provider: endpointProvider},
-  }), [draftCar, draftParts, endpointProvider]);
+  const statusCar = useMemo(() => {
+    const raw = {...draftCar.raw};
+    if (endpointProvider === 'asec' || endpointProvider === 'a9garage' || endpointProvider === 'withhold') {
+      raw.compatible_endpoint_provider = endpointProvider;
+    } else {
+      delete raw.compatible_endpoint_provider;
+    }
+    return {...draftCar, parts: draftParts, raw};
+  }, [draftCar, draftParts, endpointProvider]);
   const draftInstalledBuild = useMemo(
     () => resolveInstalledBuild(statusCar, reference),
     [statusCar, reference],
@@ -472,6 +482,7 @@ export function ConfigurationEditor({
     },
     validatedStats: validatedStatsFrom(plan),
     installedBuild: draftInstalledBuild,
+    workspaceEndpointPref,
   });
   const referenceRank = useMemo(() => {
     if (!reference || !validation.ok) return null;
@@ -482,9 +493,9 @@ export function ConfigurationEditor({
       installed: installedFromParts(validation.parts),
       evo: standardEvoModifier,
       oc: car.raw?.oc === true,
-      selectedProvider: endpointProvider,
+      selectedProvider: resolveEffectiveEndpointProvider(statusCar, workspaceEndpointPref).selectedProvider,
     });
-  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc, draftInstalledBuild, endpointProvider]);
+  }, [reference, validation.ok, validation.parts, stars, car.raw?.oc, draftInstalledBuild, statusCar, workspaceEndpointPref]);
   const remainingCost = useMemo(
     () => (validation.ok ? draftRemainingCost(validation.parts, reference, stars) : null),
     [validation.ok, validation.parts, reference, stars],
@@ -595,9 +606,10 @@ export function ConfigurationEditor({
         allowEvoProduction: true,
         evoReferenceBundle: selectedBundle,
         expectedGoldMaxParts: goldMax.expected,
+        workspaceEndpointPref,
       },
     );
-  }, [showEvoUi, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference]);
+  }, [showEvoUi, activeEvoMode, draftCar, draftParts, evoDraft, catalog, estimateOn, selectedBundle, goldMax.expected, reference, workspaceEndpointPref]);
   const evoPanelEvaluation = useMemo(() => evoEvaluation || (evoSavedPreview?.evo?.available === false
     ? {
       available: false,

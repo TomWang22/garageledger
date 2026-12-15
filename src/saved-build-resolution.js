@@ -28,6 +28,7 @@ import {
 import {evaluateProductionEvo} from './evo-evaluate.js';
 import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
 import {goldMaxExpectedPackage, maxPartsFromReference} from './gold-max-config.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 const METRIC_KEYS = Object.freeze(['top_speed_mph', 'acceleration', 'handling', 'nitro']);
 
@@ -116,6 +117,7 @@ export function resolveSavedBuild(car, catalog = {}, {
   evoReferenceBundle = null,
   evoReferenceReason = null,
   expectedGoldMaxParts = null,
+  workspaceEndpointPref = null,
 } = {}) {
   const carId = car?.raw?.carId;
   const reference = carId ? catalog?.[carId] : null;
@@ -134,6 +136,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     evoReferenceBundle?.acquisition?.acquired_at ?? evoReferenceBundle?.provider ?? 'nobundle',
     evoReferenceBundle?.acquisition?.release_id ?? evoReferenceReason ?? '',
     stableJson(resolvedGoldMaxParts),
+    workspaceEndpointPref ?? 'pref0',
   ].join('|');
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
@@ -220,6 +223,7 @@ export function resolveSavedBuild(car, catalog = {}, {
     estimateEnabled: enabled,
     modifiers,
     installedBuild,
+    workspaceEndpointPref,
   });
 
   const metrics = {};
@@ -261,7 +265,7 @@ export function resolveSavedBuild(car, catalog = {}, {
       installed,
       evo: modifiers.evo,
       oc: modifiers.oc,
-      selectedProvider: car?.raw?.compatible_endpoint_provider ?? null,
+      selectedProvider: resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider,
     });
     if (referenceRank?.status === 'calculated' && Number.isInteger(referenceRank.predicted_rank)) {
       rank = Object.freeze({
@@ -364,10 +368,11 @@ export function resolveSavedBuildForWorkspace(car, catalog = {}, {
   surface = 'collection',
   estimateEnabled = false,
   gate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const enabled = estimateEnabled === true;
   if (!evoActiveOnCar(car) || !evoSurfaceEnabled(surface, gate)) {
-    return resolveSavedBuild(car, catalog, {estimateEnabled: enabled});
+    return resolveSavedBuild(car, catalog, {estimateEnabled: enabled, workspaceEndpointPref});
   }
   const evoReference = evoReferenceForCar(car);
   return resolveSavedBuild(car, catalog, {
@@ -375,6 +380,7 @@ export function resolveSavedBuildForWorkspace(car, catalog = {}, {
     allowEvoProduction: true,
     evoReferenceBundle: evoReference.bundle,
     evoReferenceReason: evoReference.reason,
+    workspaceEndpointPref,
   });
 }
 

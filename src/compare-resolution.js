@@ -228,13 +228,14 @@ export function compareCardResolution(car, catalog, mode, {
   asBaseline = false,
   estimateEnabled = false,
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const side = resolveCompareSide(
     car,
     catalog,
     asBaseline ? 'baseline' : 'subject',
     mode,
-    {estimateEnabled, evoGate},
+    {estimateEnabled, evoGate, workspaceEndpointPref},
   );
   const manualRank = side.manualRank ?? car?.raw?.manualRank ?? null;
   const withheld = !asBaseline && subjectMustBeVerified(mode) && side.basis !== 'verified_current';
@@ -243,7 +244,12 @@ export function compareCardResolution(car, catalog, mode, {
   }
 
   const stats = Object.fromEntries(metrics.map(([key]) => {
-    const cell = compareValue(car, catalog, mode, key, {asBaseline, estimateEnabled, evoGate});
+    const cell = compareValue(car, catalog, mode, key, {
+      asBaseline,
+      estimateEnabled,
+      evoGate,
+      workspaceEndpointPref,
+    });
     return [key, cell.value ?? null];
   }));
   if (typeof side.basis === 'string' && side.basis.startsWith('tracker_')) stats.rank = null;
@@ -295,6 +301,7 @@ export function mixedSourceDeltaDisclosure(subject, baseline) {
 export function compareLayoutRow(car, baseline, catalog, mode, {
   estimateEnabled = false,
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const opposite = modeUsesOppositeBaseline(mode);
   const isBaseline = !!(baseline && car?.raw?.carId && car.raw.carId === baseline.raw?.carId);
@@ -302,6 +309,7 @@ export function compareLayoutRow(car, baseline, catalog, mode, {
     asBaseline: isBaseline && opposite,
     estimateEnabled,
     evoGate,
+    workspaceEndpointPref,
   });
   const baseResolution = !baseline || isBaseline
     ? null
@@ -309,6 +317,7 @@ export function compareLayoutRow(car, baseline, catalog, mode, {
       asBaseline: opposite,
       estimateEnabled,
       evoGate,
+      workspaceEndpointPref,
     });
   const garageRank = compareGarageRank(car, subject);
   const baseGarageRank = baseResolution ? compareGarageRank(baseline, baseResolution) : null;

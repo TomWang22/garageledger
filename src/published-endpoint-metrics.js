@@ -8,6 +8,7 @@
 import {replaceOwnershipRaw} from './blueprint-inventory.js';
 import {compatiblePackageParts} from './schedule-parts.js';
 import {isStockPartsConfirmedZero, STOCK_PART_KINDS, STOCK_PART_METRICS} from './stock-config.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const PUBLISHED_METRIC_KEYS = Object.freeze([
   'rank',
@@ -465,9 +466,15 @@ export function configuredPublishedRank(reference, {
   });
 }
 
-/** Explicit per-vehicle choice for conflicted published metrics. Null clears it. */
+/**
+ * Explicit per-vehicle choice for conflicted published metrics.
+ * Pass `'withhold'` to persist an explicit withhold (distinct from unset, so
+ * workspace Prefer A9/ASEC cannot override it). Pass null to clear the field.
+ */
 export function writeCompatibleEndpointProvider(state, carId, provider) {
-  const normalized = provider === 'asec' || provider === 'a9garage' ? provider : null;
+  const normalized = provider === 'asec' || provider === 'a9garage' || provider === 'withhold'
+    ? provider
+    : null;
   const next = structuredClone(state);
   const target = (next.cars || []).find((car) => car?.active && car.raw?.carId === carId);
   if (!target) throw new Error('Car unavailable');
@@ -526,7 +533,7 @@ export function summarizePublishedEndpoints(cars, catalog = {}) {
       && installed && isCompletePackage(ref, car.raw.upgStar, installed)
       ? car.raw.upgStar
       : null;
-    const selectedProvider = car?.raw?.compatible_endpoint_provider ?? null;
+    const selectedProvider = resolveEffectiveEndpointProvider(car).selectedProvider;
     const stock = isStockPartsConfirmedZero(car?.parts);
     const published = configuredPublishedRank(ref, {
       ownedStars: car?.raw?.star,
