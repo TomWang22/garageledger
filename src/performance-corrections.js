@@ -105,7 +105,8 @@ export function activePerformanceCorrections(car) {
   const active = {};
   const stale = {};
   for (const [key, row] of Object.entries(store.entries)) {
-    if (row.configuration_fingerprint == null || row.configuration_fingerprint === fp) {
+    // Missing fingerprint cannot bind to the current configuration — treat as stale.
+    if (row.configuration_fingerprint != null && row.configuration_fingerprint === fp) {
       active[key] = row;
     } else {
       stale[key] = row;

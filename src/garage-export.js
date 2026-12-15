@@ -125,8 +125,9 @@ function nitroExport(row) {
   return {
     mode: row?.mode ?? null,
     label: textOrNull(row?.label),
-    absolute_mph: calculated && finite(row?.absoluteMph) ? row.absoluteMph : null,
-    boost_over_ground_mph: calculated && finite(row?.boostOverGroundMph) ? row.boostOverGroundMph : null,
+    absolute_mph: allowedValue(availability, row?.absoluteMph),
+    boost_over_ground_mph: allowedValue(availability, row?.boostOverGroundMph),
+    // Gold-max baseline / EVO Δ only apply to calculated EVO rows — not manual corrections.
     gold_max_mph: calculated && finite(row?.goldMaxMph) ? row.goldMaxMph : null,
     evo_delta_mph: calculated && finite(row?.evoDeltaMph) ? row.evoDeltaMph : null,
     availability,
