@@ -169,11 +169,14 @@ function provenanceForMetric(key, {
 /**
  * Per-metric progress vs current-owned-star full target.
  * Does not invent progress when current or target is unavailable/incompatible.
+ * When allowProgress is false (historical / unknown / EVO), keep published
+ * current and target values but withhold remaining and bar fill.
  */
 export function resolveMetricProgress(key, {
   current,
   target,
   provenance = null,
+  allowProgress = true,
 } = {}) {
   const currentKnown = finite(current);
   const targetKnown = finite(target);
@@ -188,6 +191,25 @@ export function resolveMetricProgress(key, {
         : (!targetKnown ? 'target_unavailable' : 'current_unavailable'),
       current: currentKnown ? current : null,
       target: targetKnown ? target : null,
+      remaining: null,
+      remainingDisplay: null,
+      currentDisplay,
+      targetDisplay,
+      fillRatio: null,
+      remainingRatio: null,
+      metricEqual: false,
+      overTarget: false,
+      provenance,
+    });
+  }
+
+  if (!allowProgress) {
+    return Object.freeze({
+      key,
+      label: METRIC_LABELS[key] || key,
+      state: 'progress_withheld',
+      current,
+      target,
       remaining: null,
       remainingDisplay: null,
       currentDisplay,
@@ -286,22 +308,28 @@ export function resolvePerformanceProgress({
   });
 
   const historicalOrUnknown = completion.kind === 'historical' || completion.kind === 'unknown';
-  // Historical unknown parts / unknown config: never fabricate bar fill percentages.
-  const allowBarFill = !historicalOrUnknown && !evoActive;
+  // Historical / unknown / EVO: keep published targets for display, but never
+  // fabricate remaining text or bar-fill percentages from them.
+  const allowProgress = !historicalOrUnknown && !evoActive;
 
   const metrics = {};
   for (const key of PROGRESS_METRICS) {
     const current = key === 'rank' && finite(garageRank?.rank)
       ? garageRank.rank
       : currentStats?.[key];
-    const target = allowBarFill ? targetNode?.[key] : null;
+    const target = targetNode?.[key] ?? null;
     const provenance = provenanceForMetric(key, {
       metricBases: resolution?.metricBases || null,
       estimatedMetrics: resolution?.estimatedMetrics || null,
       resolutionSource: resolution?.source || null,
       garageRank,
     });
-    metrics[key] = resolveMetricProgress(key, {current, target, provenance});
+    metrics[key] = resolveMetricProgress(key, {
+      current,
+      target,
+      provenance,
+      allowProgress,
+    });
   }
 
   const provenances = [...new Set(

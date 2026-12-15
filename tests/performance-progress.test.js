@@ -290,8 +290,12 @@ test('historical unknown parts do not fabricate bar fill ratios', () => {
     },
   });
   assert.equal(plan.completion.kind, 'historical');
+  assert.equal(plan.metrics.top_speed_mph.target, 220);
+  assert.equal(plan.metrics.rank.target, 3000);
   assert.equal(plan.metrics.top_speed_mph.fillRatio, null);
   assert.equal(plan.metrics.top_speed_mph.remaining, null);
+  assert.equal(plan.metrics.rank.fillRatio, null);
+  assert.equal(plan.metrics.rank.remaining, null);
 });
 
 test('Manual provenance is preserved per metric', () => {
