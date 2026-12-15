@@ -29,6 +29,7 @@ import {BlueprintInventoryForm, BlueprintInventoryQueue} from './BlueprintInvent
 import {RefreshCandidatesPanel} from './RefreshCandidatesPanel.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {VehicleCard} from './VehicleCard.jsx';
+import {VehicleDetailsPanel} from './VehicleDetailsPanel.jsx';
 
 const SORTS = [
   ['garage_rank', 'Garage rank'],
@@ -97,6 +98,7 @@ export function CollectionPage({
   const [evoOnly, setEvoOnly] = useState(false);
   const [progressionFilter, setProgressionFilter] = useState('all');
   const [editingId, setEditingId] = useState(null);
+  const [detailsId, setDetailsId] = useState(null);
   useEffect(() => {
     if (!openEditId) return;
     setEditingId(openEditId);
@@ -136,6 +138,7 @@ export function CollectionPage({
   const groupingApplies = sortKey !== 'garage' && classFilter === 'All' && groupByClass;
   const {registry, refreshArtwork} = useOperatorArtwork(artworkApi, {mode: artworkMode});
   const editing = editingId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === editingId) : null;
+  const detailing = detailsId ? (garage ?? activeCars).find((car) => car.active && car.raw.carId === detailsId) : null;
   const editingEvoRow = useEvoVehicleRow(editing);
   const filteredRoster = useMemo(
     () => roster.filter(car => matchesGarageFilters(car, classFilter, search, catalog)),
@@ -383,10 +386,20 @@ export function CollectionPage({
               selected={selectedIds.has(car.raw.carId)}
               onToggleCompare={onToggleCompare}
               onEdit={editCar}
+              onDetails={(car) => setDetailsId(car.raw.carId)}
             />
           ))}
         </div>
       )}
+      {detailing ? (
+        <VehicleDetailsPanel
+          car={detailing}
+          catalog={catalog}
+          workspaceId={workspaceId}
+          prefStorage={prefStorage}
+          onClose={() => setDetailsId(null)}
+        />
+      ) : null}
       {editing ? (
         <ConfigurationEditor
           key={editing.raw.carId}

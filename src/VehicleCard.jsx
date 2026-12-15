@@ -152,6 +152,7 @@ export function VehicleCard({
   selected,
   onToggleCompare,
   onEdit,
+  onDetails,
   registry,
   artworkApi,
   artworkMode = 'dev',
@@ -170,11 +171,16 @@ export function VehicleCard({
   const headline = resolveCardHeadline({car, resolution, reference, garageRank: rankDisclosure, comparison});
   return (
     <article
-      className={selected ? 'vehicle-card is-selected' : 'vehicle-card'}
+      className={[
+        'vehicle-card',
+        selected ? 'is-selected' : null,
+        activeConfig?.mode === 'evo' ? 'is-evo-tuned' : null,
+      ].filter(Boolean).join(' ')}
       data-car-id={carId || undefined}
       data-resolution-source={resolution?.source || undefined}
       data-resolution-label={resolution?.label || undefined}
       data-completion-tone={headline.tone.tone}
+      data-evo-mode={activeConfig?.mode || undefined}
     >
       <VehicleRankHeadline headline={headline} activeConfig={activeConfig} />
       <VehicleArtwork carId={carId} size="card" alt={name} registry={registry} />
@@ -210,6 +216,8 @@ export function VehicleCard({
         compactProvenance={headline.progress.sharedProvenance !== headline.provenance}
       />
       <div className="vehicle-card-actions">
+        <button type="button" aria-haspopup="dialog"
+          title="Read-only performance details" onClick={() => onDetails?.(car)}>Details</button>
         <button type="button" aria-pressed={!!selected} disabled={car?.raw?.locked === true}
           title={car?.raw?.locked ? 'Compare is available for unlocked vehicles' : undefined}
           onClick={() => onToggleCompare?.(car)}>Compare</button>
