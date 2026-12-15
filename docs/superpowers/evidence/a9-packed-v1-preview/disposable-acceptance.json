@@ -1,6 +1,5 @@
 {
   "pr": 104,
-  "head_note": "regenerated after concurrency/readiness fail-closed fixes; update head SHA after commit",
   "wrote_workspace": false,
   "publication_authorized": false,
   "refresh_apply_authorized": false,
@@ -52,12 +51,21 @@
     "missing_actual_revision_or_fingerprint": "revision_unavailable / fingerprint_incomplete — hook never fills actual* from expected*",
     "missing_editGeneration": "edit_state_unavailable — not treated as clean",
     "openTabCount_zero": "tab_count_unavailable",
-    "parseWorkspaceRevision_rejects": ["", " ", true, [], 78.5, -1, null]
+    "parseWorkspaceRevision_rejects": [
+      "",
+      " ",
+      true,
+      [],
+      78.5,
+      -1,
+      null
+    ]
   },
   "noise_rule": "|round(a*100)-round(b*100)| <= 1",
   "notes": [
     "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
     "276 unlocked configs previewed read-only against tmp/tw5126-unlocked-slim-rev78.json",
     "Stop before merge / publish / apply / attest"
-  ]
+  ],
+  "head": "2e3d9d9"
 }
