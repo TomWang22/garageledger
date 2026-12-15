@@ -19,11 +19,28 @@ const password = process.env.GL_DB_PASSWORD;
 const API = process.env.GL_AUDIT_API || 'http://127.0.0.1:8791';
 const OUT = process.env.GL_AUDIT_OUT || 'tmp/extended-perf-coverage';
 const OWNER = process.env.GL_AUDIT_OWNER_KEY || 'account:fdd44f8b-123a-4997-b455-e47e9743ed88';
+const ENDPOINT_PREF_RAW = process.env.GL_AUDIT_ENDPOINT_PREF || '';
+const ENDPOINT_PREF = ENDPOINT_PREF_RAW === 'asec' || ENDPOINT_PREF_RAW === 'a9garage'
+  ? ENDPOINT_PREF_RAW
+  : null;
 
 const DYN = [
   'ground_acceleration', 'air_acceleration', 'handling', 'steering',
   'nitro_basic', 'nitro_speed_gain', 'weight', 'archetype', 'rank',
 ];
+
+/** Snapshot dynamics keys for audit metric labels. */
+const DYN_SNAPSHOT_KEY = Object.freeze({
+  ground_acceleration: 'acceleration_ground',
+  air_acceleration: 'acceleration_air',
+  handling: 'handling',
+  steering: 'handling_steer',
+  nitro_basic: 'nitro_basic',
+  nitro_speed_gain: 'nitro_speed_gain',
+  weight: 'weight',
+  archetype: 'archetype',
+  rank: 'rank',
+});
 
 if (DB_PORT !== 5556) throw new Error('Audit requires GL_DB_PORT=5556');
 if (!password) throw new Error('GL_DB_PASSWORD required');
@@ -53,13 +70,6 @@ function speedAvail(metric) {
   };
 }
 
-function dynAvail(snapshot, key) {
-  const row = (snapshot?.metrics?.dynamics || []).find((r) => r.key === key);
-  if (!row) return {availability: 'unavailable', value: null};
-  const ok = ['calculated', 'manual', 'imported', 'estimated'].includes(row.availability) && row.value != null;
-  return {availability: row.availability || 'unavailable', value: ok ? row.value : null};
-}
-
 function classifyGap(metricKey, availability, car, provider) {
   if (availability === 'calculated' || availability === 'manual' || availability === 'imported' || availability === 'estimated') {
     return null;
@@ -83,10 +93,14 @@ async function loadWorkspace(pool) {
   return rows[0];
 }
 
+/**
+ * Warm EVO reference rows for every unlocked car that has a catalog row.
+ * When a workspace endpoint preference is set, Standard gold-max cars need the
+ * same rows as EVO-active cars — prefer does not silently switch providers.
+ */
 async function warmEvoIndex(cars) {
   const index = {};
-  const evoCars = cars.filter((c) => evoActiveOnCar(c) || c?.raw?.evo === true);
-  for (const car of evoCars) {
+  for (const car of cars) {
     const id = car.raw?.carId;
     if (!id || index[id]) continue;
     try {
@@ -118,6 +132,7 @@ async function main() {
     const cars = unlockedCars(state);
     const catalog = state.catalog || {};
     console.error(`workspace=${ws.id} revision=${ws.revision} unlocked=${cars.length}`);
+    console.error(`workspaceEndpointPref=${ENDPOINT_PREF ?? 'null'}`);
     const evoRows = await warmEvoIndex(cars);
     console.error(`evo_index_rows=${evoRows}`);
 
@@ -142,7 +157,7 @@ async function main() {
       const snap = resolvePerformanceSnapshot(car, catalog, {
         surface: 'collection',
         estimateEnabled: false,
-        workspaceEndpointPref: null,
+        workspaceEndpointPref: ENDPOINT_PREF,
       });
       const config = snap.configuration || (evoActiveOnCar(car) ? 'evo' : 'standard');
       const provider = snap.provider || null;
@@ -153,6 +168,7 @@ async function main() {
         class: klass,
         configuration: config,
         provider,
+        reference_package: snap.referencePackage || null,
         encoding: snap.encoding || null,
         metrics: {},
         gap_classes: {},
@@ -185,20 +201,8 @@ async function main() {
       }
 
       for (const key of DYN) {
-        const mapKey = key === 'nitro_basic' ? 'nitro'
-          : key === 'ground_acceleration' ? 'acceleration'
-            : key === 'air_acceleration' ? 'air_acceleration'
-              : key === 'nitro_speed_gain' ? 'nitro_speed_gain'
-                : key === 'steering' ? 'steering'
-                  : key;
-        const d = dynAvail(snap, mapKey === 'nitro' ? 'nitro_basic' : mapKey);
-        // dynamics keys in snapshot
-        const dynRow = (snap.metrics?.dynamics || []).find((r) => {
-          if (key === 'ground_acceleration') return r.key === 'acceleration' || r.key === 'ground_acceleration';
-          if (key === 'nitro_basic') return r.key === 'nitro' || r.key === 'nitro_basic';
-          if (key === 'steering') return r.key === 'steering' || r.key === 'handling_steer';
-          return r.key === key;
-        });
+        const snapKey = DYN_SNAPSHOT_KEY[key] || key;
+        const dynRow = (snap.metrics?.dynamics || []).find((r) => r.key === snapKey);
         const availability = dynRow?.availability || 'unavailable';
         const value = ['calculated', 'manual', 'imported', 'estimated'].includes(availability) && dynRow?.value != null
           ? dynRow.value
@@ -217,11 +221,15 @@ async function main() {
       workspace_id_suffix: OWNER.slice(-12),
       revision: ws.revision,
       unlocked: cars.length,
+      workspace_endpoint_pref: ENDPOINT_PREF,
+      evo_index_rows: evoRows,
       vehicles: perVehicle,
     }, null, 2));
     await writeFile(join(OUT, 'coverage-aggregates.json'), JSON.stringify({
       audited_at: new Date().toISOString(),
       unlocked: cars.length,
+      workspace_endpoint_pref: ENDPOINT_PREF,
+      evo_index_rows: evoRows,
       metrics: aggregates,
     }, null, 2));
 

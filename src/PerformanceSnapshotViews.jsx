@@ -5,13 +5,16 @@
 import React from 'react';
 import {nitroEncodingLabel} from './evo-extended-effects.js';
 
-function availLabel(availability) {
+function availLabel(availability, provenance = null) {
   switch (availability) {
     case 'calculated': return null;
     case 'estimated': return 'Estimated';
     case 'imported': return 'Imported';
-    case 'manual': return 'Manual';
-    case 'reference_only': return 'Reference-only';
+    case 'manual':
+      if (provenance === 'provider_guidance') return 'Provider guidance';
+      if (provenance === 'manual_entry') return 'Manual entry';
+      return 'Manual';
+    case 'reference_only': return 'Reference package';
     case 'unavailable': return 'Unavailable';
     default: return availability || null;
   }
@@ -20,13 +23,13 @@ function availLabel(availability) {
 function MphValue({metric}) {
   if (!metric) return <>—</>;
   if (metric.availability === 'reference_only' && metric.valueMph == null) {
-    return <>— <small className="muted">Reference-only</small></>;
+    return <>— <small className="muted">Reference package</small></>;
   }
   if (typeof metric.valueMph !== 'number') {
-    const tag = availLabel(metric.availability);
+    const tag = availLabel(metric.availability, metric.provenance);
     return <>—{tag ? <small className="muted"> {tag}</small> : null}</>;
   }
-  const tag = availLabel(metric.availability);
+  const tag = availLabel(metric.availability, metric.provenance);
   return (
     <>
       {metric.valueMph} mph
@@ -43,17 +46,19 @@ function MphValue({metric}) {
 function DynamicsValue({row}) {
   if (!row) return '—';
   if (row.availability === 'unavailable' || row.value == null) {
-    return <>—{row.note ? <small className="muted" title={row.note}> · {availLabel(row.availability) || 'Unavailable'}</small> : null}</>;
+    return <>—{row.note ? <small className="muted" title={row.note}> · {availLabel(row.availability, row.provenance) || 'Unavailable'}</small> : null}</>;
   }
   if (row.availability === 'reference_only') {
-    return <>— <small className="muted">Reference-only</small></>;
+    return <>— <small className="muted">Reference package</small></>;
   }
   const text = typeof row.value === 'number'
     ? (row.key === 'weight' ? `${row.value} kg` : String(row.value))
     : String(row.value);
+  const tag = availLabel(row.availability, row.provenance);
   return (
     <>
       {text}
+      {tag ? <small className="muted"> · {tag}</small> : null}
       {typeof row.delta === 'number' ? (
         <small className={row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : 'muted'}>
           {' '}{row.delta > 0 ? '+' : ''}{row.delta}
@@ -92,8 +97,9 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
       <p className="muted">
         All speeds in mph. Boost is the gain over unboosted ground speed.
         {nitroEncodingLabel(snapshot.encoding) ? <> {nitroEncodingLabel(snapshot.encoding)}.</> : null}
-        {snapshot.referencePackage ? <> {snapshot.referencePackage} reference package — not a partial installed upgrade.</> : null}
-        {!evo && !snapshot.referencePackage ? <> Absolute column is the gold-max reference package under the saved provider — not an EVO tuned install.</> : null}
+        {snapshot.referencePackage ? (
+          <> Absolute values are the {snapshot.referencePackage} reference package under the selected provider — not a partial installed upgrade, and not independently verified in-game.</>
+        ) : null}
       </p>
       <table className="perf-snapshot-nitro">
         <thead>
