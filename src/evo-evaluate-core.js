@@ -259,5 +259,9 @@ export function evaluateEvo(catalog, equipped, options = {}) {
     naive,
     drivetrainCurve: curveFrom(resolved.parts.drivetrain),
     skipped,
+    // Unrounded combined tree (stock + every numeric leaf + archetype). Side
+    // leaves here are raw sums; provider semantics decide whether they mean anything.
+    stats,
+    equippedParts: resolved.parts,
   };
 }

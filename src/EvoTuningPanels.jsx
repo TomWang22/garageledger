@@ -15,13 +15,11 @@ import {formatRank, formatStat, formatStatDelta} from './asphalt-format.js';
 import {formatDelta} from './stat-display.js';
 import {evoReasonLabel} from './evo-reasons.js';
 import {REVERSE_MATCH_CLASS} from './evo-reverse-match.js';
+import {kmhGroundToDisplayMph} from './evo-gold-max-delta.js';
 
-/** Evaluator topSpeed is km/h; presentation is MPH-first. */
-const KMH_TO_MPH = 1 / 1.609344;
-
+/** Evaluator topSpeed is km/h; presentation uses Collection MPH tenths. */
 function kmhToMph(kmh) {
-  if (typeof kmh !== 'number' || !Number.isFinite(kmh)) return null;
-  return Math.round((kmh * KMH_TO_MPH) * 100) / 100;
+  return kmhGroundToDisplayMph(kmh);
 }
 
 const CATEGORY_LABELS = Object.freeze({
@@ -657,22 +655,53 @@ export function EvoPerformanceComparisonSection({
     );
   }
   const {baseline, tuned, deltas} = evaluation;
+  const speedBreakdown = evaluation.metrics?.extended?.speedBreakdown;
+  const realAirCalculated = speedBreakdown?.correctedRealAir?.availability === 'calculated';
   const baseMph = kmhToMph(baseline.topSpeed);
   const tunedMph = kmhToMph(tuned.topSpeed);
   const deltaMph = typeof baseMph === 'number' && typeof tunedMph === 'number'
-    ? Math.round((tunedMph - baseMph) * 100) / 100
+    ? Math.round((tunedMph - baseMph) * 10) / 10
+    : null;
+  const baseAirMph = kmhToMph(baseline.topSpeedAir);
+  const tunedAirMph = kmhToMph(tuned.topSpeedAir);
+  const deltaAirMph = typeof baseAirMph === 'number' && typeof tunedAirMph === 'number'
+    ? Math.round((tunedAirMph - baseAirMph) * 10) / 10
+    : null;
+  const baseRealMph = realAirCalculated ? kmhToMph(baseline.realAir) : null;
+  const tunedRealMph = realAirCalculated ? kmhToMph(tuned.realAir) : null;
+  const deltaRealMph = typeof baseRealMph === 'number' && typeof tunedRealMph === 'number'
+    ? Math.round((tunedRealMph - baseRealMph) * 10) / 10
     : null;
   const rows = [
     {
       key: 'top_speed_mph',
-      label: 'Top speed',
+      label: 'Ground top speed',
       baseText: formatStat('top_speed_mph', baseMph, {unit: true}) ?? '—',
       tunedText: formatStat('top_speed_mph', tunedMph, {unit: true}) ?? '—',
       delta: formatStatDelta('top_speed_mph', deltaMph),
     },
     {
+      key: 'top_speed_air',
+      label: 'Maximum air speed',
+      baseText: formatStat('top_speed_mph', baseAirMph, {unit: true}) ?? '—',
+      tunedText: formatStat('top_speed_mph', tunedAirMph, {unit: true}) ?? '—',
+      delta: formatStatDelta('top_speed_mph', deltaAirMph),
+      note: 'Catalog topSpeed.air leaf',
+    },
+    {
+      key: 'real_air',
+      label: 'Corrected real air speed',
+      baseText: formatStat('top_speed_mph', baseRealMph, {unit: true}) ?? '—',
+      tunedText: formatStat('top_speed_mph', tunedRealMph, {unit: true}) ?? '—',
+      delta: formatStatDelta('top_speed_mph', deltaRealMph),
+      note: realAirCalculated
+        ? 'ASEC correctedRealAirKmH — distinct from ground and catalog air'
+        : (speedBreakdown?.correctedRealAir?.note
+          || 'Corrected real air absolute withheld without established provider formula'),
+    },
+    {
       key: 'acceleration',
-      label: 'Acceleration',
+      label: 'Ground acceleration',
       baseText: formatStat('acceleration', baseline.acceleration) ?? '—',
       tunedText: formatStat('acceleration', tuned.acceleration) ?? '—',
       delta: formatStatDelta('acceleration', deltas.acceleration),
@@ -706,6 +735,16 @@ export function EvoPerformanceComparisonSection({
       delta: formatDelta(deltas.weight),
     },
   ];
+  if (typeof baseline.handlingSteer === 'number' || typeof tuned.handlingSteer === 'number') {
+    rows.push({
+      key: 'handling_steer',
+      label: 'Handling steer',
+      baseText: typeof baseline.handlingSteer === 'number' ? baseline.handlingSteer.toFixed(2) : '—',
+      tunedText: typeof tuned.handlingSteer === 'number' ? tuned.handlingSteer.toFixed(2) : '—',
+      delta: formatDelta(deltas.handlingSteer),
+      note: 'Catalog handling.steer leaf when numeric',
+    });
+  }
   const archetype = tuned.archetype?.id
     ? tuned.archetype.id.charAt(0).toUpperCase() + tuned.archetype.id.slice(1)
     : '—';
@@ -748,10 +787,71 @@ export function EvoPerformanceComparisonSection({
           })}
         </tbody>
       </table>
-      {(evaluation.metrics?.unsupported || []).length ? (
+      {evaluation.metrics?.extended?.speedBreakdown ? (
+        <div className="cb-evo-nitro-modes" aria-label="Nitro mode speeds">
+          <h4>Nitro mode speeds</h4>
+          <p className="muted">
+            Absolute mph and boost over unboosted ground. Encoding:{' '}
+            {evaluation.metrics.extended.speedBreakdown.encoding}. Identical mode speeds are valid.
+          </p>
+          <table className="cb-evo-table">
+            <thead>
+              <tr>
+                <th scope="col">Mode</th>
+                <th scope="col">Original</th>
+                <th scope="col">Tuned</th>
+                <th scope="col">Boost</th>
+                <th scope="col">EVO Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {evaluation.metrics.extended.speedBreakdown.nitroModes.map((row) => {
+                const tunedMph = row.tuned?.availability === 'calculated' ? row.tuned.absoluteMph : null;
+                const goldMph = row.goldMax?.availability === 'calculated' ? row.goldMax.absoluteMph : null;
+                // Boost is tuned gain over unboosted ground — never fall back to gold-max boost.
+                const boostMph = row.tuned?.availability === 'calculated'
+                  ? row.tuned.boostOverGroundMph
+                  : null;
+                const avail = row.tuned?.availability || row.goldMax?.availability || 'unavailable';
+                return (
+                  <tr key={row.mode} data-nitro-mode={row.mode} data-availability={avail}>
+                    <th scope="row">{row.label}</th>
+                    <td>{typeof goldMph === 'number' ? `${goldMph} mph` : '—'}</td>
+                    <td>{typeof tunedMph === 'number' ? `${tunedMph} mph` : '—'}</td>
+                    <td>{typeof boostMph === 'number' ? `+${boostMph}` : '—'}</td>
+                    <td>{typeof row.evoDeltaMph === 'number' ? `${row.evoDeltaMph > 0 ? '+' : ''}${row.evoDeltaMph}` : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {(evaluation.metrics?.extended?.referenceOnly || []).length
+        && evaluation.metrics?.extended?.speedBreakdown?.encoding !== 'additive_boost' ? (
+        <div className="cb-evo-reference-only" aria-label="Reference-only nested nitro">
+          <h4>Reference-only nested nitro</h4>
+          <p className="muted">
+            Nested boost fields retained; absolute mode speeds withheld for this encoding.
+          </p>
+          <ul>
+            {evaluation.metrics.extended.referenceOnly.map((row) => (
+              <li key={row.mode}>
+                {row.label || row.mode}: topSpeedBoost {row.topSpeedBoost ?? '—'}
+                {row.accelBoost != null ? ` · accelBoost ${row.accelBoost}` : ''}
+                {row.time != null ? ` · time ${row.time}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {(evaluation.metrics?.extended?.unavailable || evaluation.metrics?.unsupported || []).length ? (
         <p className="muted">
-          Unsupported metrics remain unavailable
-          ({[...new Set(evaluation.metrics.unsupported.map((row) => humanUnsupportedKey(row.key)))].join(', ')}).
+          Unavailable / unsupported effects
+          ({[...new Set(
+            (evaluation.metrics.extended?.unavailable || evaluation.metrics.unsupported || [])
+              .map((row) => humanUnsupportedKey(row.key)),
+          )].join(', ')}). Air acceleration fold is never invented.
         </p>
       ) : null}
     </section>

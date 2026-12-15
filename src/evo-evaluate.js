@@ -19,6 +19,12 @@ import {
   selectArchetype,
   correctedRealAirKmH,
 } from './evo-evaluate-core.js';
+import {
+  buildExtendedEffectsDisclosure,
+  corePerformanceSnapshot,
+  extendedDeltas,
+  nitroBoostEncodingForProvider,
+} from './evo-extended-effects.js';
 
 export {
   EVO_CATEGORIES,
@@ -132,24 +138,9 @@ function metricStatusFromBundle(bundle, coreResult) {
 
 function deltasFrom(baseline, tuned) {
   if (!baseline || !tuned || tuned.status !== 'ok') {
-    return {
-      rank: null,
-      handling: null,
-      acceleration: null,
-      topSpeed: null,
-      nitro: null,
-      weight: null,
-    };
+    return extendedDeltas(null, null);
   }
-  const sub = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : null);
-  return {
-    rank: sub(tuned.rank, baseline.rank),
-    handling: sub(tuned.handling, baseline.handling),
-    acceleration: sub(tuned.acceleration, baseline.acceleration),
-    topSpeed: sub(tuned.topSpeed, baseline.topSpeed),
-    nitro: sub(tuned.nitro, baseline.nitro),
-    weight: sub(tuned.weight, baseline.weight),
-  };
+  return extendedDeltas(baseline, tuned);
 }
 
 function unavailable(reason, extra = {}) {
@@ -270,12 +261,7 @@ export function evaluateProductionEvo({
       reason: tunedCore.reason ?? tunedCore.status,
       available: false,
       baseline: baselineCore.status === 'ok' ? {
-        rank: baselineCore.rank,
-        handling: baselineCore.handling,
-        acceleration: baselineCore.acceleration,
-        topSpeed: baselineCore.topSpeed,
-        nitro: baselineCore.nitro,
-        weight: baselineCore.weight,
+        ...corePerformanceSnapshot(baselineCore),
         archetype: baselineCore.archetype,
       } : null,
       tuned: null,
@@ -292,26 +278,25 @@ export function evaluateProductionEvo({
   }
 
   const baseline = {
-    rank: baselineCore.rank,
-    handling: baselineCore.handling,
-    acceleration: baselineCore.acceleration,
-    topSpeed: baselineCore.topSpeed,
-    nitro: baselineCore.nitro,
-    weight: baselineCore.weight,
+    ...corePerformanceSnapshot(baselineCore),
     archetype: baselineCore.archetype,
   };
   const tuned = {
-    rank: tunedCore.rank,
-    handling: tunedCore.handling,
-    acceleration: tunedCore.acceleration,
-    topSpeed: tunedCore.topSpeed,
-    topSpeedAir: tunedCore.topSpeedAir,
-    nitro: tunedCore.nitro,
-    weight: tunedCore.weight,
+    ...corePerformanceSnapshot(tunedCore),
     archetype: tunedCore.archetype,
-    handlingSteer: tunedCore.handlingSteer,
-    realAir: tunedCore.realAir,
   };
+  const metrics = metricStatusFromBundle(referenceBundle, tunedCore);
+  const deltas = deltasFrom(baseline, {...tuned, status: 'ok'});
+  const encoding = nitroBoostEncodingForProvider(provenance?.provider ?? referenceBundle?.provider ?? null);
+  const extended = buildExtendedEffectsDisclosure({
+    baseline,
+    tuned,
+    deltas,
+    baselineStats: baselineCore.stats ?? null,
+    tunedStats: tunedCore.stats ?? null,
+    metricsUnsupported: metrics.unsupported,
+    encoding,
+  });
 
   return {
     status: 'ok',
@@ -319,10 +304,23 @@ export function evaluateProductionEvo({
     available: true,
     baseline,
     tuned,
-    deltas: deltasFrom(baseline, {...tuned, status: 'ok'}),
+    deltas,
     weight: tuned.weight,
     archetype: tuned.archetype,
-    metrics: metricStatusFromBundle(referenceBundle, tunedCore),
+    metrics: {
+      ...metrics,
+      extended,
+      supported: [
+        ...new Set([
+          ...metrics.supported,
+          'topSpeed.air',
+          'topSpeed.realAir',
+          'weight',
+          'rank',
+          'archetype',
+        ]),
+      ],
+    },
     provenance,
     naive: tunedCore.naive,
     missing: [],
