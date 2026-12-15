@@ -1,7 +1,7 @@
 {
   "mode": "preview",
   "wrote_workspace": false,
-  "generated_at": "2026-12-15T22:58:04.614Z",
+  "generated_at": "2026-12-15T23:06:11.647Z",
   "denominators": {
     "retained_format": "list",
     "live_format": "packed_v1",
@@ -12,7 +12,10 @@
     "unlocked_workspace_cars": 276,
     "historical_umbrella_label": 49,
     "star_delta_rows_audit": 45,
-    "unique_vehicle_identities_audit": 23
+    "unique_vehicle_identities_audit": 23,
+    "live_only_car_ids": 24,
+    "audit_material_star_delta_rows": 29,
+    "preview_material_rows": 55
   },
   "summary": {
     "row_count": 71,
@@ -1736,7 +1739,9 @@
     "clean_working_copy_proven": true,
     "cache_budget_status": null,
     "notes": [
-      "clean_working_copy_proven requires independent revision + fingerprint + known tab count"
+      "clean_working_copy_proven requires independent revision + fingerprint + single known tab",
+      "allowMultiTab / operator ack may clear hard errors without proving a clean working copy",
+      "mutators must require clean_working_copy_proven (or assertConcurrencyGuardsForMutation)"
     ]
   },
   "apply_authorized": false,
@@ -1747,5 +1752,13 @@
     "Do not treat this output as authorization to publish, apply, or attest.",
     "skipped_over_budget is not proof of a clean working copy.",
     "Historical umbrella “49” reconciles to audit star-delta rows / unique identities in denominators."
-  ]
+  ],
+  "concurrency_guard_inputs": {
+    "expected_revision": 78,
+    "actual_revision": 78,
+    "expected_fingerprint": "rev78-independent-preview-fp",
+    "actual_fingerprint": "rev78-independent-preview-fp",
+    "open_tab_count": 1,
+    "note": "actual_* must be an independent server/workspace read; sample uses matching fixture values for evidence only"
+  }
 }

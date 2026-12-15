@@ -22,6 +22,37 @@ test('matching revision + fingerprint + single tab is clean', () => {
   assert.equal(r.clean_working_copy_proven, true);
 });
 
+test('both fingerprints missing is fingerprint_unavailable (not ok)', () => {
+  const r = evaluateConcurrencyGuards({
+    expectedRevision: 78,
+    actualRevision: 78,
+    openTabCount: 1,
+  });
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.includes('fingerprint_unavailable'));
+  assert.equal(r.clean_working_copy_proven, false);
+});
+
+test('fingerprint must be a non-blank string', () => {
+  const blank = evaluateConcurrencyGuards({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: '   ',
+    actualFingerprint: '   ',
+    openTabCount: 1,
+  });
+  assert.ok(blank.reasons.includes('fingerprint_unavailable'));
+
+  const objects = evaluateConcurrencyGuards({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: {a: 1},
+    actualFingerprint: {a: 1},
+    openTabCount: 1,
+  });
+  assert.ok(objects.reasons.includes('fingerprint_unavailable'));
+});
+
 test('null/undefined revisions are unavailable (Number(null) must not become 0)', () => {
   const bothNull = evaluateConcurrencyGuards({
     expectedRevision: null,
@@ -74,8 +105,21 @@ test('concurrent tabs block unless allowed', () => {
     openTabCount: 2,
     allowMultiTab: true,
   });
+  // allowMultiTab clears the hard concurrent_tabs error but never proves clean.
   assert.equal(allowed.ok, true);
-  assert.equal(allowed.clean_working_copy_proven, true);
+  assert.equal(allowed.clean_working_copy_proven, false);
+
+  assert.throws(
+    () => assertConcurrencyGuardsForMutation({
+      expectedRevision: 78,
+      actualRevision: 78,
+      expectedFingerprint: 'abc',
+      actualFingerprint: 'abc',
+      openTabCount: 3,
+      allowMultiTab: true,
+    }),
+    (err) => err.code === 'CONCURRENCY_GUARD_BLOCKED',
+  );
 });
 
 test('unknown tab count and one-sided fingerprint are not clean proof', () => {
@@ -104,7 +148,8 @@ test('unknown tab count and one-sided fingerprint are not clean proof', () => {
     actualRevision: 78,
     openTabCount: 1,
   });
-  assert.equal(revOnly.ok, true);
+  assert.equal(revOnly.ok, false);
+  assert.ok(revOnly.reasons.includes('fingerprint_unavailable'));
   assert.equal(revOnly.clean_working_copy_proven, false);
 });
 

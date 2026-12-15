@@ -27,7 +27,7 @@ Do not invent a 49-row list. Re-count from the audit artifact when non-nitro met
 - `target_only_change`
 - `newly_resolved_field`
 - `genuine_conflict`
-- `noise_rounding` (|Δ| < 0.01)
+- `noise_rounding` (`|round(a·100) − round(b·100)| ≤ 1`)
 
 ## Apply gates (future authorization only)
 
