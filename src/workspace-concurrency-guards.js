@@ -8,6 +8,17 @@
 export const CACHE_BUDGET_SENTINEL = 'skipped_over_budget';
 
 /**
+ * Parse a workspace revision. `Number(null) === 0` must not count as a real revision.
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function parseWorkspaceRevision(value) {
+  if (value == null || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * @param {{
  *   expectedRevision: number|null|undefined,
  *   actualRevision: number|null|undefined,
@@ -20,10 +31,10 @@ export const CACHE_BUDGET_SENTINEL = 'skipped_over_budget';
  */
 export function evaluateConcurrencyGuards(input = {}) {
   const reasons = [];
-  const expectedRevision = Number(input.expectedRevision);
-  const actualRevision = Number(input.actualRevision);
+  const expectedRevision = parseWorkspaceRevision(input.expectedRevision);
+  const actualRevision = parseWorkspaceRevision(input.actualRevision);
 
-  if (!Number.isFinite(expectedRevision) || !Number.isFinite(actualRevision)) {
+  if (expectedRevision == null || actualRevision == null) {
     reasons.push('revision_unavailable');
   } else if (expectedRevision !== actualRevision) {
     reasons.push('revision_mismatch');
@@ -48,8 +59,8 @@ export function evaluateConcurrencyGuards(input = {}) {
   }
 
   const cleanWorkingCopyProof = !budgetOnlyCleanClaim
-    && Number.isFinite(expectedRevision)
-    && Number.isFinite(actualRevision)
+    && expectedRevision != null
+    && actualRevision != null
     && expectedRevision === actualRevision
     && (!expectedFp || !actualFp || expectedFp === actualFp)
     && (!Number.isFinite(tabs) || tabs <= 1 || allowMultiTab);
