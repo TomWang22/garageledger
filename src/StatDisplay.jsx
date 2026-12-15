@@ -149,6 +149,7 @@ export function StatDisplay({
   showRank = true,
   showCompletion = true,
   progress: progressOverride = null,
+  workspaceEndpointPref = null,
 }) {
   const rows = statRows(resolution, {garageRank}).filter((row) => showRank || row.key !== 'rank');
   const plan = deltaPlan(resolution, deltaBase, {garageRank});
@@ -195,6 +196,7 @@ export function StatDisplay({
       reference,
       garageRank,
       evoActive: false,
+      workspaceEndpointPref,
     }))
     : null;
 

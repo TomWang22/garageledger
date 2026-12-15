@@ -366,6 +366,7 @@ export function CollectionPage({
           onEdit={editCar}
           onToggleCompare={onToggleCompare}
           registry={registry}
+          workspaceEndpointPref={workspaceEndpointPref}
         />
       ) : (
         <div className="cards collection-grid" data-density={view}>
@@ -387,6 +388,7 @@ export function CollectionPage({
               onToggleCompare={onToggleCompare}
               onEdit={editCar}
               onDetails={(car) => setDetailsId(car.raw.carId)}
+              workspaceEndpointPref={workspaceEndpointPref}
             />
           ))}
         </div>

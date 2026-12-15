@@ -11,6 +11,7 @@ import {equippedForEvaluator, isEvoConfigurationIncomplete} from './evo-configur
 import {readExplicitPerformanceSource} from './performance-source.js';
 import {ownedStarTargetStats, resolveConfigurationCompletion} from './performance-progress.js';
 import {resolvePerformanceSnapshot} from './resolved-performance.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const EXPORT_SCHEMA = 'garageledger-export-1';
 export const EXPORT_SCOPES = Object.freeze(['roster', 'unlocked', 'filtered', 'selection']);
@@ -147,11 +148,11 @@ function dynamicByKey(snapshot) {
   return Object.fromEntries((snapshot?.metrics?.dynamics ?? []).map((row) => [row.key, row]));
 }
 
-function rankExport(snapshot, installed) {
+function rankExport(snapshot, installed, {reference = null, selectedProvider = null} = {}) {
   const row = dynamicByKey(snapshot).rank;
   const availability = row?.availability ?? 'unavailable';
   const value = allowedValue(availability, row?.value);
-  const targetStats = ownedStarTargetStats(installed);
+  const targetStats = ownedStarTargetStats(installed, {reference, selectedProvider});
   const target = finite(targetStats?.rank) ? targetStats.rank : null;
   return {
     value,
@@ -312,6 +313,7 @@ export function buildExportVehicle(car, catalog = {}, {
   const tone = resolveCompletionTone(completionInfo, {owned: installed?.owned ?? null, maxStars});
   const dynamics = dynamicByKey(snapshot);
   const ground = snapshot?.metrics?.groundTopSpeed;
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
   const vehicle = {
     identity: {
       car_id: carId,
@@ -340,7 +342,7 @@ export function buildExportVehicle(car, catalog = {}, {
       recorded: readExplicitPerformanceSource(car),
       snapshot: textOrNull(snapshot?.source) ?? 'unavailable',
     },
-    rank: rankExport(snapshot, installed),
+    rank: rankExport(snapshot, installed, {reference, selectedProvider}),
     primary: {
       top_speed: primaryExport(ground, ground?.valueMph),
       acceleration: primaryExport(dynamics.acceleration_ground, dynamics.acceleration_ground?.value),

@@ -6,8 +6,12 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {estimatePreferenceEnabled} from './custom-build-estimate-pref.js';
 import {nitroEncodingLabel} from './evo-extended-effects.js';
 import {commitPerformanceCorrections} from './performance-corrections.js';
+import {readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
 import {performanceGuidance, resolvePerformanceSnapshot} from './resolved-performance.js';
-import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
+import {
+  readStandardEndpointPreference,
+  resolveEffectiveEndpointProvider,
+} from './standard-endpoint-preference.js';
 import {useEvoVehicleRow} from './use-evo-reference-rows.js';
 import {
   PublishedGoldMaxReferenceSection,
@@ -21,6 +25,21 @@ function providerLabel(provider) {
   if (provider === 'asec') return 'ASEC';
   if (provider === 'a9garage') return 'A9Garage';
   return null;
+}
+
+function conflictMetricLabels(selection) {
+  const metrics = Array.isArray(selection?.metrics) ? selection.metrics : [];
+  if (!metrics.length) return 'some metrics';
+  return metrics.map((key) => {
+    switch (key) {
+      case 'top_speed_mph': return 'top speed';
+      case 'acceleration': return 'acceleration';
+      case 'handling': return 'handling';
+      case 'nitro': return 'nitro';
+      case 'rank': return 'rank';
+      default: return key;
+    }
+  }).join(', ');
 }
 
 export function VehicleDetailsPanel({
@@ -79,6 +98,22 @@ export function VehicleDetailsPanel({
   const rank = snapshot?.metrics?.dynamics?.find((row) => row.key === 'rank');
   const formula = nitroEncodingLabel(snapshot?.encoding);
   const provider = providerLabel(snapshot?.provider);
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
+  const reference = catalog?.[car.raw?.carId] || null;
+  const ownedStars = Number.isInteger(car.raw?.star) ? car.raw.star : null;
+  const stockSelection = reference
+    ? readPublishedEndpointMetrics(reference, {endpoint: 'stock', selectedProvider})?.providerSelection
+    : null;
+  const ownedSelection = reference && ownedStars != null && ownedStars > 0
+    ? readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: ownedStars,
+      selectedProvider,
+    })?.providerSelection
+    : null;
+  const providerSelection = (stockSelection?.required && stockSelection)
+    || (ownedSelection?.required && ownedSelection)
+    || null;
 
   function writeRaw(raw, {save}) {
     if (!onCommit || !state) {
@@ -150,6 +185,13 @@ export function VehicleDetailsPanel({
         {formula ? ` · ${formula}` : ''}
         {snapshot?.source ? ` · ${snapshot.source}` : ''}
       </p>
+      {providerSelection?.required ? (
+        <p className="notice" role="status" data-provider-selection-required="true">
+          Published endpoints disagree on {conflictMetricLabels(providerSelection)}.
+          {' '}Choose Prefer A9Garage or Prefer ASEC in Settings, or set Compatible endpoint provider for this car in Custom Build.
+          {' '}Explicit Withhold keeps conflicted metrics unavailable.
+        </p>
+      ) : null}
       <div className="vehicle-details-body">
         {correcting ? (
           <PerformanceCorrectionPanel

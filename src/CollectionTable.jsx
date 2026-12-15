@@ -33,7 +33,15 @@ export function standardCompletion(parts, ref) {
   return total && total === schedule.slots ? `${owned}/${total}` : null;
 }
 
-export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompare, registry}) {
+export function CollectionTable({
+  rows,
+  catalog,
+  selection,
+  onEdit,
+  onToggleCompare,
+  registry,
+  workspaceEndpointPref = null,
+}) {
   return (
     <div className="collection-table-scroll" role="region" aria-label="Collection table, horizontally scrollable" tabIndex={0}>
       <table className="collection-table">
@@ -63,6 +71,7 @@ export function CollectionTable({rows, catalog, selection, onEdit, onToggleCompa
                 reference: ref,
                 garageRank,
                 evoActive: false,
+                workspaceEndpointPref,
               });
             const rankProgressDelta = progress.metrics.rank?.remainingDisplay || null;
             const rankDelta = deltaByKey?.rank?.formatted || rankProgressDelta || null;

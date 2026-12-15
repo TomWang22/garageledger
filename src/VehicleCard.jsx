@@ -159,6 +159,7 @@ export function VehicleCard({
   artworkCsrf = null,
   onArtworkChange,
   reference = null,
+  workspaceEndpointPref = null,
 }) {
   const source = sourceStatus(resolution);
   const config = configurationStatus(car);
@@ -168,7 +169,14 @@ export function VehicleCard({
   const activeConfig = evoActiveIndicator(car, {savedBuild: resolution?.savedBuild});
   const showConfigChip = config.className.includes('pending') || config.className.includes('unconfirmed');
   const comparison = car ? resolveEvoGoldMaxDeltaPresentation({car, resolution, garageRank: rankDisclosure}) : null;
-  const headline = resolveCardHeadline({car, resolution, reference, garageRank: rankDisclosure, comparison});
+  const headline = resolveCardHeadline({
+    car,
+    resolution,
+    reference,
+    garageRank: rankDisclosure,
+    comparison,
+    workspaceEndpointPref,
+  });
   return (
     <article
       className={[

@@ -5,6 +5,8 @@
  */
 import {formatStat, formatStatDelta} from './asphalt-format.js';
 import {resolveInstalledBuild} from './installed-build.js';
+import {readPublishedEndpointMetrics} from './published-endpoint-metrics.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const PROGRESS_METRICS = [
   'top_speed_mph',
@@ -31,8 +33,29 @@ function statsOf(node) {
   return node.stats && typeof node.stats === 'object' ? node.stats : node;
 }
 
-/** Full-package stats at the owned star count (never the ultimate max-star profile). */
-export function ownedStarTargetStats(installedBuild) {
+/**
+ * Full-package stats at the owned star count (never the ultimate max-star profile).
+ * When reference + selectedProvider are provided, resolve conflicted published
+ * star-profile metrics via the selected endpoint — do not require rk/pr tables.
+ *
+ * @param {object|null|undefined} installedBuild
+ * @param {{reference?: object|null, selectedProvider?: string|null}} [options]
+ */
+export function ownedStarTargetStats(installedBuild, {
+  reference = null,
+  selectedProvider = null,
+} = {}) {
+  const owned = installedBuild?.owned;
+  if (reference && Number.isInteger(owned) && owned > 0) {
+    const read = readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: owned,
+      selectedProvider,
+    });
+    if (read && read.reason !== 'missing_endpoint' && read.reason !== 'missing_star') {
+      return read.stats;
+    }
+  }
   return statsOf(installedBuild?.targets?.currentOwnedStarFull);
 }
 
@@ -230,6 +253,7 @@ export function resolvePerformanceProgress({
   reference = null,
   garageRank = null,
   evoActive = false,
+  workspaceEndpointPref = null,
 } = {}) {
   const saved = resolution?.savedBuild || null;
   // Prefer live resolve from car+reference so bars stay aligned with Slice C even when
@@ -237,7 +261,18 @@ export function resolvePerformanceProgress({
   const installedBuild = (car && reference)
     ? resolveInstalledBuild(car, reference)
     : (saved?.installedBuild || null);
-  const targetNode = ownedStarTargetStats(installedBuild);
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
+  const owned = installedBuild?.owned;
+  const targetRead = (reference && Number.isInteger(owned) && owned > 0)
+    ? readPublishedEndpointMetrics(reference, {
+      endpoint: 'star_profile',
+      stars: owned,
+      selectedProvider,
+    })
+    : null;
+  const targetNode = (targetRead && targetRead.reason !== 'missing_endpoint' && targetRead.reason !== 'missing_star')
+    ? targetRead.stats
+    : ownedStarTargetStats(installedBuild);
   const currentStats = resolution?.stats || null;
   const maxStars = reference?.max_stars
     ?? reference?.raw?.max_stars
@@ -274,6 +309,12 @@ export function resolvePerformanceProgress({
   )];
   const sharedProvenance = provenances.length === 1 ? provenances[0] : null;
 
+  const currentSelection = resolution?.providerSelection?.required
+    ? resolution.providerSelection
+    : (saved?.providerSelection?.required ? saved.providerSelection : null);
+  const targetSelection = targetRead?.providerSelection?.required ? targetRead.providerSelection : null;
+  const providerSelection = currentSelection || targetSelection || targetRead?.providerSelection || resolution?.providerSelection || null;
+
   return Object.freeze({
     installedBuild,
     completion,
@@ -284,5 +325,7 @@ export function resolvePerformanceProgress({
     maxStars: Number.isInteger(maxStars) ? maxStars : null,
     // ultimateMax available for explicit disclosure only — not default card target
     ultimateMaxAvailable: statsOf(installedBuild?.targets?.ultimateMax) != null,
+    providerSelection,
+    selectedProvider,
   });
 }
