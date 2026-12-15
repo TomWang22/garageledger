@@ -9,6 +9,8 @@ A9Garage and ASEC are external sources. Public pages and observed network endpoi
 
 Normalize authorized/reviewed data into the envelope in `tools/catalog-example.json`. Each car supports class, max_stars, stock_stats, max_stats, star_profiles, no_eip_stats, evo_supported, upgrade_costs and optional evo_parts. Upgrade entries: metric, kind (`stage`/`common`/`rare`/`epic`), slot, credits, required_stars. Unknown fields remain null.
 
+A9Garage details import supports packed `v:1` and legacy list shapes. Packed support does **not** authorize bulk re-import, personal overwrite, `--publish`, or reuse attestation — those remain separate operator gates. Prefer per-vehicle preview (`tools/a9-reference-refresh-preview.mjs`) before any selective apply.
+
 ```sh
 node tools/catalog.mjs normalized.json
 node --env-file=.env tools/catalog.mjs normalized.json --publish

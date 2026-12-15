@@ -211,15 +211,75 @@ export function detectA9DetailsFormat(detailsDoc) {
   throw new Error('unknown A9 details format');
 }
 
+/**
+ * Expand one packed v:1 cars[] tuple into a list-shaped details record that
+ * `parseA9DetailsCar` already understands. Fail closed on malformed tuples.
+ * @param {unknown} tuple
+ */
+export function expandPackedV1Car(tuple) {
+  if (!Array.isArray(tuple) || tuple.length < 3) {
+    throw new Error('packed_v1 car tuple too short');
+  }
+  const id = tuple[0];
+  if (!Number.isInteger(id)) throw new Error('packed_v1 car id must be an integer');
+  const starRows = tuple[2];
+  if (!Array.isArray(starRows) || starRows.length < 1) {
+    throw new Error(`packed_v1 car ${id}: stars array required`);
+  }
+  const stars = {};
+  for (let i = 0; i < starRows.length; i += 1) {
+    const row = starRows[i];
+    if (!Array.isArray(row) || row.length < 5) {
+      throw new Error(`packed_v1 car ${id}: star_${i + 1} row incomplete`);
+    }
+    const [rank, top, acc, hand, nitro, tr, trOc, igOc] = row;
+    stars[`star_${i + 1}`] = {
+      rank: Number.isFinite(rank) ? rank : null,
+      stats: [top, acc, hand, nitro],
+      tr: Number.isFinite(tr) ? tr : undefined,
+      tr_oc: Number.isFinite(trOc) ? trOc : undefined,
+      ig_oc: Number.isFinite(igOc) ? igOc : undefined,
+    };
+  }
+  const detail = {
+    id,
+    orig_index: Number.isInteger(tuple[1]) ? tuple[1] : undefined,
+    stars,
+    evo: false,
+  };
+  // Optional packed extras when present (full R2 documents; synthetic fixtures may omit).
+  if (tuple[10] && typeof tuple[10] === 'object' && !Array.isArray(tuple[10])) {
+    detail.oc_boosted = tuple[10];
+  }
+  if (tuple[11] && typeof tuple[11] === 'object' && !Array.isArray(tuple[11])) {
+    if (tuple[11].xp_summary) detail.xp_summary = tuple[11].xp_summary;
+    if (tuple[11].exp_details) detail.exp_details = tuple[11].exp_details;
+    if (tuple[11].unlock_exp != null) detail.unlock_exp = tuple[11].unlock_exp;
+    if (tuple[11].garage_level !== undefined) detail.garage_level = tuple[11].garage_level;
+  }
+  return detail;
+}
+
+/**
+ * Expand a packed v:1 document into list-shaped detail records.
+ * @param {{v:number, cars: unknown[]}} detailsDoc
+ */
+export function expandPackedV1Details(detailsDoc) {
+  if (detectA9DetailsFormat(detailsDoc) !== 'packed_v1') {
+    throw new Error('expandPackedV1Details requires a packed_v1 document');
+  }
+  return detailsDoc.cars.map((tuple) => expandPackedV1Car(tuple));
+}
+
 export function unpackA9Details(detailsDoc, liteDoc) {
   const format = detectA9DetailsFormat(detailsDoc);
-  if (format !== 'list') {
-    throw new Error(`A9 details packed_v1 unpack is not implemented in this release (got ${format})`);
-  }
-  if (!Array.isArray(detailsDoc)) throw new Error('A9 details document must be an array');
+  const listDoc = format === 'list'
+    ? detailsDoc
+    : expandPackedV1Details(detailsDoc);
+  if (!Array.isArray(listDoc)) throw new Error('A9 details document must be an array');
   if (!liteDoc || liteDoc.v !== 1 || !Array.isArray(liteDoc.cars)) throw new Error('Matching A9 lite document required');
   const byId = new Map(liteDoc.cars.map((r) => [r[0], r]));
-  return detailsDoc.map((detail) => {
+  return listDoc.map((detail) => {
     const r = byId.get(detail.id);
     if (!r) throw new Error(`No lite row for details id ${detail.id}`);
     return parseA9DetailsCar(detail, {
