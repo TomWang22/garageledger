@@ -50,14 +50,20 @@ const liveLitePath = arg('live-lite');
 const workspacePath = arg('workspace-json');
 const outPath = arg('out', 'tmp/a9-reference-refresh-preview.json');
 const expectedRevision = arg('expected-revision');
-const actualRevision = arg('actual-revision', expectedRevision);
-const openTabCount = Number(arg('open-tab-count', '1'));
+// Do not default actual=expected — that is a tautology, not an independent read.
+const actualRevision = arg('actual-revision');
+const openTabCountRaw = arg('open-tab-count');
+const expectedFingerprint = arg('expected-fingerprint');
+const actualFingerprint = arg('actual-fingerprint');
 const cacheBudgetStatus = arg('cache-budget-status');
 
 if (!retainedDetailsPath || !retainedLitePath || !liveDetailsPath || !liveLitePath) {
   console.error(`Usage: node tools/a9-reference-refresh-preview.mjs \\
   --retained-details=... --retained-lite=... --live-details=... --live-lite=... \\
-  [--workspace-json=...] [--out=...] [--expected-revision=N] [--open-tab-count=1]`);
+  [--workspace-json=...] [--out=...] \\
+  [--expected-revision=N --actual-revision=N] \\
+  [--expected-fingerprint=... --actual-fingerprint=...] \\
+  [--open-tab-count=N]`);
   process.exit(2);
 }
 
@@ -94,15 +100,17 @@ for (const carId of sharedIds) {
     if (beforeN != null && afterN != null && Math.abs(beforeN - afterN) < 1e-12) continue;
     const installed = unlocked?.find((c) => (c.car_id || c.raw?.carId) === carId);
     const ownedStar = Number(installed?.raw?.star ?? installed?.stars ?? installed?.ownedStars);
-    const configuredTouches = Number.isFinite(ownedStar) && ownedStar === star;
+    const hasWorkspace = Array.isArray(unlocked);
+    const configuredTouches = hasWorkspace && Number.isFinite(ownedStar) && ownedStar === star;
     previews.push(previewReferenceMetricChange({
       carId,
       stars: star,
       metric: 'nitro',
       beforeValue: beforeN,
       afterValue: afterN,
-      configuredBefore: configuredTouches ? beforeN : beforeN,
-      configuredAfter: configuredTouches ? afterN : beforeN,
+      // Without a workspace, do not assert configured impact either way.
+      configuredBefore: hasWorkspace ? (configuredTouches ? beforeN : beforeN) : null,
+      configuredAfter: hasWorkspace ? (configuredTouches ? afterN : beforeN) : null,
       beforeRow: {carId, stars: star, metric: 'nitro', value: beforeN},
       afterRow: {carId, stars: star, metric: 'nitro', value: afterN},
     }));
@@ -112,7 +120,9 @@ for (const carId of sharedIds) {
 const guard = evaluateConcurrencyGuards({
   expectedRevision: expectedRevision != null ? Number(expectedRevision) : null,
   actualRevision: actualRevision != null ? Number(actualRevision) : null,
-  openTabCount,
+  expectedFingerprint: expectedFingerprint || null,
+  actualFingerprint: actualFingerprint || null,
+  ...(openTabCountRaw != null ? {openTabCount: Number(openTabCountRaw)} : {}),
   cacheBudgetStatus: cacheBudgetStatus || null,
 });
 
