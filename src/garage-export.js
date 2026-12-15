@@ -292,6 +292,7 @@ export function buildExportVehicle(car, catalog = {}, {
   includeExtended = true,
   includeInvestment = true,
   includeBlueprints = true,
+  standardExtendedDocument = null,
 } = {}) {
   const carId = textOrNull(car?.raw?.carId);
   const reference = carId ? catalog?.[carId] ?? null : null;
@@ -299,6 +300,7 @@ export function buildExportVehicle(car, catalog = {}, {
     surface: 'collection',
     estimateEnabled: estimateEnabled === true,
     workspaceEndpointPref,
+    standardExtendedDocument,
   });
   const installed = resolveInstalledBuild(car, reference);
   const maxStars = integerOrNull(car?.maxStars) ?? integerOrNull(reference?.max_stars);
@@ -352,6 +354,28 @@ export function buildExportVehicle(car, catalog = {}, {
       corrected_real_air: speedExport(snapshot?.metrics?.correctedRealAir),
       nitro_modes: (snapshot?.metrics?.nitroModes ?? []).map(nitroExport),
     };
+    const pub = snapshot?.publishedGoldMaxReference;
+    if (pub) {
+      vehicle.published_gold_max_reference = {
+        available: pub.available === true,
+        provider: textOrNull(pub.provider),
+        package_context: textOrNull(pub.packageContext),
+        provenance: textOrNull(pub.provenance),
+        release_id: textOrNull(pub.releaseId),
+        source_fingerprint: textOrNull(pub.sourceFingerprint),
+        withheld_due_to_disagreement: pub.withheldDueToDisagreement === true,
+        boost_compatible: pub.boostCompatible === true,
+        maximum_air_speed_mph: finite(pub.maximumAirSpeedMph) ? pub.maximumAirSpeedMph : null,
+        maximum_air_speed_kmh: finite(pub.maximumAirSpeedKmh) ? pub.maximumAirSpeedKmh : null,
+        nitro_modes: (pub.nitroModes || []).map((row) => ({
+          mode: row.mode,
+          absolute_mph: finite(row.absoluteMph) ? row.absoluteMph : null,
+          absolute_kmh: finite(row.absoluteKmh) ? row.absoluteKmh : null,
+          availability: textOrNull(row.availability),
+        })),
+        note: textOrNull(pub.note),
+      };
+    }
   }
   const evo = evoExport(car, snapshot, {includeExtended});
   if (evo) vehicle.evo = evo;
