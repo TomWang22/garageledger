@@ -40,15 +40,26 @@ export function evaluateConcurrencyGuards(input = {}) {
     reasons.push('revision_mismatch');
   }
 
-  const expectedFp = input.expectedFingerprint == null ? null : String(input.expectedFingerprint);
-  const actualFp = input.actualFingerprint == null ? null : String(input.actualFingerprint);
-  if (expectedFp && actualFp && expectedFp !== actualFp) {
+  const expectedFp = input.expectedFingerprint == null || input.expectedFingerprint === ''
+    ? null
+    : String(input.expectedFingerprint);
+  const actualFp = input.actualFingerprint == null || input.actualFingerprint === ''
+    ? null
+    : String(input.actualFingerprint);
+  if ((expectedFp == null) !== (actualFp == null)) {
+    reasons.push('fingerprint_incomplete');
+  } else if (expectedFp && actualFp && expectedFp !== actualFp) {
     reasons.push('fingerprint_mismatch');
   }
 
-  const tabs = Number(input.openTabCount);
+  const tabsProvided = Object.prototype.hasOwnProperty.call(input, 'openTabCount')
+    && input.openTabCount != null
+    && input.openTabCount !== '';
+  const tabs = tabsProvided ? Number(input.openTabCount) : null;
   const allowMultiTab = input.allowMultiTab === true;
-  if (Number.isFinite(tabs) && tabs > 1 && !allowMultiTab) {
+  if (!tabsProvided || !Number.isFinite(tabs) || tabs < 0) {
+    reasons.push('tab_count_unavailable');
+  } else if (tabs > 1 && !allowMultiTab) {
     reasons.push('concurrent_tabs');
   }
 
@@ -58,21 +69,28 @@ export function evaluateConcurrencyGuards(input = {}) {
     reasons.push('cache_budget_sentinel_insufficient');
   }
 
-  const cleanWorkingCopyProof = !budgetOnlyCleanClaim
+  const cleanWorkingCopyProof = reasons.length === 0
+    && !budgetOnlyCleanClaim
     && expectedRevision != null
     && actualRevision != null
     && expectedRevision === actualRevision
-    && (!expectedFp || !actualFp || expectedFp === actualFp)
-    && (!Number.isFinite(tabs) || tabs <= 1 || allowMultiTab);
+    && expectedFp != null
+    && actualFp != null
+    && expectedFp === actualFp
+    && Number.isFinite(tabs)
+    && (tabs <= 1 || allowMultiTab);
 
   return {
     ok: reasons.length === 0,
     reasons,
     clean_working_copy_proven: cleanWorkingCopyProof,
     cache_budget_status: budget,
-    notes: budgetOnlyCleanClaim
-      ? ['skipped_over_budget is not proof of a clean working copy']
-      : [],
+    notes: [
+      ...(budgetOnlyCleanClaim
+        ? ['skipped_over_budget is not proof of a clean working copy']
+        : []),
+      'clean_working_copy_proven requires independent revision + fingerprint + known tab count',
+    ],
   };
 }
 
@@ -121,19 +139,20 @@ export function assessReferenceMutationReadiness(input = {}) {
     reasons.push('dirty_session');
   }
 
-  const clean = reasons.length === 0
-    && (input.operatorAckAllTabsClean === true || !dirty);
-
+  // Operator ack may authorize proceeding despite a dirty tab, but it never
+  // proves a clean working copy by itself.
   return {
     ok: reasons.length === 0,
     reasons,
-    clean_working_copy_proven: clean && base.clean_working_copy_proven,
+    clean_working_copy_proven: !dirty && base.clean_working_copy_proven,
     cache_budget_status: base.cache_budget_status,
     dirty_session: dirty,
+    operator_ack_all_tabs_clean: input.operatorAckAllTabsClean === true,
     notes: [
       ...base.notes,
       'editGeneration!==savedGen means this tab has unsaved in-memory edits',
       'skipped_over_budget / empty LS cache does not prove other tabs are clean',
+      'operatorAckAllTabsClean does not set clean_working_copy_proven',
     ],
   };
 }
