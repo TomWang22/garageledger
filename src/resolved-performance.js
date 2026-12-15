@@ -6,22 +6,34 @@
  * Locked rules:
  * - Never substitute gold-max for a missing tuned value (unknown ≠ zero).
  * - Never switch EVO provider to recover metrics; only the saved selection counts.
- * - A9 nested nitro absolutes and corrected real air stay reference_only
- *   unless the encoding is calculated (ASEC additive / provider-absolute).
- * - Air acceleration is always unavailable (fold coefficient unpublished).
+ * - A9 nitro absolutes are calculated only when stock ground, tuned ground, and
+ *   nested topSpeedBoost are all finite (Lab formula). Otherwise reference-only.
+ *   Corrected real air stays reference-only on A9 — that formula is not established.
+ * - Standard air/nitro come from the selected endpoint's stock or gold-max
+ *   reference package. Partial upgrades are not interpolated.
+ * - Active per-metric corrections overlay the resolved metrics. They do not
+ *   force whole-vehicle Manual mode. Stale fingerprints are disclosed, not applied.
+ * - Air acceleration is always unavailable (fold coefficient unpublished)
+ *   unless an explicit correction supplies it.
  * - Reads only: no draft, no persistence, no provider writes.
  */
 import {resolveCollectionStats, evoWithheldDisclosure} from './collection-display.js';
 import {EVO_PRODUCT_GATE, evoSurfaceEnabled} from './evo-product-gate.js';
-import {EVO_CATEGORIES, evaluateProductionEvo} from './evo-evaluate.js';
+import {EVO_CATEGORIES, evaluateProductionEvo, isCompatibleGoldMaxStandard} from './evo-evaluate.js';
+import {equippedForEvaluator, isEvoConfigurationIncomplete} from './evo-configuration.js';
 import {
   NITRO_BOOST_ENCODINGS,
   NITRO_MODE_LABELS,
   nitroBoostEncodingForProvider,
+  nitroEncodingLabel,
 } from './evo-extended-effects.js';
 import {isA9OnlySelectionGated} from './evo-editor-eligibility.js';
 import {goldMaxExpectedPackage, maxPartsFromReference} from './gold-max-config.js';
+import {activePerformanceCorrections} from './performance-corrections.js';
+import {getEvoVehicleRow} from './evo-reference-index.js';
 import {evoActiveOnCar, evoReferenceForCar, resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
+import {isStockPartsConfirmedZero} from './stock-config.js';
 
 const KMH_PER_MPH = 1.609344;
 const NITRO_MODE_ORDER = Object.freeze(['nitro', 'explosive', 'perfect', 'shock']);
@@ -31,6 +43,32 @@ export const RESOLVED_PERFORMANCE_AVAILABILITY = Object.freeze([
 ]);
 
 const AIR_ACCEL_NOTE = 'Air acceleration unavailable — accel.air fold coefficient not published; not invented';
+const PARTIAL_REFERENCE_NOTE = 'This configuration is not the stock or gold-max reference package. Air and nitro-mode speeds are not interpolated from a partial or owned-star upgrade.';
+const STOCK_REFERENCE_NOTE = 'Confirmed stock package. Air and nitro-mode speeds are not taken from the gold-max EVO catalog, and partial upgrades are not interpolated.';
+const GOLD_MAX_REFERENCE_DISCLOSURE = 'Air / nitro-mode rows describe the gold-max reference package under the saved provider — not a partial installed upgrade.';
+
+const SPEED_CORRECTION_FIELDS = Object.freeze({
+  ground_top_speed: 'groundTopSpeed',
+  maximum_air_speed: 'maximumAirSpeed',
+  corrected_real_air: 'correctedRealAir',
+});
+
+const NITRO_CORRECTION_MODES = Object.freeze({
+  nitro_mode_nitro: 'nitro',
+  nitro_mode_explosive: 'explosive',
+  nitro_mode_perfect: 'perfect',
+  nitro_mode_shock: 'shock',
+});
+
+const DYNAMICS_CORRECTION_KEYS = Object.freeze({
+  ground_acceleration: 'acceleration_ground',
+  air_acceleration: 'acceleration_air',
+  handling: 'handling',
+  steering: 'handling_steer',
+  nitro_basic: 'nitro_basic',
+  weight: 'weight',
+  rank: 'rank',
+});
 
 /** Collection metric-basis / source → snapshot availability (unknown basis → unavailable). */
 const AVAILABILITY_BY_BASIS = Object.freeze({
@@ -252,8 +290,10 @@ function aggregateSource(metrics) {
 
 function encodingDisclosures(encoding) {
   switch (encoding) {
+    case NITRO_BOOST_ENCODINGS.a9_lab_corrected:
+      return ['A9Garage Lab nitro speed = ground + stored topSpeedBoost + 0.72×(ground − stock). B_stored is the nested topSpeedBoost from combined stats. Corrected real air stays reference-only on this path.'];
     case NITRO_BOOST_ENCODINGS.a9_lab_unproductized:
-      return ['A9Garage nested nitro speed and corrected real air are reference-only — the Lab 0.72×(final−stock) formula is not productized.'];
+      return ['A9Garage Lab nitro needs stock ground, tuned ground, and nested topSpeedBoost. Missing inputs stay reference-only. Corrected real air is not productized on this path.'];
     case NITRO_BOOST_ENCODINGS.unknown:
       return ['Nitro boost encoding is not established — absolute nitro-mode speeds are withheld.'];
     case NITRO_BOOST_ENCODINGS.additive_boost:
@@ -265,6 +305,16 @@ function encodingDisclosures(encoding) {
       throw new Error('Unknown nitro boost encoding: ' + unknown);
     }
   }
+}
+
+function providerDisplayName(provider) {
+  if (provider === 'asec') return 'ASEC';
+  if (provider === 'a9garage') return 'A9Garage';
+  return null;
+}
+
+function round1(value) {
+  return Math.round(value * 10) / 10;
 }
 
 function stockEquippedFromBundle(bundle) {
@@ -280,6 +330,7 @@ function stockEquippedFromBundle(bundle) {
 
 function assemble({
   configuration, metrics, speedBreakdown = null, disclosures, provider = null, encoding = null,
+  referencePackage = null,
 }) {
   return deepFreeze({
     configuration,
@@ -290,6 +341,7 @@ function assemble({
     disclosures: [...new Set(disclosures)],
     provider,
     encoding,
+    referencePackage,
   });
 }
 
@@ -341,30 +393,74 @@ function evoSnapshot(saved) {
   });
 }
 
+function standardPackageKind(car, catalog) {
+  if (isStockPartsConfirmedZero(car?.parts)) return 'stock';
+  const reference = catalog?.[car?.raw?.carId] ?? null;
+  const expected = goldMaxExpectedPackage(reference)?.parts ?? maxPartsFromReference(reference);
+  if (isCompatibleGoldMaxStandard(car?.parts, expected).ok) return 'gold-max';
+  return 'partial';
+}
+
 /**
- * Standard car with a saved EVO reference selection and gold-max standard parts:
- * evaluate the reference stock components (= original gold-max) so air / nitro
- * rows exist. Never selects or switches provider.
+ * Bundle for a Standard air/nitro reference.
+ * A saved EVO reference selection wins and is never replaced by the other provider.
+ * Otherwise the saved compatible endpoint, then the workspace preference, is used.
+ * A missing bundle is not filled from the other provider.
  */
-function standardReferenceBreakdown(car, catalog, {surface, evoGate}) {
-  if (!evoSurfaceEnabled(surface, evoGate)) {
-    return {breakdown: null, provider: null, note: 'EVO reference surface is gated off'};
+function selectStandardReferenceBundle(car, workspaceEndpointPref) {
+  const selection = car?.evo_configuration?.reference_selection ?? null;
+  if (selection?.provider === 'asec' || selection?.provider === 'a9garage') {
+    const found = evoReferenceForCar(car);
+    const name = providerDisplayName(selection.provider) || selection.provider;
+    if (!found.bundle) {
+      return {
+        bundle: null,
+        provider: selection.provider,
+        selection,
+        note: found.reason
+          ? `Selected ${name} reference bundle is withheld for this release. The other provider was not substituted.`
+          : `No selected ${name} reference bundle for this vehicle. The other provider was not substituted.`,
+      };
+    }
+    return {bundle: found.bundle, provider: found.bundle.provider ?? selection.provider, selection, note: null};
   }
-  const evoConfig = car?.evo_configuration ?? null;
-  const selection = evoConfig?.reference_selection ?? null;
-  const {bundle, reason} = evoReferenceForCar(car);
-  if (!selection || !bundle) {
+  const effective = resolveEffectiveEndpointProvider(car, workspaceEndpointPref);
+  if (effective.selectedProvider !== 'asec' && effective.selectedProvider !== 'a9garage') {
     return {
-      breakdown: null,
+      bundle: null,
       provider: null,
-      note: reason
-        ? 'Selected EVO reference bundle is withheld for this release'
-        : 'No selected EVO reference bundle for this vehicle',
+      selection: null,
+      note: 'Air and nitro-mode speeds need a selected endpoint provider (this car or the workspace preference). Partial upgrades are not interpolated.',
     };
   }
+  const provider = effective.selectedProvider;
+  const name = providerDisplayName(provider);
+  const row = getEvoVehicleRow(car?.raw?.carId);
+  if (row?.unavailable?.[provider]) {
+    return {
+      bundle: null,
+      provider,
+      selection: null,
+      note: `The ${name} reference bundle is withheld. The other provider was not substituted.`,
+    };
+  }
+  const bundle = row?.bundles?.[provider] ?? null;
+  if (!bundle) {
+    return {
+      bundle: null,
+      provider,
+      selection: null,
+      note: `No ${name} reference bundle for this vehicle. The other provider was not substituted.`,
+    };
+  }
+  return {bundle, provider: bundle.provider ?? provider, selection: null, note: null};
+}
+
+function evaluateGoldMaxReference(car, catalog, bundle, selection) {
   const equipped = stockEquippedFromBundle(bundle);
   const reference = catalog?.[car?.raw?.carId] ?? null;
   const expectedGoldMaxParts = goldMaxExpectedPackage(reference)?.parts ?? maxPartsFromReference(reference);
+  const evoConfig = car?.evo_configuration ?? null;
   if (!equipped) {
     return {breakdown: null, provider: bundle.provider ?? null, note: 'Reference bundle has no stock components'};
   }
@@ -386,6 +482,34 @@ function standardReferenceBreakdown(car, catalog, {surface, evoGate}) {
     provider,
     note: breakdown ? null : `EVO reference evaluation unavailable (${production?.reason ?? 'unknown'})`,
   };
+}
+
+/**
+ * Standard air/nitro from a stock or gold-max EVO reference under the selected
+ * endpoint. Never interpolates a partial upgrade and never switches provider.
+ */
+function standardReferenceBreakdown(car, catalog, {surface, evoGate, workspaceEndpointPref}) {
+  if (!evoSurfaceEnabled(surface, evoGate)) {
+    return {breakdown: null, provider: null, referencePackage: null, note: 'EVO reference surface is gated off'};
+  }
+  const kind = standardPackageKind(car, catalog);
+  if (kind === 'partial') {
+    return {breakdown: null, provider: null, referencePackage: null, note: PARTIAL_REFERENCE_NOTE};
+  }
+  if (kind === 'stock') {
+    return {breakdown: null, provider: null, referencePackage: 'stock', note: STOCK_REFERENCE_NOTE};
+  }
+  const selected = selectStandardReferenceBundle(car, workspaceEndpointPref);
+  if (!selected.bundle) {
+    return {
+      breakdown: null,
+      provider: selected.provider,
+      referencePackage: 'gold-max',
+      note: selected.note,
+    };
+  }
+  const evaluated = evaluateGoldMaxReference(car, catalog, selected.bundle, selected.selection);
+  return {...evaluated, referencePackage: 'gold-max'};
 }
 
 function standardGroundMetric(resolution) {
@@ -441,13 +565,13 @@ function standardSnapshot(car, catalog, options) {
     metrics.nitroModes,
   );
   const disclosures = [
-    'Standard configuration: ground top speed is the configured value; air and nitro-mode speeds need a selected EVO reference evaluation.',
+    'Standard configuration: ground top speed is the configured value.',
     AIR_ACCEL_NOTE,
   ];
   if (resolution?.disclosure) disclosures.push(resolution.disclosure);
   if (breakdown) {
-    disclosures.push('Air / nitro-mode rows describe the original gold-max reference package under the saved provider selection.');
-    disclosures.push(...encodingDisclosures(encoding));
+    disclosures.push(GOLD_MAX_REFERENCE_DISCLOSURE);
+    if (encoding) disclosures.push(...encodingDisclosures(encoding));
   } else if (ref.note) {
     disclosures.push(ref.note);
   }
@@ -458,6 +582,175 @@ function standardSnapshot(car, catalog, options) {
     disclosures,
     provider: ref.provider,
     encoding,
+    referencePackage: breakdown ? 'gold-max' : null,
+  });
+}
+
+function correctionOverlayNote(correction) {
+  const source = correction.source === 'provider_guidance'
+    ? `${providerDisplayName(correction.provider) || 'Provider'} guidance`
+    : 'Manual entry';
+  return correction.note ? `${source}. ${correction.note}` : source;
+}
+
+/**
+ * Overlay active per-metric corrections. Stale fingerprints are counted in
+ * disclosures and left unused. Does not write the car or set Manual mode.
+ */
+function applyPerformanceCorrectionOverlay(snapshot, car) {
+  const {active, stale} = activePerformanceCorrections(car);
+  const staleCount = Object.keys(stale).length;
+  if (Object.keys(active).length === 0 && staleCount === 0) return snapshot;
+  const metrics = structuredClone(snapshot.metrics);
+  const disclosures = [...snapshot.disclosures];
+  for (const [key, field] of Object.entries(SPEED_CORRECTION_FIELDS)) {
+    const correction = active[key];
+    const metric = metrics[field];
+    if (!correction || !metric) continue;
+    metric.valueMph = correction.value;
+    metric.valueKmh = mphToKmh(correction.value);
+    metric.availability = 'manual';
+    metric.provenance = correction.source;
+    metric.note = correctionOverlayNote(correction);
+  }
+  for (const [key, mode] of Object.entries(NITRO_CORRECTION_MODES)) {
+    const correction = active[key];
+    if (!correction) continue;
+    const row = metrics.nitroModes.find((entry) => entry.mode === mode);
+    if (!row) continue;
+    row.absoluteMph = correction.value;
+    if (snapshot.configuration === 'evo') row.tunedMph = correction.value;
+    row.availability = 'manual';
+    row.provenance = correction.source;
+    row.note = correctionOverlayNote(correction);
+  }
+  for (const [key, dynKey] of Object.entries(DYNAMICS_CORRECTION_KEYS)) {
+    const correction = active[key];
+    if (!correction) continue;
+    const row = metrics.dynamics.find((entry) => entry.key === dynKey);
+    if (!row) continue;
+    row.value = correction.value;
+    row.availability = 'manual';
+    row.provenance = correction.source;
+    row.note = correctionOverlayNote(correction);
+  }
+  const groundMph = metrics.groundTopSpeed?.valueMph;
+  const groundTouched = Object.prototype.hasOwnProperty.call(active, 'ground_top_speed');
+  for (const row of metrics.nitroModes) {
+    const modeKey = Object.keys(NITRO_CORRECTION_MODES).find((key) => NITRO_CORRECTION_MODES[key] === row.mode);
+    const modeTouched = modeKey != null && Object.prototype.hasOwnProperty.call(active, modeKey);
+    if (!groundTouched && !modeTouched) continue;
+    row.boostOverGroundMph = finite(groundMph) && finite(row.absoluteMph)
+      ? round1(row.absoluteMph - groundMph)
+      : null;
+  }
+  const gain = metrics.dynamics.find((row) => row.key === 'nitro_speed_gain');
+  const normal = metrics.nitroModes.find((row) => row.mode === 'nitro');
+  const normalTouched = Object.prototype.hasOwnProperty.call(active, 'nitro_mode_nitro');
+  if (gain && (groundTouched || normalTouched)) {
+    if (finite(groundMph) && finite(normal?.absoluteMph) && finite(normal?.boostOverGroundMph)) {
+      gain.value = normal.boostOverGroundMph;
+      gain.availability = 'manual';
+      gain.note = 'Boost over ground recomputed from effective ground and Normal absolute';
+    } else {
+      gain.value = null;
+      gain.availability = 'unavailable';
+      gain.note = 'Boost over ground needs both ground and Normal absolute';
+    }
+  }
+  if (staleCount > 0) {
+    disclosures.push(staleCount === 1
+      ? '1 correction saved for a previous configuration was not applied.'
+      : `${staleCount} corrections saved for a previous configuration were not applied.`);
+  }
+  return assemble({
+    configuration: snapshot.configuration,
+    metrics,
+    speedBreakdown: snapshot.speedBreakdown,
+    disclosures,
+    provider: snapshot.provider,
+    encoding: snapshot.encoding,
+    referencePackage: snapshot.referencePackage ?? null,
+  });
+}
+
+function suggestionFromProduction(production, {referencePackage, provider}) {
+  if (production?.available !== true) return null;
+  const breakdown = production.metrics?.extended?.speedBreakdown;
+  if (!breakdown) return null;
+  const values = {};
+  const put = (key, value) => {
+    if (finite(value)) values[key] = value;
+  };
+  if (breakdown.groundTopSpeed?.tuned?.mph != null && breakdown.groundTopSpeed.availability === 'calculated') {
+    put('ground_top_speed', breakdown.groundTopSpeed.tuned.mph);
+  }
+  if (breakdown.maximumAirSpeed?.tuned?.mph != null && breakdown.maximumAirSpeed.availability === 'calculated') {
+    put('maximum_air_speed', breakdown.maximumAirSpeed.tuned.mph);
+  }
+  if (breakdown.correctedRealAir?.availability === 'calculated') {
+    put('corrected_real_air', breakdown.correctedRealAir.tuned?.mph);
+  }
+  for (const row of breakdown.nitroModes || []) {
+    if (row.tuned?.availability === 'calculated') put(`nitro_mode_${row.mode}`, row.tuned.absoluteMph);
+  }
+  const tuned = production.tuned ?? {};
+  put('ground_acceleration', tuned.acceleration);
+  put('handling', tuned.handling);
+  put('steering', tuned.handlingSteer);
+  put('nitro_basic', tuned.nitro);
+  put('weight', tuned.weight);
+  put('rank', tuned.rank);
+  if (Object.keys(values).length === 0) return null;
+  return Object.freeze({
+    provider,
+    referencePackage,
+    label: nitroEncodingLabel(breakdown.encoding),
+    values: Object.freeze(values),
+  });
+}
+
+function guidanceForProvider(car, catalog, provider, {surface, evoGate}) {
+  if (!evoSurfaceEnabled(surface, evoGate)) return null;
+  const row = getEvoVehicleRow(car?.raw?.carId);
+  if (!row || row.unavailable?.[provider]) return null;
+  const bundle = row.bundles?.[provider] ?? null;
+  if (!bundle || (bundle.provider && bundle.provider !== provider)) return null;
+  const reference = catalog?.[car?.raw?.carId] ?? null;
+  const expectedGoldMaxParts = goldMaxExpectedPackage(reference)?.parts ?? maxPartsFromReference(reference);
+  const evoConfig = car?.evo_configuration ?? null;
+  const tunedReady = evoActiveOnCar(car) && !isEvoConfigurationIncomplete(evoConfig);
+  const equipped = tunedReady ? equippedForEvaluator(evoConfig) : stockEquippedFromBundle(bundle);
+  if (!equipped) return null;
+  const production = evaluateProductionEvo({
+    referenceBundle: bundle,
+    referenceSelection: null,
+    standardParts: tunedReady ? car.parts : expectedGoldMaxParts,
+    expectedGoldMaxParts,
+    equipped,
+    options: {
+      a9OnlyPolicyAllowed: !isA9OnlySelectionGated(evoConfig?.car_id ?? car?.raw?.carId, evoConfig),
+      eligibility: evoConfig?.eligibility ?? null,
+    },
+  });
+  return suggestionFromProduction(production, {
+    provider,
+    referencePackage: tunedReady ? null : 'gold-max',
+  });
+}
+
+/**
+ * ASEC and A9Garage suggestion values for the correction panel.
+ * Absent when that provider's bundle is missing. Never writes the snapshot provider.
+ */
+export function performanceGuidance(car, catalog = {}, {
+  surface = 'collection',
+  evoGate = EVO_PRODUCT_GATE,
+} = {}) {
+  const options = {surface, evoGate};
+  return Object.freeze({
+    asec: guidanceForProvider(car, catalog, 'asec', options),
+    a9garage: guidanceForProvider(car, catalog, 'a9garage', options),
   });
 }
 
@@ -474,14 +767,16 @@ export function resolvePerformanceSnapshot(car, catalog = {}, {
   workspaceEndpointPref = null,
 } = {}) {
   const options = {surface, estimateEnabled: estimateEnabled === true, evoGate, workspaceEndpointPref};
-  if (evoActiveOnCar(car)) {
-    const saved = resolveSavedBuildForWorkspace(car, catalog, {
-      surface,
-      estimateEnabled: options.estimateEnabled,
-      gate: evoGate,
-      workspaceEndpointPref,
-    });
-    return saved?.evo?.available === true ? evoSnapshot(saved) : evoUnavailableSnapshot(saved);
-  }
-  return standardSnapshot(car, catalog, options);
+  const base = evoActiveOnCar(car)
+    ? (() => {
+      const saved = resolveSavedBuildForWorkspace(car, catalog, {
+        surface,
+        estimateEnabled: options.estimateEnabled,
+        gate: evoGate,
+        workspaceEndpointPref,
+      });
+      return saved?.evo?.available === true ? evoSnapshot(saved) : evoUnavailableSnapshot(saved);
+    })()
+    : standardSnapshot(car, catalog, options);
+  return applyPerformanceCorrectionOverlay(base, car);
 }

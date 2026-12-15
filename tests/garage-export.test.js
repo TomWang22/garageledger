@@ -366,7 +366,7 @@ describe('garage export', {concurrency: 1}, () => {
     assert.doesNotMatch(detailed, />0</);
   });
 
-  test('ASEC calculated export keeps distinct absolutes; A9 reference-only stays null', () => {
+  test('ASEC calculated export keeps distinct absolutes; A9 Lab nitro is calculated and real air stays reference-only', () => {
     const asec = exportShelby(poisonedShelby().car, shelbyEvoIndex());
     assert.equal(asec.extended.ground_top_speed.availability, 'calculated');
     assert.equal(typeof asec.extended.ground_top_speed.value_mph, 'number');
@@ -424,11 +424,11 @@ describe('garage export', {concurrency: 1}, () => {
     assert.equal(a9.extended.corrected_real_air.availability, 'reference_only');
     assert.equal(a9.extended.corrected_real_air.value_mph, null);
     for (const row of a9.extended.nitro_modes) {
-      assert.equal(row.availability, 'reference_only');
-      assert.equal(row.absolute_mph, null);
-      assert.equal(row.boost_over_ground_mph, null);
-      assert.equal(row.gold_max_mph, null);
-      assert.equal(row.evo_delta_mph, null);
+      assert.equal(row.availability, 'calculated');
+      assert.equal(row.absolute_mph, 198);
+      assert.equal(typeof row.boost_over_ground_mph, 'number');
+      assert.equal(row.gold_max_mph, 194.5);
+      assert.equal(typeof row.evo_delta_mph, 'number');
     }
     assert.equal(a9.evo.provider, 'a9garage');
     assert.ok(!a9.evo.deltas.some((row) => row.availability === 'reference_only'));

@@ -4,7 +4,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolvePerformanceSnapshot} from '../src/resolved-performance.js';
+import {performanceGuidance, resolvePerformanceSnapshot} from '../src/resolved-performance.js';
+import {
+  configurationFingerprint,
+  setPerformanceCorrection,
+} from '../src/performance-corrections.js';
 import {clearSavedBuildResolutionCache} from '../src/saved-build-resolution.js';
 import {setEvoReferenceIndex} from '../src/evo-reference-index.js';
 import {buildEvoReferenceDocument, normalizeA9EvoDocument, normalizeAsecEvoDocument} from '../src/evo-reference.js';
@@ -198,16 +202,16 @@ test('reference without ground top speed: no ground / nitro absolute is invented
   });
 });
 
-test('A9Garage encoding: nitro absolutes and corrected real air are reference_only', () => {
+test('A9Garage Lab: Cast Iron nitro is calculated at 198 mph; corrected real air stays reference-only', () => {
   withIndex(a9ShelbyIndex(), () => {
     const car = shelbyCar({evoConfiguration: shelbyEvoConfiguration({provider: 'a9garage'})});
     const snap = snapshot(car);
     assert.equal(snap.configuration, 'evo');
     assert.equal(snap.provider, 'a9garage');
-    assert.equal(snap.encoding, 'a9_lab_unproductized');
+    assert.equal(snap.encoding, 'a9_lab_corrected');
 
-    // Ground and max air remain calculated catalog leaves.
     assert.equal(snap.metrics.groundTopSpeed.availability, 'calculated');
+    assert.equal(snap.metrics.groundTopSpeed.valueKmh, 303.2);
     assert.equal(snap.metrics.maximumAirSpeed.availability, 'calculated');
 
     assert.equal(snap.metrics.correctedRealAir.availability, 'reference_only');
@@ -216,18 +220,20 @@ test('A9Garage encoding: nitro absolutes and corrected real air are reference_on
     assert.equal(snap.metrics.correctedRealAir.baselineMph, null);
 
     for (const row of snap.metrics.nitroModes) {
-      assert.equal(row.availability, 'reference_only');
-      assert.equal(row.absoluteMph, null);
-      assert.equal(row.boostOverGroundMph, null);
-      assert.equal(row.goldMaxMph, null);
-      assert.equal(row.tunedMph, null);
-      assert.equal(row.evoDeltaMph, null);
+      assert.equal(row.availability, 'calculated');
+      assert.equal(row.absoluteMph, 198);
+      assert.equal(row.tunedMph, 198);
+      assert.equal(row.goldMaxMph, 194.5);
+      assert.ok(row.boostOverGroundMph > 0);
+      assert.notEqual(row.absoluteMph, row.goldMaxMph);
     }
     const gain = snap.metrics.dynamics.find((row) => row.key === 'nitro_speed_gain');
-    assert.equal(gain.value, null);
-    assert.equal(gain.availability, 'unavailable');
-    assert.ok(snap.disclosures.some((line) => /not productized/.test(line)));
+    assert.equal(gain.availability, 'calculated');
+    assert.ok(gain.value > 0);
+    assert.ok(snap.disclosures.some((line) => /0\.72/.test(line) && /B_stored/.test(line)));
+    assert.ok(snap.disclosures.some((line) => /reference-only/.test(line)));
     assert.equal(snap.source, 'mixed');
+    assert.equal(car.raw.performance_source, undefined);
   });
 });
 
@@ -241,11 +247,16 @@ test('provider is never switched to recover metrics (A9 selection stays A9 even 
   });
   withIndex({[SHELBY_ID]: both.vehicles[0]}, () => {
     const car = shelbyCar({evoConfiguration: shelbyEvoConfiguration({provider: 'a9garage'})});
-    const snap = snapshot(car);
+    const snap = snapshot(car, {workspaceEndpointPref: 'asec'});
     assert.equal(snap.provider, 'a9garage');
-    assert.equal(snap.metrics.nitroModes.every((row) => row.availability === 'reference_only'), true);
+    assert.equal(snap.encoding, 'a9_lab_corrected');
+    assert.equal(snap.metrics.nitroModes[0].absoluteMph, 198);
     const asecCar = shelbyCar();
-    assert.equal(snapshot(asecCar).provider, 'asec');
+    const asec = snapshot(asecCar, {workspaceEndpointPref: 'a9garage'});
+    assert.equal(asec.provider, 'asec');
+    assert.equal(asec.encoding, 'additive_boost');
+    assert.equal(asec.metrics.nitroModes[0].absoluteMph, 196.5);
+    assert.notEqual(snap.metrics.nitroModes[0].absoluteMph, asec.metrics.nitroModes[0].absoluteMph);
   });
 });
 
@@ -306,13 +317,140 @@ test('Standard non-gold-max parts with selected bundle: no air/nitro absolutes',
   });
 });
 
-test('Standard car with A9 selection keeps nitro reference_only (no provider switch)', () => {
+test('Standard gold-max A9 selection calculates Lab nitro and keeps corrected real air reference-only', () => {
   withIndex(a9ShelbyIndex(), () => {
     const car = shelbyCar({evoConfiguration: shelbyEvoConfiguration({activeMode: 'standard', provider: 'a9garage'})});
-    const snap = snapshot(car);
+    const snap = snapshot(car, {workspaceEndpointPref: 'asec'});
     assert.equal(snap.provider, 'a9garage');
-    assert.ok(snap.metrics.nitroModes.every((row) => row.availability === 'reference_only' && row.absoluteMph == null));
+    assert.equal(snap.encoding, 'a9_lab_corrected');
+    assert.equal(snap.referencePackage, 'gold-max');
+    // Ground equals stock, so the 0.72 term is zero and the absolute matches additive 194.5 mph.
+    assert.ok(snap.metrics.nitroModes.every((row) => row.availability === 'calculated' && row.absoluteMph === 194.5));
     assert.equal(snap.metrics.correctedRealAir.availability, 'reference_only');
+    assert.equal(snap.metrics.correctedRealAir.valueMph, null);
+    assert.ok(snap.disclosures.some((line) => /gold-max reference package/.test(line)));
+  });
+});
+
+test('Standard gold-max without an EVO selection uses the saved endpoint provider', () => {
+  withIndex(shelbyEvoIndex(), () => {
+    const car = shelbyCar({
+      evoConfiguration: null,
+      raw: {evo: false, compatible_endpoint_provider: 'asec'},
+    });
+    const snap = snapshot(car, {workspaceEndpointPref: 'a9garage'});
+    assert.equal(snap.configuration, 'standard');
+    assert.equal(snap.provider, 'asec');
+    assert.equal(snap.referencePackage, 'gold-max');
+    assert.equal(snap.metrics.maximumAirSpeed.availability, 'calculated');
+    assert.equal(snap.metrics.maximumAirSpeed.valueKmh, 387);
+    assert.ok(snap.metrics.nitroModes.every((row) => row.availability === 'calculated' && row.absoluteMph === 194.5));
+    assert.ok(snap.disclosures.some((line) => /gold-max reference package/.test(line)));
+    assert.equal(car.raw.performance_source, undefined);
+  });
+});
+
+test('workspace endpoint preference supplies the gold-max reference when the car has no saved provider', () => {
+  withIndex(shelbyEvoIndex(), () => {
+    const car = shelbyCar({evoConfiguration: null, raw: {evo: false}});
+    const snap = snapshot(car, {workspaceEndpointPref: 'asec'});
+    assert.equal(snap.provider, 'asec');
+    assert.equal(snap.metrics.maximumAirSpeed.availability, 'calculated');
+    assert.equal(snap.metrics.nitroModes[0].absoluteMph, 194.5);
+  });
+});
+
+test('a missing preferred bundle does not switch to the other provider', () => {
+  withIndex(a9ShelbyIndex(), () => {
+    const car = shelbyCar({
+      evoConfiguration: null,
+      raw: {evo: false, compatible_endpoint_provider: 'asec'},
+    });
+    const snap = snapshot(car);
+    assert.equal(snap.provider, 'asec');
+    assert.equal(snap.metrics.maximumAirSpeed.availability, 'unavailable');
+    assert.ok(snap.metrics.nitroModes.every((row) => row.absoluteMph == null && row.availability === 'unavailable'));
+    assert.ok(snap.disclosures.some((line) => /not substituted/.test(line)));
+  });
+});
+
+test('active correction overlays one metric and recomputes boost without Manual mode', () => {
+  withIndex(shelbyEvoIndex(), () => {
+    const car = shelbyCar();
+    const before = snapshot(car);
+    const ground = before.metrics.groundTopSpeed.valueMph;
+    const raw = setPerformanceCorrection(car.raw, 'nitro_mode_nitro', {
+      value: ground + 12.5,
+      source: 'manual_entry',
+      configuration_fingerprint: configurationFingerprint(car),
+    });
+    assert.equal(raw.performance_source, undefined);
+    const snap = snapshot({...car, raw});
+    const normal = snap.metrics.nitroModes.find((row) => row.mode === 'nitro');
+    assert.equal(normal.absoluteMph, ground + 12.5);
+    assert.equal(normal.boostOverGroundMph, 12.5);
+    assert.equal(normal.availability, 'manual');
+    assert.equal(normal.provenance, 'manual_entry');
+    const explosive = snap.metrics.nitroModes.find((row) => row.mode === 'explosive');
+    assert.equal(explosive.availability, 'calculated');
+    assert.notEqual(explosive.absoluteMph, ground + 12.5);
+    const gain = snap.metrics.dynamics.find((row) => row.key === 'nitro_speed_gain');
+    assert.equal(gain.value, 12.5);
+    assert.equal(gain.availability, 'manual');
+    assert.equal(snap.metrics.maximumAirSpeed.availability, 'calculated');
+    assert.notEqual(snap.metrics.maximumAirSpeed.valueMph, 0);
+    assert.equal(raw.performance_source, undefined);
+  });
+});
+
+test('provider guidance correction is provenance-tagged and stale corrections are not applied', () => {
+  withIndex(null, () => {
+    const car = shelbyCar({evoConfiguration: null, raw: {evo: false}});
+    const fp = configurationFingerprint(car);
+    let raw = setPerformanceCorrection(car.raw, 'maximum_air_speed', {
+      value: 240.5,
+      source: 'provider_guidance',
+      provider: 'asec',
+      configuration_fingerprint: fp,
+      note: 'gold-max reference package',
+    });
+    raw = setPerformanceCorrection(raw, 'rank', {
+      value: 2700,
+      source: 'manual_entry',
+      configuration_fingerprint: 'previous-configuration',
+    });
+    const snap = snapshot({...car, raw});
+    assert.equal(snap.metrics.maximumAirSpeed.valueMph, 240.5);
+    assert.equal(snap.metrics.maximumAirSpeed.availability, 'manual');
+    assert.equal(snap.metrics.maximumAirSpeed.provenance, 'provider_guidance');
+    assert.match(snap.metrics.maximumAirSpeed.note, /ASEC guidance/);
+    const rank = snap.metrics.dynamics.find((row) => row.key === 'rank');
+    assert.notEqual(rank.value, 2700);
+    assert.ok(snap.disclosures.some((line) => /previous configuration/.test(line) && /not applied/.test(line)));
+    assert.equal(raw.performance_source, undefined);
+    assert.equal(snap.metrics.correctedRealAir.valueMph, null);
+  });
+});
+
+test('A9 and ASEC guidance stay separate and do not change the snapshot provider', () => {
+  const both = buildEvoReferenceDocument({
+    asecVehicles: [shelbyEvoIndex()[SHELBY_ID].bundles.asec],
+    a9Vehicles: [a9ShelbyIndex()[SHELBY_ID].bundles.a9garage],
+    acquiredAt: 'fixture-t0',
+  });
+  withIndex({[SHELBY_ID]: both.vehicles[0]}, () => {
+    const car = shelbyCar({evoConfiguration: shelbyEvoConfiguration({provider: 'a9garage'})});
+    const before = JSON.stringify(car);
+    const snap = snapshot(car);
+    const guidance = performanceGuidance(car, shelbyCatalog(), {evoGate: ALL_GATES_ON});
+    assert.equal(JSON.stringify(car), before);
+    assert.equal(snap.provider, 'a9garage');
+    assert.equal(guidance.a9garage.values.nitro_mode_nitro, 198);
+    assert.equal(guidance.asec.values.nitro_mode_nitro, 196.5);
+    assert.equal(guidance.a9garage.values.corrected_real_air, undefined);
+    assert.equal(typeof guidance.asec.values.corrected_real_air, 'number');
+    assert.equal(guidance.a9garage.referencePackage, null);
+    assert.equal(guidance.asec.referencePackage, null);
   });
 });
 

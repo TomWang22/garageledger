@@ -162,16 +162,41 @@ test('unknown boost withholds absolute speed as unavailable, not zero', () => {
   assert.equal(modes[0].absoluteKmh, null);
 });
 
-test('A9 Lab encoding keeps nested boost reference-only', () => {
+test('A9 Lab encoding stays reference-only until stock ground, tuned ground, and boost are all finite', () => {
   assert.equal(nitroBoostEncodingForProvider('a9garage'), NITRO_BOOST_ENCODINGS.a9_lab_unproductized);
   assert.equal(nitroBoostEncodingForProvider('asec'), NITRO_BOOST_ENCODINGS.additive_boost);
-  const modes = deriveNitroModeSpeeds({
+  const missingStock = deriveNitroModeSpeeds({
     groundKmh: 299.9,
     nitroStats: nitro(13.1),
     encoding: NITRO_BOOST_ENCODINGS.a9_lab_unproductized,
   });
-  assert.equal(modes[0].availability, 'reference_only');
-  assert.equal(modes[0].absoluteKmh, null);
+  assert.equal(missingStock[0].availability, 'reference_only');
+  assert.equal(missingStock[0].absoluteKmh, null);
+  const missingGround = deriveNitroModeSpeeds({
+    stockGroundKmh: 299.9,
+    nitroStats: nitro(13.1),
+    encoding: NITRO_BOOST_ENCODINGS.a9_lab_unproductized,
+  });
+  assert.equal(missingGround[0].availability, 'reference_only');
+  assert.equal(missingGround[0].absoluteMph, null);
+});
+
+test('A9 Lab Shelby Cast Iron Normal matches the established 198 mph fixture', () => {
+  // (303.2 + 13.1 + 0.72 × (303.2 − 299.9)) km/h → 198.0 mph
+  const modes = deriveNitroModeSpeeds({
+    groundKmh: 303.2,
+    stockGroundKmh: 299.9,
+    nitroStats: nitro(13.1),
+    encoding: NITRO_BOOST_ENCODINGS.a9_lab_unproductized,
+  });
+  assert.equal(modes.length, 4);
+  for (const row of modes) {
+    assert.equal(row.availability, 'calculated');
+    assert.equal(row.encoding, NITRO_BOOST_ENCODINGS.a9_lab_corrected);
+    assert.equal(row.absoluteMph, 198);
+    assert.equal(row.topSpeedBoost, 13.1);
+    assert.match(row.note, /B_stored/);
+  }
 });
 
 test('speed breakdown exposes distinct ground / air / realAir and nitro mode comparisons', () => {
@@ -219,9 +244,14 @@ test('corrected real air absolute is reference-only on A9 Lab encoding', () => {
   assert.equal(breakdown.correctedRealAir.goldMax, null);
   assert.equal(breakdown.correctedRealAir.tuned, null);
   assert.equal(breakdown.correctedRealAir.referenceKmh.goldMax, 400);
+  assert.equal(breakdown.encoding, 'a9_lab_corrected');
   const normal = breakdown.nitroModes.find((row) => row.mode === 'nitro');
-  assert.equal(normal.tuned.availability, 'reference_only');
-  assert.equal(normal.tuned.absoluteKmh, null);
+  // Tuned boost is 15.4, so this is not the 13.1 Cast Iron fixture (that one is 198 mph).
+  assert.equal(normal.tuned.availability, 'calculated');
+  assert.equal(normal.tuned.absoluteMph, 199.4);
+  assert.equal(normal.tuned.encoding, 'a9_lab_corrected');
+  assert.equal(normal.goldMax.availability, 'calculated');
+  assert.equal(normal.goldMax.absoluteMph, 194.5);
 });
 
 test('production evaluation attaches extended disclosure without inventing accel.air', () => {
