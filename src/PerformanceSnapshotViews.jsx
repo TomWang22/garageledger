@@ -3,6 +3,7 @@
  * No draft, no Save, no provider writes.
  */
 import React from 'react';
+import {formatPerfStat, formatRank, formatTopSpeedMph} from './asphalt-format.js';
 import {nitroEncodingLabel} from './evo-extended-effects.js';
 
 function availLabel(availability, provenance = null) {
@@ -30,13 +31,14 @@ function MphValue({metric}) {
     return <>—{tag ? <small className="muted"> {tag}</small> : null}</>;
   }
   const tag = availLabel(metric.availability, metric.provenance);
+  const speed = formatTopSpeedMph(metric.valueMph, {unit: true});
   return (
     <>
-      {metric.valueMph} mph
+      {speed}
       {tag ? <small className="muted"> · {tag}</small> : null}
       {typeof metric.deltaMph === 'number' ? (
         <small className={metric.deltaMph > 0 ? 'positive' : metric.deltaMph < 0 ? 'negative' : 'muted'}>
-          {' '}{metric.deltaMph > 0 ? '+' : ''}{metric.deltaMph} EVO
+          {' '}{metric.deltaMph > 0 ? '+' : ''}{formatTopSpeedMph(metric.deltaMph) || metric.deltaMph} EVO
         </small>
       ) : null}
     </>
@@ -51,9 +53,12 @@ function DynamicsValue({row}) {
   if (row.availability === 'reference_only') {
     return <>— <small className="muted">Reference package</small></>;
   }
-  const text = typeof row.value === 'number'
-    ? (row.key === 'weight' ? `${row.value} kg` : String(row.value))
-    : String(row.value);
+  let text;
+  if (typeof row.value !== 'number') text = String(row.value);
+  else if (row.key === 'weight') text = `${Math.round(row.value)} kg`;
+  else if (row.key === 'rank') text = formatRank(Math.round(row.value)) || String(row.value);
+  else if (row.key === 'archetype') text = String(row.value);
+  else text = formatPerfStat(row.value) || String(row.value);
   const tag = availLabel(row.availability, row.provenance);
   return (
     <>
@@ -61,7 +66,7 @@ function DynamicsValue({row}) {
       {tag ? <small className="muted"> · {tag}</small> : null}
       {typeof row.delta === 'number' ? (
         <small className={row.delta > 0 ? 'positive' : row.delta < 0 ? 'negative' : 'muted'}>
-          {' '}{row.delta > 0 ? '+' : ''}{row.delta}
+          {' '}{row.delta > 0 ? '+' : ''}{row.key === 'rank' ? Math.round(row.delta) : (formatPerfStat(row.delta) || row.delta)}
         </small>
       ) : null}
     </>
@@ -115,13 +120,13 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
           {(nitroModes || []).map((row) => (
             <tr key={row.mode} data-nitro-mode={row.mode} data-availability={row.availability}>
               <th scope="row">{row.label}</th>
-              {evo ? <td>{typeof row.goldMaxMph === 'number' ? `${row.goldMaxMph}` : '—'}</td> : null}
-              <td>{typeof row.absoluteMph === 'number' ? `${row.absoluteMph}` : '—'}</td>
-              <td>{typeof row.boostOverGroundMph === 'number' ? `+${row.boostOverGroundMph}` : '—'}</td>
+              {evo ? <td>{typeof row.goldMaxMph === 'number' ? (formatTopSpeedMph(row.goldMaxMph) || '—') : '—'}</td> : null}
+              <td>{typeof row.absoluteMph === 'number' ? (formatTopSpeedMph(row.absoluteMph) || '—') : '—'}</td>
+              <td>{typeof row.boostOverGroundMph === 'number' ? `+${formatTopSpeedMph(row.boostOverGroundMph) || row.boostOverGroundMph}` : '—'}</td>
               {evo ? (
                 <td>
                   {typeof row.evoDeltaMph === 'number'
-                    ? `${row.evoDeltaMph > 0 ? '+' : ''}${row.evoDeltaMph}`
+                    ? `${row.evoDeltaMph > 0 ? '+' : ''}${formatTopSpeedMph(row.evoDeltaMph) || row.evoDeltaMph}`
                     : '—'}
                 </td>
               ) : null}

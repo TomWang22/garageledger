@@ -395,6 +395,7 @@ export function CollectionPage({
         <VehicleDetailsPanel
           car={detailing}
           catalog={catalog}
+          catalogViews={state?.catalogViews || null}
           state={state}
           workspaceId={workspaceId}
           prefStorage={prefStorage}
