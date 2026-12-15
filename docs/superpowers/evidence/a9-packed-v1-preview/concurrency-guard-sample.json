@@ -1,7 +1,7 @@
 {
   "mode": "preview",
   "wrote_workspace": false,
-  "generated_at": "2026-12-15T22:08:22.540Z",
+  "generated_at": "2026-12-15T22:58:04.775Z",
   "denominators": {
     "retained_format": "list",
     "live_format": "packed_v1",
@@ -9,7 +9,7 @@
     "live_car_count": 378,
     "shared_car_ids": 354,
     "nitro_delta_preview_rows": 71,
-    "unlocked_workspace_cars": null,
+    "unlocked_workspace_cars": 276,
     "historical_umbrella_label": 49,
     "star_delta_rows_audit": 45,
     "unique_vehicle_identities_audit": 23
@@ -17,11 +17,11 @@
   "summary": {
     "row_count": 71,
     "counts": {
-      "configured_performance_change": 0,
-      "target_only_change": 36,
+      "configured_performance_change": 5,
+      "target_only_change": 24,
       "newly_resolved_field": 26,
       "genuine_conflict": 0,
-      "noise_rounding": 9
+      "noise_rounding": 16
     }
   },
   "previews": [
@@ -179,8 +179,8 @@
       "before": 57.03,
       "after": 57.31,
       "configured_before": 57.03,
-      "configured_after": 57.03,
-      "class": "target_only_change",
+      "configured_after": 57.31,
+      "class": "configured_performance_change",
       "before_fingerprint": "fc7cfb5d1857e26b",
       "after_fingerprint": "a8ed004ef64d28aa",
       "rollback": {
@@ -324,7 +324,7 @@
       "after": 43.88,
       "configured_before": 43.87,
       "configured_after": 43.87,
-      "class": "target_only_change",
+      "class": "noise_rounding",
       "before_fingerprint": "2434636f617b2206",
       "after_fingerprint": "e9f1b2ee21e7514e",
       "rollback": {
@@ -347,7 +347,7 @@
       "before": 47.04,
       "after": 47.05,
       "configured_before": 47.04,
-      "configured_after": 47.04,
+      "configured_after": 47.05,
       "class": "noise_rounding",
       "before_fingerprint": "2ba867ee2ce916d4",
       "after_fingerprint": "aa9324436406d602",
@@ -396,7 +396,7 @@
       "after": 40.81,
       "configured_before": 40.8,
       "configured_after": 40.8,
-      "class": "target_only_change",
+      "class": "noise_rounding",
       "before_fingerprint": "e6065d58fb60f37c",
       "after_fingerprint": "ad647ce89724d819",
       "rollback": {
@@ -467,8 +467,8 @@
       "before": 54.66,
       "after": 54.67,
       "configured_before": 54.66,
-      "configured_after": 54.66,
-      "class": "target_only_change",
+      "configured_after": 54.67,
+      "class": "noise_rounding",
       "before_fingerprint": "99a476c79b9e76b8",
       "after_fingerprint": "a909bd3da1cf2f93",
       "rollback": {
@@ -611,8 +611,8 @@
       "before": 57.24,
       "after": 58.49,
       "configured_before": 57.24,
-      "configured_after": 57.24,
-      "class": "target_only_change",
+      "configured_after": 58.49,
+      "class": "configured_performance_change",
       "before_fingerprint": "f41b9d6225c30807",
       "after_fingerprint": "ce8f7f8a2bda302b",
       "rollback": {
@@ -1043,8 +1043,8 @@
       "before": 51.25,
       "after": 54.75,
       "configured_before": 51.25,
-      "configured_after": 51.25,
-      "class": "target_only_change",
+      "configured_after": 54.75,
+      "class": "configured_performance_change",
       "before_fingerprint": "7cd06f8307e2cede",
       "after_fingerprint": "13900d44c94840fd",
       "rollback": {
@@ -1188,7 +1188,7 @@
       "after": 59.09,
       "configured_before": 59.08,
       "configured_after": 59.08,
-      "class": "target_only_change",
+      "class": "noise_rounding",
       "before_fingerprint": "21bef27d1676bb4a",
       "after_fingerprint": "18eba52076531313",
       "rollback": {
@@ -1212,7 +1212,7 @@
       "after": 61.7,
       "configured_before": 61.69,
       "configured_after": 61.69,
-      "class": "target_only_change",
+      "class": "noise_rounding",
       "before_fingerprint": "2dabf5db84e67905",
       "after_fingerprint": "5cc0959228016c2a",
       "rollback": {
@@ -1259,7 +1259,7 @@
       "before": 67.54,
       "after": 67.55,
       "configured_before": 67.54,
-      "configured_after": 67.54,
+      "configured_after": 67.55,
       "class": "noise_rounding",
       "before_fingerprint": "60af8f3aec925b29",
       "after_fingerprint": "42d74a2bf4ff03ed",
@@ -1307,8 +1307,8 @@
       "before": 84.92,
       "after": 84.9,
       "configured_before": 84.92,
-      "configured_after": 84.92,
-      "class": "target_only_change",
+      "configured_after": 84.9,
+      "class": "configured_performance_change",
       "before_fingerprint": "004723a4663c846d",
       "after_fingerprint": "6df1d754370bbb50",
       "rollback": {
@@ -1644,7 +1644,7 @@
       "after": 38.2,
       "configured_before": 38.19,
       "configured_after": 38.19,
-      "class": "target_only_change",
+      "class": "noise_rounding",
       "before_fingerprint": "93d64400a3f3eddd",
       "after_fingerprint": "18a3f8bfef107f6a",
       "rollback": {
@@ -1667,8 +1667,8 @@
       "before": 41.69,
       "after": 41.7,
       "configured_before": 41.69,
-      "configured_after": 41.69,
-      "class": "target_only_change",
+      "configured_after": 41.7,
+      "class": "noise_rounding",
       "before_fingerprint": "1792c34e509b9981",
       "after_fingerprint": "11e20f5c9bb585e8",
       "rollback": {
@@ -1691,8 +1691,8 @@
       "before": 41.77,
       "after": 41.09,
       "configured_before": 41.77,
-      "configured_after": 41.77,
-      "class": "target_only_change",
+      "configured_after": 41.09,
+      "class": "configured_performance_change",
       "before_fingerprint": "e59b3995393cfb8a",
       "after_fingerprint": "52ce02a18de96161",
       "rollback": {
@@ -1739,7 +1739,8 @@
     "clean_working_copy_proven": false,
     "cache_budget_status": "skipped_over_budget",
     "notes": [
-      "skipped_over_budget is not proof of a clean working copy"
+      "skipped_over_budget is not proof of a clean working copy",
+      "clean_working_copy_proven requires independent revision + fingerprint + known tab count"
     ]
   },
   "apply_authorized": false,

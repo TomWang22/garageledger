@@ -290,11 +290,13 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     } catch {
       /* ignore unreadable cache */
     }
+    // expected* may come from the local session; actual* must be supplied from an
+    // independent server read — never fall back to the same in-memory values.
     return assessReferenceMutationReadiness({
       expectedRevision: extra.expectedRevision ?? db.dbRevision,
-      actualRevision: extra.actualRevision ?? db.dbRevision,
+      actualRevision: extra.actualRevision,
       expectedFingerprint: extra.expectedFingerprint ?? db.referenceFingerprint,
-      actualFingerprint: extra.actualFingerprint ?? db.referenceFingerprint,
+      actualFingerprint: extra.actualFingerprint,
       openTabCount: extra.openTabCount,
       allowMultiTab: extra.allowMultiTab,
       cacheBudgetStatus: extra.cacheBudgetStatus ?? cacheBudgetStatus,
