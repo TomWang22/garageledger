@@ -3,6 +3,7 @@ import {localAccountRequestInit} from './local-account.js';
 import {empty, ingest} from './model.js';
 import {saveStatusChip, stableStringify} from './shell-chrome.js';
 import {cacheWorkspaceLocally} from './workspace-browser-cache.js';
+import {assessReferenceMutationReadiness} from './workspace-concurrency-guards.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 
 /** @typedef {'loading'|'ready'|'empty'|'error'} GarageStatus */
@@ -272,6 +273,44 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }
 
   const workspaceDirty = db.savedGen !== editGeneration;
+
+  /**
+   * Gate for future selective reference refresh / overlay apply.
+   * Preview tooling may ignore a failing result; mutators must require
+   * `clean_working_copy_proven` (bare `ok` is not sufficient).
+   * Cache-budget sentinels never prove a clean multi-tab working copy.
+   */
+  function referenceMutationReadiness(extra = {}) {
+    let detectedCacheBudgetStatus = null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
+        detectedCacheBudgetStatus = 'skipped_over_budget';
+      }
+    } catch {
+      /* ignore unreadable cache */
+    }
+    // Detected over-budget sentinel wins over caller override.
+    const cacheBudgetStatus = detectedCacheBudgetStatus
+      ?? extra.cacheBudgetStatus
+      ?? null;
+    // expected* may come from the local session; actual* must be supplied from an
+    // independent server read — never fall back to the same in-memory values.
+    return assessReferenceMutationReadiness({
+      expectedRevision: extra.expectedRevision ?? db.dbRevision,
+      actualRevision: extra.actualRevision,
+      expectedFingerprint: extra.expectedFingerprint ?? db.referenceFingerprint,
+      actualFingerprint: extra.actualFingerprint,
+      openTabCount: extra.openTabCount,
+      allowMultiTab: extra.allowMultiTab,
+      cacheBudgetStatus,
+      editGeneration,
+      savedGen: db.savedGen,
+      operatorAckAllTabsClean: extra.operatorAckAllTabsClean,
+    });
+  }
+
   return {
     state,
     commit,
@@ -287,6 +326,8 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     referenceFingerprint: db.referenceFingerprint ?? null,
     /** True when browser editGeneration differs from last successful PostgreSQL save. */
     workspaceDirty,
+    /** Concurrent-tab / revision / dirty-session readiness for reference mutation (preview-safe). */
+    referenceMutationReadiness,
     garageStatus,
     garageError,
     retryHydrate,
