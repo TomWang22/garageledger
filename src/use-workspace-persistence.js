@@ -50,12 +50,17 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   );
   const [garageError, setGarageError] = useState(/** @type {string|null} */ (null));
   const [hydrateMeta, setHydrateMeta] = useState(null);
+  const [lastDurableState, setLastDurableState] = useState(null);
   const latest = useRef();
   latest.current = {state, editGeneration};
   const savedGenRef = useRef(/** @type {number|null} */ (null));
   // An old hydration response must not overwrite edits or a later delete/inspect acknowledgement.
   const epoch = useRef(0);
   const hasUsableCache = useRef(initial.hasCars);
+
+  function retainDurable(next) {
+    setLastDurableState(next == null ? null : structuredClone(next));
+  }
 
   const runHydrate = useCallback(async () => {
     const path = localOwner ? '/workspace' : !session && workspaceId ? apiPathForWorkspace(workspaceId) : null;
@@ -88,6 +93,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       const d = JSON.parse(bodyText);
       if (epoch.current !== started) return;
       if (!d.state) {
+        retainDurable(null);
         setDb({dbRevision: null, savedGen: null, referenceFingerprint: readReferenceFingerprint(d), noServerCopy: true, loading: false});
         savedGenRef.current = null;
         // Prefer the in-memory working copy over LS-only flags. Over-budget
@@ -114,6 +120,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       // Always fetch PG, but never clobber unsaved browser work or a cold LS
       // working copy that still differs from the server revision.
       if (localDiffers && (dirtyLocal || lsHit)) {
+        retainDurable(validated);
         setDb({dbRevision: d.revision ?? null, savedGen: null, referenceFingerprint: readReferenceFingerprint(d), loading: false});
         savedGenRef.current = null;
         setGarageError(null);
@@ -137,6 +144,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       // cars remain the session working copy even when the write was skipped.
       hasUsableCache.current = quotaCached && validated.cars.length > 0;
       setState(validated);
+      retainDurable(validated);
       setGeneration(0);
       savedGenRef.current = 0;
       setDb({dbRevision: d.revision ?? null, savedGen: 0, referenceFingerprint: readReferenceFingerprint(d), loading: false});
@@ -232,12 +240,14 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }
 
   function onServerDeleted() {
+    retainDurable(null);
     onDbStatus({dbRevision: null, savedGen: null, noServerCopy: true, saving: false, saveError: null});
     setNotice('Server garage deleted. The working copy is still available in this browser.');
   }
 
   /** Mark the current browser editGeneration as matching a successful PostgreSQL PUT. */
   function acknowledgePostgresSave(revision, meta = {}) {
+    retainDurable(latest.current.state);
     const gen = latest.current.editGeneration;
     savedGenRef.current = gen;
     setDb((current) => ({
@@ -269,6 +279,10 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
     database: {editGeneration, busy, setBusy, onDbStatus, onServerDeleted, acknowledgePostgresSave},
     /** Last acknowledged PostgreSQL revision (null when unknown / no server copy). */
     dbRevision: db.dbRevision ?? null,
+    /** Last PostgreSQL garage snapshot retained in this session. Null after delete or when no server copy exists. */
+    lastDurableState,
+    /** True when a durable snapshot is available to export. Export never falls back to the working copy. */
+    durableAvailable: lastDurableState != null,
     /** Catalog fingerprint last returned by GET or a successful PUT. */
     referenceFingerprint: db.referenceFingerprint ?? null,
     /** True when browser editGeneration differs from last successful PostgreSQL save. */
