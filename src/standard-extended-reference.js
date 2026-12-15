@@ -124,14 +124,8 @@ export function normalizeStandardExtendedDocument(doc) {
       a9garage: normalizeProviderBundle(vehicle.providers?.a9garage, 'a9garage'),
       asec: normalizeProviderBundle(vehicle.providers?.asec, 'asec'),
     };
-    const conflict_metadata = object(vehicle.conflict_metadata)
-      ? {
-        disagree_count: Number(vehicle.conflict_metadata.disagree_count) || 0,
-        conflicts: Array.isArray(vehicle.conflict_metadata.conflicts)
-          ? vehicle.conflict_metadata.conflicts.map((c) => ({...c}))
-          : [],
-      }
-      : compareProviderMetrics(providers.a9garage, providers.asec);
+    // Always recompute disagreement from provider metrics — never trust a stale count.
+    const conflict_metadata = compareProviderMetrics(providers.a9garage, providers.asec);
     byCarId.set(vehicle.car_id, {
       car_id: vehicle.car_id,
       display_name: vehicle.display_name ?? vehicle.car_id,

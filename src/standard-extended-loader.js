@@ -72,32 +72,49 @@ export function getActiveStandardExtendedNormalized() {
  * Resolve which document applies for a snapshot call.
  * Per-call `options.standardExtendedDocument` wins; else active document.
  */
+function assertResolvableDocument(doc, {allowSynthetic = true} = {}) {
+  const check = validateStandardExtendedDocument(doc);
+  if (!check.ok) {
+    throw new Error(`Invalid standard-extended document: ${check.errors.join('; ')}`);
+  }
+  if (doc.reuse_authorized === true && doc.reuse_attested === true) return doc;
+  if (allowSynthetic && doc.kind === 'synthetic_fixture'
+    && doc.reuse_authorized !== true && doc.reuse_attested !== true) {
+    return doc;
+  }
+  throw new Error(
+    'Standard-extended document refused: reuse not authorized and attested '
+    + '(non-synthetic recovered documents cannot be injected without attestation)',
+  );
+}
+
 export function resolveStandardExtendedDocument(options = {}) {
   if (options.standardExtendedDocument) {
-    const check = validateStandardExtendedDocument(options.standardExtendedDocument);
-    if (!check.ok) {
-      throw new Error(`Invalid standardExtendedDocument option: ${check.errors.join('; ')}`);
-    }
-    return options.standardExtendedDocument;
+    return assertResolvableDocument(options.standardExtendedDocument);
   }
   if (activeDocument) return activeDocument;
   const injected = windowInjectedDocument();
-  if (injected?.kind === 'synthetic_fixture') return injected;
+  if (injected) return assertResolvableDocument(injected);
   return null;
 }
 
 export function resolveStandardExtendedNormalized(options = {}) {
   if (options.standardExtendedDocument) {
-    return normalizeStandardExtendedDocument(options.standardExtendedDocument);
+    return normalizeStandardExtendedDocument(assertResolvableDocument(options.standardExtendedDocument));
   }
   if (options.standardExtendedNormalized) {
-    return options.standardExtendedNormalized;
+    // Normalized inject still requires the backing document to be synthetic or attested.
+    const releaseKind = options.standardExtendedNormalized.kind;
+    if (options.standardExtendedNormalized.reuse_authorized === true
+      && options.standardExtendedNormalized.reuse_attested === true) {
+      return options.standardExtendedNormalized;
+    }
+    if (releaseKind === 'synthetic_fixture') return options.standardExtendedNormalized;
+    throw new Error('standardExtendedNormalized refused: not synthetic and not attested');
   }
   if (activeNormalized) return activeNormalized;
   const injected = windowInjectedDocument();
-  if (injected?.kind === 'synthetic_fixture') {
-    return normalizeStandardExtendedDocument(injected);
-  }
+  if (injected) return normalizeStandardExtendedDocument(assertResolvableDocument(injected));
   return null;
 }
 

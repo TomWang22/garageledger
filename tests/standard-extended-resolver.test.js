@@ -251,6 +251,21 @@ test('performanceGuidance fills extended chips from synthetic inject without EVO
   assert.equal(g.asec.unavailable?.maximum_air_speed, undefined);
 });
 
+test('stock Correct-values guidance does not inject gold-max extended chips as Use-provider fills', () => {
+  const carId = 'synth-goldmax-agree';
+  const reference = ref(carId);
+  const catalog = {[carId]: reference};
+  const catalogViews = {asec: {[carId]: reference}, a9: {[carId]: reference}};
+  const car = stockCar(carId, reference);
+  const g = performanceGuidance(car, catalog, {
+    catalogViews,
+    standardExtendedDocument: syntheticDoc(),
+  });
+  assert.equal(g.asec.referencePackage, 'stock');
+  assert.equal(g.asec.values.maximum_air_speed, undefined);
+  assert.equal(g.a9garage.values.nitro_mode_nitro, undefined);
+});
+
 test('global synthetic activate + clear does not attest reuse', () => {
   clearStandardExtendedDocument();
   const doc = syntheticDoc();
