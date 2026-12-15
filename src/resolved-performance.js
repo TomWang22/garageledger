@@ -1104,8 +1104,9 @@ function guidanceForProvider(car, catalog, catalogViews, provider, {surface, evo
 function mergeStandardExtendedGuidance(primary, car, provider, options) {
   if (!primary) return primary;
   const kind = primary.referencePackage;
-  // Disclose-only for partial; stock/gold-max may receive numeric extended guidance chips.
-  if (kind === 'partial' || kind == null && primary.reason) {
+  // Numeric extended chips only for compatible gold-max. Stock/partial may disclose
+  // published gold-max references but must not offer them as Use-provider fills.
+  if (kind !== 'gold-max') {
     return primary;
   }
   const normalized = resolveStandardExtendedNormalized(options);

@@ -160,3 +160,28 @@ test('local path loader refuses by default (no private activation)', () => {
     /refused|permission|authorized/i,
   );
 });
+
+test('per-call inject refuses recovered private docs without attestation', () => {
+  clearStandardExtendedDocument();
+  assert.throws(
+    () => resolveStandardExtendedDocument({
+      standardExtendedDocument: {
+        schema: STANDARD_EXTENDED_SCHEMA,
+        kind: 'recovered_private',
+        reuse_authorized: false,
+        reuse_attested: false,
+        redistribution_authorized: false,
+        vehicles: [],
+      },
+    }),
+    /refused|attested|authorized/i,
+  );
+});
+
+test('normalize recomputes conflict disagree_count from metrics (ignores stale metadata)', () => {
+  const doc = syntheticDoc();
+  const vehicle = doc.vehicles.find((v) => v.car_id === 'synth-provider-conflict');
+  vehicle.conflict_metadata = {disagree_count: 0, conflicts: []};
+  const normalized = normalizeStandardExtendedDocument(doc);
+  assert.ok(normalized.byCarId.get('synth-provider-conflict').conflict_metadata.disagree_count >= 1);
+});
