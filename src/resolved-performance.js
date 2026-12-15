@@ -203,7 +203,7 @@ function evoDynamics(evo, nitroModes) {
   ];
 }
 
-function standardDynamics(stats, bases, sourceBasis) {
+function standardDynamics(stats, bases, sourceBasis, nitroModes = []) {
   const row = (key, label, statKey) => {
     const value = finite(stats?.[statKey]) ? stats[statKey] : null;
     return dynamicsRow(key, label, {
@@ -219,7 +219,7 @@ function standardDynamics(stats, bases, sourceBasis) {
     dynamicsRow('weight', 'Weight', {note: 'Weight requires an EVO reference evaluation'}),
     dynamicsRow('archetype', 'Archetype', {note: 'Archetype requires an EVO reference evaluation'}),
     row('nitro_basic', 'Nitro (basic)', 'nitro'),
-    nitroSpeedGainRow([]),
+    nitroSpeedGainRow(nitroModes),
     row('rank', 'Rank', 'rank'),
   ];
 }
@@ -432,8 +432,14 @@ function standardSnapshot(car, catalog, options) {
     nitroModes: breakdown
       ? breakdown.nitroModes.map((row) => nitroRowFromBreakdown(row, {baselineIsReference: true}))
       : unavailableNitroModes(unavailableNote),
-    dynamics: standardDynamics(resolution?.stats, resolution?.metricBases, resolution?.source),
+    dynamics: null,
   };
+  metrics.dynamics = standardDynamics(
+    resolution?.stats,
+    resolution?.metricBases,
+    resolution?.source,
+    metrics.nitroModes,
+  );
   const disclosures = [
     'Standard configuration: ground top speed is the configured value; air and nitro-mode speeds need a selected EVO reference evaluation.',
     AIR_ACCEL_NOTE,
