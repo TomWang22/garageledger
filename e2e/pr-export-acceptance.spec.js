@@ -84,7 +84,10 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
     await expect(page.getByRole('heading', {name: 'Export'})).toBeVisible();
     await expect(page.getByText('Export 2 vehicles')).toBeVisible();
     await expect(page.getByRole('button', {name: '↓ Backup JSON'})).toBeVisible();
-    await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog.png'), animations: 'disabled'});
+    await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog-desktop.png'), animations: 'disabled'});
+    await page.setViewportSize({width: 390, height: 844});
+    await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog-mobile.png'), animations: 'disabled'});
+    await page.setViewportSize({width: 1280, height: 900});
 
     const jsonDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
