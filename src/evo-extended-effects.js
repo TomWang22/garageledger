@@ -1,9 +1,11 @@
 /**
  * Extended EVO effect presentation helpers.
  * Only surfaces metrics with established reference / evaluator semantics.
- * Nested nitro annotations stay reference-only (not treated as additive deltas).
+ * Nitro mode absolute speeds: Option 1 (additive boost) or Option 2 (absolute)
+ * when encoding is established; otherwise reference-only / unavailable.
  */
 
+import {kmhGroundToDisplayMph} from './evo-gold-max-delta.js';
 import {classifyEffectKey} from './evo-reference.js';
 
 /** Calculable core leaves with documented evaluator support. */
@@ -18,7 +20,23 @@ export const EVO_EXTENDED_CALCULATED_KEYS = Object.freeze([
   'rank',
 ]);
 
+/** Nested catalog mode keys → operator labels. */
+export const NITRO_MODE_LABELS = Object.freeze({
+  nitro: 'Normal',
+  explosive: 'Triple-tap',
+  perfect: 'Perfect',
+  shock: 'Shockwave',
+});
+
 const NITRO_MODES = Object.freeze(['nitro', 'explosive', 'perfect', 'shock']);
+
+/** How nested topSpeedBoost is interpreted for absolute mode speeds. */
+export const NITRO_BOOST_ENCODINGS = Object.freeze({
+  additive_boost: 'additive_boost',
+  absolute_speed: 'absolute_speed',
+  a9_lab_unproductized: 'a9_lab_unproductized',
+  unknown: 'unknown',
+});
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -26,6 +44,17 @@ function finite(value) {
 
 function sub(a, b) {
   return finite(a) && finite(b) ? a - b : null;
+}
+
+/**
+ * Infer boost encoding from EVO reference provider.
+ * ASEC: established additive (ground + boost). A9 Lab uses an extra 0.72 factor —
+ * withhold absolute mode speeds until that formula is productized.
+ */
+export function nitroBoostEncodingForProvider(provider) {
+  if (provider === 'asec') return NITRO_BOOST_ENCODINGS.additive_boost;
+  if (provider === 'a9garage') return NITRO_BOOST_ENCODINGS.a9_lab_unproductized;
+  return NITRO_BOOST_ENCODINGS.unknown;
 }
 
 /**
@@ -78,7 +107,7 @@ export function extendedDeltas(baseline, tuned) {
 
 /**
  * Absolute nested nitro mode parameters from the combined stats tree.
- * Reference-only: not presented as signed additive gameplay deltas.
+ * Always retained for audit; absolute speed derivation is separate.
  */
 export function nestedNitroReference(statsNitro) {
   if (!statsNitro || typeof statsNitro !== 'object') return Object.freeze([]);
@@ -88,14 +117,199 @@ export function nestedNitroReference(statsNitro) {
     if (!node || typeof node !== 'object') continue;
     rows.push(Object.freeze({
       mode,
+      label: NITRO_MODE_LABELS[mode],
       topSpeedBoost: finite(node.topSpeedBoost) ? node.topSpeedBoost : null,
       accelBoost: finite(node.accelBoost) ? node.accelBoost : null,
       time: finite(node.time) ? node.time : null,
       semantics: 'reference_only_nested_nitro',
-      note: 'Nested nitro mode fields retained from catalog; may be absolute on A9 — not treated as additive deltas',
+      note: 'Nested nitro mode fields retained from catalog; encoding decides absolute speed derivation',
     }));
   }
   return Object.freeze(rows);
+}
+
+/**
+ * Derive absolute nitro-mode speeds from ground + nested boost under locked policy.
+ * @param {{groundKmh: number|null, nitroStats: object|null, encoding: string}} input
+ * @returns {readonly object[]}
+ */
+export function deriveNitroModeSpeeds({groundKmh = null, nitroStats = null, encoding = NITRO_BOOST_ENCODINGS.unknown} = {}) {
+  const enc = NITRO_BOOST_ENCODINGS[encoding] ? encoding : NITRO_BOOST_ENCODINGS.unknown;
+  const rows = [];
+  for (const mode of NITRO_MODES) {
+    const label = NITRO_MODE_LABELS[mode];
+    const node = nitroStats?.[mode];
+    const boost = finite(node?.topSpeedBoost) ? node.topSpeedBoost : null;
+    const base = {
+      mode,
+      label,
+      encoding: enc,
+      topSpeedBoost: boost,
+      absoluteKmh: null,
+      absoluteMph: null,
+      boostOverGroundKmh: null,
+      boostOverGroundMph: null,
+      availability: 'unavailable',
+      note: null,
+    };
+    if (boost == null) {
+      rows.push(Object.freeze({
+        ...base,
+        availability: 'unavailable',
+        note: 'topSpeedBoost unknown — not zero',
+      }));
+      continue;
+    }
+    if (enc === NITRO_BOOST_ENCODINGS.a9_lab_unproductized || enc === NITRO_BOOST_ENCODINGS.unknown) {
+      rows.push(Object.freeze({
+        ...base,
+        availability: 'reference_only',
+        note: enc === NITRO_BOOST_ENCODINGS.a9_lab_unproductized
+          ? 'A9 Lab nitro speed uses an unproductized 0.72×(final−stock) factor — absolute speed withheld'
+          : 'Boost encoding not established — absolute speed withheld',
+      }));
+      continue;
+    }
+    let absoluteKmh = null;
+    let boostOverGroundKmh = null;
+    if (enc === NITRO_BOOST_ENCODINGS.additive_boost) {
+      if (!finite(groundKmh)) {
+        rows.push(Object.freeze({
+          ...base,
+          availability: 'unavailable',
+          note: 'Ground top speed unavailable — cannot apply additive boost',
+        }));
+        continue;
+      }
+      absoluteKmh = Math.round((groundKmh + boost) * 1000) / 1000;
+      boostOverGroundKmh = boost;
+    } else if (enc === NITRO_BOOST_ENCODINGS.absolute_speed) {
+      absoluteKmh = boost;
+      boostOverGroundKmh = finite(groundKmh)
+        ? Math.round((absoluteKmh - groundKmh) * 1000) / 1000
+        : null;
+    } else {
+      rows.push(Object.freeze({
+        ...base,
+        availability: 'reference_only',
+        note: 'Unsupported encoding — absolute speed withheld',
+      }));
+      continue;
+    }
+    rows.push(Object.freeze({
+      ...base,
+      absoluteKmh,
+      absoluteMph: kmhGroundToDisplayMph(absoluteKmh),
+      boostOverGroundKmh,
+      boostOverGroundMph: boostOverGroundKmh == null ? null : kmhGroundToDisplayMph(boostOverGroundKmh),
+      availability: 'calculated',
+      note: enc === NITRO_BOOST_ENCODINGS.additive_boost
+        ? 'V_mode = V_ground + topSpeedBoost (ASEC additive)'
+        : 'topSpeedBoost treated as absolute speed (provider-established)',
+    }));
+  }
+  return Object.freeze(rows);
+}
+
+function mphRow(kmh) {
+  if (!finite(kmh)) return null;
+  return Object.freeze({kmh, mph: kmhGroundToDisplayMph(kmh)});
+}
+
+/**
+ * Gold-max vs tuned nitro mode comparison for one mode key.
+ */
+function nitroModeComparison(mode, goldModes, tunedModes) {
+  const gold = goldModes.find((row) => row.mode === mode) || null;
+  const tuned = tunedModes.find((row) => row.mode === mode) || null;
+  const goldAbs = gold?.availability === 'calculated' ? gold.absoluteKmh : null;
+  const tunedAbs = tuned?.availability === 'calculated' ? tuned.absoluteKmh : null;
+  return Object.freeze({
+    mode,
+    label: NITRO_MODE_LABELS[mode],
+    goldMax: gold,
+    tuned,
+    evoDeltaKmh: sub(tunedAbs, goldAbs),
+    evoDeltaMph: (() => {
+      const d = sub(tunedAbs, goldAbs);
+      return d == null ? null : kmhGroundToDisplayMph(d);
+    })(),
+  });
+}
+
+/**
+ * First-class speed & aerodynamics block for Details / Compare / Export.
+ */
+export function buildSpeedBreakdown({
+  baseline = null,
+  tuned = null,
+  baselineStats = null,
+  tunedStats = null,
+  encoding = NITRO_BOOST_ENCODINGS.unknown,
+} = {}) {
+  const groundBase = finite(baseline?.topSpeed) ? baseline.topSpeed : null;
+  const groundTuned = finite(tuned?.topSpeed) ? tuned.topSpeed : null;
+  const airBase = finite(baseline?.topSpeedAir) ? baseline.topSpeedAir : null;
+  const airTuned = finite(tuned?.topSpeedAir) ? tuned.topSpeedAir : null;
+  const realBase = finite(baseline?.realAir) ? baseline.realAir : null;
+  const realTuned = finite(tuned?.realAir) ? tuned.realAir : null;
+
+  const goldModes = deriveNitroModeSpeeds({
+    groundKmh: groundBase,
+    nitroStats: baselineStats?.nitro ?? null,
+    encoding,
+  });
+  const tunedModes = deriveNitroModeSpeeds({
+    groundKmh: groundTuned ?? groundBase,
+    nitroStats: tunedStats?.nitro ?? baselineStats?.nitro ?? null,
+    encoding,
+  });
+  const nitroModes = Object.freeze(
+    NITRO_MODES.map((mode) => nitroModeComparison(mode, goldModes, tunedModes)),
+  );
+
+  return Object.freeze({
+    groundTopSpeed: Object.freeze({
+      key: 'ground_top_speed',
+      label: 'Ground top speed',
+      goldMax: mphRow(groundBase),
+      tuned: mphRow(groundTuned),
+      evoDeltaKmh: sub(groundTuned, groundBase),
+      evoDeltaMph: (() => {
+        const d = sub(groundTuned, groundBase);
+        return d == null ? null : kmhGroundToDisplayMph(d);
+      })(),
+      availability: finite(groundTuned) || finite(groundBase) ? 'calculated' : 'unavailable',
+    }),
+    maximumAirSpeed: Object.freeze({
+      key: 'maximum_air_speed',
+      label: 'Maximum air speed',
+      goldMax: mphRow(airBase),
+      tuned: mphRow(airTuned),
+      evoDeltaKmh: sub(airTuned, airBase),
+      evoDeltaMph: (() => {
+        const d = sub(airTuned, airBase);
+        return d == null ? null : kmhGroundToDisplayMph(d);
+      })(),
+      availability: finite(airTuned) || finite(airBase) ? 'calculated' : 'unavailable',
+      note: 'Catalog topSpeed.air leaf — distinct from corrected real air',
+    }),
+    correctedRealAir: Object.freeze({
+      key: 'corrected_real_air',
+      label: 'Corrected real air speed',
+      goldMax: mphRow(realBase),
+      tuned: mphRow(realTuned),
+      evoDeltaKmh: sub(realTuned, realBase),
+      evoDeltaMph: (() => {
+        const d = sub(realTuned, realBase);
+        return d == null ? null : kmhGroundToDisplayMph(d);
+      })(),
+      availability: finite(realTuned) || finite(realBase) ? 'calculated' : 'unavailable',
+      note: 'ASEC correctedRealAirKmH viewer formula when inputs present',
+    }),
+    nitroModes,
+    encoding,
+  });
 }
 
 /**
@@ -108,6 +322,7 @@ export function buildExtendedEffectsDisclosure({
   baselineStats = null,
   tunedStats = null,
   metricsUnsupported = [],
+  encoding = NITRO_BOOST_ENCODINGS.unknown,
 } = {}) {
   const calculated = [];
   for (const key of EVO_EXTENDED_CALCULATED_KEYS) {
@@ -124,7 +339,6 @@ export function buildExtendedEffectsDisclosure({
     }));
   }
 
-  // handling.steer only when both sides numeric
   if (finite(baseline?.handlingSteer) || finite(tuned?.handlingSteer)) {
     calculated.push(Object.freeze({
       key: 'handlingSteer',
@@ -135,6 +349,14 @@ export function buildExtendedEffectsDisclosure({
       note: 'Catalog handling.steer leaf when numeric',
     }));
   }
+
+  const speedBreakdown = buildSpeedBreakdown({
+    baseline,
+    tuned,
+    baselineStats,
+    tunedStats,
+    encoding,
+  });
 
   const referenceOnly = [
     ...nestedNitroReference(tunedStats?.nitro ?? baselineStats?.nitro),
@@ -154,14 +376,13 @@ export function buildExtendedEffectsDisclosure({
         kind === 'unsupported_fold'
           ? 'accel.air fold coefficient not published'
           : kind === 'nested_nitro'
-            ? 'nested nitro retained; not additive'
+            ? 'nested nitro retained; absolute speed depends on encoding'
             : 'unsupported or skipped effect'
       ),
       status: kind === 'nested_nitro' ? 'reference_only' : 'unavailable',
     }));
   }
 
-  // Explicit: accel.air never invented even if absent from unsupported list
   if (![...seen].some((key) => key === 'accel.air')) {
     unavailable.push(Object.freeze({
       key: 'accel.air',
@@ -173,6 +394,7 @@ export function buildExtendedEffectsDisclosure({
 
   return Object.freeze({
     calculated: Object.freeze(calculated),
+    speedBreakdown,
     referenceOnly: Object.freeze(referenceOnly),
     unavailable: Object.freeze(unavailable),
   });

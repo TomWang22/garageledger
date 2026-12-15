@@ -23,6 +23,7 @@ import {
   buildExtendedEffectsDisclosure,
   corePerformanceSnapshot,
   extendedDeltas,
+  nitroBoostEncodingForProvider,
 } from './evo-extended-effects.js';
 
 export {
@@ -286,6 +287,7 @@ export function evaluateProductionEvo({
   };
   const metrics = metricStatusFromBundle(referenceBundle, tunedCore);
   const deltas = deltasFrom(baseline, {...tuned, status: 'ok'});
+  const encoding = nitroBoostEncodingForProvider(provenance?.provider ?? referenceBundle?.provider ?? null);
   const extended = buildExtendedEffectsDisclosure({
     baseline,
     tuned,
@@ -293,6 +295,7 @@ export function evaluateProductionEvo({
     baselineStats: baselineCore.stats ?? null,
     tunedStats: tunedCore.stats ?? null,
     metricsUnsupported: metrics.unsupported,
+    encoding,
   });
 
   return {
