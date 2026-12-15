@@ -91,6 +91,50 @@ const SOURCE_CONFLICT_CAR_IDS = Object.freeze([
   'lamborghini-aventador-svj-roadster',
 ]);
 
+/**
+ * Conflict paths that feed absolute rank arithmetic (additive, baseline,
+ * same-star subtractive, or published package rank). Performance-only leaves
+ * such as `star_profiles.N.stats.nitro` do not qualify.
+ * @param {string|null|undefined} path
+ */
+export function conflictPathAffectsRankArithmetic(path) {
+  if (typeof path !== 'string' || !path) return false;
+  if (/^rank_(stages|effects|reference)(\.|$)/.test(path)) return true;
+  if (/^(class|max_stars)(\.|$)/.test(path)) return true;
+  // Rank leaves and their parent containers (merge may null a whole subtree).
+  // Do NOT match performance-only leaves such as star_profiles.N.stats.nitro.
+  if (/^(stock_stats|max_stats|no_eip_stats)$/.test(path)) return true;
+  if (/^(stock_stats|max_stats|no_eip_stats)\.rank(\.|$)/.test(path)) return true;
+  if (/^star_profiles$/.test(path)) return true;
+  if (/^star_profiles\.\d+$/.test(path)) return true;
+  if (/^star_profiles\.\d+\.stats$/.test(path)) return true;
+  if (/^star_profiles\.\d+\.rank(\.|$)/.test(path)) return true;
+  if (/^star_profiles\.\d+\.stats\.rank(\.|$)/.test(path)) return true;
+  if (/^epic_effects$/.test(path)) return true;
+  if (/^epic_effects\.[^.]+$/.test(path)) return true;
+  if (/^epic_effects\.[^.]+\.rank(_gain|_validated)?(\.|$)/.test(path)) return true;
+  return false;
+}
+
+/**
+ * Whether `calculation_blocked` should hard-withhold rank arithmetic.
+ * Non-rank performance conflicts (e.g. nitro-only) stay metric-scoped elsewhere
+ * and must not suppress #79 same-star subtractive / unconflicted package ranks.
+ * Fail closed when blocked with no conflict detail.
+ * @param {object|null|undefined} reference
+ */
+export function calculationBlockedAffectsRank(reference) {
+  const blocked = reference?.raw?.calculation_blocked === true
+    || reference?.calculation_blocked === true;
+  if (!blocked) return false;
+  // Combine raw + top-level lists (same as owned-star-slot-limits); do not let a
+  // non-empty raw list hide a rank conflict that exists only on `conflicts`.
+  const conflicts = [reference?.raw?.conflicts, reference?.conflicts]
+    .flatMap((list) => (Array.isArray(list) ? list : []));
+  if (conflicts.length === 0) return true;
+  return conflicts.some((entry) => conflictPathAffectsRankArithmetic(entry?.path));
+}
+
 export function validRk(rk) {
   return Array.isArray(rk) && rk.length > 0
     && rk.every((row) => Array.isArray(row) && row.length === REFERENCE_RANK_ATTRIBUTES.length
@@ -447,7 +491,10 @@ export function calculateReferenceRank({
   const stock = stockRankOf(reference);
   const targetRank = goldRankOf(reference, selectedProvider);
 
-  if (reference?.raw?.calculation_blocked === true || reference?.calculation_blocked === true) {
+  // Vehicle-wide calculation_blocked is dependency-aware: only hard-block rank
+  // when merge conflicts touch rank inputs. Nitro/accel/handling-only conflicts
+  // remain metric-scoped via published-endpoint readers + Prefer provider.
+  if (calculationBlockedAffectsRank(reference)) {
     reasons.push('calculation_blocked');
   }
   if (SOURCE_CONFLICT_CAR_IDS.includes(carId) || reference?.raw?.source_conflict === true) {

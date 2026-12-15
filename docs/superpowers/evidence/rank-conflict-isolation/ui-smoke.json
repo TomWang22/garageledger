@@ -1,0 +1,8 @@
+{
+  "has4787": true,
+  "has4889": true,
+  "has3917": true,
+  "has4109": true,
+  "hasUnavailable": false,
+  "note": "UI reflects deployed API process; restart API on this branch for live rank recovery in browser"
+}
