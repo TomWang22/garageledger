@@ -64,7 +64,7 @@
   - `target_only_change` — owned-star / gold-max endpoint moves but configured estimate unchanged under current parts
   - `newly_resolved_field` — null/withheld → concrete value with no opposing provider value
   - `genuine_conflict` — A9 vs ASEC (or live vs retained under merge) disagree after refresh
-  - `noise_rounding` — |Δ| &lt; 0.01
+  - `noise_rounding` — `|round(a·100) − round(b·100)| ≤ 1`
 - [ ] Write failing tests covering Venom (configured_performance_change + genuine A9/ASEC conflict on merged nitro), a rounding-only row, and a max-star-only delta.
 - [ ] Implement classifier over before/after normalized star metrics + optional installed car snapshot.
 - [ ] Emit JSON summary counts; no workspace write.

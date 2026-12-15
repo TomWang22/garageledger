@@ -89,7 +89,7 @@ const liveById = indexByCarId(liveCars);
 
 const workspace = workspacePath ? loadJson(workspacePath) : null;
 const unlocked = Array.isArray(workspace?.cars)
-  ? workspace.cars.filter((c) => c && c.active !== false)
+  ? workspace.cars.filter((c) => c && c.active === true)
   : null;
 
 const previews = [];

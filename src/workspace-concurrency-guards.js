@@ -3,6 +3,11 @@
  *
  * `skipped_over_budget` alone is NOT proof of a clean working copy —
  * that sentinel only means the cache-budget walk aborted early.
+ *
+ * Mutators must require `clean_working_copy_proven === true` (or call
+ * `assertConcurrencyGuardsForMutation`). A bare `ok: true` is not enough:
+ * multi-tab allow / operator ack can clear hard errors without proving a
+ * clean working copy.
  */
 
 export const CACHE_BUDGET_SENTINEL = 'skipped_over_budget';
@@ -75,6 +80,17 @@ export function parseEditGeneration(value) {
 }
 
 /**
+ * Fingerprints must be non-blank strings. Objects / bools / whitespace fail closed.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function parseFingerprint(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+/**
  * @param {{
  *   expectedRevision: number|null|undefined,
  *   actualRevision: number|null|undefined,
@@ -96,15 +112,13 @@ export function evaluateConcurrencyGuards(input = {}) {
     reasons.push('revision_mismatch');
   }
 
-  const expectedFp = input.expectedFingerprint == null || input.expectedFingerprint === ''
-    ? null
-    : String(input.expectedFingerprint);
-  const actualFp = input.actualFingerprint == null || input.actualFingerprint === ''
-    ? null
-    : String(input.actualFingerprint);
-  if ((expectedFp == null) !== (actualFp == null)) {
+  const expectedFp = parseFingerprint(input.expectedFingerprint);
+  const actualFp = parseFingerprint(input.actualFingerprint);
+  if (expectedFp == null && actualFp == null) {
+    reasons.push('fingerprint_unavailable');
+  } else if (expectedFp == null || actualFp == null) {
     reasons.push('fingerprint_incomplete');
-  } else if (expectedFp && actualFp && expectedFp !== actualFp) {
+  } else if (expectedFp !== actualFp) {
     reasons.push('fingerprint_mismatch');
   }
 
@@ -123,6 +137,8 @@ export function evaluateConcurrencyGuards(input = {}) {
     reasons.push('cache_budget_sentinel_insufficient');
   }
 
+  // allowMultiTab may clear the concurrent_tabs hard error (ok can be true) but
+  // never counts as clean-copy proof — only a single known tab does.
   const cleanWorkingCopyProof = reasons.length === 0
     && !budgetOnlyCleanClaim
     && expectedRevision != null
@@ -131,8 +147,7 @@ export function evaluateConcurrencyGuards(input = {}) {
     && expectedFp != null
     && actualFp != null
     && expectedFp === actualFp
-    && tabs != null
-    && (tabs <= 1 || allowMultiTab);
+    && tabs === 1;
 
   return {
     ok: reasons.length === 0,
@@ -143,7 +158,9 @@ export function evaluateConcurrencyGuards(input = {}) {
       ...(budgetOnlyCleanClaim
         ? ['skipped_over_budget is not proof of a clean working copy']
         : []),
-      'clean_working_copy_proven requires independent revision + fingerprint + known tab count',
+      'clean_working_copy_proven requires independent revision + fingerprint + single known tab',
+      'allowMultiTab / operator ack may clear hard errors without proving a clean working copy',
+      'mutators must require clean_working_copy_proven (or assertConcurrencyGuardsForMutation)',
     ],
   };
 }
@@ -199,8 +216,8 @@ export function assessReferenceMutationReadiness(input = {}) {
     reasons.push('dirty_session');
   }
 
-  // Operator ack may authorize proceeding despite a dirty tab, but it never
-  // proves a clean working copy by itself.
+  // Operator ack may clear dirty_session (ok can be true) but never proves a
+  // clean working copy. Mutators must require clean_working_copy_proven.
   return {
     ok: reasons.length === 0,
     reasons,

@@ -236,8 +236,10 @@ function tableEntry(tables, tableKey, index, carId) {
   return table[index];
 }
 
-function bpPatternsFromPackedRow(row) {
-  if (!Array.isArray(row) || row.length < 6) return undefined;
+function bpPatternsFromPackedRow(row, carId) {
+  if (!Array.isArray(row) || row.length < 6) {
+    throw new Error(`packed_v1 car ${carId}: bp_tables entry malformed`);
+  }
   const [star2, star3, star4, star5, star6, unlock, exp2, exp3, exp4, exp5, exp6, expUnlock] = row;
   const out = {};
   if (star2 != null) out.star2 = star2;
@@ -255,29 +257,40 @@ function bpPatternsFromPackedRow(row) {
   return out;
 }
 
-function upgPatternsFromPackedRows(rows) {
-  if (!Array.isArray(rows)) return undefined;
+function upgPatternsFromPackedRows(rows, carId) {
+  if (!Array.isArray(rows)) {
+    throw new Error(`packed_v1 car ${carId}: upg_tables entry malformed`);
+  }
   const stars = {};
   rows.forEach((pattern, i) => {
     if (Array.isArray(pattern) && pattern.length >= 1) {
       stars[`star_${i + 1}`] = pattern;
     }
   });
-  return Object.keys(stars).length ? {stars} : undefined;
+  if (!Object.keys(stars).length) {
+    throw new Error(`packed_v1 car ${carId}: upg_tables entry produced no star patterns`);
+  }
+  return {stars};
 }
 
-function upgCostFromPackedRow(row) {
-  if (!Array.isArray(row) || row.length < 2) return undefined;
+function upgCostFromPackedRow(row, carId) {
+  if (!Array.isArray(row) || row.length < 2) {
+    throw new Error(`packed_v1 car ${carId}: cost_tables entry malformed`);
+  }
   const [lvl, parts] = row;
-  if (!Array.isArray(lvl) || !Array.isArray(parts)) return undefined;
+  if (!Array.isArray(lvl) || !Array.isArray(parts)) {
+    throw new Error(`packed_v1 car ${carId}: cost_tables lvl/parts must be arrays`);
+  }
   return {lvl_cost: lvl, parts_cost: parts};
 }
 
-function costDetailsFromPackedRows(rows) {
-  if (!Array.isArray(rows)) return undefined;
-  return rows.map((row) => {
+function costDetailsFromPackedRows(rows, carId) {
+  if (!Array.isArray(rows)) {
+    throw new Error(`packed_v1 car ${carId}: cd_tables entry malformed`);
+  }
+  return rows.map((row, i) => {
     if (!Array.isArray(row) || row.length < 11) {
-      throw new Error('packed_v1 cost_details row incomplete');
+      throw new Error(`packed_v1 car ${carId}: cost_details row ${i} incomplete`);
     }
     return {
       star: row[0],
@@ -324,6 +337,9 @@ export function expandPackedV1Car(tuple, tables = null) {
       throw new Error(`packed_v1 car ${id}: star_${i + 1} row incomplete`);
     }
     const [rank, top, acc, hand, nitro, tr, trOc, igOc] = row;
+    if (![top, acc, hand, nitro].every((v) => Number.isFinite(v))) {
+      throw new Error(`packed_v1 car ${id}: star_${i + 1} stats must be finite numbers`);
+    }
     stars[`star_${i + 1}`] = {
       rank: Number.isFinite(rank) ? rank : null,
       stats: [top, acc, hand, nitro],
@@ -345,17 +361,18 @@ export function expandPackedV1Car(tuple, tables = null) {
         `packed_v1 car ${id}: schedule table indices present but packed tables missing — refusing stats-only silent drop`,
       );
     }
+    // Range-check every schedule index that is present, including exp/sum
+    // tables that are not yet projected into the list-shaped detail record.
     const bp = tableEntry(tables, 'bp_tables', tuple[4], id);
     const upg = tableEntry(tables, 'upg_tables', tuple[5], id);
     const cost = tableEntry(tables, 'cost_tables', tuple[6], id);
+    if (Number.isInteger(tuple[7])) tableEntry(tables, 'exp_tables', tuple[7], id);
+    if (Number.isInteger(tuple[8])) tableEntry(tables, 'sum_tables', tuple[8], id);
     const cd = tableEntry(tables, 'cd_tables', tuple[9], id);
-    detail.bp_patterns = bpPatternsFromPackedRow(bp);
-    detail.upg_patterns = upgPatternsFromPackedRows(upg);
-    detail.upg_cost = upgCostFromPackedRow(cost);
-    detail.cost_details = costDetailsFromPackedRows(cd);
-    if (!detail.upg_patterns?.stars || !detail.upg_cost) {
-      throw new Error(`packed_v1 car ${id}: failed to expand upgrade schedules from tables`);
-    }
+    detail.bp_patterns = bpPatternsFromPackedRow(bp, id);
+    detail.upg_patterns = upgPatternsFromPackedRows(upg, id);
+    detail.upg_cost = upgCostFromPackedRow(cost, id);
+    detail.cost_details = costDetailsFromPackedRows(cd, id);
   }
 
   // Optional packed extras when present (full R2 documents; synthetic fixtures may omit).

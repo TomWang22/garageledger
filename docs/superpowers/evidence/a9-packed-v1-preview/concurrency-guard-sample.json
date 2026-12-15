@@ -1,7 +1,7 @@
 {
   "mode": "preview",
   "wrote_workspace": false,
-  "generated_at": "2026-12-15T22:58:04.775Z",
+  "generated_at": "2026-12-15T23:06:11.811Z",
   "denominators": {
     "retained_format": "list",
     "live_format": "packed_v1",
@@ -1740,7 +1740,9 @@
     "cache_budget_status": "skipped_over_budget",
     "notes": [
       "skipped_over_budget is not proof of a clean working copy",
-      "clean_working_copy_proven requires independent revision + fingerprint + known tab count"
+      "clean_working_copy_proven requires independent revision + fingerprint + single known tab",
+      "allowMultiTab / operator ack may clear hard errors without proving a clean working copy",
+      "mutators must require clean_working_copy_proven (or assertConcurrencyGuardsForMutation)"
     ]
   },
   "apply_authorized": false,

@@ -58,3 +58,52 @@ test('packed schedule indices without tables fail closed', () => {
   packed.bp_tables = undefined;
   assert.throws(() => expandPackedV1Details(packed), /missing bp_tables|schedule table indices present|tables missing/);
 });
+
+test('packed malformed bp/cd and non-finite stats fail closed', () => {
+  const tables = {
+    bp_tables: [[1, 2]], // too short
+    upg_tables: [[[1, 0, 0, 0, 0, 0, 0]]],
+    cost_tables: [[[1], [2]]],
+    exp_tables: [[]],
+    sum_tables: [[]],
+    cd_tables: [[]],
+  };
+  const baseTuple = [
+    1, 0,
+    [[100, 200, 40, 40, 40]],
+    null,
+    0, 0, 0, 0, 0, 0,
+  ];
+  assert.throws(() => expandPackedV1Car(baseTuple, tables), /bp_tables entry malformed/);
+
+  tables.bp_tables = [[1, 2, 3, 4, 5, 6]];
+  tables.cd_tables = ['not-array'];
+  assert.throws(() => expandPackedV1Car(baseTuple, tables), /cd_tables entry malformed/);
+
+  tables.cd_tables = [[]];
+  const badStats = [
+    1, 0,
+    [[100, 'x', 'y', 'z', 'n']],
+    null,
+    null, null, null, null, null, null,
+  ];
+  assert.throws(() => expandPackedV1Car(badStats, tables), /stats must be finite/);
+});
+
+test('packed exp/sum table indices are range-checked', () => {
+  const tables = {
+    bp_tables: [[1, 2, 3, 4, 5, 6]],
+    upg_tables: [[[1, 0, 0, 0, 0, 0, 0]]],
+    cost_tables: [[[1], [2]]],
+    exp_tables: [[]],
+    sum_tables: [[]],
+    cd_tables: [[]],
+  };
+  const tuple = [
+    1, 0,
+    [[100, 200, 40, 40, 40]],
+    null,
+    0, 0, 0, 99, 0, 0,
+  ];
+  assert.throws(() => expandPackedV1Car(tuple, tables), /exp_tables index 99 out of range/);
+});

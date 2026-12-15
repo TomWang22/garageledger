@@ -9,9 +9,11 @@
     "historical_umbrella_label": 49,
     "star_delta_rows": 45,
     "unique_vehicle_identities": 23,
-    "noise_rounding_rows": 16,
-    "material_star_delta_rows": 55,
-    "unlocked_workspace_configs_preview_target": 276
+    "audit_material_star_delta_rows": 29,
+    "noise_rounding_preview_rows": 16,
+    "preview_material_rows": 55,
+    "unlocked_workspace_configs_preview_target": 276,
+    "live_only_cars": 24
   },
   "preview_summary": {
     "row_count": 71,
@@ -25,10 +27,25 @@
   },
   "concurrency_guard_clean_sample": {
     "ok": true,
-    "reasons": [],
     "clean_working_copy_proven": true,
-    "cache_budget_status": null,
-    "requires": "independent expected+actual revision, fingerprint, openTabCount>=1"
+    "inputs": {
+      "expected_revision": 78,
+      "actual_revision": 78,
+      "expected_fingerprint": "rev78-independent-preview-fp",
+      "actual_fingerprint": "rev78-independent-preview-fp",
+      "open_tab_count": 1,
+      "note": "actual_* must be an independent server/workspace read; sample uses matching fixture values for evidence only"
+    }
+  },
+  "concurrency_guard_readme_minimal": {
+    "ok": false,
+    "reasons": [
+      "revision_unavailable",
+      "fingerprint_unavailable",
+      "tab_count_unavailable"
+    ],
+    "clean_working_copy_proven": false,
+    "note": "README command without actual-revision/fingerprint/tab-count does not prove clean WC"
   },
   "concurrency_guard_sentinel_insufficient": {
     "ok": false,
@@ -38,34 +55,10 @@
     ],
     "clean_working_copy_proven": false
   },
-  "concurrency_guard_empty_cli_flags": {
-    "ok": false,
-    "reasons": [
-      "revision_unavailable",
-      "tab_count_unavailable"
-    ],
-    "clean_working_copy_proven": false,
-    "notes": "Empty --expected-revision= / --actual-revision= / --open-tab-count= fail closed (Number('') must not become 0)"
-  },
-  "readiness_fail_closed": {
-    "missing_actual_revision_or_fingerprint": "revision_unavailable / fingerprint_incomplete — hook never fills actual* from expected*",
-    "missing_editGeneration": "edit_state_unavailable — not treated as clean",
-    "openTabCount_zero": "tab_count_unavailable",
-    "parseWorkspaceRevision_rejects": [
-      "",
-      " ",
-      true,
-      [],
-      78.5,
-      -1,
-      null
-    ]
-  },
   "noise_rule": "|round(a*100)-round(b*100)| <= 1",
   "notes": [
     "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
     "276 unlocked configs previewed read-only against tmp/tw5126-unlocked-slim-rev78.json",
     "Stop before merge / publish / apply / attest"
-  ],
-  "head": "2e3d9d9"
+  ]
 }

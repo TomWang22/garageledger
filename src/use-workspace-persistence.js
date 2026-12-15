@@ -276,20 +276,25 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
 
   /**
    * Gate for future selective reference refresh / overlay apply.
-   * Preview tooling may ignore a failing result; mutators must not.
+   * Preview tooling may ignore a failing result; mutators must require
+   * `clean_working_copy_proven` (bare `ok` is not sufficient).
    * Cache-budget sentinels never prove a clean multi-tab working copy.
    */
   function referenceMutationReadiness(extra = {}) {
-    let cacheBudgetStatus = null;
+    let detectedCacheBudgetStatus = null;
     try {
       const raw = localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
-        cacheBudgetStatus = 'skipped_over_budget';
+        detectedCacheBudgetStatus = 'skipped_over_budget';
       }
     } catch {
       /* ignore unreadable cache */
     }
+    // Detected over-budget sentinel wins over caller override.
+    const cacheBudgetStatus = detectedCacheBudgetStatus
+      ?? extra.cacheBudgetStatus
+      ?? null;
     // expected* may come from the local session; actual* must be supplied from an
     // independent server read — never fall back to the same in-memory values.
     return assessReferenceMutationReadiness({
@@ -299,7 +304,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
       actualFingerprint: extra.actualFingerprint,
       openTabCount: extra.openTabCount,
       allowMultiTab: extra.allowMultiTab,
-      cacheBudgetStatus: extra.cacheBudgetStatus ?? cacheBudgetStatus,
+      cacheBudgetStatus,
       editGeneration,
       savedGen: db.savedGen,
       operatorAckAllTabsClean: extra.operatorAckAllTabsClean,
