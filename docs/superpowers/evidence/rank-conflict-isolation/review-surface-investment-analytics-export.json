@@ -1,0 +1,32 @@
+{
+  "revision": 78,
+  "surface": {
+    "investment-venom": {
+      "url": "http://127.0.0.1:5191/app/investment",
+      "has4787": false,
+      "has4889": false,
+      "has3917": false,
+      "has4109": false,
+      "has4177": false,
+      "snippet": "venom_not_in_viewport_text"
+    },
+    "analytics-venom": {
+      "url": "http://127.0.0.1:5191/app",
+      "has4787": false,
+      "has4889": false,
+      "has3917": false,
+      "has4109": false,
+      "has4177": false,
+      "snippet": "venom_not_in_viewport_text"
+    },
+    "export-dialog": {
+      "url": "http://127.0.0.1:5191/app/garage",
+      "has4787": true,
+      "has4889": true,
+      "has3917": true,
+      "has4109": true,
+      "has4177": false,
+      "snippet": "venom_visible"
+    }
+  }
+}
