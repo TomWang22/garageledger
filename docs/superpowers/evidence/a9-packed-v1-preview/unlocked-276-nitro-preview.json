@@ -1,21 +1,21 @@
 {
   "mode": "preview",
   "wrote_workspace": false,
-  "generated_at": "2026-12-15T23:06:11.647Z",
+  "generated_at": "2026-12-15T23:11:33.073Z",
   "denominators": {
     "retained_format": "list",
     "live_format": "packed_v1",
     "retained_car_count": 354,
     "live_car_count": 378,
     "shared_car_ids": 354,
+    "live_only_car_count": 24,
     "nitro_delta_preview_rows": 71,
+    "preview_material_rows": 55,
     "unlocked_workspace_cars": 276,
     "historical_umbrella_label": 49,
     "star_delta_rows_audit": 45,
     "unique_vehicle_identities_audit": 23,
-    "live_only_car_ids": 24,
-    "audit_material_star_delta_rows": 29,
-    "preview_material_rows": 55
+    "audit_material_star_delta_rows": 29
   },
   "summary": {
     "row_count": 71,
@@ -1744,6 +1744,15 @@
       "mutators must require clean_working_copy_proven (or assertConcurrencyGuardsForMutation)"
     ]
   },
+  "concurrency_guard_inputs": {
+    "expected_revision": "78",
+    "actual_revision": "78",
+    "expected_fingerprint": "rev78-independent-preview-fp",
+    "actual_fingerprint": "rev78-independent-preview-fp",
+    "open_tab_count": "1",
+    "cache_budget_status": null,
+    "note": "actual_* must be an independent server/workspace read; matching values are evidence-only when both sides are fixture-supplied"
+  },
   "apply_authorized": false,
   "publication_authorized": false,
   "attestation_authorized": false,
@@ -1752,13 +1761,5 @@
     "Do not treat this output as authorization to publish, apply, or attest.",
     "skipped_over_budget is not proof of a clean working copy.",
     "Historical umbrella “49” reconciles to audit star-delta rows / unique identities in denominators."
-  ],
-  "concurrency_guard_inputs": {
-    "expected_revision": 78,
-    "actual_revision": 78,
-    "expected_fingerprint": "rev78-independent-preview-fp",
-    "actual_fingerprint": "rev78-independent-preview-fp",
-    "open_tab_count": 1,
-    "note": "actual_* must be an independent server/workspace read; sample uses matching fixture values for evidence only"
-  }
+  ]
 }

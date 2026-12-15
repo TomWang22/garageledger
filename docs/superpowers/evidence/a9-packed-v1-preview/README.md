@@ -11,7 +11,8 @@
 | Unique vehicle identities in audit | 23 |
 | Audit material star-delta rows (45 − noise) | 29 |
 | Unlocked workspace configs previewed | 276 |
-| Nitro delta preview rows (retained list ↔ live packed) | 71 (see preview JSON) |
+| Nitro delta preview rows (retained list ↔ live packed) | 71 |
+| Preview material rows (71 − noise) | 55 |
 | Live-only cars (not in retained) | 24 (= 378 − 354 shared) |
 
 ## Artifacts

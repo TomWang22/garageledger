@@ -29,23 +29,14 @@
     "ok": true,
     "clean_working_copy_proven": true,
     "inputs": {
-      "expected_revision": 78,
-      "actual_revision": 78,
+      "expected_revision": "78",
+      "actual_revision": "78",
       "expected_fingerprint": "rev78-independent-preview-fp",
       "actual_fingerprint": "rev78-independent-preview-fp",
-      "open_tab_count": 1,
-      "note": "actual_* must be an independent server/workspace read; sample uses matching fixture values for evidence only"
+      "open_tab_count": "1",
+      "cache_budget_status": null,
+      "note": "actual_* must be an independent server/workspace read; matching values are evidence-only when both sides are fixture-supplied"
     }
-  },
-  "concurrency_guard_readme_minimal": {
-    "ok": false,
-    "reasons": [
-      "revision_unavailable",
-      "fingerprint_unavailable",
-      "tab_count_unavailable"
-    ],
-    "clean_working_copy_proven": false,
-    "note": "README command without actual-revision/fingerprint/tab-count does not prove clean WC"
   },
   "concurrency_guard_sentinel_insufficient": {
     "ok": false,
@@ -58,8 +49,7 @@
   "noise_rule": "|round(a*100)-round(b*100)| <= 1",
   "notes": [
     "Historical umbrella 49 reconciles to 45 star-delta rows / 23 unique vehicle identities",
-    "276 unlocked configs previewed read-only against tmp/tw5126-unlocked-slim-rev78.json",
+    "276 unlocked configs previewed read-only; provenance fields emitted by the preview tool",
     "Stop before merge / publish / apply / attest"
-  ],
-  "head": "250f87a"
+  ]
 }

@@ -107,3 +107,29 @@ test('packed exp/sum table indices are range-checked', () => {
   ];
   assert.throws(() => expandPackedV1Car(tuple, tables), /exp_tables index 99 out of range/);
 });
+
+test('packed non-integer schedule indices fail closed (no silent stats-only drop)', () => {
+  const tables = {
+    bp_tables: [[1, 2, 3, 4, 5, 6]],
+    upg_tables: [[[1, 0, 0, 0, 0, 0, 0]]],
+    cost_tables: [[[1], [2]]],
+    exp_tables: [[]],
+    sum_tables: [[]],
+    cd_tables: [[]],
+  };
+  const stringIdx = [
+    1, 0,
+    [[100, 200, 40, 40, 40]],
+    null,
+    '0', 0, 0, 0, 0, 0,
+  ];
+  assert.throws(() => expandPackedV1Car(stringIdx, tables), /bp_tables index must be a non-negative integer/);
+
+  const floatIdx = [
+    1, 0,
+    [[100, 200, 40, 40, 40]],
+    null,
+    0.5, 0, 0, 0, 0, 0,
+  ];
+  assert.throws(() => expandPackedV1Car(floatIdx, tables), /bp_tables index must be a non-negative integer/);
+});

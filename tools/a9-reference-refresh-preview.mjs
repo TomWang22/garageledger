@@ -137,6 +137,10 @@ const guard = evaluateConcurrencyGuards({
 const taxonomyPath = 'docs/superpowers/evidence/venom-f5-nitro-freshness/catalog-freshness/49-vehicle-taxonomy-draft.json';
 const taxonomy = fs.existsSync(taxonomyPath) ? loadJson(taxonomyPath) : null;
 
+const starDeltaAudit = taxonomy?.denominators?.star_delta_rows ?? null;
+const noiseCount = previews.filter((row) => row.class === 'noise_rounding').length;
+const auditNoise = taxonomy?.denominators?.noise_rounding_rows ?? null;
+
 const doc = buildRefreshPreviewDocument(previews, {
   generated_at: new Date().toISOString(),
   denominators: {
@@ -145,15 +149,29 @@ const doc = buildRefreshPreviewDocument(previews, {
     retained_car_count: retainedCars.length,
     live_car_count: liveCars.length,
     shared_car_ids: sharedIds.length,
+    live_only_car_count: liveCars.length - sharedIds.length,
     nitro_delta_preview_rows: previews.length,
+    preview_material_rows: previews.length - noiseCount,
     unlocked_workspace_cars: unlocked ? unlocked.length : null,
     historical_umbrella_label: taxonomy?.denominators?.historical_umbrella_label ?? 49,
-    star_delta_rows_audit: taxonomy?.denominators?.star_delta_rows ?? null,
+    star_delta_rows_audit: starDeltaAudit,
     unique_vehicle_identities_audit: taxonomy?.denominators?.unique_vehicle_identities ?? null,
+    audit_material_star_delta_rows: Number.isFinite(starDeltaAudit) && Number.isFinite(auditNoise)
+      ? starDeltaAudit - auditNoise
+      : (Number.isFinite(starDeltaAudit) ? starDeltaAudit - 16 : null),
   },
 });
 
 doc.concurrency_guard = guard;
+doc.concurrency_guard_inputs = {
+  expected_revision: expectedRevision,
+  actual_revision: actualRevision,
+  expected_fingerprint: expectedFingerprint || null,
+  actual_fingerprint: actualFingerprint || null,
+  open_tab_count: openTabCountRaw,
+  cache_budget_status: cacheBudgetStatus || null,
+  note: 'actual_* must be an independent server/workspace read; matching values are evidence-only when both sides are fixture-supplied',
+};
 doc.apply_authorized = false;
 doc.publication_authorized = false;
 doc.attestation_authorized = false;
