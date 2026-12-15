@@ -19,12 +19,20 @@ import {
   buildRefreshPreviewDocument,
   previewReferenceMetricChange,
 } from '../src/reference-refresh-preview.js';
-import {evaluateConcurrencyGuards} from '../src/workspace-concurrency-guards.js';
+import {
+  evaluateConcurrencyGuards,
+  parseWorkspaceRevision,
+  parseOpenTabCount,
+} from '../src/workspace-concurrency-guards.js';
 
 function arg(name, fallback = null) {
   const prefix = `--${name}=`;
   const hit = process.argv.find((a) => a.startsWith(prefix));
-  return hit ? hit.slice(prefix.length) : fallback;
+  if (!hit) return fallback;
+  const value = hit.slice(prefix.length);
+  // Empty `--flag=` must not become Number('') === 0.
+  if (value.trim() === '') return null;
+  return value;
 }
 
 function loadJson(file) {
@@ -109,7 +117,7 @@ for (const carId of sharedIds) {
       beforeValue: beforeN,
       afterValue: afterN,
       // Without a workspace, do not assert configured impact either way.
-      configuredBefore: hasWorkspace ? (configuredTouches ? beforeN : beforeN) : null,
+      configuredBefore: hasWorkspace ? beforeN : null,
       configuredAfter: hasWorkspace ? (configuredTouches ? afterN : beforeN) : null,
       beforeRow: {carId, stars: star, metric: 'nitro', value: beforeN},
       afterRow: {carId, stars: star, metric: 'nitro', value: afterN},
@@ -118,11 +126,11 @@ for (const carId of sharedIds) {
 }
 
 const guard = evaluateConcurrencyGuards({
-  expectedRevision: expectedRevision != null ? Number(expectedRevision) : null,
-  actualRevision: actualRevision != null ? Number(actualRevision) : null,
+  expectedRevision: parseWorkspaceRevision(expectedRevision),
+  actualRevision: parseWorkspaceRevision(actualRevision),
   expectedFingerprint: expectedFingerprint || null,
   actualFingerprint: actualFingerprint || null,
-  ...(openTabCountRaw != null ? {openTabCount: Number(openTabCountRaw)} : {}),
+  ...(openTabCountRaw != null ? {openTabCount: parseOpenTabCount(openTabCountRaw)} : {}),
   cacheBudgetStatus: cacheBudgetStatus || null,
 });
 

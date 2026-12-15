@@ -4,6 +4,9 @@ import {
   evaluateConcurrencyGuards,
   assertConcurrencyGuardsForMutation,
   assessReferenceMutationReadiness,
+  parseWorkspaceRevision,
+  parseOpenTabCount,
+  parseEditGeneration,
   CACHE_BUDGET_SENTINEL,
 } from '../src/workspace-concurrency-guards.js';
 
@@ -160,4 +163,95 @@ test('dirty editGeneration blocks reference mutation without operator ack', () =
   });
   assert.equal(acked.ok, true);
   assert.equal(acked.clean_working_copy_proven, false);
+});
+
+test('parseWorkspaceRevision rejects blank, bool, float, negative, and non-integers', () => {
+  assert.equal(parseWorkspaceRevision(78), 78);
+  assert.equal(parseWorkspaceRevision('78'), 78);
+  assert.equal(parseWorkspaceRevision(null), null);
+  assert.equal(parseWorkspaceRevision(''), null);
+  assert.equal(parseWorkspaceRevision('   '), null);
+  assert.equal(parseWorkspaceRevision(true), null);
+  assert.equal(parseWorkspaceRevision([]), null);
+  assert.equal(parseWorkspaceRevision(78.5), null);
+  assert.equal(parseWorkspaceRevision('78.5'), null);
+  assert.equal(parseWorkspaceRevision(-1), null);
+  assert.equal(parseWorkspaceRevision('-1'), null);
+});
+
+test('parseOpenTabCount rejects 0 and non-positive values', () => {
+  assert.equal(parseOpenTabCount(1), 1);
+  assert.equal(parseOpenTabCount(0), null);
+  assert.equal(parseOpenTabCount('0'), null);
+  assert.equal(parseOpenTabCount(''), null);
+  assert.equal(parseOpenTabCount(true), null);
+});
+
+test('tab count 0 is unavailable, not clean', () => {
+  const r = evaluateConcurrencyGuards({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: 'abc',
+    actualFingerprint: 'abc',
+    openTabCount: 0,
+  });
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.includes('tab_count_unavailable'));
+  assert.equal(r.clean_working_copy_proven, false);
+});
+
+test('missing editGeneration is unavailable, not clean', () => {
+  assert.equal(parseEditGeneration(undefined), null);
+  assert.equal(parseEditGeneration(null), null);
+
+  const missing = assessReferenceMutationReadiness({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: 'abc',
+    actualFingerprint: 'abc',
+    openTabCount: 1,
+  });
+  assert.equal(missing.ok, false);
+  assert.ok(missing.reasons.includes('edit_state_unavailable'));
+  assert.equal(missing.clean_working_copy_proven, false);
+
+  const bothNull = assessReferenceMutationReadiness({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: 'abc',
+    actualFingerprint: 'abc',
+    openTabCount: 1,
+    editGeneration: null,
+    savedGen: null,
+  });
+  assert.equal(bothNull.ok, false);
+  assert.ok(bothNull.reasons.includes('edit_state_unavailable'));
+  assert.equal(bothNull.clean_working_copy_proven, false);
+
+  const clean = assessReferenceMutationReadiness({
+    expectedRevision: 78,
+    actualRevision: 78,
+    expectedFingerprint: 'abc',
+    actualFingerprint: 'abc',
+    openTabCount: 1,
+    editGeneration: 0,
+    savedGen: 0,
+  });
+  assert.equal(clean.ok, true);
+  assert.equal(clean.clean_working_copy_proven, true);
+});
+
+test('actual revision must be independent — missing actual fails closed', () => {
+  const r = assessReferenceMutationReadiness({
+    expectedRevision: 78,
+    // actualRevision intentionally omitted (hook must not fill from expected)
+    expectedFingerprint: 'abc',
+    openTabCount: 1,
+    editGeneration: 0,
+    savedGen: 0,
+  });
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.includes('revision_unavailable'));
+  assert.ok(r.reasons.includes('fingerprint_incomplete'));
+  assert.equal(r.clean_working_copy_proven, false);
 });

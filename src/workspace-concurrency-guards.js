@@ -8,14 +8,70 @@
 export const CACHE_BUDGET_SENTINEL = 'skipped_over_budget';
 
 /**
- * Parse a workspace revision. `Number(null) === 0` must not count as a real revision.
+ * Parse a workspace revision. Rejects null, blank, booleans, arrays, floats,
+ * and negatives. `Number(null) === 0` / `Number('') === 0` must not count.
  * @param {unknown} value
  * @returns {number|null}
  */
 export function parseWorkspaceRevision(value) {
+  if (value == null) return null;
+  if (typeof value === 'boolean') return null;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    return value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '' || !/^\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    if (!Number.isSafeInteger(n) || n < 0) return null;
+    return n;
+  }
+  return null;
+}
+
+/**
+ * Parse an open-tab count. Requires a positive integer (>= 1).
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function parseOpenTabCount(value) {
   if (value == null || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (typeof value === 'boolean') return null;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 1) return null;
+    return value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '' || !/^\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    if (!Number.isSafeInteger(n) || n < 1) return null;
+    return n;
+  }
+  return null;
+}
+
+/**
+ * Parse editGeneration / savedGen counters.
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+export function parseEditGeneration(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'boolean') return null;
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 0) return null;
+    return value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '' || !/^\d+$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    if (!Number.isSafeInteger(n) || n < 0) return null;
+    return n;
+  }
+  return null;
 }
 
 /**
@@ -52,12 +108,10 @@ export function evaluateConcurrencyGuards(input = {}) {
     reasons.push('fingerprint_mismatch');
   }
 
-  const tabsProvided = Object.prototype.hasOwnProperty.call(input, 'openTabCount')
-    && input.openTabCount != null
-    && input.openTabCount !== '';
-  const tabs = tabsProvided ? Number(input.openTabCount) : null;
+  const tabsProvided = Object.prototype.hasOwnProperty.call(input, 'openTabCount');
+  const tabs = tabsProvided ? parseOpenTabCount(input.openTabCount) : null;
   const allowMultiTab = input.allowMultiTab === true;
-  if (!tabsProvided || !Number.isFinite(tabs) || tabs < 0) {
+  if (!tabsProvided || tabs == null) {
     reasons.push('tab_count_unavailable');
   } else if (tabs > 1 && !allowMultiTab) {
     reasons.push('concurrent_tabs');
@@ -77,7 +131,7 @@ export function evaluateConcurrencyGuards(input = {}) {
     && expectedFp != null
     && actualFp != null
     && expectedFp === actualFp
-    && Number.isFinite(tabs)
+    && tabs != null
     && (tabs <= 1 || allowMultiTab);
 
   return {
@@ -130,10 +184,16 @@ export function assertConcurrencyGuardsForMutation(input = {}) {
 export function assessReferenceMutationReadiness(input = {}) {
   const base = evaluateConcurrencyGuards(input);
   const reasons = [...base.reasons];
-  const editGeneration = Number(input.editGeneration);
-  const savedGen = Number(input.savedGen);
-  const dirty = Number.isFinite(editGeneration)
-    && (!Number.isFinite(savedGen) || editGeneration !== savedGen);
+  const editGeneration = parseEditGeneration(input.editGeneration);
+  const savedGen = parseEditGeneration(input.savedGen);
+  const editStateKnown = editGeneration != null;
+
+  if (!editStateKnown) {
+    reasons.push('edit_state_unavailable');
+  }
+
+  const dirty = editStateKnown
+    && (savedGen == null || editGeneration !== savedGen);
 
   if (dirty && input.operatorAckAllTabsClean !== true) {
     reasons.push('dirty_session');
@@ -144,7 +204,7 @@ export function assessReferenceMutationReadiness(input = {}) {
   return {
     ok: reasons.length === 0,
     reasons,
-    clean_working_copy_proven: !dirty && base.clean_working_copy_proven,
+    clean_working_copy_proven: editStateKnown && !dirty && base.clean_working_copy_proven,
     cache_budget_status: base.cache_budget_status,
     dirty_session: dirty,
     operator_ack_all_tabs_clean: input.operatorAckAllTabsClean === true,
@@ -153,6 +213,7 @@ export function assessReferenceMutationReadiness(input = {}) {
       'editGeneration!==savedGen means this tab has unsaved in-memory edits',
       'skipped_over_budget / empty LS cache does not prove other tabs are clean',
       'operatorAckAllTabsClean does not set clean_working_copy_proven',
+      'missing editGeneration is edit_state_unavailable, not clean',
     ],
   };
 }

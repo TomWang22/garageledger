@@ -11,8 +11,12 @@ export const REFRESH_IMPACT_CLASSES = Object.freeze([
   'noise_rounding',
 ]);
 
-/** |Δ| compared in integer hundredths so 0.01 rounding is stable under float error. */
+/** Noise when |round(a·100) − round(b·100)| ≤ 1 (documented ≤ 0.01 in hundredths). */
 const NOISE_HUNDREDTHS = 1;
+
+function hundredths(value) {
+  return Math.round(Number(value) * 100);
+}
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value);
@@ -42,24 +46,24 @@ export function classifyReferenceMetricDelta({
   if (beforeOk && !afterOk) return 'genuine_conflict';
   if (!beforeOk && !afterOk) return 'genuine_conflict';
 
-  const deltaHundredths = Math.round(Math.abs(after - before) * 100);
+  const deltaHundredths = Math.abs(hundredths(after) - hundredths(before));
   if (deltaHundredths <= NOISE_HUNDREDTHS) return 'noise_rounding';
 
   const opposingDeltaHundredths = finite(opposingProviderValue)
-    ? Math.round(Math.abs(opposingProviderValue - after) * 100)
+    ? Math.abs(hundredths(opposingProviderValue) - hundredths(after))
     : null;
   if (opposingDeltaHundredths != null && opposingDeltaHundredths > NOISE_HUNDREDTHS) {
     // Live/retained moved and still disagrees with the other provider → conflict class.
     // Callers may still apply Prefer-provider resolution separately.
     if (finite(configuredBefore) && finite(configuredAfter)
-      && Math.round(Math.abs(configuredAfter - configuredBefore) * 100) > NOISE_HUNDREDTHS) {
+      && Math.abs(hundredths(configuredAfter) - hundredths(configuredBefore)) > NOISE_HUNDREDTHS) {
       return 'configured_performance_change';
     }
     return 'genuine_conflict';
   }
 
   if (finite(configuredBefore) && finite(configuredAfter)
-    && Math.round(Math.abs(configuredAfter - configuredBefore) * 100) > NOISE_HUNDREDTHS) {
+    && Math.abs(hundredths(configuredAfter) - hundredths(configuredBefore)) > NOISE_HUNDREDTHS) {
     return 'configured_performance_change';
   }
 
