@@ -24,8 +24,18 @@ const OUT_DIR = process.env.GL_OVERLAY_OUT
 if (DB_PORT !== 5556) throw new Error('Dry-run requires GL_DB_PORT=5556');
 if (!password) throw new Error('GL_DB_PASSWORD required');
 
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value).sort().map((key) => [key, canonical(value[key])]),
+    );
+  }
+  return value;
+}
+
 function sha16(value) {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+  return createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex').slice(0, 16);
 }
 
 async function main() {
