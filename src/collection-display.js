@@ -26,6 +26,7 @@ import {
   readGoldMaxReferenceMetrics,
   readPublishedEndpointMetrics,
 } from './published-endpoint-metrics.js';
+import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 
 export const COLLECTION_DISPLAY_MODES = ['Auto', 'Calculated', 'Tracker', 'Verified', 'Stock', 'Gold-max'];
 export const COLLECTION_MODE_PREF_KEY = 'garageledger.ui.collectionMode.v1';
@@ -116,9 +117,9 @@ function publishedFieldStatus(stats) {
   return Object.fromEntries(metrics.map(([key]) => [key, typeof stats?.[key] === 'number' ? 'resolved' : 'unknown']));
 }
 
-export function referenceSide(car, catalog, kind) {
+export function referenceSide(car, catalog, kind, {workspaceEndpointPref = null} = {}) {
   const ref = catalog?.[car.raw.carId];
-  const selectedProvider = car?.raw?.compatible_endpoint_provider ?? null;
+  const selectedProvider = resolveEffectiveEndpointProvider(car, workspaceEndpointPref).selectedProvider;
   if (kind === 'stock') {
     if (!ref) return {stats: null, basis: 'missing_reference', complete: false};
     const read = readPublishedEndpointMetrics(ref, {endpoint: 'stock', selectedProvider});
@@ -307,8 +308,8 @@ function fromVerified(car, {requireComplete = false} = {}) {
   });
 }
 
-function fromReference(car, catalog, kind) {
-  const side = referenceSide(car, catalog, kind);
+function fromReference(car, catalog, kind, {workspaceEndpointPref = null} = {}) {
+  const side = referenceSide(car, catalog, kind, {workspaceEndpointPref});
   if (!side.stats || STAT_KEYS.every((key) => side.stats[key] == null)) return null;
   const stats = pickStats(side.stats);
   const endpointNote = [
@@ -332,8 +333,18 @@ export function manualPerformanceCompatible(car) {
   return Number.isInteger(revision) && revision === car?.revision;
 }
 
-function savedBuildOptions({estimateEnabled = false, surface = 'collection', evoGate = EVO_PRODUCT_GATE} = {}) {
-  return {estimateEnabled: estimateEnabled === true, surface, gate: evoGate};
+function savedBuildOptions({
+  estimateEnabled = false,
+  surface = 'collection',
+  evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
+} = {}) {
+  return {
+    estimateEnabled: estimateEnabled === true,
+    surface,
+    gate: evoGate,
+    workspaceEndpointPref,
+  };
 }
 
 const EVO_SOURCE = 'saved_build_evo_calculated';
@@ -593,8 +604,9 @@ export function resolveCollectionStats(car, {
   savedBuild = null,
   surface = 'collection',
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
-  const savedOptions = {estimateEnabled, surface, evoGate};
+  const savedOptions = {estimateEnabled, surface, evoGate, workspaceEndpointPref};
   switch (mode) {
     case 'Auto': {
       const verified = fromVerified(car, {requireComplete: true});
@@ -619,9 +631,9 @@ export function resolveCollectionStats(car, {
     case 'Verified':
       return fromVerified(car) || unavailable(car);
     case 'Stock':
-      return fromReference(car, catalog, 'stock') || unavailable(car);
+      return fromReference(car, catalog, 'stock', {workspaceEndpointPref}) || unavailable(car);
     case 'Gold-max':
-      return fromReference(car, catalog, 'gold_max') || unavailable(car);
+      return fromReference(car, catalog, 'gold_max', {workspaceEndpointPref}) || unavailable(car);
     default: {
       const unknown = mode;
       throw new Error('Unknown collection display mode: ' + unknown);

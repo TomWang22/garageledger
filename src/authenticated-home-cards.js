@@ -13,13 +13,19 @@ function ownership(cars) {
   return {unlocked, locked};
 }
 
-export function buildHomeTallies({cars = [], catalog = {}, estimateEnabled = false} = {}) {
+export function buildHomeTallies({
+  cars = [],
+  catalog = {},
+  estimateEnabled = false,
+  workspaceEndpointPref = null,
+} = {}) {
   const active = cars.filter((car) => car?.active !== false && !car?.raw?.locked);
   const tallies = overviewTallies({
     cars: active,
     records: cars,
     catalog,
     estimateEnabled: estimateEnabled === true,
+    workspaceEndpointPref,
   });
   return {
     pending: tallies.confirmation[CONFIRMATION_STATUSES.PENDING],

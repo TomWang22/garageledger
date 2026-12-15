@@ -141,7 +141,13 @@ export function confirmationHint(status) {
  * fully equipped, and calculable on Home/Analytics. A historical flag is never
  * read as equipped; equipped is never read as calculable.
  */
-export function evoDisclosureTallies({cars = [], catalog = {}, estimateEnabled = false, evoGate = EVO_PRODUCT_GATE} = {}) {
+export function evoDisclosureTallies({
+  cars = [],
+  catalog = {},
+  estimateEnabled = false,
+  evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
+} = {}) {
   const tally = {total: cars.length, capable: 0, historicalFlag: 0, unlocked: 0, active: 0, equipped: 0, calculable: 0};
   for (const car of cars) {
     if (evoCatalogCapability(car, catalog).capable) tally.capable++;
@@ -154,6 +160,7 @@ export function evoDisclosureTallies({cars = [], catalog = {}, estimateEnabled =
       surface: 'homeAnalytics',
       estimateEnabled: estimateEnabled === true,
       gate: evoGate,
+      workspaceEndpointPref,
     });
     if (saved?.evo?.available === true) tally.calculable++;
   }
@@ -166,6 +173,7 @@ export function overviewTallies({
   catalog = {},
   estimateEnabled = false,
   evoGate = EVO_PRODUCT_GATE,
+  workspaceEndpointPref = null,
 } = {}) {
   const ownership = Object.fromEntries(CLASS_ORDER.map((cls) => [cls, {unlocked: 0, locked: 0}]));
   for (const car of cars) ownership[classKey(car)].unlocked++;
@@ -190,6 +198,7 @@ export function overviewTallies({
       estimateEnabled: estimateEnabled === true,
       surface: 'homeAnalytics',
       evoGate,
+      workspaceEndpointPref,
     });
     const classified = classifyCollectionPerformanceSource(shown.source);
     const category = PERFORMANCE_CATEGORIES.includes(classified.category)
@@ -219,7 +228,7 @@ export function overviewTallies({
     performance: {...performance, total: cars.length, available: cars.length - performance.unavailable, partialFields},
     candidates: {...candidates, total: candidateTotal},
     coverage: coverage(cars),
-    evo: evoDisclosureTallies({cars, catalog, estimateEnabled, evoGate}),
+    evo: evoDisclosureTallies({cars, catalog, estimateEnabled, evoGate, workspaceEndpointPref}),
     sourceDiagnostics,
   };
 }
