@@ -10,6 +10,7 @@ import {performanceGuidance, resolvePerformanceSnapshot} from './resolved-perfor
 import {readStandardEndpointPreference} from './standard-endpoint-preference.js';
 import {useEvoVehicleRow} from './use-evo-reference-rows.js';
 import {
+  PublishedGoldMaxReferenceSection,
   SpeedAerodynamicsSection,
   VehicleDynamicsSection,
 } from './PerformanceSnapshotViews.jsx';
@@ -167,6 +168,7 @@ export function VehicleDetailsPanel({
         ) : (
           <>
             <SpeedAerodynamicsSection snapshot={snapshot} />
+            <PublishedGoldMaxReferenceSection snapshot={snapshot} />
             <VehicleDynamicsSection snapshot={snapshot} />
             <details className="perf-source-details">
               <summary>Source & calculation details</summary>

@@ -1195,6 +1195,11 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 .vehicle-details-rank .vehicle-rank-provenance{grid-area:detail}
 .vehicle-details-header h2{margin:.15rem 0 .35rem}
 .vehicle-details-disclosures{margin:0 0 1rem;padding-left:1.2rem;color:var(--gl-muted);font-size:var(--gl-font-sm)}
+.perf-snapshot-published-ref{margin:1rem 0 1.25rem;padding:0.85rem 1rem;border:1px solid var(--gl-border);border-radius:8px;background:var(--gl-surface-2, transparent)}
+.perf-snapshot-published-ref h3{margin:0 0 0.4rem;font-size:1rem}
+.compare-basis-toggle{display:flex;flex-wrap:wrap;gap:0.5rem;margin:0 0 0.85rem}
+.compare-basis-toggle button{font:inherit;padding:0.35rem 0.75rem;border:1px solid var(--gl-border);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.compare-basis-toggle button.active{border-color:var(--gl-accent, #3d7ea6);background:color-mix(in srgb, var(--gl-accent, #3d7ea6) 16%, transparent)}
 .vehicle-details-body{flex:1 1 auto;min-height:0;overflow:auto}
 .vehicle-details-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:0;padding-top:.75rem;border-top:1px solid var(--gl-border);flex:0 0 auto;background:var(--gl-surface);position:sticky;bottom:0}
 

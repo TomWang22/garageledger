@@ -34,9 +34,22 @@ import {getEvoVehicleRow} from './evo-reference-index.js';
 import {evoActiveOnCar, evoReferenceForCar, resolveSavedBuildForWorkspace} from './saved-build-resolution.js';
 import {resolveEffectiveEndpointProvider} from './standard-endpoint-preference.js';
 import {isStockPartsConfirmedZero} from './stock-config.js';
+import {resolveStandardExtendedNormalized} from './standard-extended-loader.js';
+import {
+  NITRO_MODE_TO_EXTENDED,
+  buildPublishedGoldMaxReferenceSection,
+  kmhToMph as extendedKmhToMph,
+  lookupStandardExtendedVehicle,
+  metricKmh,
+  packageCompatibleForBoost,
+  selectStandardExtendedProviderBundle,
+} from './standard-extended-reference.js';
 
 const KMH_PER_MPH = 1.609344;
 const NITRO_MODE_ORDER = Object.freeze(['nitro', 'explosive', 'perfect', 'shock']);
+const STANDARD_EXTENDED_PROVENANCE = 'standard_extended_published_absolute';
+const STANDARD_EXTENDED_DISCLOSURE = 'Standard-extended published gold-max-class absolute speeds (provider reference). Not installed/partial performance; no Lab formula applied to these absolutes.';
+const STANDARD_EXTENDED_BOOST_SUPPRESSED = 'Nitro boost over ground suppressed — published package incompatible with gold-max ground baseline (anomalous or missing).';
 
 export const RESOLVED_PERFORMANCE_AVAILABILITY = Object.freeze([
   'calculated', 'estimated', 'imported', 'manual', 'reference_only', 'unavailable',
@@ -174,6 +187,7 @@ function unavailableNitroModes(note) {
     mode,
     label: NITRO_MODE_LABELS[mode],
     absoluteMph: null,
+    absoluteKmh: null,
     boostOverGroundMph: null,
     goldMaxMph: null,
     tunedMph: null,
@@ -181,6 +195,190 @@ function unavailableNitroModes(note) {
     availability: 'unavailable',
     note,
   }));
+}
+
+/**
+ * Resolve Standard-extended provider bundle for a car (permission-gated via loader options).
+ */
+function resolveStandardExtendedBundle(car, options = {}) {
+  const normalized = resolveStandardExtendedNormalized(options);
+  if (!normalized) return {vehicle: null, bundle: null, published: null, preferredProvider: null};
+  const carId = car?.raw?.carId;
+  const vehicle = lookupStandardExtendedVehicle(normalized, carId);
+  if (!vehicle) {
+    return {
+      vehicle: null,
+      bundle: null,
+      published: buildPublishedGoldMaxReferenceSection(null, {carId, releaseId: normalized.release_id}),
+      preferredProvider: null,
+      releaseId: normalized.release_id,
+    };
+  }
+  const endpoint = resolveEffectiveEndpointProvider(car, options.workspaceEndpointPref);
+  let preferred = endpoint.selectedProvider;
+  const agreementMode = options.standardExtendedAgreementMode === 'strict_agreement'
+    ? 'strict_agreement'
+    : 'prefer_saved';
+  if (!preferred) {
+    const disagree = vehicle.conflict_metadata?.disagree_count || 0;
+    if (disagree > 0) {
+      // Withhold without an explicit provider when providers disagree.
+      const withheld = selectStandardExtendedProviderBundle(vehicle, {
+        preferredProvider: vehicle.providers.a9garage ? 'a9garage' : 'asec',
+        agreementMode: 'strict_agreement',
+      });
+      return {
+        vehicle,
+        bundle: withheld,
+        published: buildPublishedGoldMaxReferenceSection(withheld, {
+          carId,
+          releaseId: normalized.release_id,
+          withheldDueToDisagreement: true,
+        }),
+        preferredProvider: null,
+        releaseId: normalized.release_id,
+        agreementMode: 'strict_agreement',
+      };
+    }
+    preferred = vehicle.providers.a9garage ? 'a9garage' : vehicle.providers.asec ? 'asec' : null;
+  }
+  const bundle = selectStandardExtendedProviderBundle(vehicle, {
+    preferredProvider: preferred,
+    agreementMode,
+  });
+  return {
+    vehicle,
+    bundle,
+    published: buildPublishedGoldMaxReferenceSection(bundle, {
+      provider: preferred,
+      carId,
+      releaseId: normalized.release_id,
+      withheldDueToDisagreement: !!bundle?.withheld_due_to_disagreement,
+    }),
+    preferredProvider: preferred,
+    releaseId: normalized.release_id,
+    agreementMode,
+  };
+}
+
+function standardExtendedNitroModes(bundle, groundMph, {applyAsConfigured}) {
+  const boostOk = applyAsConfigured && packageCompatibleForBoost(bundle);
+  return NITRO_MODE_ORDER.map((mode) => {
+    const extKey = NITRO_MODE_TO_EXTENDED[mode];
+    const kmh = metricKmh(bundle, extKey);
+    const mph = extendedKmhToMph(kmh);
+    const dashed = bundle?.metrics?.[extKey]?.availability === 'dashed_unavailable';
+    const withheld = !!bundle?.withheld_due_to_disagreement;
+    if (!applyAsConfigured || !finite(mph) || dashed || withheld) {
+      return {
+        mode,
+        label: NITRO_MODE_LABELS[mode],
+        absoluteMph: null,
+        absoluteKmh: null,
+        boostOverGroundMph: null,
+        goldMaxMph: null,
+        tunedMph: null,
+        evoDeltaMph: null,
+        availability: 'unavailable',
+        provenance: null,
+        note: withheld
+          ? 'Withheld — providers disagree'
+          : (dashed ? 'Provider published dash — unavailable' : null),
+      };
+    }
+    return {
+      mode,
+      label: NITRO_MODE_LABELS[mode],
+      absoluteMph: mph,
+      absoluteKmh: kmh,
+      boostOverGroundMph: boostOk && finite(groundMph) ? round1(mph - groundMph) : null,
+      goldMaxMph: null,
+      tunedMph: null,
+      evoDeltaMph: null,
+      availability: 'reference_only',
+      provenance: STANDARD_EXTENDED_PROVENANCE,
+      note: boostOk
+        ? 'Provider-published absolute; boost over configured ground when package-compatible'
+        : STANDARD_EXTENDED_BOOST_SUPPRESSED,
+    };
+  });
+}
+
+function applyStandardExtendedToStandardSnapshot(snapshot, car, catalog, options) {
+  const ext = resolveStandardExtendedBundle(car, options);
+  const disclosures = [...snapshot.disclosures];
+  const packageKind = standardPackageKind(car, catalog);
+  const published = ext.published;
+  let metrics = snapshot.metrics;
+  let provider = snapshot.provider;
+  let referencePackage = snapshot.referencePackage;
+
+  // Never overwrite EVO-derived calculated extended leaves.
+  const airAlready = metrics.maximumAirSpeed?.availability === 'calculated'
+    || metrics.maximumAirSpeed?.provenance?.startsWith?.('evo_');
+  const applyAsConfigured = packageKind === 'gold-max' && !!ext.bundle && !ext.bundle.withheld_due_to_disagreement;
+
+  if (applyAsConfigured && !airAlready && ext.bundle) {
+    const airKmh = metricKmh(ext.bundle, 'maximum_air');
+    const airMph = extendedKmhToMph(airKmh);
+    const groundMph = metrics.groundTopSpeed?.valueMph ?? null;
+    const nextAir = finite(airMph)
+      ? speedMetric({
+        key: 'maximum_air_speed',
+        label: 'Maximum air speed',
+        valueMph: airMph,
+        valueKmh: airKmh,
+        availability: 'reference_only',
+        provenance: STANDARD_EXTENDED_PROVENANCE,
+        note: STANDARD_EXTENDED_DISCLOSURE,
+      })
+      : metrics.maximumAirSpeed;
+    const nextNitro = standardExtendedNitroModes(ext.bundle, groundMph, {applyAsConfigured: true});
+    // Only replace nitro when current rows are unavailable (no EVO breakdown).
+    const nitroReplaceable = (metrics.nitroModes || []).every((row) => row.availability === 'unavailable');
+    const nitroModes = nitroReplaceable ? nextNitro : metrics.nitroModes;
+    const priorDynamics = Array.isArray(snapshot.metrics.dynamics) ? snapshot.metrics.dynamics : [];
+    let dynamics = priorDynamics;
+    if (nitroReplaceable) {
+      const gain = nitroSpeedGainRow(nitroModes);
+      dynamics = priorDynamics.some((row) => row.key === 'nitro_speed_gain')
+        ? priorDynamics.map((row) => (row.key === 'nitro_speed_gain' ? gain : row))
+        : [...priorDynamics, gain];
+    }
+    metrics = {
+      ...metrics,
+      maximumAirSpeed: nextAir,
+      nitroModes,
+      dynamics,
+    };
+    provider = provider || ext.preferredProvider || ext.bundle.provider;
+    referencePackage = referencePackage || 'gold-max';
+    disclosures.push(STANDARD_EXTENDED_DISCLOSURE);
+    if (!packageCompatibleForBoost(ext.bundle)) disclosures.push(STANDARD_EXTENDED_BOOST_SUPPRESSED);
+  } else if (published?.available || published?.withheldDueToDisagreement) {
+    disclosures.push(
+      packageKind === 'gold-max'
+        ? STANDARD_EXTENDED_DISCLOSURE
+        : 'Published gold-max-class Standard-extended reference is shown separately — not installed/partial performance.',
+    );
+    if (published?.withheldDueToDisagreement) {
+      disclosures.push('Standard-extended metrics withheld — ASEC and A9Garage disagree; set an explicit provider or use strict agreement.');
+    }
+    if (ext.bundle && !packageCompatibleForBoost(ext.bundle) && packageKind === 'gold-max') {
+      disclosures.push(STANDARD_EXTENDED_BOOST_SUPPRESSED);
+    }
+  }
+
+  return assemble({
+    configuration: snapshot.configuration,
+    metrics,
+    speedBreakdown: snapshot.speedBreakdown,
+    disclosures,
+    provider,
+    encoding: snapshot.encoding,
+    referencePackage,
+    publishedGoldMaxReference: published,
+  });
 }
 
 function dynamicsRow(key, label, {value = null, availability = 'unavailable', baseline = null, delta = null, note = null} = {}) {
@@ -330,7 +528,7 @@ function stockEquippedFromBundle(bundle) {
 
 function assemble({
   configuration, metrics, speedBreakdown = null, disclosures, provider = null, encoding = null,
-  referencePackage = null,
+  referencePackage = null, publishedGoldMaxReference = null,
 }) {
   return deepFreeze({
     configuration,
@@ -342,6 +540,7 @@ function assemble({
     provider,
     encoding,
     referencePackage,
+    publishedGoldMaxReference,
   });
 }
 
@@ -675,6 +874,7 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
     provider: snapshot.provider,
     encoding: snapshot.encoding,
     referencePackage: snapshot.referencePackage ?? null,
+    publishedGoldMaxReference: snapshot.publishedGoldMaxReference ?? null,
   });
 }
 
@@ -901,23 +1101,73 @@ function guidanceForProvider(car, catalog, catalogViews, provider, {surface, evo
  * Extended air/nitro still need a retained EVO reference bundle when available.
  * Never writes the snapshot provider.
  */
+function mergeStandardExtendedGuidance(primary, car, provider, options) {
+  if (!primary) return primary;
+  const kind = primary.referencePackage;
+  // Numeric extended chips only for compatible gold-max. Stock/partial may disclose
+  // published gold-max references but must not offer them as Use-provider fills.
+  if (kind !== 'gold-max') {
+    return primary;
+  }
+  const normalized = resolveStandardExtendedNormalized(options);
+  if (!normalized) return primary;
+  const vehicle = lookupStandardExtendedVehicle(normalized, car?.raw?.carId);
+  if (!vehicle) return primary;
+  const bundle = selectStandardExtendedProviderBundle(vehicle, {
+    preferredProvider: provider,
+    agreementMode: 'prefer_saved',
+  });
+  if (!bundle || bundle.withheld_due_to_disagreement) return primary;
+  const values = {...primary.values};
+  const unavailable = {...(primary.unavailable || {})};
+  const putMph = (key, kmh) => {
+    const mph = extendedKmhToMph(kmh);
+    if (!finite(mph)) return;
+    values[key] = mph;
+    delete unavailable[key];
+  };
+  putMph('maximum_air_speed', metricKmh(bundle, 'maximum_air'));
+  putMph('nitro_mode_nitro', metricKmh(bundle, 'normal_nitro'));
+  putMph('nitro_mode_explosive', metricKmh(bundle, 'triple_tap_nitro'));
+  putMph('nitro_mode_perfect', metricKmh(bundle, 'perfect_nitro'));
+  putMph('nitro_mode_shock', metricKmh(bundle, 'shockwave'));
+  return Object.freeze({
+    ...primary,
+    values: Object.freeze(values),
+    unavailable: Object.freeze(unavailable),
+    standardExtendedReleaseId: normalized.release_id ?? null,
+  });
+}
+
 export function performanceGuidance(car, catalog = {}, {
   surface = 'collection',
   evoGate = EVO_PRODUCT_GATE,
   catalogViews = null,
+  standardExtendedDocument = null,
+  workspaceEndpointPref = null,
 } = {}) {
-  const options = {surface, evoGate};
+  const options = {surface, evoGate, standardExtendedDocument, workspaceEndpointPref};
   const views = catalogViews || catalog?.__catalogViews || null;
   return Object.freeze({
-    asec: guidanceForProvider(car, catalog, views, 'asec', options),
-    a9garage: guidanceForProvider(car, catalog, views, 'a9garage', options),
+    asec: mergeStandardExtendedGuidance(
+      guidanceForProvider(car, catalog, views, 'asec', options),
+      car,
+      'asec',
+      options,
+    ),
+    a9garage: mergeStandardExtendedGuidance(
+      guidanceForProvider(car, catalog, views, 'a9garage', options),
+      car,
+      'a9garage',
+      options,
+    ),
   });
 }
 
 /**
  * @param {object} car saved garage car
  * @param {object} catalog reference catalog keyed by carId
- * @param {{surface?: string, estimateEnabled?: boolean, evoGate?: object, workspaceEndpointPref?: string|null}} [options]
+ * @param {{surface?: string, estimateEnabled?: boolean, evoGate?: object, workspaceEndpointPref?: string|null, standardExtendedDocument?: object|null, standardExtendedAgreementMode?: string}} [options]
  * @returns {Readonly<object>} frozen snapshot
  */
 export function resolvePerformanceSnapshot(car, catalog = {}, {
@@ -925,9 +1175,18 @@ export function resolvePerformanceSnapshot(car, catalog = {}, {
   estimateEnabled = false,
   evoGate = EVO_PRODUCT_GATE,
   workspaceEndpointPref = null,
+  standardExtendedDocument = null,
+  standardExtendedAgreementMode = 'prefer_saved',
 } = {}) {
-  const options = {surface, estimateEnabled: estimateEnabled === true, evoGate, workspaceEndpointPref};
-  const base = evoActiveOnCar(car)
+  const options = {
+    surface,
+    estimateEnabled: estimateEnabled === true,
+    evoGate,
+    workspaceEndpointPref,
+    standardExtendedDocument,
+    standardExtendedAgreementMode,
+  };
+  let base = evoActiveOnCar(car)
     ? (() => {
       const saved = resolveSavedBuildForWorkspace(car, catalog, {
         surface,
@@ -938,5 +1197,28 @@ export function resolvePerformanceSnapshot(car, catalog = {}, {
       return saved?.evo?.available === true ? evoSnapshot(saved) : evoUnavailableSnapshot(saved);
     })()
     : standardSnapshot(car, catalog, options);
+
+  // Attach / apply Standard-extended published absolutes (permission-gated via options/active doc).
+  if (evoActiveOnCar(car)) {
+    const ext = resolveStandardExtendedBundle(car, options);
+    base = assemble({
+      configuration: base.configuration,
+      metrics: base.metrics,
+      speedBreakdown: base.speedBreakdown,
+      disclosures: [
+        ...base.disclosures,
+        ...(ext.published?.available
+          ? ['Standard-extended published reference attached as baseline context only — EVO tuned values are not overwritten.']
+          : []),
+      ],
+      provider: base.provider,
+      encoding: base.encoding,
+      referencePackage: base.referencePackage ?? null,
+      publishedGoldMaxReference: ext.published,
+    });
+  } else {
+    base = applyStandardExtendedToStandardSnapshot(base, car, catalog, options);
+  }
+
   return applyPerformanceCorrectionOverlay(base, car);
 }
