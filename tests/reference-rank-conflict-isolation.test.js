@@ -177,17 +177,43 @@ test('genuine rank leaf conflict still withholds configured rank', () => {
   assert.equal(out.reasons.includes('calculation_blocked'), true);
 });
 
-test('top-level conflicts list is not hidden by a non-empty raw.conflicts list', () => {
-  const reference = venomShapedReference();
-  reference.raw.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
-  reference.conflicts = [{path: 'star_profiles.5.stats.rank'}];
-  const out = calculateReferenceRank({
-    reference,
+test('simultaneous raw + top-level conflicts: either side can supply the rank path', () => {
+  // raw nitro (non-rank) + top-level rank → still blocked via combined lists
+  const topRank = venomShapedReference();
+  topRank.raw.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
+  topRank.conflicts = [{path: 'star_profiles.5.stats.rank'}];
+  const topOut = calculateReferenceRank({
+    reference: topRank,
     ownedStars: 5,
     installed: venomInstalled(),
   });
-  assert.equal(out.status, 'withheld');
-  assert.equal(out.reasons.includes('calculation_blocked'), true);
+  assert.equal(topOut.status, 'withheld');
+  assert.equal(topOut.reasons.includes('calculation_blocked'), true);
+
+  // raw rank + top-level nitro → still blocked (raw must not be ignored when top exists)
+  const rawRank = venomShapedReference();
+  rawRank.raw.conflicts = [{path: 'star_profiles.5.stats.rank'}];
+  rawRank.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
+  const rawOut = calculateReferenceRank({
+    reference: rawRank,
+    ownedStars: 5,
+    installed: venomInstalled(),
+  });
+  assert.equal(rawOut.status, 'withheld');
+  assert.equal(rawOut.reasons.includes('calculation_blocked'), true);
+
+  // both sides non-rank only → Venom-like recovery
+  const bothPerf = venomShapedReference();
+  bothPerf.raw.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
+  bothPerf.conflicts = [{path: 'star_profiles.5.stats.handling'}];
+  const bothOut = calculateReferenceRank({
+    reference: bothPerf,
+    ownedStars: 5,
+    installed: venomInstalled(),
+  });
+  assert.equal(bothOut.status, 'calculated');
+  assert.equal(bothOut.predicted_rank, 4787);
+  assert.equal(bothOut.reasons.includes('calculation_blocked'), false);
 });
 
 test('parent star_profiles container conflict withholds; nitro leaf still does not', () => {
