@@ -21,7 +21,7 @@ function LabBanner({kind, workspaceId}) {
 }
 
 /** Authenticated chrome shared by every app page. */
-export function AppShell({page, pages, onNav, identity, account, saveChip, onBackup, bannerKind, workspaceId, notice, children}) {
+export function AppShell({page, pages, onNav, identity, account, saveChip, onBackup, onExport, bannerKind, workspaceId, notice, children}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButtonRef = useRef(null);
   const navRef = useRef(null);
@@ -84,6 +84,7 @@ export function AppShell({page, pages, onNav, identity, account, saveChip, onBac
         </nav>
         <div className="header-actions">
           <span className="save-chip" role="status" data-state={saveChip.state} title={saveChip.title} aria-label={saveChip.title}>{saveChip.label}</span>
+          <button type="button" className="ghost export-button" onClick={onExport}>↓ Export</button>
           <button type="button" className="ghost backup-button" onClick={onBackup}>↓ Backup JSON</button>
           {account && <AccountMenu name={account.name} onProfile={account.onProfile} onLogout={account.onLogout}/>}
         </div>

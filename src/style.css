@@ -515,6 +515,9 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   .app-topnav{flex-wrap:wrap;padding:9px 16px}
   .app-topnav .brand{margin-right:auto}
   .mobile-nav-toggle{display:inline-flex}
+  .header-actions{
+    flex:1 1 auto;min-width:0;max-width:100%;justify-content:flex-end
+  }
   .app-nav{
     order:4;flex:0 0 calc(100% + 32px);align-items:stretch;margin:1px -16px -9px;
     padding:8px 16px 12px;border-top:1px solid var(--gl-border);flex-direction:column
@@ -532,6 +535,14 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
   .app-main{padding:16px}
   .barrow span{width:110px}
   .cards{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+}
+
+/* Export + Backup JSON must not force page-level horizontal scroll on phones. */
+@media(max-width:420px){
+  .header-actions{
+    order:3;flex:1 0 100%;justify-content:flex-end;gap:6px;padding-top:4px
+  }
+  .header-actions .ghost{padding:6px 8px}
 }
 
 .compare-layout{container-type:inline-size;container-name:compare}
@@ -710,7 +721,13 @@ button[aria-pressed=true]{border-color:var(--gl-gold)}
 }
 .collection-toolbar .tabs{margin:0}
 .policy-recovery .toolbar{margin-top:8px;gap:8px}
-dialog.refresh-dialog{width:min(36rem,calc(100vw - 2rem));max-width:none}
+dialog.refresh-dialog,dialog.export-dialog{width:min(36rem,calc(100vw - 2rem));max-width:none}
+dialog.export-dialog::backdrop{background:rgba(8,12,20,.72)}
+.export-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.export-dialog-head h2{margin:0}
+dialog.export-dialog fieldset{border:1px solid var(--gl-line, #d7dee8);border-radius:8px;margin:0 0 12px;padding:8px 12px}
+dialog.export-dialog label{display:flex;gap:8px;align-items:baseline;margin:4px 0}
+dialog.export-dialog small{color:var(--gl-muted, #5c6b80)}
 dialog.refresh-dialog::backdrop{background:rgba(8,12,20,.72)}
 .refresh-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .refresh-dialog-head h2{margin:0}
