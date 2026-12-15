@@ -337,7 +337,7 @@ export function buildPerformanceRows({
   const {ownedStars, maxStars} = targets;
   const atMax = ownedStars != null && ownedStars === maxStars;
   const enabled = estimateEnabled === true;
-  const blocked = !!(reference?.raw?.calculation_blocked || reference?.calculation_blocked);
+  const catalogBlocked = !!(reference?.raw?.calculation_blocked || reference?.calculation_blocked);
   const installedProfile = Number.isInteger(installedBuild?.installedProfileForCalc)
     ? installedBuild.installedProfileForCalc
     : null;
@@ -370,6 +370,10 @@ export function buildPerformanceRows({
     packageProfile: installedBuild?.packageProfile ?? null,
     selectedProvider,
   });
+  // Prefer A9Garage/ASEC may resolve owned-star metric conflicts even when the
+  // merged catalog is calculation_blocked. Only suppress estimate UI when the
+  // estimate itself remains withheld.
+  const blocked = catalogBlocked && !estimate.ok;
 
   return rows.map((row) => {
     const key = STAT_KEY_BY_ATTRIBUTE[row.attribute];
