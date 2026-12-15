@@ -366,6 +366,16 @@ describe('garage export', {concurrency: 1}, () => {
     assert.doesNotMatch(detailed, />0</);
   });
 
+  test('EVO-active export completion matches Collection package tone; EVO stays in evo section', () => {
+    const asec = exportShelby(poisonedShelby().car, shelbyEvoIndex());
+    assert.equal(asec.completion.kind, 'gold_max');
+    assert.equal(asec.completion.tone, 'gold');
+    assert.equal(asec.completion.label, 'Gold-max complete');
+    assert.notEqual(asec.completion.kind, 'evo_tuned');
+    assert.equal(asec.evo.active_mode, 'evo');
+    assert.equal(asec.evo.incomplete, false);
+  });
+
   test('ASEC calculated export keeps distinct absolutes; A9 Lab nitro is calculated and real air stays reference-only', () => {
     const asec = exportShelby(poisonedShelby().car, shelbyEvoIndex());
     assert.equal(asec.extended.ground_top_speed.availability, 'calculated');
@@ -600,6 +610,31 @@ describe('garage export', {concurrency: 1}, () => {
     }
   });
 
+  test('Export dialog summarizes scope, source, extended state, and locked exclusions', () => {
+    const unlocked = {active: true, raw: {carId: 'a', car: 'Alpha', locked: false, star: 1}, class: 'D', parts: {}};
+    const locked = {active: false, raw: {carId: 'b', car: 'Beta', locked: true, star: 0}, class: 'D', parts: {}};
+    const markup = renderToStaticMarkup(createElement(GarageExportDialog, {
+      open: true,
+      cars: [unlocked, locked],
+      filteredCars: [unlocked],
+      selectionIds: [],
+      workingCopy: {cars: [unlocked, locked], imports: []},
+      durableState: null,
+      durableAvailable: false,
+      durableRevision: null,
+      workspaceDirty: false,
+      catalog: {},
+      workspaceId: 'ws',
+      onClose() {},
+    }));
+    assert.match(markup, /Selected:\s*1 vehicle/i);
+    assert.match(markup, /Source:\s*Working copy/i);
+    assert.match(markup, /Scope:\s*Entire roster/i);
+    assert.match(markup, /Detailed speed and nitro:\s*Off/i);
+    assert.match(markup, /1 locked \(inactive\) excluded/i);
+    assert.match(markup, /Include detailed speed and nitro/);
+  });
+
   test('Export dialog chooses scope and source without persisting', async () => {
     const car = {active: true, raw: {carId: 'a', car: 'Alpha', locked: false, star: 1}, class: 'D', parts: {}};
     const dirty = renderToStaticMarkup(createElement(GarageExportDialog, {
@@ -624,7 +659,7 @@ describe('garage export', {concurrency: 1}, () => {
     assert.match(dirty, /Durable/);
     assert.match(dirty, /No durable/);
     assert.match(dirty, /unsaved/i);
-    assert.match(dirty, /Export 1 vehicle/);
+    assert.match(dirty, /Selected:\s*1 vehicle/i);
     assert.match(dirty, /current filters match no cars/i);
 
     const clicks = [];
@@ -668,6 +703,10 @@ describe('garage export', {concurrency: 1}, () => {
       assert.deepEqual(puts, []);
       assert.equal(clicks.length, 1);
       assert.match(clicks[0], /\.json$/);
+      const status = host.querySelector('[role="status"]');
+      assert.ok(status);
+      assert.match(status.textContent, /Downloaded JSON for 1 vehicle/i);
+      assert.ok(host.querySelector('dialog'), 'dialog stays open for confirmation');
     } finally {
       window.HTMLAnchorElement.prototype.click = originalClick;
       globalThis.fetch = previousFetch;

@@ -11,7 +11,6 @@ import {equippedForEvaluator, isEvoConfigurationIncomplete} from './evo-configur
 import {readExplicitPerformanceSource} from './performance-source.js';
 import {ownedStarTargetStats, resolveConfigurationCompletion} from './performance-progress.js';
 import {resolvePerformanceSnapshot} from './resolved-performance.js';
-import {evoActiveOnCar} from './saved-build-resolution.js';
 
 export const EXPORT_SCHEMA = 'garageledger-export-1';
 export const EXPORT_SCOPES = Object.freeze(['roster', 'unlocked', 'filtered', 'selection']);
@@ -304,8 +303,10 @@ export function buildExportVehicle(car, catalog = {}, {
   });
   const installed = resolveInstalledBuild(car, reference);
   const maxStars = integerOrNull(car?.maxStars) ?? integerOrNull(reference?.max_stars);
+  // Match Collection card tone: package completion ignores the EVO-active flag.
+  // EVO Tuned remains additive via vehicle.evo (active_mode / equipped / deltas).
   const completionInfo = resolveConfigurationCompletion(installed, {
-    evoActive: evoActiveOnCar(car),
+    evoActive: false,
     maxStars,
   });
   const tone = resolveCompletionTone(completionInfo, {owned: installed?.owned ?? null, maxStars});
@@ -637,7 +638,7 @@ export function buildExportPrintHtml(vehicles, meta = {}) {
 <body>
   <h1>GarageLedger export</h1>
   <p>Print / Save as PDF using the browser. This page is not a generated PDF file.</p>
-  <p>Date ${escapeHtml(meta.exported_at ?? '')}. Source ${escapeHtml(meta.source ?? '')}. Scope ${escapeHtml(meta.scope ?? '')}.</p>
+  <p>Date ${escapeHtml(meta.exported_at ?? '')}. Source ${escapeHtml(meta.source ?? '')}. Scope ${escapeHtml(meta.scope ?? '')}. Vehicles ${escapeHtml(String(ordered.length))}. Detailed speed and nitro ${includeExtended ? 'on' : 'off'}.</p>
   ${tables}
   ${detailed}
 </body>
