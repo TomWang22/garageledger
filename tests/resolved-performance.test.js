@@ -374,6 +374,32 @@ test('a missing preferred bundle does not switch to the other provider', () => {
   });
 });
 
+test('corrected nitro and air clear stale EVO deltas and stay exportable as manual', async () => {
+  const {buildExportVehicle} = await import('../src/garage-export.js');
+  withIndex(a9ShelbyIndex(), () => {
+    const car = shelbyCar({evoConfiguration: shelbyEvoConfiguration({provider: 'a9garage'})});
+    const fp = configurationFingerprint(car);
+    let raw = setPerformanceCorrection(car.raw, 'maximum_air_speed', {
+      value: 333.3, source: 'manual_entry', configuration_fingerprint: fp,
+    });
+    raw = setPerformanceCorrection(raw, 'nitro_mode_nitro', {
+      value: 210.5, source: 'manual_entry', configuration_fingerprint: fp,
+    });
+    const corrected = {...car, raw};
+    const snap = snapshot(corrected);
+    assert.equal(snap.metrics.maximumAirSpeed.deltaMph, null);
+    assert.equal(snap.metrics.nitroModes.find((r) => r.mode === 'nitro').evoDeltaMph, null);
+    assert.equal(snap.metrics.nitroModes.find((r) => r.mode === 'nitro').availability, 'manual');
+    const exported = buildExportVehicle(corrected, shelbyCatalog(), {
+      estimateEnabled: false, includeExtended: true,
+    });
+    const normal = exported.extended.nitro_modes.find((r) => r.mode === 'nitro');
+    assert.equal(normal.absolute_mph, 210.5);
+    assert.equal(normal.availability, 'manual');
+    assert.equal(exported.extended.maximum_air_speed.value_mph, 333.3);
+  });
+});
+
 test('active correction overlays one metric and recomputes boost without Manual mode', () => {
   withIndex(shelbyEvoIndex(), () => {
     const car = shelbyCar();

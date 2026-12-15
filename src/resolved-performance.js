@@ -582,7 +582,7 @@ function standardSnapshot(car, catalog, options) {
     disclosures,
     provider: ref.provider,
     encoding,
-    referencePackage: breakdown ? 'gold-max' : null,
+    referencePackage: breakdown ? (ref.referencePackage || 'gold-max') : (ref.referencePackage ?? null),
   });
 }
 
@@ -612,6 +612,7 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
     metric.availability = 'manual';
     metric.provenance = correction.source;
     metric.note = correctionOverlayNote(correction);
+    metric.deltaMph = null;
   }
   for (const [key, mode] of Object.entries(NITRO_CORRECTION_MODES)) {
     const correction = active[key];
@@ -623,6 +624,7 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
     row.availability = 'manual';
     row.provenance = correction.source;
     row.note = correctionOverlayNote(correction);
+    row.evoDeltaMph = null;
   }
   for (const [key, dynKey] of Object.entries(DYNAMICS_CORRECTION_KEYS)) {
     const correction = active[key];
@@ -633,6 +635,7 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
     row.availability = 'manual';
     row.provenance = correction.source;
     row.note = correctionOverlayNote(correction);
+    row.delta = null;
   }
   const groundMph = metrics.groundTopSpeed?.valueMph;
   const groundTouched = Object.prototype.hasOwnProperty.call(active, 'ground_top_speed');
@@ -643,6 +646,7 @@ function applyPerformanceCorrectionOverlay(snapshot, car) {
     row.boostOverGroundMph = finite(groundMph) && finite(row.absoluteMph)
       ? round1(row.absoluteMph - groundMph)
       : null;
+    if (modeTouched || groundTouched) row.evoDeltaMph = null;
   }
   const gain = metrics.dynamics.find((row) => row.key === 'nitro_speed_gain');
   const normal = metrics.nitroModes.find((row) => row.mode === 'nitro');

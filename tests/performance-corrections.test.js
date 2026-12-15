@@ -55,6 +55,27 @@ test('active corrections ignore stale fingerprints but retain them in store', ()
   assert.equal(readPerformanceCorrections(car).entries.ground_top_speed.value, 188.4);
 });
 
+test('entries without a configuration fingerprint stay stale', () => {
+  const car = baseCar();
+  const raw = {
+    ...car.raw,
+    performance_corrections: {
+      schema: 'garageledger-perf-corrections-1',
+      entries: {
+        maximum_air_speed: {
+          value: 300,
+          source: 'manual_entry',
+          unit: 'mph',
+          configuration_fingerprint: null,
+        },
+      },
+    },
+  };
+  const applied = activePerformanceCorrections({...car, raw});
+  assert.equal(applied.active.maximum_air_speed, undefined);
+  assert.equal(applied.stale.maximum_air_speed.value, 300);
+});
+
 test('reset removes only the named metric', () => {
   const fp = configurationFingerprint(baseCar());
   let raw = setPerformanceCorrection(baseCar().raw, 'nitro_basic', {

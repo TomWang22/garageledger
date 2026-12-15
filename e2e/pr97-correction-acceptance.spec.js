@@ -269,6 +269,6 @@ test('disposable: Correct values Apply / Cancel / Save / reload / provenance', a
   } finally {
     await vite?.close().catch(() => {});
     await api?.stop?.().catch(() => {});
-    await db?.stop?.().catch(() => {});
+    await db?.drop?.().catch(() => {});
   }
 });
