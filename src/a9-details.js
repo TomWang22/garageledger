@@ -308,8 +308,21 @@ function costDetailsFromPackedRows(rows, carId) {
   });
 }
 
+function scheduleIndexPresent(value) {
+  return value != null && value !== '';
+}
+
+function requireScheduleIndex(value, tableKey, carId) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(
+      `packed_v1 car ${carId}: ${tableKey} index must be a non-negative integer (got ${JSON.stringify(value)})`,
+    );
+  }
+  return value;
+}
+
 function tupleReferencesSchedules(tuple) {
-  return PACKED_TABLE_SLOTS.some(({tupleIndex}) => Number.isInteger(tuple?.[tupleIndex]));
+  return PACKED_TABLE_SLOTS.some(({tupleIndex}) => scheduleIndexPresent(tuple?.[tupleIndex]));
 }
 
 /**
@@ -363,12 +376,17 @@ export function expandPackedV1Car(tuple, tables = null) {
     }
     // Range-check every schedule index that is present, including exp/sum
     // tables that are not yet projected into the list-shaped detail record.
-    const bp = tableEntry(tables, 'bp_tables', tuple[4], id);
-    const upg = tableEntry(tables, 'upg_tables', tuple[5], id);
-    const cost = tableEntry(tables, 'cost_tables', tuple[6], id);
-    if (Number.isInteger(tuple[7])) tableEntry(tables, 'exp_tables', tuple[7], id);
-    if (Number.isInteger(tuple[8])) tableEntry(tables, 'sum_tables', tuple[8], id);
-    const cd = tableEntry(tables, 'cd_tables', tuple[9], id);
+    // Non-integer indices (e.g. "0", 0.5) must throw — never stats-only drop.
+    const bp = tableEntry(tables, 'bp_tables', requireScheduleIndex(tuple[4], 'bp_tables', id), id);
+    const upg = tableEntry(tables, 'upg_tables', requireScheduleIndex(tuple[5], 'upg_tables', id), id);
+    const cost = tableEntry(tables, 'cost_tables', requireScheduleIndex(tuple[6], 'cost_tables', id), id);
+    if (scheduleIndexPresent(tuple[7])) {
+      tableEntry(tables, 'exp_tables', requireScheduleIndex(tuple[7], 'exp_tables', id), id);
+    }
+    if (scheduleIndexPresent(tuple[8])) {
+      tableEntry(tables, 'sum_tables', requireScheduleIndex(tuple[8], 'sum_tables', id), id);
+    }
+    const cd = tableEntry(tables, 'cd_tables', requireScheduleIndex(tuple[9], 'cd_tables', id), id);
     detail.bp_patterns = bpPatternsFromPackedRow(bp, id);
     detail.upg_patterns = upgPatternsFromPackedRows(upg, id);
     detail.upg_cost = upgCostFromPackedRow(cost, id);
