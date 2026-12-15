@@ -1,4 +1,4 @@
-import React, {useId, useState} from 'react';
+import React, {useEffect, useId, useState} from 'react';
 import {ComparePage} from './ComparePage.jsx';
 import {useOperatorArtwork} from './use-operator-artwork.js';
 import {
@@ -123,7 +123,9 @@ function CompareResults({
   const canShowCards = selection.length <= 4;
   const COMPARE_VIEWS = ['Cards', 'Table', 'Heatmap', 'Speed & Nitro', 'Dynamics'];
   const [tab, setTab] = useState(canShowCards ? 'Cards' : 'Table');
-  if (!canShowCards && tab === 'Cards') setTab('Table');
+  useEffect(() => {
+    if (!canShowCards && tab === 'Cards') setTab('Table');
+  }, [canShowCards, tab]);
 
   const baselineHintId = useId();
   const selected = cars.filter((c) => selection.includes(c.raw.carId));

@@ -66,8 +66,9 @@ function DynamicsValue({row}) {
 export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynamics'}) {
   if (!snapshot?.metrics) return null;
   const {groundTopSpeed, maximumAirSpeed, correctedRealAir, nitroModes} = snapshot.metrics;
+  const evo = snapshot.configuration === 'evo';
   return (
-    <section className="perf-snapshot-speed" aria-label={heading}>
+    <section className="perf-snapshot-speed" aria-label={heading} data-configuration={snapshot.configuration}>
       <h3>{heading}</h3>
       <dl className="perf-snapshot-speed-grid">
         <div data-metric="ground_top_speed">
@@ -90,29 +91,32 @@ export function SpeedAerodynamicsSection({snapshot, heading = 'Speed & Aerodynam
       <p className="muted">
         All speeds in mph. Boost is the gain over unboosted ground speed.
         {snapshot.encoding ? <> Encoding: {snapshot.encoding}.</> : null}
+        {!evo ? <> Absolute column is the gold-max reference package under the saved provider — not an EVO tuned install.</> : null}
       </p>
       <table className="perf-snapshot-nitro">
         <thead>
           <tr>
             <th scope="col">Mode</th>
-            <th scope="col">Original</th>
-            <th scope="col">Tuned</th>
+            {evo ? <th scope="col">Original</th> : null}
+            <th scope="col">{evo ? 'Tuned' : 'Absolute (gold-max ref)'}</th>
             <th scope="col">Boost</th>
-            <th scope="col">EVO Δ</th>
+            {evo ? <th scope="col">EVO Δ</th> : null}
           </tr>
         </thead>
         <tbody>
           {(nitroModes || []).map((row) => (
             <tr key={row.mode} data-nitro-mode={row.mode} data-availability={row.availability}>
               <th scope="row">{row.label}</th>
-              <td>{typeof row.goldMaxMph === 'number' ? `${row.goldMaxMph}` : '—'}</td>
+              {evo ? <td>{typeof row.goldMaxMph === 'number' ? `${row.goldMaxMph}` : '—'}</td> : null}
               <td>{typeof row.absoluteMph === 'number' ? `${row.absoluteMph}` : '—'}</td>
               <td>{typeof row.boostOverGroundMph === 'number' ? `+${row.boostOverGroundMph}` : '—'}</td>
-              <td>
-                {typeof row.evoDeltaMph === 'number'
-                  ? `${row.evoDeltaMph > 0 ? '+' : ''}${row.evoDeltaMph}`
-                  : '—'}
-              </td>
+              {evo ? (
+                <td>
+                  {typeof row.evoDeltaMph === 'number'
+                    ? `${row.evoDeltaMph > 0 ? '+' : ''}${row.evoDeltaMph}`
+                    : '—'}
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
@@ -141,6 +145,20 @@ export function VehicleDynamicsSection({snapshot, heading = 'Aerodynamic and veh
   );
 }
 
+function SnapshotMeta({snapshot}) {
+  if (!snapshot) return null;
+  return (
+    <p className="muted" data-configuration={snapshot.configuration} data-provider={snapshot.provider || undefined}>
+      {snapshot.configuration === 'evo' ? 'EVO Tuned' : 'Standard'}
+      {snapshot.provider ? ` · ${snapshot.provider}` : ''}
+      {snapshot.source ? ` · ${snapshot.source}` : ''}
+      {(snapshot.disclosures || []).length
+        ? ` · ${(snapshot.disclosures[0] || '').slice(0, 120)}${snapshot.disclosures[0]?.length > 120 ? '…' : ''}`
+        : ''}
+    </p>
+  );
+}
+
 /** Compare two snapshots: subject vs baseline, Speed & Nitro deltas. */
 export function CompareSpeedNitroSection({subject, baseline, subjectName, baselineName}) {
   if (!subject?.metrics) return null;
@@ -153,8 +171,10 @@ export function CompareSpeedNitroSection({subject, baseline, subjectName, baseli
   return (
     <section className="perf-compare-speed" aria-label="Speed & Nitro comparison">
       <h3>Speed & Nitro</h3>
+      <SnapshotMeta snapshot={subject} />
       <p className="muted">
         {subjectName || 'Subject'} vs {baselineName || 'baseline'}. Unknown / incompatible cells stay blank — no winner highlight.
+        Standard air/nitro values are gold-max reference package numbers under the saved provider selection, not silently treated as installed tuned.
       </p>
       <table className="perf-snapshot-nitro">
         <thead>
