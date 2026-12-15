@@ -728,19 +728,18 @@ function suggestionFromProduction(production, {referencePackage, provider}) {
 function providerCatalogRow(carId, provider, catalog, catalogViews) {
   if (!carId) return null;
   if (provider === 'asec') {
-    return catalogViews?.asec?.[carId]
-      ?? (catalog?.[carId]?.provider === 'asec' ? catalog[carId] : null)
-      ?? catalog?.[carId]
-      ?? null;
+    if (catalogViews?.asec?.[carId]) return catalogViews.asec[carId];
+    // Only fall back to the workspace catalog when provider views are absent entirely,
+    // or when that catalog row is explicitly ASEC — never relabel merged/A9 as ASEC.
+    if (!catalogViews) return catalog?.[carId] ?? null;
+    return catalog?.[carId]?.provider === 'asec' ? catalog[carId] : null;
   }
   if (provider === 'a9garage') {
-    return catalogViews?.a9?.[carId]
-      ?? catalogViews?.a9garage?.[carId]
-      ?? (catalog?.[carId]?.provider === 'a9garage' || catalog?.[carId]?.provider === 'a9'
-        ? catalog[carId]
-        : null)
-      ?? catalog?.[carId]
-      ?? null;
+    if (catalogViews?.a9?.[carId]) return catalogViews.a9[carId];
+    if (catalogViews?.a9garage?.[carId]) return catalogViews.a9garage[carId];
+    if (!catalogViews) return catalog?.[carId] ?? null;
+    const providerId = catalog?.[carId]?.provider;
+    return providerId === 'a9garage' || providerId === 'a9' ? catalog[carId] : null;
   }
   return null;
 }
@@ -859,21 +858,32 @@ function evoGuidanceForProvider(car, catalog, provider, {surface, evoGate}) {
   });
 }
 
-function mergeGuidance(primary, evo) {
+const PRIMARY_GUIDANCE_KEYS = Object.freeze([
+  'ground_top_speed', 'ground_acceleration', 'handling', 'nitro_basic', 'rank',
+]);
+
+function mergeGuidance(primary, evo, {evoActive}) {
   if (!primary && !evo) return null;
   if (!primary) return evo;
   if (!evo) return primary;
-  const values = {...primary.values, ...evo.values};
+  const values = {...primary.values};
+  for (const [key, value] of Object.entries(evo.values || {})) {
+    if (!finite(value)) continue;
+    // Non-EVO cars keep Standard primary chips; EVO evaluation may only fill extended leaves.
+    if (evoActive || EXTENDED_GUIDANCE_KEYS.includes(key)) values[key] = value;
+  }
   const unavailable = {...(primary.unavailable || {})};
   for (const key of EXTENDED_GUIDANCE_KEYS) {
     if (finite(values[key])) delete unavailable[key];
   }
+  for (const key of PRIMARY_GUIDANCE_KEYS) {
+    if (finite(values[key])) delete unavailable[key];
+  }
   return Object.freeze({
     provider: primary.provider || evo.provider,
-    // EVO tuned guidance intentionally uses null package; do not fall back to Standard gold-max.
-    referencePackage: evo ? evo.referencePackage : primary.referencePackage,
-    label: evo.label || primary.label,
-    reason: Object.keys(evo.values || {}).length ? null : primary.reason,
+    referencePackage: evoActive ? evo.referencePackage : primary.referencePackage,
+    label: evoActive ? (evo.label || primary.label) : primary.label,
+    reason: primary.reason,
     values: Object.freeze(values),
     unavailable: Object.freeze(unavailable),
   });
@@ -882,7 +892,7 @@ function mergeGuidance(primary, evo) {
 function guidanceForProvider(car, catalog, catalogViews, provider, {surface, evoGate}) {
   const primary = standardPrimaryGuidance(car, catalog, catalogViews, provider);
   const evo = evoGuidanceForProvider(car, catalog, provider, {surface, evoGate});
-  return mergeGuidance(primary, evo);
+  return mergeGuidance(primary, evo, {evoActive: evoActiveOnCar(car)});
 }
 
 /**

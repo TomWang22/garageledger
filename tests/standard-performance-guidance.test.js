@@ -102,6 +102,40 @@ test('Standard stock car offers stock package primary guidance only', () => {
   assert.notEqual(guidance.asec.values.ground_top_speed, 336.16181500039767);
 });
 
+test('Standard stock primary chips stay stock even when an EVO reference row loads', async () => {
+  const {setEvoReferenceIndex} = await import('../src/evo-reference-index.js');
+  const {clearSavedBuildResolutionCache} = await import('../src/saved-build-resolution.js');
+  const {
+    buildEvoReferenceDocument,
+    normalizeA9EvoDocument,
+  } = await import('../src/evo-reference.js');
+  const {
+    SHELBY_ID,
+    shelbyCar,
+    shelbyCatalog,
+    shelbyRaw,
+  } = await import('./helpers/evo-shelby-fixture.js');
+  const doc = structuredClone(shelbyRaw());
+  const a9 = normalizeA9EvoDocument(doc, {displayName: 'Ford Shelby GT350R', acquiredAt: 'fixture-t0'});
+  const built = buildEvoReferenceDocument({a9Vehicles: [a9], acquiredAt: 'fixture-t0'});
+  setEvoReferenceIndex({[SHELBY_ID]: built.vehicles[0]});
+  clearSavedBuildResolutionCache();
+  try {
+    const car = shelbyCar({evoConfiguration: null, raw: {evo: false, carId: SHELBY_ID, car: 'Ford Shelby GT350R', star: 4}});
+    car.parts = Object.fromEntries(['top_speed', 'acceleration', 'handling', 'nitro'].map((m) => [m, {stage: 0, common: 0, rare: 0, epic: 0}]));
+    const catalog = shelbyCatalog();
+    const catalogViews = {asec: catalog, a9: catalog};
+    const guidance = performanceGuidance(car, catalog, {catalogViews});
+    assert.equal(guidance.a9garage?.referencePackage, 'stock');
+    assert.ok(guidance.a9garage?.values?.ground_top_speed);
+    // EVO gold-max tuned ground must not replace Standard stock primary.
+    assert.notEqual(guidance.a9garage.values.ground_top_speed, 186.9);
+  } finally {
+    setEvoReferenceIndex(null);
+    clearSavedBuildResolutionCache();
+  }
+});
+
 test('partial Standard package does not enable gold-max primary chips as current-config guidance', () => {
   const carId = 'hennessey-venom-f5';
   const reference = ref(carId);
