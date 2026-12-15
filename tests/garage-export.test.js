@@ -227,10 +227,13 @@ describe('garage export', {concurrency: 1}, () => {
     assert.equal(escapeCsvCell('+cmd'), "'+cmd");
     assert.equal(escapeCsvCell('@cmd'), "'@cmd");
     assert.equal(escapeCsvCell('-cmd'), "'-cmd");
+    assert.equal(escapeCsvCell(' =CMD'), "' =CMD");
+    assert.equal(escapeCsvCell(' =1+1'), "' =1+1");
     assert.equal(escapeCsvCell('\tcmd'), "'\tcmd");
     assert.equal(escapeCsvCell('\rcmd'), '"\'\rcmd"');
     assert.equal(escapeCsvCell('-7.00'), '-7.00');
     assert.equal(escapeCsvCell('+7.00'), '+7.00');
+    assert.equal(escapeCsvCell(' -7.00'), ' -7.00');
     assert.equal(escapeCsvCell(-7), '-7');
     assert.equal(escapeCsvCell(-7.5), '-7.5');
     assert.equal(escapeCsvCell(0), '0');
@@ -511,17 +514,19 @@ describe('garage export', {concurrency: 1}, () => {
   test('scopes, includeExtended, and durable source never fall back or mutate inputs', () => {
     const active = {active: true, raw: {carId: 'a', locked: false}};
     const inactive = {active: false, raw: {carId: 'b', locked: true}};
+    const softRemoved = {active: false, raw: {carId: 'd', locked: false}};
     const activeLocked = {active: true, raw: {carId: 'c', locked: true}};
-    const cars = [active, inactive, activeLocked];
+    const cars = [active, inactive, activeLocked, softRemoved];
     assert.deepEqual(selectExportCars({scope: 'roster', cars}).cars.map((car) => car.raw.carId), ['a', 'c']);
     assert.deepEqual(selectExportCars({scope: 'unlocked', cars}).cars.map((car) => car.raw.carId), ['a']);
     assert.deepEqual(selectExportCars({scope: 'filtered', cars, filteredCars: [inactive]}).cars, [inactive]);
-    assert.deepEqual(selectExportCars({scope: 'selection', cars, selectionIds: ['c', 'missing']}).cars, [activeLocked]);
+    assert.deepEqual(selectExportCars({scope: 'selection', cars, selectionIds: ['c', 'missing', 'd']}).cars, [activeLocked]);
     assert.equal(selectExportCars({scope: 'roster', cars: [inactive]}).emptyReason, 'roster_empty');
-    assert.equal(selectExportCars({scope: 'unlocked', cars: [inactive, activeLocked]}).emptyReason, 'unlocked_empty');
+    assert.equal(selectExportCars({scope: 'unlocked', cars: [inactive, softRemoved, activeLocked]}).emptyReason, 'unlocked_empty');
     assert.equal(selectExportCars({scope: 'filtered', cars, filteredCars: []}).emptyReason, 'filtered_empty');
     assert.equal(selectExportCars({scope: 'filtered', cars, filteredCars: null}).emptyReason, 'filtered_unavailable');
     assert.equal(selectExportCars({scope: 'selection', cars, selectionIds: []}).emptyReason, 'selection_empty');
+    assert.equal(selectExportCars({scope: 'selection', cars, selectionIds: ['d']}).emptyReason, 'selection_empty');
 
     const {car, catalog} = poisonedShelby();
     const before = structuredClone(car);

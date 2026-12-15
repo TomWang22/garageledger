@@ -234,7 +234,8 @@ export function selectExportCars({scope, cars = [], filteredCars = null, selecti
       return selected.length ? {cars: selected, emptyReason: null} : {cars: [], emptyReason: 'roster_empty'};
     }
     case 'unlocked': {
-      const selected = cars.filter((car) => car?.raw?.locked !== true);
+      // Match Collection / workspace-copy: live unlocked cars only (active && !locked).
+      const selected = cars.filter((car) => car?.active && car?.raw?.locked !== true);
       return selected.length ? {cars: selected, emptyReason: null} : {cars: [], emptyReason: 'unlocked_empty'};
     }
     case 'filtered': {
@@ -245,7 +246,8 @@ export function selectExportCars({scope, cars = [], filteredCars = null, selecti
     case 'selection': {
       const ids = new Set(selectionIds ?? []);
       if (!ids.size) return {cars: [], emptyReason: 'selection_empty'};
-      const selected = cars.filter((car) => ids.has(car?.raw?.carId));
+      // Ignore stale Compare IDs for soft-removed (inactive) cars.
+      const selected = cars.filter((car) => car?.active && ids.has(car?.raw?.carId));
       return selected.length ? {cars: selected, emptyReason: null} : {cars: [], emptyReason: 'selection_empty'};
     }
     default: {
@@ -387,7 +389,11 @@ export function escapeCsvCell(value) {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value !== 'string') return '';
   let text = value;
-  if (!/^[+-]?(?:\d+\.\d+|\d+)$/.test(text) && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // Guard formula injection on the first character and after leading whitespace
+  // (spreadsheets often trim). Do not rewrite signed numeric literals like -7.00.
+  const trimmed = text.trimStart();
+  const signedNumber = /^[+-]?(?:\d+\.\d+|\d+)$/.test(trimmed);
+  if (!signedNumber && (/^[=+\-@\t\r]/.test(text) || /^[=+\-@]/.test(trimmed))) text = `'${text}`;
   if (/[",\n\r]/.test(text)) return `"${text.replaceAll('"', '""')}"`;
   return text;
 }
