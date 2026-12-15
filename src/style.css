@@ -1178,7 +1178,8 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 
 /* Read-only Vehicle Details */
 .vehicle-details-dialog{
-  width:min(72rem,calc(100vw - 2rem));max-height:92vh;overflow:auto;
+  width:min(72rem,calc(100vw - 2rem));max-height:92vh;overflow:hidden;
+  display:flex;flex-direction:column;gap:.75rem;
   padding:1.1rem 1.35rem;border:1px solid var(--gl-border);border-radius:var(--gl-radius-lg);
   background:var(--gl-surface);color:inherit
 }
@@ -1186,7 +1187,7 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
   .vehicle-details-dialog{width:min(76rem,calc(100vw - 4rem))}
 }
 .vehicle-details-dialog::backdrop{background:rgba(0,0,0,.45)}
-.vehicle-details-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.vehicle-details-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex:0 0 auto}
 .vehicle-details-identity{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-start;min-width:0}
 .vehicle-details-rank{min-width:9rem;padding:10px 14px}
 .vehicle-details-rank .vehicle-rank-label{grid-area:label}
@@ -1194,7 +1195,8 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 .vehicle-details-rank .vehicle-rank-provenance{grid-area:detail}
 .vehicle-details-header h2{margin:.15rem 0 .35rem}
 .vehicle-details-disclosures{margin:0 0 1rem;padding-left:1.2rem;color:var(--gl-muted);font-size:var(--gl-font-sm)}
-.vehicle-details-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--gl-border)}
+.vehicle-details-body{flex:1 1 auto;min-height:0;overflow:auto}
+.vehicle-details-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:0;padding-top:.75rem;border-top:1px solid var(--gl-border);flex:0 0 auto;background:var(--gl-surface);position:sticky;bottom:0}
 
 .perf-snapshot-speed,.perf-snapshot-dynamics,.perf-compare-speed,.perf-compare-dynamics{margin:1rem 0}
 .perf-snapshot-speed h3,.perf-snapshot-dynamics h3,.perf-compare-speed h3,.perf-compare-dynamics h3{margin:0 0 .5rem}
@@ -1220,20 +1222,29 @@ dialog.config-editor .cb-cost h3{margin:0 0 4px}
 .perf-snapshot-nitro tr[data-nitro-mode="shock"] th[scope="row"]{color:var(--gl-class-s);box-shadow:inset 3px 0 0 var(--gl-class-s)}
 .perf-source-details{margin:1rem 0;color:var(--gl-muted);font-size:var(--gl-font-sm)}
 .perf-source-details summary{cursor:pointer;color:var(--gl-text);font-weight:600}
-.perf-correction-panel{display:grid;gap:12px;margin:1rem 0}
-.perf-correction-rows{display:grid;gap:10px}
+.perf-correction-panel{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto}
+.perf-correction-identity{flex:0 0 auto}
+.perf-correction-identity h3{margin:.1rem 0 .35rem;font-size:clamp(1.35rem,2.4vw,1.75rem)}
+.perf-correction-rows{display:grid;gap:8px;overflow:auto;min-height:0;flex:1 1 auto;padding-right:2px}
 .perf-correction-row{
-  display:grid;grid-template-columns:minmax(10rem,1.2fr) minmax(7rem,.6fr) minmax(0,1.6fr);
-  gap:8px 12px;align-items:center;padding:.65rem .75rem;
+  display:grid;grid-template-columns:minmax(9rem,1fr) minmax(6.5rem,.55fr) minmax(0,1.7fr);
+  gap:6px 10px;align-items:center;padding:.45rem .6rem;
   border:1px solid var(--gl-border);border-radius:var(--gl-radius-sm);background:var(--gl-surface-2)
 }
 .perf-correction-label{min-width:0}
-.perf-correction-label strong{display:block}
-.perf-correction-actions{display:flex;flex-wrap:wrap;gap:6px}
-.perf-correction-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.perf-correction-label strong{display:block;font-size:var(--gl-font-sm)}
+.perf-correction-label small{display:block;line-height:1.25}
+.perf-correction-actions{display:flex;flex-wrap:wrap;gap:5px}
+.perf-correction-actions button{font-size:var(--gl-font-xs);padding:.28rem .55rem}
+.perf-correction-reason{grid-column:1/-1;margin:0;font-size:var(--gl-font-xs)}
+.perf-correction-footer{
+  display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;
+  flex:0 0 auto;position:sticky;bottom:0;padding-top:.65rem;
+  border-top:1px solid var(--gl-border);background:var(--gl-surface)
+}
 @media(max-width:720px){
   .perf-correction-row{grid-template-columns:1fr}
-  .vehicle-details-dialog{width:min(100vw - 1rem,72rem);padding:.85rem}
+  .vehicle-details-dialog{width:min(100vw - 1rem,72rem);padding:.85rem;max-height:96vh}
 }
 .perf-snapshot-nitro th,.perf-snapshot-nitro td{padding:.4rem .5rem;border-bottom:1px solid var(--gl-border);text-align:left}
 .perf-snapshot-nitro th[scope="col"]{color:var(--gl-muted);font-size:var(--gl-font-xs);text-transform:uppercase;letter-spacing:.04em}
