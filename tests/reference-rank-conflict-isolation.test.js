@@ -177,6 +177,19 @@ test('genuine rank leaf conflict still withholds configured rank', () => {
   assert.equal(out.reasons.includes('calculation_blocked'), true);
 });
 
+test('top-level conflicts list is not hidden by a non-empty raw.conflicts list', () => {
+  const reference = venomShapedReference();
+  reference.raw.conflicts = [{path: 'star_profiles.5.stats.nitro'}];
+  reference.conflicts = [{path: 'star_profiles.5.stats.rank'}];
+  const out = calculateReferenceRank({
+    reference,
+    ownedStars: 5,
+    installed: venomInstalled(),
+  });
+  assert.equal(out.status, 'withheld');
+  assert.equal(out.reasons.includes('calculation_blocked'), true);
+});
+
 test('parent star_profiles container conflict withholds; nitro leaf still does not', () => {
   const parent = venomShapedReference();
   parent.raw.conflicts = [{path: 'star_profiles.5.stats'}];
