@@ -1,0 +1,220 @@
+{
+  "schema": "garageledger-standard-extended-1",
+  "kind": "synthetic_fixture",
+  "release_id": "synthetic-standard-extended-test-1",
+  "acquired_at": "2026-12-15T00:00:00.000Z",
+  "reuse_authorized": false,
+  "reuse_attested": false,
+  "redistribution_authorized": false,
+  "permission_note": "Synthetic CI fixture only. Invented car_ids and speeds. Not provider data. Not for operator activation.",
+  "published_package_context": "gold_max_published_reference",
+  "source_native_units": "km/h",
+  "vehicles": [
+    {
+      "car_id": "synth-goldmax-agree",
+      "display_name": "Synthetic Goldmax Agree",
+      "evo_supported": false,
+      "providers": {
+        "a9garage": {
+          "provider": "a9garage",
+          "provider_car_id": 9001,
+          "source_fingerprint": "sha256:synth-a9-goldmax-agree",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 400,
+          "stock_ground_kmh": 380,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 520, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 430, "is_zero": false}
+          }
+        },
+        "asec": {
+          "provider": "asec",
+          "asec_id": 9001,
+          "source_fingerprint": "sha256:synth-asec-goldmax-agree",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 400,
+          "stock_ground_kmh": 380,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 520, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 430, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 430, "is_zero": false}
+          }
+        }
+      },
+      "conflict_metadata": {"disagree_count": 0, "conflicts": []}
+    },
+    {
+      "car_id": "synth-provider-conflict",
+      "display_name": "Synthetic Provider Conflict",
+      "evo_supported": false,
+      "providers": {
+        "a9garage": {
+          "provider": "a9garage",
+          "provider_car_id": 9002,
+          "source_fingerprint": "sha256:synth-a9-conflict",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 350,
+          "stock_ground_kmh": 330,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 480, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 370, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 370, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 370, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 370, "is_zero": false}
+          }
+        },
+        "asec": {
+          "provider": "asec",
+          "asec_id": 9002,
+          "source_fingerprint": "sha256:synth-asec-conflict",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 350,
+          "stock_ground_kmh": 330,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 500, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 369, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 369, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 369, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 369, "is_zero": false}
+          }
+        }
+      },
+      "conflict_metadata": {
+        "disagree_count": 5,
+        "conflicts": [
+          {"metric": "maximum_air", "kind": "genuine_provider_disagreement", "a9garage_kmh": 480, "asec_kmh": 500},
+          {"metric": "normal_nitro", "kind": "genuine_provider_disagreement", "a9garage_kmh": 370, "asec_kmh": 369},
+          {"metric": "triple_tap_nitro", "kind": "genuine_provider_disagreement", "a9garage_kmh": 370, "asec_kmh": 369},
+          {"metric": "perfect_nitro", "kind": "genuine_provider_disagreement", "a9garage_kmh": 370, "asec_kmh": 369},
+          {"metric": "shockwave", "kind": "genuine_provider_disagreement", "a9garage_kmh": 370, "asec_kmh": 369}
+        ]
+      }
+    },
+    {
+      "car_id": "synth-air-only",
+      "display_name": "Synthetic Air Only",
+      "evo_supported": false,
+      "providers": {
+        "a9garage": {
+          "provider": "a9garage",
+          "provider_car_id": 9003,
+          "source_fingerprint": "sha256:synth-a9-air-only",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 410,
+          "stock_ground_kmh": 390,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 555, "is_zero": false},
+            "normal_nitro": {"availability": "dashed_unavailable", "value_kmh": null, "is_zero": false},
+            "triple_tap_nitro": {"availability": "dashed_unavailable", "value_kmh": null, "is_zero": false},
+            "perfect_nitro": {"availability": "dashed_unavailable", "value_kmh": null, "is_zero": false},
+            "shockwave": {"availability": "dashed_unavailable", "value_kmh": null, "is_zero": false}
+          }
+        },
+        "asec": null
+      },
+      "conflict_metadata": {"disagree_count": 0, "conflicts": []}
+    },
+    {
+      "car_id": "synth-nismo-anomaly",
+      "display_name": "Synthetic Nitro Below Gold Ground",
+      "evo_supported": false,
+      "providers": {
+        "a9garage": {
+          "provider": "a9garage",
+          "provider_car_id": 9004,
+          "source_fingerprint": "sha256:synth-a9-nismo-anomaly",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 420,
+          "stock_ground_kmh": 310,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 470, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 360, "is_zero": false}
+          },
+          "package_compatibility": {
+            "status": "anomalous_vs_gold_max_ground",
+            "note": "Published normal nitro absolute is below gold-max ground; suppress misleading boost."
+          }
+        },
+        "asec": {
+          "provider": "asec",
+          "asec_id": 9004,
+          "source_fingerprint": "sha256:synth-asec-nismo-anomaly",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 420,
+          "stock_ground_kmh": 310,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 470, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 360, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 360, "is_zero": false}
+          },
+          "package_compatibility": {
+            "status": "anomalous_vs_gold_max_ground",
+            "note": "Published normal nitro absolute is below gold-max ground; suppress misleading boost."
+          }
+        }
+      },
+      "conflict_metadata": {"disagree_count": 0, "conflicts": []}
+    },
+    {
+      "car_id": "synth-evo-with-standard-ext",
+      "display_name": "Synthetic EVO With Standard Extended",
+      "evo_supported": true,
+      "providers": {
+        "a9garage": {
+          "provider": "a9garage",
+          "provider_car_id": 9005,
+          "source_fingerprint": "sha256:synth-a9-evo-ext",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 300,
+          "stock_ground_kmh": 280,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 390, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 320, "is_zero": false}
+          }
+        },
+        "asec": {
+          "provider": "asec",
+          "asec_id": 9005,
+          "source_fingerprint": "sha256:synth-asec-evo-ext",
+          "published_package_context": "gold_max_published_reference",
+          "source_native_units": "km/h",
+          "gold_max_ground_kmh": 300,
+          "stock_ground_kmh": 280,
+          "metrics": {
+            "maximum_air": {"availability": "numeric", "value_kmh": 390, "is_zero": false},
+            "normal_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "triple_tap_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "perfect_nitro": {"availability": "numeric", "value_kmh": 320, "is_zero": false},
+            "shockwave": {"availability": "numeric", "value_kmh": 320, "is_zero": false}
+          }
+        }
+      },
+      "conflict_metadata": {"disagree_count": 0, "conflicts": []}
+    }
+  ],
+  "coverage_note": {
+    "potential_recovered_unlocked": "271/276 full five-metric (private bake; not activated)",
+    "authorized_active_coverage": 0
+  }
+}

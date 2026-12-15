@@ -123,6 +123,7 @@ function CompareResults({
   const canShowCards = selection.length <= 4;
   const COMPARE_VIEWS = ['Cards', 'Table', 'Heatmap', 'Speed & Nitro', 'Dynamics'];
   const [tab, setTab] = useState(canShowCards ? 'Cards' : 'Table');
+  const [comparisonBasis, setComparisonBasis] = useState('configured');
   useEffect(() => {
     if (!canShowCards && tab === 'Cards') setTab('Table');
   }, [canShowCards, tab]);
@@ -229,6 +230,28 @@ function CompareResults({
         <p className="empty-state">Select two or more cars to compare. Large selections use the table layout.</p>
       ) : tab === 'Speed & Nitro' || tab === 'Dynamics' ? (
         <div className="scroll compare-scroll perf-compare-panels">
+          {tab === 'Speed & Nitro' ? (
+            <div className="compare-basis-toggle" role="group" aria-label="Comparison basis">
+              <button
+                type="button"
+                className={comparisonBasis === 'configured' ? 'active' : ''}
+                aria-pressed={comparisonBasis === 'configured'}
+                data-comparison-basis="configured"
+                onClick={() => setComparisonBasis('configured')}
+              >
+                Configured
+              </button>
+              <button
+                type="button"
+                className={comparisonBasis === 'published_gold_max_reference' ? 'active' : ''}
+                aria-pressed={comparisonBasis === 'published_gold_max_reference'}
+                data-comparison-basis="published_gold_max_reference"
+                onClick={() => setComparisonBasis('published_gold_max_reference')}
+              >
+                Published gold-max reference
+              </button>
+            </div>
+          ) : null}
           {(() => {
             const snapOpts = {surface: 'compare', estimateEnabled, workspaceEndpointPref};
             const baselineSnap = baseline
@@ -245,6 +268,7 @@ function CompareResults({
                       baseline={baselineSnap}
                       subjectName={c.raw.car}
                       baselineName={baseline?.raw?.car}
+                      comparisonBasis={comparisonBasis}
                     />
                   ) : (
                     <CompareDynamicsSection
