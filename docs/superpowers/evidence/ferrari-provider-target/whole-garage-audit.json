@@ -1,0 +1,62 @@
+{
+  "revision": "77",
+  "auditA9": {
+    "pref": "a9garage",
+    "roster": 276,
+    "standard": 262,
+    "evo": 14,
+    "targetResolved": 262,
+    "targetMissing": 0,
+    "targetConflict": 0,
+    "currentConflict": 0,
+    "surfaceDisagree": 0
+  },
+  "auditAsec": {
+    "pref": "asec",
+    "roster": 276,
+    "standard": 262,
+    "evo": 14,
+    "targetResolved": 262,
+    "targetMissing": 0,
+    "targetConflict": 0,
+    "currentConflict": 0,
+    "surfaceDisagree": 0
+  },
+  "auditWithhold": {
+    "pref": null,
+    "roster": 276,
+    "standard": 262,
+    "evo": 14,
+    "targetResolved": 260,
+    "targetMissing": 0,
+    "targetConflict": 2,
+    "currentConflict": 1,
+    "surfaceDisagree": 0
+  },
+  "ferrariExpected": {
+    "a9": {
+      "stockRank": 2265,
+      "full1": 2517,
+      "h": [
+        55.63,
+        57.33
+      ],
+      "n": [
+        47.64,
+        51.25
+      ]
+    },
+    "asec": {
+      "stockRank": 2265,
+      "full1": 2515,
+      "h": [
+        48.14,
+        50.59
+      ],
+      "n": [
+        51.63,
+        54.75
+      ]
+    }
+  }
+}
