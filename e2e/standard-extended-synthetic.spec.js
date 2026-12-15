@@ -62,33 +62,38 @@ function syntheticRef(provider) {
   };
 }
 
+const CAR_ID_B = 'synth-air-only';
+
 function seedGarage() {
-  const asec = syntheticRef('asec');
-  const a9 = syntheticRef('a9');
-  const merged = syntheticRef('merged');
+  const ids = [CAR_ID, CAR_ID_B];
   const state = ingest(empty(), {
     a9garage_export: 1,
-    cars: [{
-      carId: CAR_ID,
-      car: 'Synthetic Goldmax Agree',
+    cars: ids.map((carId, i) => ({
+      carId,
+      car: carId === CAR_ID ? 'Synthetic Goldmax Agree' : 'Synthetic Air Only',
       locked: false,
       star: 5,
       upgStar: 5,
       evo: false,
       class: 'S',
-    }],
+    })),
   });
-  const car = state.cars.find((row) => row.raw.carId === CAR_ID);
-  car.class = 'S';
-  car.maxStars = 5;
-  car.parts = maxPartsFromReference(merged);
-  car.raw.performance_source = 'calculated';
-  state.catalog = {[CAR_ID]: merged};
-  state.catalogViews = {
-    asec: {[CAR_ID]: asec},
-    a9: {[CAR_ID]: a9},
-    merged: {[CAR_ID]: merged},
-  };
+  state.catalog = {};
+  state.catalogViews = {asec: {}, a9: {}, merged: {}};
+  for (const carId of ids) {
+    const asec = {...syntheticRef('asec'), car_id: carId};
+    const a9 = {...syntheticRef('a9'), car_id: carId};
+    const merged = {...syntheticRef('merged'), car_id: carId};
+    const car = state.cars.find((row) => row.raw.carId === carId);
+    car.class = 'S';
+    car.maxStars = 5;
+    car.parts = maxPartsFromReference(merged);
+    car.raw.performance_source = 'calculated';
+    state.catalog[carId] = merged;
+    state.catalogViews.asec[carId] = asec;
+    state.catalogViews.a9[carId] = a9;
+    state.catalogViews.merged[carId] = merged;
+  }
   return state;
 }
 
@@ -189,6 +194,22 @@ test('synthetic Standard-extended: Details shows configured + published referenc
 
     await panel.getByRole('button', {name: 'Cancel'}).click();
     await expect(dialog.getByRole('button', {name: 'Correct values…'})).toBeVisible();
+    await dialog.locator('footer').getByRole('button', {name: 'Close'}).click();
+
+    // Compare: Configured vs Published gold-max reference basis
+    await page.goto(`${api.url}/app/garage`, {waitUntil: 'domcontentloaded'});
+    await expect(page.getByText('Your account garage loaded from PostgreSQL.')).toBeVisible({timeout: 30_000});
+    await card(page, CAR_ID).getByRole('button', {name: 'Compare'}).click();
+    await card(page, CAR_ID_B).getByRole('button', {name: 'Compare'}).click();
+    await page.getByRole('navigation', {name: 'Garage sections'}).getByRole('button', {name: 'Compare', exact: true}).click();
+    await expect(page.getByRole('group', {name: 'Compare view'})).toBeVisible();
+    await page.getByRole('button', {name: 'Speed & Nitro', exact: true}).click();
+    await expect(page.getByRole('group', {name: 'Comparison basis'})).toBeVisible();
+    await page.getByRole('button', {name: 'Published gold-max reference'}).click();
+    await expect(page.locator('[data-comparison-basis="published_gold_max_reference"]').first()).toBeVisible();
+    await capture(page.locator('.perf-compare-panels'), 'synth-compare-published-desktop');
+    await page.setViewportSize({width: 390, height: 844});
+    await capture(page.locator('.perf-compare-panels'), 'synth-compare-published-mobile');
 
     expect(pageErrors, pageErrors.join('\n')).toEqual([]);
   } finally {

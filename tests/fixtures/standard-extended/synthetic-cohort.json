@@ -1,6 +1,7 @@
 {
   "schema": "garageledger-standard-extended-1",
   "kind": "synthetic_fixture",
+  "ci_synthetic_allow": true,
   "release_id": "synthetic-standard-extended-test-1",
   "acquired_at": "2026-12-15T00:00:00.000Z",
   "reuse_authorized": false,

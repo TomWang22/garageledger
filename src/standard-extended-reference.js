@@ -137,6 +137,7 @@ export function normalizeStandardExtendedDocument(doc) {
   return {
     schema: doc.schema,
     kind: doc.kind ?? null,
+    ci_synthetic_allow: doc.ci_synthetic_allow === true,
     release_id: doc.release_id ?? null,
     acquired_at: doc.acquired_at ?? null,
     reuse_authorized: doc.reuse_authorized === true,
