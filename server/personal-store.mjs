@@ -906,6 +906,15 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
         throw err;
       }
       persisted = await mergePreservedReferences(state, current.state, options.referenceFingerprint);
+      // Flag-off omit against a durable pins-only row has no catalog. Ask the
+      // client for a full expanded snapshot (retry path) instead of 400.
+      if (durableCatalogMissing(persisted) && !pinsOnlySnapshotAllowed(persisted, pinsOnlyAllowed)) {
+        throw new WorkspaceReferenceError(
+          'FULL_SAVE_REQUIRED',
+          'Server cannot retain catalog references; send a full snapshot',
+          409,
+        );
+      }
       try {
         ingest(empty(), persisted, {allowPinsOnly: pinsOnlyAllowed});
       } catch (e) {
@@ -913,13 +922,6 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
         err.code = 'INVALID_SNAPSHOT';
         err.status = 400;
         throw err;
-      }
-      if (durableCatalogMissing(persisted) && !pinsOnlySnapshotAllowed(persisted, pinsOnlyAllowed)) {
-        throw new WorkspaceReferenceError(
-          'FULL_SAVE_REQUIRED',
-          'Server cannot retain catalog references; send a full snapshot',
-          409,
-        );
       }
     }
     // I4a: remap pins by verified sha or register embedded trees (same TX as CAS).
