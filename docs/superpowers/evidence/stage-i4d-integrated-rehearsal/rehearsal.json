@@ -1,0 +1,174 @@
+{
+  "stage": "I4d",
+  "generated_at": "2026-12-16T13:29:07.559Z",
+  "head": "a2250c0",
+  "node": "v22.22.3",
+  "flags": {
+    "GL_WORKSPACE_PINS_ONLY": null,
+    "GL_DROP_DURABLE_CATALOG_MIRROR": null,
+    "enabled_by_rehearsal": false
+  },
+  "ports": {
+    "postgres": 5556,
+    "api": [
+      59398,
+      59406,
+      59412
+    ]
+  },
+  "ports_touched": [
+    5556
+  ],
+  "forbidden_ports": [
+    5544,
+    5545
+  ],
+  "frozen_ids": [
+    "fdd44f8b",
+    "tw5126"
+  ],
+  "frozen_ids_touched": false,
+  "schemas": [
+    "gl_account_test_023255499392",
+    "gl_account_test_fc69e3365bf5",
+    "gl_account_test_1ebbd3805409",
+    "gl_account_test_376ee627ef26"
+  ],
+  "release_counts": {
+    "primary_after_register": 2,
+    "primary_before_rollback": 2,
+    "primary_after_rollback": 2,
+    "primary_after_pins_only": 2,
+    "remap_schema": 2,
+    "register_from_trees_schema": 2,
+    "recovery_schema": 2
+  },
+  "evo_reference_pointers": {
+    "primary": 0,
+    "remap": 0,
+    "register_from_trees": 0,
+    "recovery": 0
+  },
+  "expand_parity": {
+    "catalog_equal": true,
+    "asec_nitro": 41.77,
+    "a9_nitro": 41.77
+  },
+  "concurrency": {
+    "open_tab_count_2": "blocked",
+    "open_tab_count_1": "allowed",
+    "server_enforces_open_tab_count": false,
+    "stale_revision": "REVISION_CONFLICT"
+  },
+  "rollback": {
+    "method": "explicit expanded legacy save; workspace_storage and reference_pins omitted",
+    "get_after_restart": "expanded_legacy",
+    "release_count_unchanged": true
+  },
+  "pins_only_shape": {
+    "http_put": "out_of_scope_ingest_requires_catalog",
+    "save_path": "savePersonalState jsonb",
+    "projection": "projectDurableWorkspacePersistence",
+    "durable_has_catalog": false,
+    "get_after_restart_has_catalog": true
+  },
+  "revision_trace": [
+    {
+      "step": "legacy_save",
+      "revision": "1",
+      "workspace_storage": null
+    },
+    {
+      "step": "dual_write",
+      "revision": "2",
+      "workspace_storage": "pins-v1"
+    },
+    {
+      "step": "expand_parity",
+      "revision": "2",
+      "catalog_equal": true,
+      "asec_nitro": 41.77,
+      "a9_nitro": 41.77
+    },
+    {
+      "step": "cross_schema_sha_remap",
+      "schema": "gl_account_test_fc69e3365bf5",
+      "revision": "1",
+      "asec_release_id": "1",
+      "evo_reference_pointers": 0
+    },
+    {
+      "step": "cross_schema_register_from_trees",
+      "schema": "gl_account_test_1ebbd3805409",
+      "revision": "1",
+      "release_count": 2,
+      "evo_reference_pointers": 0
+    },
+    {
+      "step": "missing_release",
+      "schema": "gl_account_test_376ee627ef26",
+      "code": "missing_release",
+      "revision": "1",
+      "revision_unchanged": true
+    },
+    {
+      "step": "reimport_identical_sha",
+      "schema": "gl_account_test_376ee627ef26",
+      "revision": "2",
+      "asec_sha256": "835cb1ee6c6bf5ae2b3c97d593985f0db3b5bcb46d006754240f926167cb5946",
+      "asec_release_id": "1",
+      "evo_reference_pointers": 0
+    },
+    {
+      "step": "concurrency_guards",
+      "open_tab_count_2": "blocked",
+      "open_tab_count_1": "allowed",
+      "server_enforces_open_tab_count": false
+    },
+    {
+      "step": "server_ignored_open_tab_count",
+      "revision": "3",
+      "sent_open_tab_count": 2
+    },
+    {
+      "step": "stale_revision",
+      "code": "REVISION_CONFLICT",
+      "rejected_revision": "2",
+      "revision": "3"
+    },
+    {
+      "step": "rollback_expanded_legacy",
+      "revision": "4",
+      "release_count": 2,
+      "workspace_storage": null
+    },
+    {
+      "step": "restart_get_expanded_legacy",
+      "api_port": 59406,
+      "revision": "4",
+      "workspace_storage": null
+    },
+    {
+      "step": "pins_only_save",
+      "revision": "5",
+      "durable_has_catalog": false,
+      "workspace_storage": "pins-v1"
+    },
+    {
+      "step": "pins_only_shape",
+      "revision": "6",
+      "http_put": "out_of_scope_ingest_requires_catalog",
+      "store": "jsonb",
+      "durable_has_catalog": false,
+      "star": 4
+    },
+    {
+      "step": "restart_get_expanded_pins",
+      "api_port": 59412,
+      "revision": "6",
+      "get_has_catalog": true,
+      "durable_has_catalog": false,
+      "evo_reference_pointers": 0
+    }
+  ]
+}
