@@ -6,11 +6,12 @@
 
 | Gate | State |
 |---|---|
-| #116 I4d | Commit `8dbd787`, merge `761e687`, fully green. No open sequential merges remain (#80 held). |
+| #116 I4d | Commit `8dbd787`, merge `761e687`, fully green. |
 | #117 I5 | Merge `516cc03`. Pins-only disposable gate is on main. |
-| #118 readiness | Merge `edf41fb`. This package. |
+| #118 readiness | Merge `edf41fb`. |
+| #119 final audit | Head `7a66d0c`, merge `27aeb8b`. Independent review APPROVE; CI+GG green including PostgreSQL integration. |
 | Disposable migration / recovery | I4d and I5 are on main. Operator PG 5556 is still pre-008. |
-| Flags | Both off. |
+| Flags | Both off. #80 held. |
 
 The audit process recorded `git_head` `edf41fb` because that was HEAD when it read PostgreSQL. The script in this change is what produced the summary.
 
@@ -80,7 +81,9 @@ Operator-choice and expected product behavior, not data defects:
 
 ## 57 non-blueprint actionable gaps
 
-Reconciled in [RECONCILIATION-57.md](RECONCILIATION-57.md). Rollup: **18** reference conflicts (12 upgrade-cost + 3 rank-target + 3 metric), **32** calculated gaps where UI `displayCapture` still shows OCR values, **7** missing configuration (including F40/Onyx rank and Corvette epic parts). **No confirmed product defect** required a code fix for final acceptance. Blueprints remain optional and are excluded from this 57.
+Reconciled in [RECONCILIATION-57.md](RECONCILIATION-57.md) (deepened P0 in `~/GarageLedger-Backups/final-acceptance/p0-reconciliation.json`). Rollup: **18** reference conflicts (12 upgrade-cost + 3 rank-target + 3 metric), **32** calculated gaps where UI `displayCapture` still shows OCR values, **7** missing configuration (including F40/Onyx rank and Corvette epic parts).
+
+P0 highlights: Devel Sixteen and Venom F5 **do** calculate rank/targets; their gaps are primary dynamics (plus Venom nitro catalog conflict). F40 and Onyx **do** calculate ground top speed; their gaps are calculated rank only (OCR rank text is not a durable metric). **No confirmed product defect** required further code for final acceptance. Blueprints remain optional and are excluded from this 57.
 
 Private flat audit CSV, coverage summary, and JSON/CSV identity parity (276/276) live under `~/GarageLedger-Backups/final-acceptance/` beside the preserved export JSON/CSV.
 
