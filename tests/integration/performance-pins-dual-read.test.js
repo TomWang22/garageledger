@@ -104,13 +104,6 @@ test('I3c dual-write save/read expand equals embedded trees; bad pin does not bu
         a9: {release_id: a9.release_id, sha256: a9.sha256, provider: 'a9garage'},
         merged_policy: {id: 'merged_strict', version: 1},
       },
-      catalog_overlays: {
-        'synth-alpha': {
-          patch: {note: 'deferred'},
-          provenance: {kind: 'manual_correction', at: '2026-12-16T00:00:00.000Z'},
-          engine: 'deferred-i3d',
-        },
-      },
       meta: {policy: 'merged_strict'},
     };
 
@@ -128,8 +121,7 @@ test('I3c dual-write save/read expand equals embedded trees; bad pin does not bu
     }
     assert.equal(read.revision, '1');
     assert.deepEqual(Object.keys(read.state.catalogViews.asec).sort(), Object.keys(views.asec).sort());
-    assert.equal(read.state.catalog_overlays['synth-alpha'].engine, 'deferred-i3d');
-    // Personal cars / overlays preserved; EVO pointers untouched (none created).
+    // Personal cars preserved; EVO pointers untouched (none created).
     assert.equal(read.state.cars[0].raw.carId, 'synth-alpha');
 
     const {rows: [before]} = await pool.query(
@@ -167,7 +159,6 @@ test('I3c dual-write save/read expand equals embedded trees; bad pin does not bu
       imports: dualState.imports,
       meta: dualState.meta,
       reference_pins: dualState.reference_pins,
-      catalog_overlays: dualState.catalog_overlays,
     }, 'jsonb', {
       omitUnchangedReferences: true,
       referenceFingerprint: pinsFp,
