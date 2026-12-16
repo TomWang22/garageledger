@@ -358,7 +358,7 @@ export async function expandPinsV1(state, loadRelease) {
   let overlay_results = null;
   if (overlays != null) {
     try {
-      const applied = await applyCatalogOverlays(catalogViews, overlays, catalog);
+      const applied = await applyCatalogOverlays(catalogViews, overlays, catalog, pins.merged_policy);
       catalogViews = applied.catalogViews;
       catalog = applied.catalog;
       overlay_results = {

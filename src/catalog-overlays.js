@@ -13,10 +13,7 @@
  * Malformed / incompatible / conflicting → fail closed.
  */
 import {stableStringify} from './shell-chrome.js';
-import {
-  applyStarMetricOverlay,
-  remergeProviderPair,
-} from './reference-star-metric-overlay.js';
+import {remergeProviderPair} from './reference-star-metric-overlay.js';
 
 export const CATALOG_OVERLAY_ENGINE = 'catalog-overlays-v1';
 export const ALLOWED_BASE_PROVIDERS = Object.freeze(['asec', 'a9garage', 'merged']);
@@ -115,12 +112,27 @@ function writeStarMetric(row, stars, metric, value) {
   return next;
 }
 
-function rematchAsecA9(views, carId, nextCatalog) {
+/**
+ * Rebuild catalogViews.merged[carId] after a provider patch, honoring merged_policy.
+ * @param {object} views
+ * @param {string} carId
+ * @param {object} nextCatalog
+ * @param {{id?: string}|null|undefined} mergedPolicy
+ */
+function rematchAsecA9(views, carId, nextCatalog, mergedPolicy = null) {
   const asecRow = views.asec?.[carId] ?? null;
   const a9Row = views.a9?.[carId] ?? null;
-  const rematched = asecRow && a9Row
-    ? remergeProviderPair(asecRow, a9Row, {carId})
-    : (asecRow || a9Row);
+  const policyId = mergedPolicy?.id || 'merged_strict';
+  let rematched = null;
+  if (policyId === 'asec_only') {
+    rematched = asecRow;
+  } else if (policyId === 'a9_only') {
+    rematched = a9Row;
+  } else {
+    rematched = asecRow && a9Row
+      ? remergeProviderPair(asecRow, a9Row, {carId})
+      : (asecRow || a9Row);
+  }
   if (rematched) {
     views.merged = {...views.merged, [carId]: rematched};
     return {...nextCatalog, [carId]: rematched};
@@ -175,11 +187,17 @@ function assertAllowlistedPatch(patch, carId) {
         `catalog_overlays[${carId}] star_profiles[${starKey}].stats required`,
       );
     }
-    for (const metric of Object.keys(profile.stats)) {
+    for (const [metric, value] of Object.entries(profile.stats)) {
       if (!ALLOWED_SURGICAL_METRICS.includes(metric)) {
         throw overlayError(
           'UNSUPPORTED_OVERLAY_CONFIGURATION',
           `catalog_overlays[${carId}] metric ${metric} is not allowlisted`,
+        );
+      }
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw overlayError(
+          'UNSUPPORTED_OVERLAY_CONFIGURATION',
+          `catalog_overlays[${carId}] star_profiles[${starKey}].stats.${metric} must be a finite number`,
         );
       }
     }
@@ -295,25 +313,14 @@ export function validateCatalogOverlays(overlays) {
         `catalog_overlays[${carId}] requires provenance.surgical or allowlisted patch`,
       );
     }
-    // Companion patch (if any) must stay allowlisted even when surgical is present.
-    if (isPlainObject(entry.patch)) {
-      assertAllowlistedPatch(entry.patch, carId);
-    }
-    // Conflicting: surgical + patch that targets a different metric value
-    if (surgical && isPlainObject(entry.patch)) {
-      const patchStats = entry.patch.raw?.star_profiles?.[surgical.stars]?.stats
-        ?? entry.patch.raw?.star_profiles?.[String(surgical.stars)]?.stats
-        ?? entry.patch.star_profiles?.[surgical.stars]?.stats
-        ?? entry.patch.star_profiles?.[String(surgical.stars)]?.stats;
-      if (isPlainObject(patchStats) && Object.prototype.hasOwnProperty.call(patchStats, surgical.metric)) {
-        if (patchStats[surgical.metric] !== surgical.newValue) {
-          throw overlayError(
-            'OVERLAY_CONFLICT',
-            `catalog_overlays[${carId}] surgical and patch disagree on ${surgical.metric}`,
-            409,
-          );
-        }
-      }
+    // Surgical and patch are mutually exclusive — companion patches would otherwise
+    // validate then be silently skipped on the surgical apply branch.
+    if (surgical && entry.patch != null) {
+      throw overlayError(
+        'OVERLAY_CONFLICT',
+        `catalog_overlays[${carId}] must not combine provenance.surgical with patch`,
+        409,
+      );
     }
   }
   return overlays;
@@ -324,9 +331,10 @@ export function validateCatalogOverlays(overlays) {
  * @param {object} catalogViews
  * @param {object|null|undefined} overlays
  * @param {object} [catalog]
+ * @param {{id?: string}|null} [mergedPolicy] pins merged_policy; defaults to merged_strict rematch
  * @returns {Promise<{catalogViews: object, catalog: object|undefined, applied: string[], stale: string[], already_incorporated: string[]}>}
  */
-export async function applyCatalogOverlays(catalogViews, overlays, catalog = null) {
+export async function applyCatalogOverlays(catalogViews, overlays, catalog = null, mergedPolicy = null) {
   const validated = validateCatalogOverlays(overlays);
   if (validated == null) {
     return {
@@ -392,59 +400,41 @@ export async function applyCatalogOverlays(catalogViews, overlays, catalog = nul
           409,
         );
       }
-      if (viewKey === 'a9') {
-        // A9 path uses the shared surgical helper (provenance + rematch).
-        const {state} = applyStarMetricOverlay({
-          catalog: nextCatalog,
-          catalogViews: views,
-        }, {
-          carId,
-          stars: surgical.stars,
-          metric: surgical.metric,
-          oldValue: surgical.oldValue,
-          newValue: surgical.newValue,
-          providerView: 'a9',
-          provenance: {
-            kind: entry.provenance.kind,
-            at: entry.provenance.at,
-            note: entry.provenance.note,
-          },
-        });
-        views = state.catalogViews;
-        nextCatalog = state.catalog;
-      } else if (viewKey === 'asec') {
-        // Patch ASEC, then rematch against unchanged A9 (not ASEC-vs-ASEC).
-        let patched = writeStarMetric(row, surgical.stars, surgical.metric, surgical.newValue);
-        if (isPlainObject(entry.provenance)) {
-          patched = {
-            ...patched,
-            raw: {
-              ...(patched.raw || {}),
-              surgical_overlays: [
-                ...((patched.raw?.surgical_overlays) || []),
-                {
-                  car_id: carId,
-                  stars: surgical.stars,
-                  metric: surgical.metric,
-                  old_value: current,
-                  new_value: surgical.newValue,
-                  provider: 'asec',
-                  kind: entry.provenance.kind,
-                  at: entry.provenance.at,
-                  note: entry.provenance.note,
-                },
-              ],
-            },
-          };
-        }
-        views.asec = {...views.asec, [carId]: patched};
-        nextCatalog = rematchAsecA9(views, carId, nextCatalog);
-      } else {
+      if (viewKey !== 'a9' && viewKey !== 'asec') {
         throw overlayError(
           'UNSUPPORTED_OVERLAY_CONFIGURATION',
           `catalog_overlays[${carId}] surgical overlays require base_provider asec|a9garage`,
         );
       }
+      // Patch the target provider, then rematch (or policy-select) into merged.
+      let patched = writeStarMetric(row, surgical.stars, surgical.metric, surgical.newValue);
+      if (isPlainObject(entry.provenance)) {
+        patched = {
+          ...patched,
+          raw: {
+            ...(patched.raw || {}),
+            surgical_overlays: [
+              ...((patched.raw?.surgical_overlays) || []),
+              {
+                car_id: carId,
+                stars: surgical.stars,
+                metric: surgical.metric,
+                old_value: current,
+                new_value: surgical.newValue,
+                provider: entry.base_provider,
+                kind: entry.provenance.kind,
+                at: entry.provenance.at,
+                note: entry.provenance.note,
+              },
+            ],
+          },
+        };
+      }
+      views[viewKey] = {...views[viewKey], [carId]: patched};
+      if (viewKey === 'a9' && isPlainObject(views.a9garage)) {
+        views.a9garage = {...views.a9garage, [carId]: patched};
+      }
+      nextCatalog = rematchAsecA9(views, carId, nextCatalog, mergedPolicy);
       applied.push(carId);
       continue;
     }
@@ -478,15 +468,7 @@ export async function applyCatalogOverlays(catalogViews, overlays, catalog = nul
       views.a9garage = {...views.a9garage, [carId]: patched};
     }
     if (viewKey === 'a9' || viewKey === 'asec') {
-      const asecRow = views.asec?.[carId] ?? null;
-      const a9Row = views.a9?.[carId] ?? null;
-      const rematched = asecRow && a9Row
-        ? remergeProviderPair(asecRow, a9Row, {carId})
-        : patched;
-      if (rematched) {
-        views.merged = {...views.merged, [carId]: rematched};
-        nextCatalog = {...nextCatalog, [carId]: rematched};
-      }
+      nextCatalog = rematchAsecA9(views, carId, nextCatalog, mergedPolicy);
     } else if (viewKey === 'merged') {
       views.merged = {...views.merged, [carId]: patched};
       nextCatalog = {...nextCatalog, [carId]: patched};
