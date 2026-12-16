@@ -1,4 +1,5 @@
 import {invalidateBlueprintInventory, recordBlueprintInventory, replaceOwnershipRaw} from './blueprint-inventory.js';
+import {expandCatalogMirror} from './catalog-mirror.js';
 
 export const metrics=[['rank','Rank',0],['top_speed_mph','Top speed (mph)',1],['acceleration','Acceleration',2],['handling','Handling',2],['nitro','Nitro',2]];
 export const empty=()=>({schema:'garageledger-1',cars:[],imports:[],catalog:{}});
@@ -59,7 +60,7 @@ export function removeOmittedRosterCars(cars, retainedIds) {
 const clone=x=>JSON.parse(JSON.stringify(x));
 const signature=r=>JSON.stringify(['star','upgStar','manualRank','oc','evo','noEip','locked'].map(k=>r[k]??null));
 export function ingest(state,doc){
- if(doc.schema==='garageledger-1') {if(!Array.isArray(doc.cars)||!Array.isArray(doc.imports)||!doc.catalog||typeof doc.catalog!=='object')throw Error('Invalid backup');let ids=new Set();for(const c of doc.cars){check(c.raw,ids);if(!Array.isArray(c.history)||!Number.isInteger(c.revision)||!['verified','draft','stale','missing'].includes(c.status))throw Error('Invalid backup record');if(c.current)validate(c.current,c.status==='verified');}return clone(doc);}
+ if(doc.schema==='garageledger-1') {doc=expandCatalogMirror(doc);if(!Array.isArray(doc.cars)||!Array.isArray(doc.imports)||!doc.catalog||typeof doc.catalog!=='object')throw Error('Invalid backup');let ids=new Set();for(const c of doc.cars){check(c.raw,ids);if(!Array.isArray(c.history)||!Number.isInteger(c.revision)||!['verified','draft','stale','missing'].includes(c.status))throw Error('Invalid backup record');if(c.current)validate(c.current,c.status==='verified');}return clone(doc);}
  if(![1].includes(doc.a9garage_export)&&doc.local_schema!==2)throw Error('Unsupported import format');if(!Array.isArray(doc.cars))throw Error('Missing cars');
  const ids=new Set(), next=clone(state), old=new Map(next.cars.map(c=>[c.raw.carId,c]));
  for(const item of doc.cars){const r=doc.local_schema===2?item.imported:item;check(r,ids);let c=old.get(r.carId);if(!c){c={raw:r,revision:0,current:null,status:'missing',history:[],class:null,maxStars:null,build:'Unknown',parts:{},evoParts:{},active:!r.locked};next.cars.push(c);}else{if(signature(c.raw)!==signature(r)||c.active===r.locked){c.revision++;if(c.current)c.status='stale';}replaceRosterOwnership(c,r);}
