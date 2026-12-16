@@ -1,0 +1,242 @@
+{
+  "mode": "preview",
+  "wrote_workspace": false,
+  "apply_authorized": false,
+  "generated_at": "2026-12-16T00:39:04.330Z",
+  "workspace_input": "rev 78 slim unlocked export (cars: car_id/active/star only — no catalog)",
+  "denominators": {
+    "retained_format": "list",
+    "live_format": "packed_v1",
+    "retained_car_count": 354,
+    "live_car_count": 378,
+    "shared_car_ids": 354,
+    "live_only_car_count": 24,
+    "metrics": [
+      "rank",
+      "top_speed_mph",
+      "acceleration",
+      "handling",
+      "nitro",
+      "cumulative_cost"
+    ],
+    "preview_rows": 303,
+    "nitro_delta_preview_rows": 71,
+    "preview_material_rows": 266,
+    "unlocked_workspace_cars": 276,
+    "historical_umbrella_label": 49,
+    "star_delta_rows_audit": 45,
+    "unique_vehicle_identities_audit": 23,
+    "audit_material_star_delta_rows": 29
+  },
+  "layers": {
+    "historical_source_delta": {
+      "description": "Retained list dump vs live packed unpack (catalog source freshness).",
+      "row_count": 303,
+      "counts": {
+        "configured_performance_change": 14,
+        "reference_endpoint_change": 96,
+        "target_only_change": 26,
+        "newly_resolved_field": 130,
+        "genuine_conflict": 0,
+        "noise_rounding": 37,
+        "already_applied": 0
+      }
+    },
+    "effective_workspace_delta": {
+      "description": "Personal workspace catalogViews.a9 (else catalog) vs retained and live.",
+      "workspace": {
+        "provided": true,
+        "revision": 78,
+        "active_cars": 276,
+        "catalog_available": false,
+        "catalog_views_available": false,
+        "endpoint_preference": null
+      },
+      "status_counts": {
+        "already_applied": 0,
+        "pending": 0,
+        "in_sync": 0,
+        "workspace_diverged": 0,
+        "unknown": 303
+      },
+      "workspace_only_divergence_count": 0
+    }
+  },
+  "summary": {
+    "row_count": 303,
+    "counts": {
+      "configured_performance_change": 14,
+      "reference_endpoint_change": 96,
+      "target_only_change": 26,
+      "newly_resolved_field": 130,
+      "genuine_conflict": 0,
+      "noise_rounding": 37,
+      "already_applied": 0
+    },
+    "historical_counts": {
+      "configured_performance_change": 14,
+      "reference_endpoint_change": 96,
+      "target_only_change": 26,
+      "newly_resolved_field": 130,
+      "genuine_conflict": 0,
+      "noise_rounding": 37,
+      "already_applied": 0
+    },
+    "effective_status_counts": {
+      "already_applied": 0,
+      "pending": 0,
+      "in_sync": 0,
+      "workspace_diverged": 0,
+      "unknown": 303
+    },
+    "unique_affected_vehicles": {
+      "count": 40,
+      "list": [
+        "acura-nsx-gt3-evo",
+        "apex-ap-0",
+        "aston-martin-dbs-770-ultimate",
+        "automobili-pininfarina-b95",
+        "bugatti-chiron-security",
+        "chevrolet-corvette-c7-r",
+        "dodge-challenger-str8-security",
+        "dodge-viper-gts",
+        "ferrari-12-cilindri",
+        "ferrari-812-superfast",
+        "ferrari-f40",
+        "ferrari-f50",
+        "ferrari-roma",
+        "ford-shelby-gt350r",
+        "formula-e-gen-2-asphalt-edition",
+        "ginetta-akula",
+        "hennessey-venom-f5",
+        "inferno-automobili-settimo-cerchio",
+        "lamborghini-aventador-svj-roadster",
+        "lamborghini-gallardo-security",
+        "lamborghini-murcielago-lp-640-roadster",
+        "lamborghini-sc20",
+        "lamborghini-sian-fkp-37",
+        "lego-technic-bugatti-chiron-pur-sport",
+        "lego-technic-ferrari-fxx-k",
+        "lego-technic-mclaren-senna-gtr",
+        "mazzanti-evantra-millecavalli",
+        "mercedes-benz-amg-gt-s",
+        "mercedes-benz-clk-gtr",
+        "mosler-super-gt",
+        "pagani-imola",
+        "porsche-911-gt2-rs-clubsport",
+        "porsche-911-gts-security",
+        "porsche-918-spyder-asphalt-edition",
+        "porsche-boxster-25th",
+        "rimac-concept-one",
+        "security-interceptor",
+        "spania-gta-2015-gta-spano",
+        "vanda-electrics-dendrobium",
+        "w-motors-lykan-security"
+      ]
+    },
+    "changed_fields": {
+      "count": 266,
+      "by_metric": {
+        "nitro": 55,
+        "acceleration": 43,
+        "handling": 56,
+        "rank": 67,
+        "top_speed_mph": 42,
+        "cumulative_cost": 3
+      }
+    },
+    "material_rows": {
+      "count": 266,
+      "by_class": {
+        "reference_endpoint_change": 96,
+        "configured_performance_change": 14,
+        "newly_resolved_field": 130,
+        "target_only_change": 26
+      }
+    },
+    "newly_resolved_metrics": {
+      "count": 130,
+      "by_metric": {
+        "rank": 26,
+        "top_speed_mph": 26,
+        "acceleration": 26,
+        "handling": 26,
+        "nitro": 26
+      }
+    },
+    "provider_conflicts": {
+      "count": 0
+    },
+    "already_applied": {
+      "count": 0,
+      "list": []
+    }
+  },
+  "venom_f5_star5_nitro": {
+    "mode": "preview",
+    "wrote_workspace": false,
+    "carId": "hennessey-venom-f5",
+    "stars": 5,
+    "metric": "nitro",
+    "providerView": "a9",
+    "before": 41.77,
+    "after": 41.09,
+    "configured_before": null,
+    "configured_after": null,
+    "class": "configured_performance_change",
+    "before_fingerprint": "e59b3995393cfb8a",
+    "after_fingerprint": "52ce02a18de96161",
+    "rollback": {
+      "carId": "hennessey-venom-f5",
+      "stars": 5,
+      "metric": "nitro",
+      "providerView": "a9",
+      "restoreValue": 41.77,
+      "before_fingerprint": "e59b3995393cfb8a",
+      "after_fingerprint": "52ce02a18de96161"
+    },
+    "historical_class": "configured_performance_change",
+    "class_reason": "historical_unknown",
+    "relation": "configured",
+    "material": true,
+    "provider_conflict": false,
+    "opposing_provider_value": null,
+    "historical_source_delta": {
+      "retained": 41.77,
+      "live": 41.09,
+      "delta": -0.68,
+      "class": "configured_performance_change"
+    },
+    "effective_workspace_delta": {
+      "workspace_catalog_available": false,
+      "status": "unknown",
+      "matched_source": null,
+      "value": null,
+      "workspace_a9": null,
+      "workspace_catalog": null,
+      "workspace_asec": null,
+      "catalog_a9_alternative": null,
+      "delta_vs_retained": null,
+      "delta_vs_live": null
+    },
+    "ownership": {
+      "owned_stars": [
+        5
+      ],
+      "cars": [
+        {
+          "owned_star": 5,
+          "selected_provider": null,
+          "selected_provider_reason": "withhold",
+          "stored_endpoint_provider": null,
+          "evo_reference_provider": null,
+          "performance_source": null,
+          "manual_configuration": false,
+          "active_correction_keys": []
+        }
+      ]
+    },
+    "resolved_performance": null
+  },
+  "apply_authorized_note": "Preview only; no apply/publish/attest."
+}
