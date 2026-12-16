@@ -410,3 +410,25 @@ test('workspace-only divergence is reported when source did not move', () => {
     carId: OTHER, stars: 1, metric: 'handling', retained: 50, live: 50, workspace_a9: 55,
   }]);
 });
+
+test('summarizeMultiMetricPreview treats legacy rows without nested historical_source_delta', () => {
+  const legacy = [
+    previewReferenceMetricChange({
+      carId: 'a', stars: 1, metric: 'nitro', beforeValue: null, afterValue: 40,
+    }),
+    previewReferenceMetricChange({
+      carId: 'b', stars: 1, metric: 'nitro', beforeValue: 41.09, afterValue: 41.091,
+    }),
+    previewReferenceMetricChange({
+      carId: 'c', stars: 1, metric: 'rank', beforeValue: 1000, afterValue: 1100,
+      configuredBefore: 1000, configuredAfter: 1100,
+    }),
+  ];
+  assert.equal(legacy[0].historical_source_delta, undefined);
+  const summary = summarizeMultiMetricPreview(legacy);
+  assert.equal(summary.historical_counts.newly_resolved_field, 1);
+  assert.equal(summary.historical_counts.noise_rounding, 1);
+  assert.equal(summary.newly_resolved_metrics.count, 1);
+  assert.equal(summary.changed_fields.count, 2, 'noise excluded; newly_resolved + configured counted');
+  assert.equal(summary.counts.noise_rounding, 1);
+});

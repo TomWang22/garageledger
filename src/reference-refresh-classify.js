@@ -203,20 +203,32 @@ function countByMetric(rows) {
  *
  * @param {Array<object>} rows multi-metric preview rows
  */
+/** Prefer nested historical class; legacy single-layer rows fall back to `row.class`. */
+function historicalClassOf(row) {
+  const nested = row?.historical_source_delta?.class;
+  if (REFRESH_IMPACT_CLASSES.includes(nested)) return nested;
+  if (REFRESH_IMPACT_CLASSES.includes(row?.class)) return row.class;
+  return null;
+}
+
 export function summarizeMultiMetricPreview(rows = []) {
   const base = summarizeImpactClasses(rows);
   const historicalCounts = Object.fromEntries(REFRESH_IMPACT_CLASSES.map((key) => [key, 0]));
   const statusCounts = Object.fromEntries(EFFECTIVE_WORKSPACE_STATUSES.map((key) => [key, 0]));
   for (const row of rows) {
-    const historical = row?.historical_source_delta?.class;
+    const historical = historicalClassOf(row);
     if (REFRESH_IMPACT_CLASSES.includes(historical)) historicalCounts[historical] += 1;
     const status = row?.effective_workspace_delta?.status;
     if (EFFECTIVE_WORKSPACE_STATUSES.includes(status)) statusCounts[status] += 1;
   }
 
   const material = rows.filter((row) => isMaterialImpactClass(row?.class));
-  const changed = rows.filter((row) => row?.historical_source_delta?.class !== 'noise_rounding');
-  const newlyResolved = rows.filter((row) => row?.historical_source_delta?.class === 'newly_resolved_field');
+  // Changed = historical (or legacy class) moved beyond noise — not "missing nested → count all".
+  const changed = rows.filter((row) => {
+    const h = historicalClassOf(row);
+    return h != null && h !== 'noise_rounding';
+  });
+  const newlyResolved = rows.filter((row) => historicalClassOf(row) === 'newly_resolved_field');
   const conflicts = rows.filter((row) => row?.provider_conflict === true);
   const applied = rows.filter((row) => row?.class === 'already_applied');
   const affectedVehicles = [...new Set(material.map((row) => row.carId))].sort();

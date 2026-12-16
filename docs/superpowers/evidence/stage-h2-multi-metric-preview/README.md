@@ -53,6 +53,9 @@ genuine_conflict 42, noise 37, already_applied 1. Nitro rows = 71 (matches #104)
 the overlay opens an A9/ASEC conflict and the car has no selected provider). The other 12
 resolve from bases that do not read that star endpoint, so displayed performance is unchanged.
 
+**H3 apply guidance:** key off effective `class` / `material`, not `resolved_performance.changed`
+alone — noise-level overlays can still flip the resolver when Prefer rematch opens a conflict.
+
 ## Reconstruction caveat
 
 No full rev 78 state export exists locally. The reconstructed input is the Dec 14 read-only
