@@ -9,6 +9,7 @@ import {
   assertNotPinsOnlyConversion,
   expandDurableWorkspaceState,
   projectDurableWorkspacePersistence,
+  stripEphemeralExpandFields,
 } from '../src/expand-durable-workspace.js';
 import {CATALOG_MIRROR_KEY, CATALOG_MIRROR_MARKER} from '../src/catalog-mirror.js';
 import {performanceCatalogContentSha256} from '../src/performance-catalog-release.js';
@@ -164,4 +165,34 @@ test('projectDurableWorkspacePersistence keeps pins-only storage on car mutation
     () => assertNotPinsOnlyConversion(stored, 'inject_catalog_views_276'),
     (err) => err.code === 'PINS_ONLY_CONVERSION_REFUSED',
   );
+});
+
+test('dual-write / legacy projection strips ephemeral expand fields', () => {
+  const stored = {
+    schema: 'garageledger-1',
+    cars: [],
+    imports: [],
+    catalog: {a: {id: 'a'}},
+    catalogViews: {merged: {a: {id: 'a'}}},
+  };
+  const working = {
+    ...stored,
+    cars: [{raw: {carId: 'a'}}],
+    performance_release_trees: {asec: {}, a9: {}},
+    overlay_results: {applied: []},
+  };
+  const persisted = projectDurableWorkspacePersistence(stored, working);
+  assert.equal(persisted.performance_release_trees, undefined);
+  assert.equal(persisted.overlay_results, undefined);
+  assert.equal(persisted.cars[0].raw.carId, 'a');
+  assert.deepEqual(persisted.catalog, stored.catalog);
+
+  const withRecovery = {...stored, performance_release_trees: {asec: {kept: true}, a9: {}}};
+  const keepTrees = stripEphemeralExpandFields({
+    ...withRecovery,
+    performance_release_trees: {asec: {fromExpand: true}, a9: {}},
+    overlay_results: {applied: [1]},
+  }, withRecovery);
+  assert.deepEqual(keepTrees.performance_release_trees, {asec: {fromExpand: true}, a9: {}});
+  assert.equal(keepTrees.overlay_results, undefined);
 });
