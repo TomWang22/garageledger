@@ -11,7 +11,9 @@
 | #118 readiness | Merge `edf41fb`. |
 | #119 final audit | Head `7a66d0c`, merge `27aeb8b`. Independent review APPROVE; CI+GG green including PostgreSQL integration. |
 | #120 readiness refresh | Merge `c584782`. |
+| #121 A/B/C comparison docs | Merge `f07f892`. |
 | A/B/C variant comparison | Read-only withhold vs A9Garage vs A9Garage+estimates on rev 78 — [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md). |
+| Execution package | [EXECUTION.md](EXECUTION.md) — single authorization gate. |
 | Disposable migration / recovery | I4d and I5 are on main. Operator PG 5556 is still pre-008. |
 | Flags | Both off. #80 held. |
 
@@ -100,4 +102,4 @@ Private exports: `variant-A-withhold/`, `variant-B-a9garage/`, `variant-C-a9gara
 
 ## Stop line
 
-Do not convert tw5126 / `fdd44f8b`, apply `db/008_performance_catalog_releases.sql` on operator PG, enable either storage flag, or redeploy, without a new explicit authorization naming the target database and owner.
+See [EXECUTION.md](EXECUTION.md). Do not convert tw5126 / `fdd44f8b`, apply `db/008_performance_catalog_releases.sql` on operator PG, enable either storage flag, or redeploy, without a new explicit authorization naming the target database and owner.
