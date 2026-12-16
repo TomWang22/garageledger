@@ -21,6 +21,7 @@ import pg from 'pg';
 import {
   DISPOSABLE_PG_PORT,
   FORBIDDEN_PG_PORTS,
+  DISPOSABLE_REGISTER_APP_NAME,
   dryRunPerformanceCatalogRegistration,
   normalizeDisposableRegistrationTarget,
   registerPerformanceCatalogRelease,
@@ -86,7 +87,14 @@ function poolFromEnv({forRegister}) {
   const host = process.env.GL_DB_HOST || '127.0.0.1';
   const schema = process.env.GL_DB_SCHEMA || null;
   return {
-    pool: new pg.Pool({host, port, database, user, password}),
+    pool: new pg.Pool({
+      host,
+      port,
+      database,
+      user,
+      password,
+      application_name: forRegister ? DISPOSABLE_REGISTER_APP_NAME : 'gl-pcat-readonly',
+    }),
     port,
     database,
     schema,
