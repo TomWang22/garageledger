@@ -57,6 +57,15 @@ try {
     // Runtime reads EVO pointers only; activation/rollback run as the owner role.
     await client.query(`GRANT SELECT ON evo_reference_pointers, evo_reference_pointer_events TO garageledger_app`);
   }
+  const {rows: perfTables} = await client.query(
+    `SELECT to_regclass('public.performance_catalog_payloads') IS NOT NULL AS present`,
+  );
+  if (perfTables[0].present) {
+    // I3a: app may read performance payloads/holds; registration remains owner/operator.
+    await client.query(
+      `GRANT SELECT ON performance_catalog_payloads, performance_catalog_retention_holds TO garageledger_app`,
+    );
+  }
   await client.query(`
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO garageledger_app
   `);
