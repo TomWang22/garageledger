@@ -236,11 +236,10 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
   }
 
   if (!options.registerTarget) {
-    throw new WorkspaceRestoreError(
-      'UNRECOVERABLE_REFERENCE',
-      'Embedded trees require disposable register target to recreate performance releases',
-      409,
-    );
+    // Ordinary same-DB save (no restore register): leave pins alone so triad
+    // validateReferencePinsForSave can fail closed (missing/corrupt) without
+    // attempting disposable registration mid-CAS.
+    return state;
   }
 
   const recovery = state.performance_release_trees;
