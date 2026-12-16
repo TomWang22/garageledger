@@ -36,6 +36,7 @@ import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {expandDurableWorkspaceState} from '../src/expand-durable-workspace.js';
+import {expandCatalogMirror} from '../src/catalog-mirror.js';
 import {stableStringify} from '../src/shell-chrome.js';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {parseEvoReferenceDocument} from '../src/evo-reference.js';
@@ -43,7 +44,11 @@ import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
 import {evoReleasePinsForCar} from '../src/evo-reference-index.js';
 import {inEvoReconciliationCohort, planEvoReconciliation} from '../src/evo-reconciliation.js';
 import {listEvoReleases, loadEvoVehicleRowFromCatalog} from '../server/evo-catalog-store.mjs';
-import {hasReferencePins, isPinsV1} from '../src/workspace-reference-pins.js';
+import {
+  hasEmbeddedCatalogTrees,
+  hasReferencePins,
+  isPinsV1,
+} from '../src/workspace-reference-pins.js';
 
 export const AUDIT_SCHEMA = 'garageledger-evo-reconciliation-audit-1';
 export const DISPOSABLE_DB_PORT = 5556;
@@ -348,9 +353,15 @@ export async function runAudit(plan) {
   }
   if (plan.action === 'fixture') {
     const {doc, sha256} = readJson(path.resolve(plan.fixture));
-    // Mirror expand only here (no DB). Pins fixtures must be pre-expanded exports
-    // or use --audit against a registry-backed database.
-    const state = await expandDurableWorkspaceState(workspaceStateFrom(doc), null);
+    const raw = workspaceStateFrom(doc);
+    // No DB: legacy/mirror expand normally. Pre-expanded pins exports already carry
+    // catalog trees — mirror-expand only. Pins-only fixtures need --audit + registry.
+    let state;
+    if ((isPinsV1(raw) || hasReferencePins(raw)) && hasEmbeddedCatalogTrees(raw)) {
+      state = expandCatalogMirror(raw);
+    } else {
+      state = await expandDurableWorkspaceState(raw, null);
+    }
     const reference = loadDocumentReference(plan);
     return buildAuditReport({
       state,
@@ -359,6 +370,7 @@ export async function runAudit(plan) {
       catalogSource: 'fixture',
       referenceIndex: reference.index,
       referenceMeta: reference.meta,
+      durableFingerprint: workspaceFingerprint(raw),
       target: {source: 'fixture', name: path.basename(plan.fixture), sha256},
     });
   }
