@@ -186,15 +186,31 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
       const remapped = remapReferencePins(pins, {asec: asecLocal, a9: a9Local});
       const idsUnchanged = String(remapped.asec.release_id) === String(pins.asec.release_id)
         && String(remapped.a9.release_id) === String(pins.a9.release_id);
-      // Same-DB save: keep caller trees (may already include applied overlays).
-      if (idsUnchanged && hasTrees) {
+      // Same-DB save: keep the caller's storage shape (pins-only stays pins-only;
+      // dual-write keeps its embedded trees / overlays). Do not re-embed trees.
+      if (idsUnchanged) {
         return {
           ...state,
           workspace_storage: state.workspace_storage || 'pins-v1',
           reference_pins: remapped,
         };
       }
-      // Cross-DB remap: rebuild trees from verified local bodies, then re-apply overlays.
+      // Cross-DB remap (release ids changed): rebuild wire trees from verified
+      // local bodies when available, then re-apply overlays.
+      if (!hasTrees) {
+        if (!strictRestore) {
+          return {
+            ...state,
+            workspace_storage: state.workspace_storage || 'pins-v1',
+            reference_pins: remapped,
+          };
+        }
+        throw new WorkspaceRestoreError(
+          'UNRECOVERABLE_REFERENCE',
+          'Cross-database pin remap requires embedded catalog trees or recovery trees',
+          409,
+        );
+      }
       const asecLoaded = await loadPerformanceCatalogRelease(client, remapped.asec);
       const a9Loaded = await loadPerformanceCatalogRelease(client, remapped.a9);
       if (asecLoaded.status !== 'verified' || a9Loaded.status !== 'verified') {

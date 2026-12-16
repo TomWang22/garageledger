@@ -12,6 +12,7 @@ import pg from 'pg';
 import {
   assertNotPinsOnlyConversion,
   expandDurableWorkspaceFromClient,
+  stripEphemeralExpandFields,
 } from '../server/expand-durable-workspace.mjs';
 import {buildCatalogViews} from '../src/catalog-policy.js';
 import {investmentCoverage} from '../src/analytics.js';
@@ -57,7 +58,7 @@ try {
   if (!cur.rows.length) throw new Error('validation workspace missing');
   const stored = cur.rows[0].state;
   assertNotPinsOnlyConversion(stored, 'inject_catalog_views_276');
-  const state = await expandDurableWorkspaceFromClient(client, stored);
+  let state = await expandDurableWorkspaceFromClient(client, stored);
   // Keep state.catalog as the already-persisted strict merge; attach views for calculation policy.
   state.catalogViews = {
     merged: state.catalog,
@@ -69,6 +70,7 @@ try {
     catalog_views_injected_at: new Date().toISOString(),
     catalog_policy_default: 'merged_strict',
   };
+  state = stripEphemeralExpandFields(state, stored);
   await client.query(
     `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
     [OWNER, JSON.stringify(state)],
