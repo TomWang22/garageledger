@@ -38,7 +38,12 @@ test('normalize rejects bad provider and strips attestation fields', () => {
     version: 'v1',
     sourceUrl: 'fixture://t',
     body: fixture('synthetic-asec-tree.json'),
-    provenance: {reuse_attested: true, published_by: 'nope', note: 'keep'},
+    provenance: {
+      reuse_attested: true,
+      published_by: 'nope',
+      note: 'keep',
+      redistribution_authorized: true,
+    },
   });
   assert.equal(normalized.provenance.reuse_attested, undefined);
   assert.equal(normalized.provenance.published_by, undefined);

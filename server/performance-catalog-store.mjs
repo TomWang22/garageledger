@@ -98,8 +98,8 @@ export function normalizePerformanceRegistration(input = {}) {
     content_sha256: sha256,
     tree_car_count: treeCarCount,
     registered_at: provenance.registered_at ?? null,
-    // Explicit non-authorization: storage registration does not grant reuse.
-    redistribution_authorized: provenance.redistribution_authorized === true ? true : false,
+    // Storage registration never grants redistribution clearance (I3b).
+    redistribution_authorized: false,
     storage_registration_only: true,
   };
   const byteLength = Buffer.byteLength(stableStringify(body), 'utf8');

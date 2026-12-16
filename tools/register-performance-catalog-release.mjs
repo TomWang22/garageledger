@@ -23,8 +23,11 @@ import {
 
 function usage(code = 2) {
   console.error(`Usage:
-  register-performance-catalog-release.mjs dry-run|register --fixture=<json> --provider=asec|a9garage|merged --version=<label> --source-url=<uri> [--expected-sha256=<hex>] [--lineage-json=<json>]
-  register-performance-catalog-release.mjs verify --release-id=<id> | --provider=... --version=...`);
+  register-performance-catalog-release.mjs dry-run|register --fixture=<json> --provider=asec|a9garage|merged --version=<label> --source-url=<uri> [--expected-sha256=<hex>] [--lineage-json=<path>]
+  register-performance-catalog-release.mjs verify --release-id=<id> | --provider=... --version=...
+
+  --lineage-json must be a provenance object, e.g. {"merged_lineage":{"asec_sha256":"…","a9_sha256":"…","policy_id":"merged_strict","policy_version":1}}
+  (not the lineage object alone). Registration always stores redistribution_authorized=false.`);
   process.exit(code);
 }
 
