@@ -18,6 +18,7 @@ export function schemaPool(schema) {
   if (port !== 5556) throw Error('Disposable account tests require GL_DB_PORT=5556');
   if (!password) throw Error('GL_DB_PASSWORD required');
   return new pg.Pool({host: '127.0.0.1', port, database: 'garageledger', user: 'garageledger', password,
+    application_name: 'gl-pcat-disposable:5556',
     options: `-c search_path=${schema},public`});
 }
 
