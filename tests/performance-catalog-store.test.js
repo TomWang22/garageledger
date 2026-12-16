@@ -10,7 +10,9 @@ import {
 } from '../src/performance-catalog-release.js';
 import {
   PerformanceCatalogError,
+  OPERATOR_REGISTRATION_SCHEMA,
   normalizeDisposableRegistrationTarget,
+  normalizeOperatorRegistrationTarget,
   normalizePerformanceRegistration,
   registrationSummary,
 } from '../server/performance-catalog-store.mjs';
@@ -157,4 +159,109 @@ test('disposable target: require explicit fields; reject public/protected even w
   assert.equal(ok.port, 5556);
   assert.equal(ok.schema, 'gl_account_test_abc123');
   assert.equal(ok.allowDisposableWrite, true);
+});
+
+test('operator target: public only with separate auth; disposable write flag cannot open it', () => {
+  assert.equal(OPERATOR_REGISTRATION_SCHEMA, 'public');
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({}),
+    (e) => e.code === 'invalid_target',
+  );
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({
+      port: 5556,
+      database: 'garageledger',
+      schema: 'public',
+      confirmOperatorSchema: 'public',
+      allowOperatorWrite: false,
+    }),
+    (e) => e.code === 'authorization_required',
+  );
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({
+      port: 5556,
+      database: 'garageledger',
+      schema: 'public',
+      confirmOperatorSchema: 'public',
+      allowOperatorWrite: true,
+      allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target' && /allowDisposableWrite/.test(e.message),
+  );
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({
+      port: 5545,
+      database: 'garageledger',
+      schema: 'public',
+      confirmOperatorSchema: 'public',
+      allowOperatorWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target',
+  );
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({
+      port: 5556,
+      database: 'garageledger',
+      schema: 'gl_tmp_ok',
+      confirmOperatorSchema: 'gl_tmp_ok',
+      allowOperatorWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target' && /public/.test(e.message),
+  );
+  assert.throws(
+    () => normalizeOperatorRegistrationTarget({
+      port: 5556,
+      database: 'garageledger',
+      schema: 'public',
+      confirmOperatorSchema: 'gl_tmp_ok',
+      allowOperatorWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target',
+  );
+  // Disposable path still refuses public even with write flag.
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5556,
+      database: 'garageledger',
+      schema: 'public',
+      allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target' && /public/.test(e.message),
+  );
+  const ok = normalizeOperatorRegistrationTarget({
+    port: 5556,
+    database: 'garageledger',
+    schema: 'public',
+    confirmOperatorSchema: 'public',
+    allowOperatorWrite: true,
+  });
+  assert.equal(ok.kind, 'operator');
+  assert.equal(ok.schema, 'public');
+  assert.equal(ok.allowOperatorWrite, true);
+});
+
+test('normalize rejects invalid reference body and fingerprint mismatch', () => {
+  assert.throws(
+    () => normalizePerformanceRegistration({
+      provider: 'asec', version: 'v', sourceUrl: 'u', body: null,
+    }),
+    (e) => e.code === 'invalid_body',
+  );
+  assert.throws(
+    () => normalizePerformanceRegistration({
+      provider: 'asec', version: 'v', sourceUrl: 'u', body: [1, 2],
+    }),
+    (e) => e.code === 'invalid_body',
+  );
+  const body = fixture('synthetic-asec-tree.json');
+  assert.throws(
+    () => normalizePerformanceRegistration({
+      provider: 'asec',
+      version: 'v',
+      sourceUrl: 'u',
+      body,
+      expectedSha256: '0'.repeat(64),
+    }),
+    (e) => e.code === 'fingerprint_mismatch',
+  );
 });
