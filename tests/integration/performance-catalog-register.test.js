@@ -9,7 +9,9 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {
   DISPOSABLE_PG_PORT,
+  OPERATOR_REGISTER_APP_NAME,
   dryRunPerformanceCatalogRegistration,
+  normalizeOperatorRegistrationTarget,
   PerformanceCatalogError,
   registerPerformanceCatalogRelease,
   verifyPerformanceCatalogRelease,
@@ -256,6 +258,27 @@ test('I3b disposable-target guard: missing auth, public schema, and direct store
           database: 'not_the_connected_db',
         })),
         (e) => e.code === 'target_mismatch',
+      );
+      // Operator path normalize OK, but disposable pool app_name cannot satisfy Docker operator probe.
+      // This must not write to public — expect ambiguous_target (wrong application_name).
+      const operatorTarget = normalizeOperatorRegistrationTarget({
+        port: DISPOSABLE_PG_PORT,
+        database: process.env.GL_DB_NAME || 'garageledger',
+        schema: 'public',
+        confirmOperatorSchema: 'public',
+        allowOperatorWrite: true,
+      });
+      assert.equal(operatorTarget.kind, 'operator');
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, operatorTarget),
+        (e) => e.code === 'ambiguous_target' && e.message.includes(OPERATOR_REGISTER_APP_NAME),
+      );
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, {
+          ...operatorTarget,
+          database: 'not_the_connected_db',
+        }),
+        (e) => e.code === 'ambiguous_target' || e.code === 'target_mismatch',
       );
     } finally {
       client.release();

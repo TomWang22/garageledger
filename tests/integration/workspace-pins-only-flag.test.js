@@ -513,3 +513,99 @@ test('integration: stacking both flags refuses to boot', {
     await db.drop();
   }
 });
+
+test('integration: exact-owner allowlist converts frozen owner; wrong allowlist refused; rollback re-embeds', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+  timeout: 120_000,
+}, async () => {
+  await withPerfSchema(async ({pool, schema}) => {
+    const asecBody = venomTree('asec', 41.77);
+    const a9Body = venomTree('a9garage', 41.77);
+    const asec = await registerTree(pool, schema, 'asec', 'i5-allow-asec', asecBody);
+    const a9 = await registerTree(pool, schema, 'a9garage', 'i5-allow-a9', a9Body);
+    const views = deriveCatalogViewsFromPerformanceTrees(asecBody, a9Body, {id: 'merged_strict', version: 1}, {
+      asecReleaseId: asec.release_id,
+      a9ReleaseId: a9.release_id,
+      asecVersion: 'i5-allow-asec',
+      a9Version: 'i5-allow-a9',
+    });
+    const dual = {
+      schema: 'garageledger-1',
+      workspace_storage: 'pins-v1',
+      cars: [car(1)],
+      imports: [{at: '2026-12-16T00:00:00.000Z', source: {kind: 'fixture'}}],
+      catalog: views.merged,
+      catalogViews: views,
+      reference_pins: {
+        asec: {release_id: asec.release_id, sha256: asec.sha256, provider: 'asec'},
+        a9: {release_id: a9.release_id, sha256: a9.sha256, provider: 'a9garage'},
+        merged_policy: {id: 'merged_strict', version: 1},
+      },
+      catalog_overlays: {},
+      meta: {policy: 'merged_strict'},
+    };
+
+    const missingAuth = await savePersonalState(pool, FROZEN_OWNER, 0, dual, 'dual', {
+      workspacePinsOnly: true,
+      profile: true,
+    });
+    assert.equal(missingAuth.workspacePinsOnly, 'refused');
+    assert.equal((await durableRow(pool, FROZEN_OWNER)).ws.has_catalog, true);
+
+    const wrongAllow = await savePersonalState(pool, FROZEN_OWNER, missingAuth.revision, dual, 'dual', {
+      workspacePinsOnly: true,
+      pinsOnlyAllowOwner: 'account:00000000-0000-4000-8000-000000000000',
+      profile: true,
+    });
+    assert.equal(wrongAllow.workspacePinsOnly, 'refused');
+
+    const converted = await savePersonalState(pool, FROZEN_OWNER, wrongAllow.revision, dual, 'dual', {
+      workspacePinsOnly: true,
+      pinsOnlyAllowOwner: FROZEN_OWNER,
+      profile: true,
+    });
+    assert.equal(converted.workspacePinsOnly, 'pins_only');
+    let row = await durableRow(pool, FROZEN_OWNER);
+    assert.equal(row.ws.has_catalog, false);
+    assert.equal(row.ws.has_pins, true);
+    assert.equal(row.ws.workspace_storage, 'pins-v1');
+
+    await assert.rejects(
+      () => savePersonalState(pool, FROZEN_OWNER, '0', dual, 'dual', {
+        workspacePinsOnly: true,
+        pinsOnlyAllowOwner: FROZEN_OWNER,
+      }),
+      (error) => error.code === 'REVISION_CONFLICT',
+    );
+
+    const legacy = {
+      schema: 'garageledger-1',
+      cars: dual.cars,
+      imports: dual.imports,
+      meta: dual.meta,
+      catalog: dual.catalog,
+      catalogViews: dual.catalogViews,
+    };
+    const rolled = await savePersonalState(pool, FROZEN_OWNER, converted.revision, legacy, 'dual', {
+      workspacePinsOnly: true,
+      pinsOnlyAllowOwner: FROZEN_OWNER,
+      profile: true,
+    });
+    assert.equal(rolled.workspacePinsOnly, 'not_pins');
+    row = await durableRow(pool, FROZEN_OWNER);
+    assert.equal(row.ws.has_catalog, true);
+    assert.equal(row.ws.has_pins, false);
+    assert.equal(row.ws.workspace_storage, null);
+
+    const unrelated = await savePersonalState(pool, 'tw5126', 0, dual, 'jsonb', {
+      workspacePinsOnly: true,
+      pinsOnlyAllowOwner: FROZEN_OWNER,
+      profile: true,
+    });
+    assert.equal(unrelated.workspacePinsOnly, 'refused');
+    const {rows: [tw]} = await pool.query(
+      `SELECT (state ? 'catalog') AS has_catalog FROM workspaces WHERE id = 'tw5126'`,
+    );
+    assert.equal(tw.has_catalog, true);
+  });
+});

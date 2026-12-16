@@ -1,9 +1,15 @@
 /**
  * Stage I3b — immutable Standard performance catalog registration / verification.
- * Disposable tooling only. Does not activate pointers, create attestations, or
- * write personal workspaces. Registration mutations require an explicit
- * disposable target + affirmative write authorization and never target public
- * or other protected schemas.
+ * Does not activate pointers, create attestations, or write personal workspaces.
+ *
+ * Two mutually exclusive write paths:
+ *   1) Disposable — non-public schema + allowDisposableWrite + app_name
+ *      gl-pcat-disposable:5556 (Docker 5432 reconciliation). Never opens public.
+ *   2) Operator — schema public only + allowOperatorWrite + separate app_name
+ *      gl-pcat-operator:5556 + confirmOperatorSchema. Does not weaken (1).
+ *
+ * Storage registration never grants redistribution / reuse / Standard-extended
+ * publication; redistribution_authorized is always stored false.
  */
 import {stableStringify} from '../src/shell-chrome.js';
 import {
@@ -15,11 +21,15 @@ import {
 
 const NOT_MIGRATED_CODES = new Set(['42P01', '42703']);
 
-/** Only disposable isolated PG may receive registration writes. */
+/** Host-forwarded disposable / accept-stack PG port. */
 export const DISPOSABLE_PG_PORT = 5556;
 export const FORBIDDEN_PG_PORTS = Object.freeze([5544, 5545]);
-/** Startup application_name required when inet_server_port is Docker-internal 5432. */
+/** Startup application_name required when inet_server_port is Docker-internal 5432 (disposable path). */
 export const DISPOSABLE_REGISTER_APP_NAME = `gl-pcat-disposable:${DISPOSABLE_PG_PORT}`;
+/** Separate app_name for operator public registration — disposable pools cannot satisfy it. */
+export const OPERATOR_REGISTER_APP_NAME = `gl-pcat-operator:${DISPOSABLE_PG_PORT}`;
+/** Only schema the operator registration path may write. */
+export const OPERATOR_REGISTRATION_SCHEMA = 'public';
 export const PROTECTED_SCHEMAS = Object.freeze([
   'public',
   'pg_catalog',
@@ -228,6 +238,179 @@ export async function assertDisposableRegistrationContext(client, rawTarget) {
     );
   }
   return target;
+}
+
+/**
+ * Normalize / validate an explicit operator registration target (public schema only).
+ * Separate from disposable — allowDisposableWrite never opens this path.
+ * @param {object} raw
+ * @returns {{kind: 'operator', port: number, database: string, schema: string, allowOperatorWrite: true, confirmOperatorSchema: string}}
+ */
+export function normalizeOperatorRegistrationTarget(raw = {}) {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new PerformanceCatalogError('invalid_target', 'explicit operator registration target required');
+  }
+  if (raw.allowDisposableWrite === true) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      'operator registration cannot use allowDisposableWrite; use allowOperatorWrite with confirmOperatorSchema',
+    );
+  }
+  const port = Number(raw.port);
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new PerformanceCatalogError('invalid_target', 'target.port required (explicit operator PG host port)');
+  }
+  if (FORBIDDEN_PG_PORTS.includes(port)) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      `Refusing GL_DB_PORT=${port} (frozen live/ETL). Operator registration requires port ${DISPOSABLE_PG_PORT}.`,
+    );
+  }
+  if (port !== DISPOSABLE_PG_PORT) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      `Refusing port ${port}; operator registration requires exact port ${DISPOSABLE_PG_PORT}`,
+    );
+  }
+  const database = raw.database;
+  if (typeof database !== 'string' || !database.trim()) {
+    throw new PerformanceCatalogError('invalid_target', 'target.database required (no implicit default)');
+  }
+  const schema = typeof raw.schema === 'string' ? raw.schema.trim() : '';
+  const confirm = typeof raw.confirmOperatorSchema === 'string' ? raw.confirmOperatorSchema.trim() : '';
+  if (!schema || !confirm) {
+    throw new PerformanceCatalogError(
+      'invalid_target',
+      'target.schema and target.confirmOperatorSchema required (must both equal public)',
+    );
+  }
+  if (schema !== OPERATOR_REGISTRATION_SCHEMA || confirm !== OPERATOR_REGISTRATION_SCHEMA) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      `operator registration schema must be exactly ${OPERATOR_REGISTRATION_SCHEMA} (confirmed); got schema=${schema} confirm=${confirm}`,
+    );
+  }
+  if (raw.allowOperatorWrite !== true) {
+    throw new PerformanceCatalogError(
+      'authorization_required',
+      'target.allowOperatorWrite=true required for operator performance catalog registration',
+    );
+  }
+  return {
+    kind: 'operator',
+    port,
+    database: database.trim(),
+    schema: OPERATOR_REGISTRATION_SCHEMA,
+    confirmOperatorSchema: OPERATOR_REGISTRATION_SCHEMA,
+    allowOperatorWrite: true,
+  };
+}
+
+/**
+ * Fail-closed live check for operator public registration.
+ * Requires OPERATOR_REGISTER_APP_NAME when inet_server_port is Docker 5432 —
+ * disposable app_name is not accepted.
+ * @param {import('pg').PoolClient} client
+ * @param {object} rawTarget
+ */
+export async function assertOperatorRegistrationContext(client, rawTarget) {
+  const target = normalizeOperatorRegistrationTarget(rawTarget);
+  let info;
+  try {
+    const {rows} = await client.query(
+      `SELECT current_database() AS database, inet_server_port() AS port`,
+    );
+    info = rows[0];
+  } catch (error) {
+    throw new PerformanceCatalogError(
+      'target_probe_failed',
+      `unable to probe connection identity: ${error.message}`,
+    );
+  }
+  const livePort = Number(info?.port);
+  const liveDatabase = info?.database;
+  if (!Number.isInteger(livePort) || livePort <= 0 || typeof liveDatabase !== 'string') {
+    throw new PerformanceCatalogError('ambiguous_target', 'connection identity (database/port) ambiguous');
+  }
+  if (FORBIDDEN_PG_PORTS.includes(livePort)) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      `Refusing connected port ${livePort} (frozen live/ETL)`,
+    );
+  }
+  // Always require operator app_name — disposable pools must never satisfy this path,
+  // even when inet_server_port already equals the claimed host port.
+  const {rows: [appRow]} = await client.query(
+    `SELECT current_setting('application_name', true) AS application_name`,
+  );
+  if (appRow?.application_name !== OPERATOR_REGISTER_APP_NAME) {
+    throw new PerformanceCatalogError(
+      'ambiguous_target',
+      `operator registration requires application_name=${OPERATOR_REGISTER_APP_NAME} (set at pool connect); refusing disposable or forged claim`,
+    );
+  }
+  if (livePort !== target.port) {
+    if (!(livePort === 5432 && target.port === DISPOSABLE_PG_PORT)) {
+      throw new PerformanceCatalogError(
+        'target_mismatch',
+        `connected port ${livePort} != target.port ${target.port}`,
+      );
+    }
+  }
+  if (liveDatabase !== target.database) {
+    throw new PerformanceCatalogError(
+      'target_mismatch',
+      `connected database ${liveDatabase} != target.database ${target.database}`,
+    );
+  }
+
+  await client.query(`SET LOCAL search_path TO "${target.schema}"`);
+  const {rows: [sch]} = await client.query(
+    `SELECT current_setting('search_path') AS search_path,
+            EXISTS(
+              SELECT 1 FROM pg_namespace
+              WHERE nspname = $1 AND pg_catalog.has_schema_privilege(oid, 'USAGE')
+            ) AS schema_usable,
+            (SELECT n.nspname
+               FROM pg_class c
+               JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE c.oid = to_regclass('catalog_releases')) AS catalog_releases_nsp`,
+    [target.schema],
+  );
+  const searchPath = String(sch?.search_path || '');
+  if (searchPath !== target.schema) {
+    throw new PerformanceCatalogError(
+      'ambiguous_target',
+      `effective search_path=${searchPath} != ${target.schema}; refusing search_path fallback`,
+    );
+  }
+  if (!sch?.schema_usable) {
+    throw new PerformanceCatalogError(
+      'forbidden_target',
+      `schema ${target.schema} missing or not usable`,
+    );
+  }
+  if (sch.catalog_releases_nsp != null && sch.catalog_releases_nsp !== target.schema) {
+    throw new PerformanceCatalogError(
+      'target_mismatch',
+      `catalog_releases resolved in schema ${sch.catalog_releases_nsp}, expected ${target.schema}`,
+    );
+  }
+  return target;
+}
+
+/**
+ * Dispatch registration context: operator vs disposable. Never lets disposable
+ * authorization open public, or operator authorization open a disposable schema.
+ * @param {import('pg').PoolClient} client
+ * @param {object} rawTarget
+ */
+export async function assertRegistrationContext(client, rawTarget) {
+  if (rawTarget != null && typeof rawTarget === 'object' && !Array.isArray(rawTarget)
+      && (rawTarget.kind === 'operator' || rawTarget.allowOperatorWrite === true)) {
+    return assertOperatorRegistrationContext(client, rawTarget);
+  }
+  return assertDisposableRegistrationContext(client, rawTarget);
 }
 
 /**
@@ -502,10 +685,10 @@ export async function dryRunPerformanceCatalogRegistration(db, input) {
 
 /**
  * Register (or no-op) an immutable performance release.
- * Requires an explicit disposable target; mutates only within that schema.
+ * Requires an explicit disposable or operator target; mutates only within that schema.
  * @param {import('pg').PoolClient} client — must be a client (transactional)
  * @param {object} input
- * @param {object} target — explicit disposable registration target
+ * @param {object} target — explicit disposable or operator registration target
  * @param {{testFailureInjection?: 'after_header_insert', inTransaction?: boolean}} [options]
  *   inTransaction: when true, caller already owns BEGIN; do not COMMIT/ROLLBACK here
  *   (required for I4a restore nested inside savePersonalState CAS).
@@ -514,14 +697,14 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
   if (target == null) {
     throw new PerformanceCatalogError(
       'authorization_required',
-      'explicit disposable registration target required; store mutations cannot proceed without it',
+      'explicit disposable or operator registration target required; store mutations cannot proceed without it',
     );
   }
   const normalized = normalizePerformanceRegistration(input);
   const nested = options.inTransaction === true;
   if (!nested) await client.query('BEGIN');
   try {
-    const bound = await assertDisposableRegistrationContext(client, target);
+    const bound = await assertRegistrationContext(client, target);
     await client.query(
       `SELECT pg_advisory_xact_lock(hashtext($1))`,
       [`garageledger:performance-catalog:${bound.schema}:${normalized.provider}`],

@@ -34,6 +34,7 @@ import {resolveDropDurableCatalogMirror} from '../src/catalog-mirror.js';
 import {
   assertWorkspacePinsOnlyNotStacked,
   resolveWorkspacePinsOnly,
+  resolveWorkspacePinsOnlyAllowOwner,
   workspacePinsOnlyPersistenceAllowed,
 } from '../src/workspace-pins-only.js';
 import {
@@ -48,8 +49,10 @@ const devTools = devToolsEnabled();
 const storeMode = resolveStoreMode();
 // Stage I1: disposable accounts only; protected owners are refused in personal-store.
 const dropDurableCatalogMirror = resolveDropDurableCatalogMirror(process.env);
-// Stage I5: separate from Option A. Both true refuses to boot. Protected owners are refused per save.
+// Stage I5: separate from Option A. Both true refuses to boot. Protected owners are refused per save
+// unless GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER names one exact ownerKey.
 const workspacePinsOnly = resolveWorkspacePinsOnly(process.env);
+const pinsOnlyAllowOwner = resolveWorkspacePinsOnlyAllowOwner(process.env);
 assertWorkspacePinsOnlyNotStacked({
   pinsOnly: workspacePinsOnly,
   dropDurableCatalogMirror,
@@ -503,6 +506,7 @@ http.createServer(async (req, res) => {
       const pinsOnlyAllowed = workspacePinsOnlyPersistenceAllowed({
         enabled: workspacePinsOnly,
         ownerKey: identity,
+        allowOwnerExact: pinsOnlyAllowOwner,
       });
       if (!omit) {
         try {
@@ -518,6 +522,7 @@ http.createServer(async (req, res) => {
           profile: d.profile === true,
           dropDurableCatalogMirror,
           workspacePinsOnly,
+          pinsOnlyAllowOwner,
         });
         const body = {
           revision: saved.revision,

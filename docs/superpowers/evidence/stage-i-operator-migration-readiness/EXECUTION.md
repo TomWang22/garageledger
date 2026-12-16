@@ -11,11 +11,11 @@ Calculation-correctness investigation is **closed**. Variant **C** (prefer A9Gar
 
 | Role | SHA |
 |---|---|
-| **Cumulative main** | `cc7512e` (merge of #122) |
+| **Cumulative main** | re-pin after allowlist enablement merges (was `78c235e` = #123) |
 | **Deployed accept stack (frozen)** | `7f94e20` |
-| **Pinned proposed redeploy** | **`cc7512e`** |
+| **Pinned proposed redeploy** | **same as cumulative main after enablement merge** |
 
-Do not treat “or later main” as the deploy pin. Re-pin explicitly if main moves. #80 held. Both storage flags stay inactive on the deployed stack until separately authorized.
+Do not treat “or later main” as the deploy pin. Re-pin explicitly when enablement lands. #80 held. Both storage flags stay inactive on the deployed stack until separately authorized.
 
 **Storage qualifications (accepted):** the ~99% durable-row reduction is per-workspace; shared immutable `catalog_releases` / payloads still occupy DB space. Expanded HTTP GET remains ~35.8 MB (cold load / browser cache still constrained). Neither requires another architecture stage.
 
@@ -110,21 +110,13 @@ Moving embedded catalog bytes into `catalog_releases` + pins must **not** silent
 
 ---
 
-## 5b. Protected-owner conversion mechanism (required before pins-only)
+## 5b. Protected-owner conversion mechanism (exact-owner allowlist)
 
-**Current code (main `cc7512e`):** `isProtectedCatalogMirrorOwner` / `workspacePinsOnlyPersistenceAllowed` hard-block any owner matching `/fdd44f8b/i` or `/tw5126/i`. With `GL_WORKSPACE_PINS_ONLY=true`, saves for `account:fdd44f8b-…` still succeed but keep embedded trees (`workspace_pins_only: refused`). Stacking with `GL_DROP_DURABLE_CATALOG_MIRROR` throws at boot/save.
+**Code:** `GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER` — single exact full `ownerKey` (no wildcards/commas/whitespace). Default / empty / invalid → today’s hard-block for every owner matching `/fdd44f8b/i` or `/tw5126/i`. Allowlisted owner may pins-only when `GL_WORKSPACE_PINS_ONLY=true`; unrelated protected owners stay `refused`. Stacking with `GL_DROP_DURABLE_CATALOG_MIRROR` still throws at boot/save. Leave I1 flag **off**.
 
 **Rejected approaches:** global removal of protected-owner checks; direct SQL edits bypassing workspace CAS; enabling conversion for unrelated accounts; enabling both storage flags.
 
-**Supported mechanism (must be reviewed + merged before pins-only conversion of this owner):**
-
-1. Add an **exact-owner allowlist** env, e.g. `GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER=account:fdd44f8b-123a-4997-b455-e47e9743ed88` (single full workspace id; no wildcards).  
-2. `workspacePinsOnlyPersistenceAllowed` returns true only when the flag is on **and** (`!isProtected…` **or** `ownerKey === allowlistExact`).  
-3. Same pattern for catalog-mirror compaction **only if** that step is authorized (default: leave I1 flag **off**; prefer I5 pins-only alone).  
-4. Ship as a tiny reviewed PR with unit tests proving: allowlisted owner projects pins-only; any other protected owner still refused; empty/missing allowlist preserves today’s hard-block; both flags still refuse to stack.  
-5. At cutover: set allowlist **only** on the accept-stack process for this owner; never commit the allowlist value as a default `true` for all owners.
-
-**Until that PR is on the pinned deploy SHA, do not authorize pins-only conversion of tw5126 / fdd44f8b.** Dual-write (pins + still-embedded trees) via normal CAS `PUT /workspace` does not require the allowlist, but does **not** deliver the 99% durable-row reduction.
+**At cutover:** set allowlist **only** on the accept-stack process for `account:fdd44f8b-123a-4997-b455-e47e9743ed88`; never commit the allowlist value as a default. Dual-write (pins + embedded) does not require the allowlist but does **not** deliver the 99% durable-row reduction.
 
 ---
 
@@ -166,7 +158,7 @@ psql "host=$GL_DB_HOST port=$GL_DB_PORT dbname=garageledger user=garageledger" -
 
 ## 7. Restore rehearsal procedure
 
-Prefer a **separate verify database/schema**, not an in-place overwrite of the accept DB:
+**Required:** restore into a **separate verification database** (`garageledger_preconvert_verify`). Never `pg_restore` onto the live accept DB (`garageledger`) during rehearsal. Disaster in-place restore is §12 only with explicit restore authorization.
 
 ```sh
 # Example: new empty DB on the same Postgres instance (authorized disposable only)
@@ -235,32 +227,38 @@ psql "host=$GL_DB_HOST port=$GL_DB_PORT dbname=garageledger user=garageledger" \
 
 ## 10. Reference registration scope (optional; separate authorize line)
 
-If authorized to store existing Standard primary catalogs as immutable private releases:
+Disposable path is unchanged and **cannot** open `public` (`GL_ALLOW_PERFORMANCE_CATALOG_DISPOSABLE_WRITE=1` + non-public `--schema` + `application_name=gl-pcat-disposable:5556`).
+
+Operator `public` registration is a **separate** path (does not weaken the disposable guard):
 
 ```sh
 export GL_DB_PORT=5556 GL_DB_NAME=garageledger
-export GL_ALLOW_PERFORMANCE_CATALOG_DISPOSABLE_WRITE=1
-# Pool must use application_name=gl-pcat-disposable:5556 for Docker 5432 reconciliation
-# Use tools/register-performance-catalog-release.mjs against a disposable schema OR
-# an authorize-named schema that is still fail-closed (never silent public).
+# Do NOT set GL_ALLOW_PERFORMANCE_CATALOG_DISPOSABLE_WRITE for operator writes
+export GL_ALLOW_PERFORMANCE_CATALOG_OPERATOR_WRITE=1
 
 node tools/register-performance-catalog-release.mjs dry-run \
-  --fixture=<asec-or-a9-tree.json> --provider=asec --version=<label> --source-url=<uri>
+  --fixture=<existing-authorized-asec-or-a9-tree.json> \
+  --provider=asec --version=<label> --source-url=<uri>
 
-# register only after dry-run OK and authorize message allows write
+# register only after dry-run OK and authorize message allows operator write
+node tools/register-performance-catalog-release.mjs register \
+  --operator-target --schema=public --confirm-operator-schema=public \
+  --fixture=<existing-authorized-asec-or-a9-tree.json> \
+  --provider=asec --version=<label> --source-url=<uri>
+# Pool application_name=gl-pcat-operator:5556 (CLI sets this for --operator-target)
 ```
 
-**In scope:** sha-stable `performance` release rows + payloads; pin workspace to those shas.  
-**Out of scope unless named:** attestation, publication, Standard-extended activation, EVO pointer changes, setting `redistribution_authorized` true.
+**In scope:** sha-stable `performance` release rows + payloads from **existing authorized** Standard primary trees; pin workspace to those shas.  
+**Out of scope unless named:** acquisition of new content, attestation, publication, Standard-extended activation, EVO pointer changes, setting `redistribution_authorized` true, mixing disposable + operator write flags.
 
 ---
 
-## 11. Protected-owner conversion commands (after allowlist PR on `cc7512e`+)
+## 11. Protected-owner conversion commands (pinned SHA must include allowlist)
 
-Assumes accept API redeployed to **pinned** SHA with allowlist support, flags still default off.
+Assumes accept API redeployed to **pinned** cumulative main (re-pin after this enablement merges), flags still default off.
 
 ```sh
-# A) Redeploy accept stack to cc7512e (or newer SHA that contains the allowlist PR)
+# A) Redeploy accept stack to the pinned SHA (allowlist + operator register path)
 # B) Process env for THIS stack only:
 #    GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER=account:fdd44f8b-123a-4997-b455-e47e9743ed88
 #    GL_WORKSPACE_PINS_ONLY=false          # keep off until dual-write verified
