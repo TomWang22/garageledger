@@ -60,6 +60,8 @@
 
 - [ ] Write failing test that expects `kind` to accept `performance` and rejects `asec-evo` + `performance`
 - [ ] Add CHECK extensions + `performance_catalog_payloads` + unique sha index
+- [ ] Resolve `UNIQUE(provider, version)` vs legacy `kind=catalog` (namespace versions, forbid overlap, or unique on `(kind, provider, version)` — see spec §1.3)
+- [ ] Enforce `payloads.content_sha256 = catalog_releases.sha256` on write (trigger or store assert)
 - [ ] Apply/rollback on disposable schema only; prove EVO 42/43 rows unchanged
 - [ ] Commit
 
@@ -90,7 +92,7 @@
 - Modify: `src/workspace-reference-fingerprint.js`
 - Test: unit + `tests/integration/performance-pins-dual-read.test.js` on 5556
 
-- [ ] `expandPinsV1` loads+verifies releases; derives merged via existing merge policy
+- [ ] `expandPinsV1` loads+verifies releases via triad `id + provider + kind=performance` then sha/payload verify; derives merged via existing merge policy
 - [ ] Missing/mismatched sha → `missing_release` / fail closed (no fabricated trees)
 - [ ] Legacy rows without pins unchanged
 - [ ] Fingerprint accepts pins material; dual-read accepts client-acked legacy or pins fp

@@ -72,21 +72,33 @@ CREATE TABLE performance_catalog_payloads (
 CREATE UNIQUE INDEX performance_catalog_sha_uq
   ON catalog_releases (sha256)
   WHERE kind = 'performance';
+
+-- I3a: enforce payloads.content_sha256 = catalog_releases.sha256 via store assert
+-- and/or an AFTER INSERT/UPDATE trigger that joins the parent row (CHECK cannot
+-- see other tables without a trigger function).
 ```
+
+**Header ↔ payload sha:** `performance_catalog_payloads.content_sha256` **must equal** `catalog_releases.sha256`. I3 store rejects mismatches; prefer a write-time trigger once DDL lands. Do not treat equality as documentation-only.
+
+**`UNIQUE(provider, version)` vs legacy `kind='catalog'`:** `db/001.sql` uniqueness is `(provider, version)` across **all** kinds. Acquisition-style `kind=catalog` rows that already use provider `asec` / `a9garage` would collide with `performance` versions of the same label. I3a must either (a) namespace versions (`performance:<label>`), (b) migrate/forbid overlapping `kind=catalog` rows for those providers on disposable schemas first, or (c) replace the unique key with `(kind, provider, version)`. Choose (c) if disposable inspection shows colliding catalog-kind rows; otherwise (a) is enough for the first disposable register tool.
 
 **Why not reuse `car_versions` first:** EVO assembly is part-centric; Standard performance trees are already the wire shape resolvers consume (`star_profiles`, conflicts, costs). A verified blob expands 1:1 into `catalogViews.{asec|a9|merged}` without a second packing format.
 
 ### 1.4 Release identities, fingerprints, provider compatibility, provenance
 
+**Supersedes** Option D appendix §1 in `2026-12-15-catalog-mirror-dependency-inventory.md` on id shape: that appendix sketched a human-readable `release_id` label. **I2 locks** the EVO-consistent model — bigint surrogate `catalog_releases.id`, pins store string-decimal `release_id`, and **content identity is `sha256`**. Do not reintroduce label IDs in I3.
+
 | Field | Definition |
 |---|---|
 | `id` | Surrogate bigint (same as today). Workspace pins store this as string decimal. |
 | `provider` | `asec` \| `a9garage` \| `merged` |
-| `version` | Operator label (ISO timestamp or import label). Unique with provider. **Not** the content identity. |
+| `version` | Operator label (ISO timestamp or import label). Subject to uniqueness rules in §1.3. **Not** the content identity. |
 | `sha256` | **Content identity.** `sha256Hex(stableStringify(body))` using the same canonicalization as `workspace-reference-fingerprint.js` / EVO `sha256_verified`. |
 | `kind` | `performance` |
 | `source_url` | Provenance locator (file path, retained import URI, or `operator://…`). Required by column NOT NULL; not a live fetch. |
 | `provenance` | JSON: `{ imported_from, imported_at, tree_car_count, tool, notes, authorized_source: true/false }`. |
+
+**Load filter triad (I3c):** `loadRelease(pin)` must resolve by **`id` + `provider` + `kind='performance'`** and then verify **`sha256`** (and payload `content_sha256`) before returning the body. Id alone is insufficient — mirrors EVO’s `id + provider + kind=evo_reference` loader.
 
 **Provider compatibility**
 
