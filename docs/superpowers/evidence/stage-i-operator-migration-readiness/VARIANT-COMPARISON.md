@@ -26,6 +26,12 @@ Also: `variant-comparison.json`, `residual-gaps-variant-C.csv`. Canonical top-le
 | upgrade_costs exact | 263 | 263 | 263 |
 | blueprints | 0 | 0 | 0 |
 
+## 43 gross vs 38 net
+
+Gross newly present cells A→B→C = **10 + 33 = 43**. Five of the ten provider wins are extended air/nitro-mode cells that were `permission_gated` on A (not in the 57 non-blueprint actionable set). Net reduction in that set: **57 − 19 = 38** (= 5 in-set provider wins + 33 estimates).
+
+Variant **C** is the practical analysis baseline; Variant **A** remains the conservative comparison. Calculation-correctness investigation is closed.
+
 ## Gaps resolved by provider preference (A→B)
 
 **10** cells gained presence when preferring A9Garage (estimates still off):
