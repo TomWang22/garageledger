@@ -14,7 +14,10 @@ import {
   expandCatalogMirror,
 } from '../src/catalog-mirror.js';
 import {fingerprintWorkspaceReferences, mergePreservedReferences, WorkspaceReferenceError} from '../src/workspace-reference-fingerprint.js';
-import {expandDurableWorkspaceState} from '../src/expand-durable-workspace.js';
+import {
+  expandDurableWorkspaceState,
+  stripEphemeralExpandFields,
+} from '../src/expand-durable-workspace.js';
 import {
   validateReferencePinsForSave,
   WorkspacePinsError,
@@ -990,7 +993,11 @@ export async function backfillWorkspace(client, ownerKey, {dryRun = true} = {}) 
   }
 
   // I4b: expand mirror + pins before projecting catalog_cache (never empty pins-only).
-  const expanded = await expandPersonalWorkspaceState(client, ws.state);
+  // Strip hydrate-only trees so normalized legacy_payload does not embed expand artifacts.
+  const expanded = stripEphemeralExpandFields(
+    await expandPersonalWorkspaceState(client, ws.state),
+    ws.state,
+  );
   const plan = planNormalizedWrite(ownerKey, expanded);
   const parityPreview = exportParityReport(expanded, exportGarageledgerState({
     imports: plan.imports,

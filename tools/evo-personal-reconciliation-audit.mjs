@@ -189,7 +189,18 @@ function vehicleReport(row) {
 }
 
 /** Build the audit report from an already-loaded workspace (no I/O). */
-export function buildAuditReport({state, revision = null, updatedAt = null, catalog, catalogSource, referenceIndex, referenceMeta, target}) {
+export function buildAuditReport({
+  state,
+  revision = null,
+  updatedAt = null,
+  catalog,
+  catalogSource,
+  referenceIndex,
+  referenceMeta,
+  target,
+  /** Durable raw-row fingerprint for post_check; defaults to fingerprint(state). */
+  durableFingerprint = null,
+}) {
   const cars = Array.isArray(state?.cars) ? state.cars : [];
   const lookup = (carId) => referenceIndex?.[carId] ?? null;
   const plan = planEvoReconciliation(cars, catalog, {lookup});
@@ -200,7 +211,8 @@ export function buildAuditReport({state, revision = null, updatedAt = null, cata
     target,
     workspace: {
       revision,
-      fingerprint: workspaceFingerprint(state),
+      // post_check compares this to a fresh raw SELECT — must be the durable blob, not expand.
+      fingerprint: durableFingerprint ?? workspaceFingerprint(state),
       updated_at: updatedAt,
       car_count: cars.length,
       active_count: cars.filter((car) => car?.active !== false).length,
@@ -355,6 +367,7 @@ export async function runAudit(plan) {
   const report = await readOnlySession(plan, async (client, guard) => {
     const workspaceId = await workspaceIdFor(client, plan.db);
     const workspace = await readWorkspace(client, workspaceId);
+    const durableFingerprint = workspaceFingerprint(workspace.state);
     const state = await expandDurableWorkspaceFromClient(client, workspace.state);
     const cars = Array.isArray(state?.cars) ? state.cars : [];
     const {catalog, source} = await readCatalog(client, state);
@@ -367,6 +380,7 @@ export async function runAudit(plan) {
       catalogSource: source,
       referenceIndex: reference.index,
       referenceMeta: reference.meta,
+      durableFingerprint,
       target: {
         source: 'postgresql',
         port: plan.db.port,

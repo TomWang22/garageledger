@@ -24,12 +24,34 @@ export async function expandDurableWorkspaceState(state, loadRelease = null) {
   return hydrateWorkspaceReferences(mirrored, loadRelease);
 }
 
+/** Expand-only fields that must not be written back unless already durable. */
+const EPHEMERAL_EXPAND_KEYS = Object.freeze(['performance_release_trees', 'overlay_results']);
+
+/**
+ * Drop hydrate-only fields. Keeps `performance_release_trees` only when `stored`
+ * already carried them (portable dual-write / recovery bodies).
+ * @param {object} working
+ * @param {object|null|undefined} [stored]
+ */
+export function stripEphemeralExpandFields(working, stored = null) {
+  if (working == null || typeof working !== 'object' || Array.isArray(working)) {
+    return working;
+  }
+  const next = {...working};
+  for (const key of EPHEMERAL_EXPAND_KEYS) {
+    if (stored != null && Object.prototype.hasOwnProperty.call(stored, key)) continue;
+    delete next[key];
+  }
+  return next;
+}
+
 /**
  * When tools mutate cars/meta on an expanded working copy, re-project onto the
  * durable storage shape so pins-only rows are not accidentally converted to
  * embedded catalog trees on write-back.
  *
- * Legacy and dual-write (pins + embedded trees) persist `working` as-is.
+ * Legacy and dual-write (pins + embedded trees) persist `working` with
+ * ephemeral expand fields stripped (unless already durable on `stored`).
  * Pins-only persists stored pins/overlays/storage markers + non-catalog fields
  * from `working` (cars, imports, meta, …).
  *
@@ -41,7 +63,7 @@ export function projectDurableWorkspacePersistence(stored, working) {
     throw new Error('projectDurableWorkspacePersistence requires a working workspace object');
   }
   if (stored == null || !isPinsV1(stored) || hasEmbeddedCatalogTrees(stored)) {
-    return working;
+    return stripEphemeralExpandFields(working, stored);
   }
   const next = {...stored};
   for (const key of Object.keys(working)) {
