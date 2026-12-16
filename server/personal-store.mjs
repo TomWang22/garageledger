@@ -22,6 +22,13 @@ import {
   validateReferencePinsForSave,
   WorkspacePinsError,
 } from '../src/workspace-reference-pins.js';
+import {
+  assertWorkspacePinsOnlyNotStacked,
+  durableCatalogMissing,
+  pinsOnlySnapshotAllowed,
+  projectPinsOnlyDurableState,
+  workspacePinsOnlyPersistenceAllowed,
+} from '../src/workspace-pins-only.js';
 import {loadPerformanceCatalogRelease} from './performance-catalog-store.mjs';
 import {
   resolveWorkspaceReferencesForRestore,
@@ -198,11 +205,20 @@ function collectCandidates(car) {
  * Map a garageledger-1 state into relational upserts (pure).
  * `dropCatalogMirror` stores an empty catalog_cache plus a marker when the
  * catalog equals catalogViews.merged; exportGarageledgerState rebuilds it.
+ * `pinsOnly` keeps pins and overlays, and stores an empty catalog_cache without
+ * catalogViews or performance_release_trees. It does not stack with the mirror.
  */
-export function planNormalizedWrite(ownerKey, state, {dropCatalogMirror = false} = {}) {
+export function planNormalizedWrite(ownerKey, state, {dropCatalogMirror = false, pinsOnly = false} = {}) {
   if (!ownerKey) throw new Error('ownerKey required');
-  const doc = ingest(empty(), state);
-  const omitMirror = dropCatalogMirror === true && compactCatalogMirror(doc).outcome === 'omitted';
+  if (pinsOnly === true && dropCatalogMirror === true) {
+    throw new Error('pins-only persistence cannot stack with catalog mirror compaction');
+  }
+  const ingestSource = pinsOnly === true && durableCatalogMissing(state)
+    ? {...state, catalog: {}}
+    : state;
+  const doc = ingest(empty(), ingestSource);
+  const omitTrees = pinsOnly === true;
+  const omitMirror = !omitTrees && dropCatalogMirror === true && compactCatalogMirror(doc).outcome === 'omitted';
   const vehicles = [];
   const unsupported = [];
 
@@ -304,16 +320,16 @@ export function planNormalizedWrite(ownerKey, state, {dropCatalogMirror = false}
     owner_key: ownerKey,
     revision: null, // filled by caller from workspace revision
     imports: doc.imports || [],
-    catalog_cache: omitMirror ? {} : doc.catalog || {},
+    catalog_cache: omitTrees || omitMirror ? {} : doc.catalog || {},
     legacy_payload: {
       schema: doc.schema,
       blueprintInventoryVersion: 1,
       unsupportedFields: unsupported,
-      ...(doc.catalogViews && {catalogViews: doc.catalogViews}),
+      ...(!omitTrees && doc.catalogViews && {catalogViews: doc.catalogViews}),
       ...(doc.reference_pins && {reference_pins: doc.reference_pins}),
       ...(doc.catalog_overlays != null && {catalog_overlays: doc.catalog_overlays}),
       ...(doc.workspace_storage != null && {workspace_storage: doc.workspace_storage}),
-      ...(doc.performance_release_trees && {performance_release_trees: doc.performance_release_trees}),
+      ...(!omitTrees && doc.performance_release_trees && {performance_release_trees: doc.performance_release_trees}),
       ...(doc.meta != null && {meta: doc.meta}),
       ...(omitMirror && {[CATALOG_MIRROR_KEY]: {...CATALOG_MIRROR_MARKER}}),
     },
@@ -505,8 +521,8 @@ export function exportParityReport(original, restored) {
 }
 
 /** Apply a planned write inside an existing transaction client (incremental, stable IDs). */
-export async function upsertNormalizedGarage(client, ownerKey, state, workspaceRevision, {dropCatalogMirror = false} = {}) {
-  const plan = planNormalizedWrite(ownerKey, state, {dropCatalogMirror});
+export async function upsertNormalizedGarage(client, ownerKey, state, workspaceRevision, {dropCatalogMirror = false, pinsOnly = false} = {}) {
+  const plan = planNormalizedWrite(ownerKey, state, {dropCatalogMirror, pinsOnly});
   const {rows: [garage]} = await client.query(
     `INSERT INTO personal_garages(owner_key, revision, imports, catalog_cache, legacy_payload, updated_at)
      VALUES ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,now())
@@ -842,6 +858,15 @@ export async function deletePersonalData(client, ownerKey) {
 }
 
 export async function savePersonalState(pool, ownerKey, revision, state, mode = resolveStoreMode(), options = {}) {
+  const pinsOnlyEnabled = options.workspacePinsOnly === true;
+  assertWorkspacePinsOnlyNotStacked({
+    pinsOnly: pinsOnlyEnabled,
+    dropDurableCatalogMirror: options.dropDurableCatalogMirror === true,
+  });
+  const pinsOnlyAllowed = workspacePinsOnlyPersistenceAllowed({
+    enabled: pinsOnlyEnabled,
+    ownerKey,
+  });
   const client = await pool.connect();
   const profile = options.profile === true ? {} : null;
   const mark = (key, started) => {
@@ -881,20 +906,22 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
         throw err;
       }
       persisted = await mergePreservedReferences(state, current.state, options.referenceFingerprint);
-      try {
-        ingest(empty(), persisted);
-      } catch (e) {
-        const err = new Error(e.message);
-        err.code = 'INVALID_SNAPSHOT';
-        err.status = 400;
-        throw err;
-      }
-      if (persisted.catalog == null || typeof persisted.catalog !== 'object' || Array.isArray(persisted.catalog)) {
+      // Flag-off omit against a durable pins-only row has no catalog. Ask the
+      // client for a full expanded snapshot (retry path) instead of 400.
+      if (durableCatalogMissing(persisted) && !pinsOnlySnapshotAllowed(persisted, pinsOnlyAllowed)) {
         throw new WorkspaceReferenceError(
           'FULL_SAVE_REQUIRED',
           'Server cannot retain catalog references; send a full snapshot',
           409,
         );
+      }
+      try {
+        ingest(empty(), persisted, {allowPinsOnly: pinsOnlyAllowed});
+      } catch (e) {
+        const err = new Error(e.message);
+        err.code = 'INVALID_SNAPSHOT';
+        err.status = 400;
+        throw err;
       }
     }
     // I4a: remap pins by verified sha or register embedded trees (same TX as CAS).
@@ -942,7 +969,18 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
       ? compactCatalogMirror(persisted)
       : {state: persisted, outcome: 'disabled'};
     mark('catalog_mirror_ms', tMirror);
-    if (profile) profile.catalog_mirror = mirror.outcome;
+    let durableState = mirror.state;
+    let pinsOutcome = 'disabled';
+    if (pinsOnlyEnabled && !pinsOnlyAllowed) pinsOutcome = 'refused';
+    else if (pinsOnlyAllowed) {
+      const projected = projectPinsOnlyDurableState(durableState);
+      durableState = projected.state;
+      pinsOutcome = projected.outcome;
+    }
+    if (profile) {
+      profile.catalog_mirror = mirror.outcome;
+      profile.workspace_pins_only = pinsOutcome;
+    }
     const tDb = performance.now();
     const {rows} = await client.query(
       `INSERT INTO workspaces(id,revision,state)
@@ -954,7 +992,7 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
          updated_at = now()
        WHERE workspaces.revision = $1::bigint
        RETURNING revision::text`,
-      [revision, JSON.stringify(mirror.state), ownerKey],
+      [revision, JSON.stringify(durableState), ownerKey],
     );
     if (!rows.length) {
       await client.query('ROLLBACK');
@@ -965,11 +1003,22 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
     const nextRev = rows[0].revision;
     let normalized = null;
     if (mode === 'dual' || mode === 'normalized') {
-      normalized = await upsertNormalizedGarage(client, ownerKey, persisted, Number(nextRev), {dropCatalogMirror});
+      normalized = await upsertNormalizedGarage(client, ownerKey, persisted, Number(nextRev), {
+        dropCatalogMirror,
+        pinsOnly: pinsOutcome === 'pins_only',
+      });
     }
     await client.query('COMMIT');
     mark('db_ms', tDb);
-    return {revision: nextRev, normalized, store: mode, referenceFingerprint, catalogMirror: mirror.outcome, profile};
+    return {
+      revision: nextRev,
+      normalized,
+      store: mode,
+      referenceFingerprint,
+      catalogMirror: mirror.outcome,
+      workspacePinsOnly: pinsOutcome,
+      profile,
+    };
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch { /* ignore */ }
     throw e;
