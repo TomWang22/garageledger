@@ -155,6 +155,7 @@
 - Modify: `savePersonalState` disposable path only
 
 - [ ] Dual-write soak must pass Task 7 parity first
+- [ ] Env `GL_WORKSPACE_PINS_ONLY` default false; never alias to `GL_DROP_DURABLE_CATALOG_MIRROR`
 - [ ] Hard-block `tw5126` / `fdd44f8b`
 - [ ] Rollback path re-embeds trees from pins
 - [ ] Commit; no production enablement
