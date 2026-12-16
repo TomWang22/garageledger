@@ -80,7 +80,13 @@ async function applyOverlaysForRestore(views, overlays, catalog, mergedPolicy) {
   };
 }
 
-async function verifiedBySha(client, sha256, provider) {
+/**
+ * @param {boolean} [strictRestore]
+ *   When true (explicit restore register path), corrupt/missing_payload fail closed
+ *   as REFERENCE_RESTORE_CONFLICT. When false (ordinary save), treat as a miss so
+ *   triad validateReferencePinsForSave can emit missing_release / corrupt_release.
+ */
+async function verifiedBySha(client, sha256, provider, strictRestore = false) {
   const hit = await findPerformanceCatalogReleaseBySha(client, {sha256, provider});
   if (hit.status === 'verified') {
     return {
@@ -91,11 +97,14 @@ async function verifiedBySha(client, sha256, provider) {
     };
   }
   if (hit.status === 'corrupt' || hit.status === 'missing_payload') {
-    throw new WorkspaceRestoreError(
-      'REFERENCE_RESTORE_CONFLICT',
-      `Local performance release for ${provider} sha ${sha256} is ${hit.status}`,
-      409,
-    );
+    if (strictRestore) {
+      throw new WorkspaceRestoreError(
+        'REFERENCE_RESTORE_CONFLICT',
+        `Local performance release for ${provider} sha ${sha256} is ${hit.status}`,
+        409,
+      );
+    }
+    return null;
   }
   return null;
 }
@@ -163,10 +172,16 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
       ? {id: state.meta?.policy || 'merged_strict', version: 1}
       : {id: 'merged_strict', version: 1});
 
+  const strictRestore = options.registerTarget != null;
+
   if (hasPins) {
     const pins = normalizeReferencePins(state.reference_pins);
-    const asecLocal = await verifiedBySha(client, pins.asec.sha256, pins.asec.provider);
-    const a9Local = await verifiedBySha(client, pins.a9.sha256, pins.a9.provider);
+    const asecLocal = await verifiedBySha(
+      client, pins.asec.sha256, pins.asec.provider, strictRestore,
+    );
+    const a9Local = await verifiedBySha(
+      client, pins.a9.sha256, pins.a9.provider, strictRestore,
+    );
     if (asecLocal && a9Local) {
       const remapped = remapReferencePins(pins, {asec: asecLocal, a9: a9Local});
       const idsUnchanged = String(remapped.asec.release_id) === String(pins.asec.release_id)
@@ -219,8 +234,10 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
         },
       };
     }
-    // Partial local hit without trees cannot safely mix foreign + missing ids.
+    // Partial local hit without trees: ordinary save → triad diagnostics;
+    // explicit restore without trees → unrecoverable.
     if (!hasTrees) {
+      if (!strictRestore) return state;
       throw new WorkspaceRestoreError(
         'UNRECOVERABLE_REFERENCE',
         'Backup pins reference missing local releases and embedded trees are absent',
@@ -228,6 +245,7 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
       );
     }
   } else if (!hasTrees) {
+    if (!strictRestore) return state;
     throw new WorkspaceRestoreError(
       'UNRECOVERABLE_REFERENCE',
       'Cannot restore pins-v1 workspace without pins or embedded trees',
