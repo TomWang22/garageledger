@@ -78,6 +78,12 @@ Operator-choice and expected product behavior, not data defects:
 - **14 EVO** cars calculate maximum air speed. Their corrected real air stays `reference_only`.
 - Standard-extended published absolutes stay **permission_gated** until reuse is authorized and attested. That is one report-level gate, not 276 rows.
 
+## 57 non-blueprint actionable gaps
+
+Reconciled in [RECONCILIATION-57.md](RECONCILIATION-57.md). Rollup: **18** reference conflicts (12 upgrade-cost + 3 rank-target + 3 metric), **32** calculated gaps where UI `displayCapture` still shows OCR values, **7** missing configuration (including F40/Onyx rank and Corvette epic parts). **No confirmed product defect** required a code fix for final acceptance. Blueprints remain optional and are excluded from this 57.
+
+Private flat audit CSV, coverage summary, and JSON/CSV identity parity (276/276) live under `~/GarageLedger-Backups/final-acceptance/` beside the preserved export JSON/CSV.
+
 ## Stop line
 
 Do not convert tw5126 / `fdd44f8b`, apply `db/008_performance_catalog_releases.sql` on operator PG, enable either storage flag, or redeploy, without a new explicit authorization naming the target database and owner.

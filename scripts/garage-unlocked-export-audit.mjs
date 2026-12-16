@@ -7,8 +7,9 @@
  * host. The session is READ ONLY. This script never INSERT/UPDATE/DELETEs
  * and never writes a workspace row.
  *
- * Personal analysis files (garageledger-export-1 JSON, extended CSV, and the
- * per-vehicle audit) go under ~/GarageLedger-Backups/final-acceptance/.
+ * Personal analysis files (garageledger-export-1 JSON, extended CSV, flat
+ * missing-data-audit.csv, coverage-summary.json, and the per-vehicle audit JSON)
+ * go under ~/GarageLedger-Backups/final-acceptance/.
  * They are not a garageledger-1 portable recovery and are not written into git.
  * A counts-only summary may be written under
  * docs/superpowers/evidence/stage-final-garage-audit/.
@@ -955,6 +956,142 @@ function assertMatrix(matrix, unlocked) {
   }
 }
 
+function csvEscape(value) {
+  if (value == null) return '';
+  const text = String(value);
+  return /["\n\r,]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildAuditCsv(gaps) {
+  const columns = Object.freeze([
+    'car_id', 'name', 'class', 'configuration', 'evo_active', 'metric',
+    'classification', 'reason', 'disposition', 'priority',
+    'provider_selection', 'selected_provider', 'detail',
+  ]);
+  const lines = [columns.join(',')];
+  for (const gap of gaps) {
+    lines.push(columns.map((column) => csvEscape(gap[column])).join(','));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function parseCsvRow(line) {
+  const cells = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+      continue;
+    }
+    if (ch === ',') {
+      cells.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current);
+  return cells;
+}
+
+function parseCsvCarIds(csvText) {
+  const lines = csvText.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.length > 0);
+  if (!lines.length) return [];
+  const header = parseCsvRow(lines[0]);
+  const index = header.indexOf('car_id');
+  if (index < 0) throw new Error('Extended CSV is missing the car_id column.');
+  const ids = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const carId = parseCsvRow(lines[i])[index];
+    if (carId) ids.push(carId);
+  }
+  return ids;
+}
+
+function assertJsonCsvIdentityParity(vehicles, csvText) {
+  const jsonIds = vehicles.map((vehicle) => vehicle?.identity?.car_id).filter((id) => typeof id === 'string' && id);
+  const csvIds = parseCsvCarIds(csvText);
+  if (jsonIds.length !== csvIds.length) {
+    throw new Error(`JSON/CSV identity parity failed: json=${jsonIds.length} csv=${csvIds.length}`);
+  }
+  for (let i = 0; i < jsonIds.length; i += 1) {
+    if (jsonIds[i] !== csvIds[i]) {
+      throw new Error(`JSON/CSV identity parity failed at row ${i}: json=${jsonIds[i]} csv=${csvIds[i]}`);
+    }
+  }
+  const unique = new Set(jsonIds);
+  if (unique.size !== jsonIds.length) {
+    throw new Error('JSON/CSV identity parity failed: duplicate car_id in export.');
+  }
+  return {matched: jsonIds.length, unique: unique.size, order: 'identical'};
+}
+
+function buildCoverageSummary(audit, identityParity) {
+  const actionable = audit.classification_totals.by_disposition?.actionable || 0;
+  const blueprintMissing = audit.coverage_matrix?.blueprints?.by_classification?.missing_personal || 0;
+  return {
+    schema: 'garageledger-unlocked-coverage-summary-1',
+    audited_at: audit.audited_at,
+    git_head: audit.git_head,
+    revision: audit.revision,
+    fingerprint_matches_readiness_package: audit.fingerprint_matches_readiness_package,
+    fingerprint: {
+      state_md5: audit.fingerprint.state_md5,
+      evo_pointers: audit.fingerprint.evo_pointers,
+      has_008: audit.fingerprint.has_008,
+      legacy_embedded: audit.fingerprint.legacy_embedded,
+    },
+    roster: {
+      unlocked: audit.roster.unlocked,
+      expected_unlocked: audit.roster.expected_unlocked,
+      roster_changed: audit.roster.roster_changed,
+    },
+    settings: {
+      catalog_policy: audit.export_contract.catalog_policy,
+      catalog_policy_source: audit.export_contract.catalog_policy_source,
+      workspace_endpoint_pref: audit.export_contract.workspace_endpoint_pref,
+      estimate_enabled: audit.export_contract.estimate_enabled,
+      ui_preference_note: audit.export_contract.ui_preference_note,
+      standard_extended_active: audit.standard_extended.active === true,
+      flags: audit.flags,
+    },
+    identity_parity: identityParity,
+    gap_rows: audit.classification_totals.gap_rows,
+    by_classification: audit.classification_totals.by_classification,
+    by_disposition: audit.classification_totals.by_disposition,
+    non_blueprint_actionable: Math.max(0, actionable - blueprintMissing),
+    blueprint_missing_personal: blueprintMissing,
+    coverage: Object.fromEntries(
+      ['top_speed', 'acceleration', 'handling', 'nitro', 'rank', 'rank_target', 'parts', 'upgrade_costs', 'blueprints', 'maximum_air_speed', 'corrected_real_air']
+        .map((metric) => {
+          const row = audit.coverage_matrix[metric];
+          return [metric, row ? {
+            present: row.present,
+            missing: row.missing,
+            by_availability: row.by_availability,
+            by_classification: row.by_classification,
+          } : null];
+        }),
+    ),
+    stop_before_conversion: true,
+  };
+}
+
 function publicSummary(audit) {
   return {
     schema: 'garageledger-unlocked-audit-summary-1',
@@ -984,6 +1121,8 @@ function publicSummary(audit) {
     cross_check: audit.cross_check,
     classification_totals: audit.classification_totals,
     coverage_matrix: audit.coverage_matrix,
+    identity_parity: audit.identity_parity,
+    coverage_summary: audit.coverage_summary,
     cohort_findings: audit.priority_summary.cohort_findings.map((row) => ({
       classification: row.classification,
       reason: row.reason,
@@ -1173,6 +1312,9 @@ async function main() {
     const jsonPath = join(outDir, 'garageledger-export-1.json');
     const csvPath = join(outDir, 'garageledger-export-1-extended.csv');
     const auditPath = join(outDir, 'missing-data-audit.json');
+    const auditCsvPath = join(outDir, 'missing-data-audit.csv');
+    const coveragePath = join(outDir, 'coverage-summary.json');
+    const identityParity = assertJsonCsvIdentityParity(vehicles, csv);
     const extendedStatus = standardExtendedLoaderStatus();
     const audit = {
       schema: 'garageledger-unlocked-audit-1',
@@ -1234,7 +1376,13 @@ async function main() {
         classification: extendedStatus.active ? null : 'permission_gated',
         note: 'No attested Standard-extended document was activated. Export matches the app default: published gold-max-class absolutes stay inactive until reuse is authorized and attested. That gate is report-level, not one row per car.',
       },
-      paths: {json: jsonPath, csv: csvPath, audit: auditPath},
+      paths: {
+        json: jsonPath,
+        csv: csvPath,
+        audit: auditPath,
+        audit_csv: auditCsvPath,
+        coverage_summary: coveragePath,
+      },
       flags: {
         GL_DROP_DURABLE_CATALOG_MIRROR: process.env.GL_DROP_DURABLE_CATALOG_MIRROR === 'true',
         GL_WORKSPACE_PINS_ONLY: process.env.GL_WORKSPACE_PINS_ONLY === 'true',
@@ -1242,14 +1390,18 @@ async function main() {
       cross_check: cross,
       classification_totals: countClassifications(gaps),
       coverage_matrix: matrix,
+      identity_parity: identityParity,
       priority_summary: priority,
       gaps,
     };
+    audit.coverage_summary = buildCoverageSummary(audit, identityParity);
 
     await mkdir(outDir, {recursive: true});
     await writeFile(jsonPath, serializeExportJson(doc), {mode: 0o600});
     await writeFile(csvPath, csv.endsWith('\n') ? csv : `${csv}\n`, {mode: 0o600});
     await writeFile(auditPath, JSON.stringify(audit, null, 2), {mode: 0o600});
+    await writeFile(auditCsvPath, buildAuditCsv(gaps), {mode: 0o600});
+    await writeFile(coveragePath, `${JSON.stringify(audit.coverage_summary, null, 2)}\n`, {mode: 0o600});
 
     const summary = publicSummary(audit);
     const summaryText = JSON.stringify(summary, null, 2);
@@ -1275,7 +1427,15 @@ async function main() {
       classification_totals: audit.classification_totals.by_classification,
       cohort_findings: summary.cohort_findings,
       exception_count: priority.exception_count,
-      paths: {json: jsonPath, csv: csvPath, audit: auditPath, summary: process.env.GL_AUDIT_SUMMARY === '0' ? null : summaryPath},
+      identity_parity: identityParity,
+      paths: {
+        json: jsonPath,
+        csv: csvPath,
+        audit: auditPath,
+        audit_csv: auditCsvPath,
+        coverage_summary: coveragePath,
+        summary: process.env.GL_AUDIT_SUMMARY === '0' ? null : summaryPath,
+      },
       wrote_workspace: false,
     };
     console.log(JSON.stringify(stdout, null, 2));
