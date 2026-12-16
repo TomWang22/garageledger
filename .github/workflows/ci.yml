@@ -5,7 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        # Pull via Google's Docker Hub mirror to avoid anonymous hub 429s.
+        # Same library/postgres:17 bits; integration tests stay required.
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_DB: garageledger
           POSTGRES_USER: garageledger
