@@ -1,5 +1,11 @@
 {
   "generated_at": "2026-12-16T01:00:32.600Z",
+  "provenance": {
+    "planning_baseline_sha": "90de26d",
+    "measured_implementation_sha": "90de26d",
+    "pr_implementation_sha": "aa13569",
+    "note": "Bench ran on planning baseline 90de26d before H1/H2 docs+preview landed. H1/H2 (#105/#106) did not change savePersonalState, fingerprint, or catalog-mirror code paths; re-run optional for tip hygiene only."
+  },
   "head": "90de26d",
   "node": "v22.22.3",
   "flag": {
