@@ -2,23 +2,17 @@
  * Stage I3a — Standard performance catalog release identities (pure helpers).
  * Storage DDL lives in db/008_performance_catalog_releases.sql.
  * Operator register/publish tooling is I3b (not this module).
+ * Constants are browser-safe in performance-catalog-constants.js; this module
+ * keeps node:crypto hashing for server/tooling only.
  */
 import {createHash} from 'node:crypto';
 import {stableStringify} from './shell-chrome.js';
-
-export const PERFORMANCE_RELEASE_KIND = 'performance';
-export const PERFORMANCE_RELEASE_PROVIDERS = Object.freeze(['asec', 'a9garage', 'merged']);
-export const PERFORMANCE_RETENTION_HOLD_KINDS = Object.freeze([
-  'workspace_pin',
-  'overlay_base',
-  'sealed_backup',
-  'ops_manual',
-]);
-
-/** @param {unknown} provider */
-export function isPerformanceReleaseProvider(provider) {
-  return PERFORMANCE_RELEASE_PROVIDERS.includes(provider);
-}
+export {
+  PERFORMANCE_RELEASE_KIND,
+  PERFORMANCE_RELEASE_PROVIDERS,
+  PERFORMANCE_RETENTION_HOLD_KINDS,
+  isPerformanceReleaseProvider,
+} from './performance-catalog-constants.js';
 
 /**
  * Canonical content fingerprint for a provider tree body (map car_id → row).

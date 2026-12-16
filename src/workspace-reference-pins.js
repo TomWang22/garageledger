@@ -7,7 +7,7 @@
 import {jsonEqual} from './catalog-mirror.js';
 import {mergeReferences} from './catalog-merge.js';
 import {CATALOG_POLICIES} from './catalog-policy.js';
-import {PERFORMANCE_RELEASE_KIND} from './performance-catalog-release.js';
+import {PERFORMANCE_RELEASE_KIND} from './performance-catalog-constants.js';
 
 export const WORKSPACE_STORAGE_PINS_V1 = 'pins-v1';
 export const SUPPORTED_WORKSPACE_STORAGE = Object.freeze([WORKSPACE_STORAGE_PINS_V1]);
