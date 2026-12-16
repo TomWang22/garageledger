@@ -1,9 +1,15 @@
 /**
  * Stage I3c — pins-v1 workspace reference hydration (dual-read).
  * Expands performance catalog pins into legacy catalog / catalogViews.
- * Overlay application is deferred to I3d; unsupported overlay configs fail closed.
+ * catalog_overlays are validated and applied during pins-v1 expand (I3d).
+ * Unsupported / incompatible overlay configs fail closed (no silent drop).
  * Never consults evo_reference_pointers or runtime default pointers.
  */
+import {
+  applyCatalogOverlays,
+  CatalogOverlayError,
+  validateCatalogOverlays,
+} from './catalog-overlays.js';
 import {jsonEqual} from './catalog-mirror.js';
 import {mergeReferences} from './catalog-merge.js';
 import {CATALOG_POLICIES} from './catalog-policy.js';
@@ -74,48 +80,23 @@ export function assertSupportedWorkspaceStorage(state) {
 }
 
 /**
- * Overlays are preserved for I3d but never applied here.
- * Unsupported shapes / engines fail closed (no silent discard).
+ * Validate catalog_overlays (I3d). Malformed configs fail closed.
  * @param {unknown} overlays
  */
-export function assertDeferredCatalogOverlays(overlays) {
-  if (overlays == null) return null;
-  if (!isPlainObject(overlays)) {
-    throw pinError(
-      'UNSUPPORTED_OVERLAY_CONFIGURATION',
-      'catalog_overlays must be a plain object when present',
-      'incompatible_release',
-      400,
-    );
+export function assertCatalogOverlays(overlays) {
+  try {
+    return validateCatalogOverlays(overlays);
+  } catch (error) {
+    if (error instanceof CatalogOverlayError) {
+      const err = pinError(error.code, error.message, 'incompatible_release', error.status || 400);
+      throw err;
+    }
+    throw error;
   }
-  for (const [carId, entry] of Object.entries(overlays)) {
-    if (!isPlainObject(entry)) {
-      throw pinError(
-        'UNSUPPORTED_OVERLAY_CONFIGURATION',
-        `catalog_overlays[${carId}] must be a plain object`,
-        'incompatible_release',
-        400,
-      );
-    }
-    if (entry.apply === true || entry.applied === true) {
-      throw pinError(
-        'UNSUPPORTED_OVERLAY_CONFIGURATION',
-        `catalog_overlays[${carId}] requests apply/applied; overlay application is deferred to I3d`,
-        'incompatible_release',
-        400,
-      );
-    }
-    if (entry.engine != null && entry.engine !== 'deferred-i3d') {
-      throw pinError(
-        'UNSUPPORTED_OVERLAY_CONFIGURATION',
-        `catalog_overlays[${carId}].engine ${JSON.stringify(entry.engine)} is unsupported`,
-        'incompatible_release',
-        400,
-      );
-    }
-  }
-  return overlays;
 }
+
+/** @deprecated Use assertCatalogOverlays — kept as alias for call sites. */
+export const assertDeferredCatalogOverlays = assertCatalogOverlays;
 
 /**
  * @param {unknown} pins
@@ -327,7 +308,8 @@ export function assertLoadedReleaseMatchesPin(pin, release) {
 }
 
 /**
- * Pure expand: load+verify triad pins, derive views, preserve overlays without applying.
+ * Pure expand: load+verify triad pins, derive views, apply catalog_overlays.
+ * Stale overlays are withheld (entry kept); malformed overlays fail closed.
  * @param {object} state
  * @param {(pin: object) => Promise<object>} loadRelease
  */
@@ -352,7 +334,7 @@ export async function expandPinsV1(state, loadRelease) {
       400,
     );
   }
-  const overlays = assertDeferredCatalogOverlays(state.catalog_overlays);
+  const overlays = assertCatalogOverlays(state.catalog_overlays);
   const pins = normalizeReferencePins(state.reference_pins);
 
   const asecLoaded = assertLoadedReleaseMatchesPin(pins.asec, await loadRelease(pins.asec));
@@ -360,7 +342,7 @@ export async function expandPinsV1(state, loadRelease) {
 
   // Merged-reference lineage: when a stored merged release is not pinned, derivation
   // uses asec+a9 bodies + merged_policy only (shared mergeReferences resolver).
-  const catalogViews = deriveCatalogViewsFromPerformanceTrees(
+  let catalogViews = deriveCatalogViewsFromPerformanceTrees(
     asecLoaded.body,
     a9Loaded.body,
     pins.merged_policy,
@@ -372,12 +354,33 @@ export async function expandPinsV1(state, loadRelease) {
     },
   );
 
+  let catalog = catalogViews.merged;
+  let overlay_results = null;
+  if (overlays != null) {
+    try {
+      const applied = await applyCatalogOverlays(catalogViews, overlays, catalog);
+      catalogViews = applied.catalogViews;
+      catalog = applied.catalog;
+      overlay_results = {
+        applied: applied.applied,
+        stale: applied.stale,
+        already_incorporated: applied.already_incorporated,
+      };
+    } catch (error) {
+      if (error instanceof CatalogOverlayError) {
+        throw pinError(error.code, error.message, 'incompatible_release', error.status || 409);
+      }
+      throw error;
+    }
+  }
+
   const next = {
     ...state,
     catalogViews,
-    catalog: catalogViews.merged,
+    catalog,
   };
   if (overlays != null) next.catalog_overlays = overlays;
+  if (overlay_results) next.overlay_results = overlay_results;
   // Keep workspace_storage / reference_pins for dual-write and export portability.
   return next;
 }
@@ -392,7 +395,9 @@ export async function hydrateWorkspaceReferences(state, loadRelease = null) {
   if (state == null) return state;
   assertSupportedWorkspaceStorage(state);
   if (!isPinsV1(state) && !hasReferencePins(state)) {
-    assertDeferredCatalogOverlays(state.catalog_overlays);
+    // Legacy rows may carry overlays only after pins-v1; validate shape if present
+    // but never apply without pin-backed trees.
+    assertCatalogOverlays(state.catalog_overlays);
     return state;
   }
   if (typeof loadRelease !== 'function') {

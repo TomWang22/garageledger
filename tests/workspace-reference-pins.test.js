@@ -68,14 +68,10 @@ test('expandPinsV1 derives catalogViews; legacy without pins unchanged', async (
       a9: {release_id: '2', sha256: a9.sha256, provider: 'a9garage'},
       merged_policy: {id: 'merged_strict', version: 1},
     },
-    catalog_overlays: {
-      'synth-alpha': {patch: {rank: 1}, provenance: {kind: 'manual_correction'}, engine: 'deferred-i3d'},
-    },
   };
   const expanded = await expandPinsV1(pinsState, fakeLoad([asec, a9]));
   assert.deepEqual(Object.keys(expanded.catalogViews.asec).sort(), Object.keys(expected.asec).sort());
   assert.equal(expanded.catalog, expanded.catalogViews.merged);
-  assert.equal(expanded.catalog_overlays['synth-alpha'].patch.rank, 1);
   assert.equal(expanded.workspace_storage, 'pins-v1');
 
   const legacy = {
@@ -125,7 +121,7 @@ test('missing / corrupt / incompatible pins fail closed; no default pointer subs
   await assert.rejects(
     () => expandPinsV1({
       ...state,
-      catalog_overlays: {'synth-alpha': {apply: true, patch: {}}},
+      catalog_overlays: {'synth-alpha': {patch: {rank: 1}, provenance: {kind: 'manual_correction'}}},
     }, fakeLoad([asec, a9])),
     (e) => e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION',
   );
