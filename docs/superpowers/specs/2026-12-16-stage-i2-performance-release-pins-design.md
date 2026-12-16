@@ -100,19 +100,18 @@ CREATE UNIQUE INDEX performance_catalog_sha_uq
 
 **Load filter triad (I3c):** `loadRelease(pin)` must resolve by **`id` + `provider` + `kind='performance'`** and then verify **`sha256`** (and payload `content_sha256`) before returning the body. Id alone is insufficient — mirrors EVO’s `id + provider + kind=evo_reference` loader.
 
-**Provider compatibility**
+**Provider compatibility and merged-reference lineage**
 
-- `asec` and `a9garage` trees are independent releases.  
-- `merged` is optional: either (a) **derived at read time** via existing `mergeReferences` + workspace policy, or (b) a stored release keyed by `(asec_sha, a9_sha, policy_id, policy_version)` when derivation cost exceeds the Tier A budget. Default plan: **derive first**; promote to stored `merged` only after disposable benches prove need.  
-- Cross-provider conflicts stay inside row `raw.conflicts` exactly as today — no new conflict store.
+- `asec` and `a9garage` trees are independent immutable releases (each has its own `id` + `sha256`).  
+- **Merged lineage** is always attributable: `merged = f(asec_sha, a9_sha, merged_policy.{id,version})`. Pins record `merged_policy`; derived merged is recomputed from the pinned provider shas. If a stored `merged` release is used, its `provenance` must record `{asec_sha, a9_sha, policy_id, policy_version}` so lineage is auditable without guessing “current” trees.  
+- Cross-provider conflicts stay inside row `raw.conflicts` exactly as today — no new conflict store.  
+- Default plan: **derive merged at read time**; promote to stored `merged` only after disposable benches prove need.
 
-**No new reuse attestations**
+**Provider permissions / redistribution (unchanged by registration)**
 
-Importing already-authorized reference trees into `catalog_releases` is a **storage registration**:
-
-- Records hash + provenance of bytes already accepted under prior Stage H/I gates.  
-- Does **not** create publication events, reuse-attestation rows, or change “authorized for product reuse” status.  
-- Does **not** replace H3 apply / selective refresh authorization.  
+- Existing provider permissions and redistribution restrictions on ASEC / A9Garage reference data continue to apply to any bytes stored as `performance` releases.  
+- **Storage registration does not create new authorization.** Hashing and inserting a tree into `catalog_releases` does not grant publication rights, reuse attestation, product redistribution clearance, or Stage H3 apply authority.  
+- `provenance.authorized_source` is a factual note about prior acceptance gates, not a new license or attestation event.  
 - Personal overlays remain personal; they are never promoted into shared releases by this path.
 
 ### 1.5 Representing existing authorized reference data and personal overlays
@@ -120,9 +119,9 @@ Importing already-authorized reference trees into `catalog_releases` is a **stor
 | Material | Representation |
 |---|---|
 | Current embedded `catalogViews.asec` / `.a9` | Registered as `performance` releases (hash of each tree). |
-| Current embedded `catalog` / `catalogViews.merged` | Ephemeral derivation on expand, **or** optional `merged` release if stored. |
-| Venom-class surgical A9 nitro overlays already in trees | If present in the imported tree, they are part of that release’s bytes (historical snapshot). |
-| Future / divergent personal corrections | `state.catalog_overlays[carId]` (personal only) — see §2. |
+| Current embedded `catalog` / `catalogViews.merged` | Ephemeral derivation on expand, **or** optional `merged` release if stored (with lineage provenance). |
+| **Venom F5 A9 5★ nitro already applied** (rev-78 tree: A9 `41.09`, merged nitro conflict) | Part of the **immutable release bytes** when that workspace tree is registered — not a separate personal overlay and not re-attested. Retention of that release (and any workspace pin to its sha) preserves the correction historically. |
+| Future / divergent personal corrections | `state.catalog_overlays[carId]` (personal only) — see §2. Overlay retention = lifetime of the personal workspace row (+ backups). |
 | Prefer-provider / manual `performance_source` | Stays on the car row (unchanged). |
 | EVO `reference_selection` | Unchanged; continues to pin EVO release **43**/asec-evo **42** via existing tables. |
 
@@ -182,20 +181,29 @@ Additive fields on `garageledger-1` (no schema string break). Marker:
 | Concern | Contract |
 |---|---|
 | Tier A omit-save | Fingerprint material becomes `{reference_pins, catalog_overlays}` (canonical). During dual-read, server accepts either legacy tree fingerprint or pins fingerprint if the client acknowledged that form. |
-| Revision concurrency | Unchanged `workspaces.revision` CAS. |
+| Revision concurrency | Unchanged `workspaces.revision` CAS on every PUT (`WHERE revision = $expected`). Pin validation failure must **not** bump revision. |
+| Atomic pin validation | On any save that writes or relies on pins: inside the same DB transaction as the revision CAS, load triad + verify sha/payload for **every** pin before committing. Partial pin sets are rejected (`REFERENCE_PIN_INCOMPLETE`). Failed validation → rollback; client retries after repair/re-pin. |
 | Manual corrections | `catalog_overlays` + existing car-level `performance_corrections` / `manual_performance`. Overlay `base_sha256` prevents silent re-apply across release bumps. |
 | EVO selections | `cars[].evo_configuration.reference_selection` + tables 42/43 — **orthogonal** to performance pins. |
 | Historical observations | `imports[]`, car `history[]` unchanged. |
 | Provider preference | `meta.policy` / per-car `performance_source` unchanged. |
 
-### 2.4 Missing pinned release — no silent fallback
+### 2.4 Fail-closed reference faults (no silent fallback)
 
-If any pin’s release is absent, sha mismatch, or payload missing:
+| Fault | Behavior |
+|---|---|
+| **Missing** release row / payload | `reference_status: 'missing_release'`; no fabricated `catalogViews` |
+| **Corrupt** (header sha ≠ body, or recompute ≠ pin sha) | `reference_status: 'corrupt_release'`; refuse expand |
+| **Incompatible** (wrong `kind`/`provider`, schema/policy the expander cannot apply) | `reference_status: 'incompatible_release'`; refuse expand |
+| **Retired** (operator-marked not for new pins; still retained for existing pins/backups) | Existing pins that still verify continue to expand; **new** pins to retired ids rejected; never substitute another release |
+| Overlay `base_sha256` mismatch | Overlay withheld/stale; do not apply |
 
-1. GET returns `reference_status: 'missing_release'` (and per-provider detail), **pins unchanged**, **no fabricated catalogViews**.  
-2. Resolvers surface “reference unavailable” (same fail-closed family as `EVO_RELEASE_UNAVAILABLE`).  
-3. Saves of personal car/meta fields still succeed; pins pass through untouched.  
-4. Repair = re-import identical bytes (same sha) **or** explicit operator re-pin. **Never** auto-re-pin to “latest”.
+Common rules for all faults above:
+
+1. Pins in the workspace row stay unchanged on read.  
+2. Resolvers surface “reference unavailable” (EVO `EVO_RELEASE_UNAVAILABLE` family).  
+3. Personal car/meta saves may still succeed; pins pass through untouched.  
+4. Repair = re-import identical bytes (same sha) **or** explicit operator re-pin. **Never** auto-re-pin to “latest” or to `evo_reference_pointers` / any runtime default.
 
 ---
 
@@ -237,8 +245,10 @@ Inherit I0 group G; I2 adds pin-awareness requirements:
 | Artifact | Contents |
 |---|---|
 | Backup JSON / export | Expanded `catalog` + `catalogViews` **and** `reference_pins` + `catalog_overlays` |
-| Sealed RC / offline | Keep embedding trees (retention §3.5) |
+| Sealed RC / offline | Keep embedding trees (retention §3.4) |
 | Release registry | Recoverable by re-importing backup trees: hash → upsert `performance` release → re-pin |
+
+**Independence from default pointers:** expand/restore/export **must not** consult `evo_reference_pointers`, any “active/latest performance release,” or live 5545 defaults. Only the workspace’s own pins (or embedded trees in the backup) identify reference bytes.
 
 Restore algorithm:
 
@@ -252,9 +262,9 @@ Restore algorithm:
 
 1. Register asec/a9 trees → releases (transaction).  
 2. Write dual-write row: pins + embedded + `workspace_storage: 'pins-v1'` (or transitional marker).  
-3. Verify expand fingerprint == legacy fingerprint.  
-4. Only then omit trees on a subsequent save under an explicit disposable flag (not `GL_DROP_DURABLE_CATALOG_MIRROR`).  
-5. Single transaction per workspace row; failure leaves legacy intact.
+3. Verify expand fingerprint == legacy fingerprint **and** revision CAS succeeds in the same transaction.  
+4. Only then omit trees on a subsequent save under `GL_WORKSPACE_PINS_ONLY` (not `GL_DROP_DURABLE_CATALOG_MIRROR`).  
+5. Single transaction per workspace row; failure leaves legacy intact (no revision bump).
 
 **Rollback:**
 
@@ -262,11 +272,11 @@ Restore algorithm:
 2. Clear `workspace_storage` / pins-only markers (optional keep pins for audit).  
 3. Releases retained (no delete on rollback).
 
-**Retention:**
+**Retention (deletion prevention):**
 
-- Retain while referenced by any workspace pin, overlay `base_sha256`, EVO pointer, or sealed backup manifest.  
-- GC mark-and-sweep with ≥90-day grace; **never** GC releases cited by sealed RC backups.  
-- Export must keep embedding trees so restore can re-create releases.
+- A `performance` release **must not be deleted** while referenced by any workspace `reference_pins.*.sha256` / `release_id`, any overlay `base_sha256`, any EVO pointer (orthogonal table), or any **protected recovery artifact** (sealed RC backup manifests, sealed offline exports registered with ops).  
+- GC is mark-and-sweep with ≥90-day grace after the last reference disappears; **never** GC sealed-RC-cited releases.  
+- Export must keep embedding trees so restore can re-create releases without the live registry.
 
 **Missing-release recovery:** re-import identical payload (same sha) or explicit re-pin; never silent latest.
 
@@ -280,19 +290,45 @@ Restore algorithm:
 | Option A compacted row, flag off | Expand via I1 marker; still legacy wire |
 | Pins + embedded dual-write | Prefer verified pins; drift → 409/`REFERENCE_PIN_DRIFT` |
 | Pins-only, releases present | Expand; wire legacy |
-| Pin sha mismatch | Fail closed; no catalog fabrication |
+| Pin sha mismatch / corrupt payload | Fail closed; no catalog fabrication |
 | Release row missing | `reference_status: missing_release` |
+| Incompatible kind/provider/policy | `reference_status: incompatible_release` |
+| Retired release, existing pin | Expand if sha still verifies; no substitute |
+| Retired release, new pin attempt | Reject |
 | Overlay `base_sha256` mismatch | Overlay withheld/stale; do not apply |
 | EVO pin 42/43 missing | Existing EVO unavailable path; independent of performance pins |
 | Backup without pins | Legacy ingest |
-| Backup with pins, empty registry | Import trees as releases then pin |
+| Backup with pins, empty registry | Import trees as releases then pin (not via default pointers) |
 | Tenant tries to UPDATE `catalog_releases` | Denied (operator-only) |
 | Accidental use of `asec-evo` as performance provider | Rejected by CHECK |
 | Enable `GL_DROP_DURABLE_CATALOG_MIRROR` on tw5126 | Hard-blocked (I1); I2 does not change this |
+| Enable `GL_WORKSPACE_PINS_ONLY` on tw5126 | Hard-blocked (same owner patterns) |
 
 ---
 
-## 5. Benchmark plan (disposable 276-car)
+## 5. Size classes and feature flags (do not conflate)
+
+### 5.1 Four distinct footprints
+
+| Class | What it is | Pins-only expectation |
+|---|---|---|
+| **Slim durable state** | UTF-8 / TOAST `workspaces.state` on disk | Small (cars + pins + overlays) |
+| **Expanded HTTP** | GET `/workspace` / export body after expand | ~legacy size until thin-GET authorized |
+| **Client memory** | Parsed expanded working copy (+ `lastDurableState` clone) | ~legacy RAM |
+| **Browser-persisted state** | `localStorage` encoded cache (2 MiB budget) | Expanded cache still over budget unless a later stub-cache is authorized; sentinel ≠ clean-tab proof |
+
+### 5.2 Separate inactive-by-default flags
+
+| Flag | Default | Purpose | Frozen owners |
+|---|---|---|---|
+| `GL_DROP_DURABLE_CATALOG_MIRROR` | **false** (I1 Option A) | Drop duplicate top-level `catalog` when equal to `catalogViews.merged` | Hard-blocked (`tw5126`, `fdd44f8b`) |
+| `GL_WORKSPACE_PINS_ONLY` | **false** (I5; name locked here) | Persist pins+overlays without embedded trees after dual-read soak | Hard-blocked (same patterns) |
+
+Do **not** reuse the I1 flag for pins-only. Both remain false on the deployed accept stack at `7f94e20`. Stacking both on is forbidden until Option A is retired post dual-read.
+
+---
+
+## 6. Benchmark plan (disposable 276-car)
 
 **Fixtures:** synthetic / disposable schemas on PG **5556** only; sized to rev-78 class (~34.6 MiB UTF-8 legacy). Never tw5126 / `fdd44f8b`.
 
@@ -308,33 +344,47 @@ Restore algorithm:
 | Backup size | export JSON UTF-8 | expect ~legacy (expanded) |
 | **276-car calculation parity** | For every unlocked car: `calculateReferenceRank` + `resolvePerformanceSnapshot` (and Shelby EVO path where equipped) equal across legacy vs expand(pins) | **hard gate** for any dual-write soak |
 
-Distinguish explicitly (I1 lesson): **serialized durable ≠ HTTP ≠ RAM**.
-
 Evidence destination (future): `docs/superpowers/evidence/stage-i2-performance-pins/`.
 
 ---
 
-## 6. Independently reviewable implementation PR breakdown
+## 7. Independently reviewable implementation PR breakdown
 
 Planning only — **no code in I2**. Suggested later PRs (each disposable-gated, CI/GG, report-before-merge):
 
 | PR | Title | In | Out |
 |---|---|---|---|
 | **I2** (this) | Architecture + plan docs | Specs/plans only | Schema, code |
-| **I3a** | DDL: `kind=performance` + `performance_catalog_payloads` + grants | Disposable migrate on 5556 | Pointer / EVO changes; tw5126 |
-| **I3b** | Operator register/verify tool (hash import, no attestation) | Import fixture trees → releases | Publication, H3 apply |
-| **I3c** | `expandPinsV1` + dual-read in `readPersonalState` / `ingest` / fingerprint | Unit + 5556 integration | Pins-only default; flag on frozen owners |
-| **I3d** | Overlay apply + stale `base_sha256` | Venom-shaped fixtures | Writing overlays on personal account |
-| **I4a** | Export/backup expand + restore register-or-pin | Portable backup tests | Sealed backup rewrite |
+| **I3a** | DDL: `kind=performance` + `performance_catalog_payloads` + grants; uniqueness vs `kind=catalog` | Disposable migrate on 5556 | Pointer / EVO changes; tw5126 |
+| **I3b** | Operator register/verify tool (hash import, no attestation / no new authorization) | Import fixture trees → releases | Publication, H3 apply |
+| **I3c** | `expandPinsV1` + dual-read + atomic pin validation with revision CAS | Unit + 5556 integration | Pins-only default; frozen owners |
+| **I3d** | Overlay apply + stale `base_sha256`; Venom-in-release fixtures | Venom-shaped fixtures | Writing overlays on personal account |
+| **I4a** | Export/backup expand + restore register-or-pin (no default pointers) | Portable backup tests | Sealed backup rewrite |
 | **I4b** | Raw-SQL tool expand gate (I1 blocking list) | All group G tools | Behavior change on frozen rows |
 | **I4c** | Disposable 276 benches + **parity gate** | Evidence JSON | Production enable |
-| **I5** | Ops-gated pins-only save on disposable accounts | Explicit new env (not Option A flag) | tw5126, 5545, cutover |
+| **I5** | `GL_WORKSPACE_PINS_ONLY` (default false) disposable pins-only save | Explicit new env | tw5126, 5545, cutover; must not set I1 flag |
 
-`GL_DROP_DURABLE_CATALOG_MIRROR` remains **false** throughout; do not reuse it for pins-only.
+Both flags remain **false** on deployed `7f94e20` accept stack.
 
 ---
 
-## 7. Non-goals (I2)
+## 8. Final coverage checklist (merge gate)
+
+| Requirement | Spec locus |
+|---|---|
+| Immutable Standard identities + verified content fingerprints + merged lineage | §1.3–1.4 |
+| Provider permissions / redistribution; registration ≠ new authorization | §1.4 |
+| Overlay compatibility/retention; Venom F5 already-applied in release bytes | §1.5, §2.3 |
+| Atomic pin validation + workspace revision CAS | §2.3, §3.4 |
+| Missing / corrupt / incompatible / retired fail-closed | §2.4, §4 |
+| Retention vs workspace pins + protected recovery artifacts | §3.4 |
+| Portable backup expand/restore without default pointers | §3.3 |
+| Slim durable ≠ HTTP ≠ client RAM ≠ browser-persisted | §5.1, §6 |
+| Separate inactive flags: I1 mirror vs pins-only | §5.2 |
+
+---
+
+## 9. Non-goals (I2)
 
 - No `db/*.sql` applied  
 - No product code, flags, or env changes on accept stack beyond documenting `=false`  
