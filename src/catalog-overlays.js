@@ -82,6 +82,52 @@ function readStarMetric(row, stars, metric) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** Patch one allowlisted star metric onto a provider row (raw-preferring). */
+function writeStarMetric(row, stars, metric, value) {
+  const next = structuredClone(row);
+  const patchProfiles = (target) => {
+    if (!isPlainObject(target?.star_profiles)) return false;
+    const key = String(stars);
+    const existing = target.star_profiles[stars] ?? target.star_profiles[key];
+    if (!isPlainObject(existing?.stats)) {
+      throw overlayError(
+        'OVERLAY_INCOMPATIBLE',
+        `star_profiles[${stars}].stats missing; refusing partial create`,
+        409,
+      );
+    }
+    const stats = {...existing.stats, [metric]: value};
+    const written = {...existing, stats};
+    target.star_profiles[stars] = written;
+    target.star_profiles[key] = written;
+    return true;
+  };
+  const patchedRaw = isPlainObject(next.raw) && isPlainObject(next.raw.star_profiles)
+    ? patchProfiles(next.raw)
+    : false;
+  if (!patchedRaw && !patchProfiles(next)) {
+    throw overlayError(
+      'OVERLAY_INCOMPATIBLE',
+      `star_profiles[${stars}].stats missing; refusing partial create`,
+      409,
+    );
+  }
+  return next;
+}
+
+function rematchAsecA9(views, carId, nextCatalog) {
+  const asecRow = views.asec?.[carId] ?? null;
+  const a9Row = views.a9?.[carId] ?? null;
+  const rematched = asecRow && a9Row
+    ? remergeProviderPair(asecRow, a9Row, {carId})
+    : (asecRow || a9Row);
+  if (rematched) {
+    views.merged = {...views.merged, [carId]: rematched};
+    return {...nextCatalog, [carId]: rematched};
+  }
+  return nextCatalog;
+}
+
 /**
  * Reject unknown patch paths outside allowlisted star_profiles stats.
  * @param {object} patch
@@ -108,35 +154,33 @@ function assertAllowlistedPatch(patch, carId) {
     }
   };
   walk(patch, '');
-  // Surgical path is preferred; bare patches must only touch star_profiles stats metrics.
+  // Bare patches must only touch star_profiles stats metrics (required, non-empty).
   const rawProfiles = patch.raw?.star_profiles ?? patch.star_profiles;
-  if (rawProfiles != null) {
-    if (!isPlainObject(rawProfiles)) {
+  if (!isPlainObject(rawProfiles) || Object.keys(rawProfiles).length === 0) {
+    throw overlayError(
+      'UNSUPPORTED_OVERLAY_CONFIGURATION',
+      `catalog_overlays[${carId}] patch must include non-empty star_profiles`,
+    );
+  }
+  for (const [starKey, profile] of Object.entries(rawProfiles)) {
+    if (!/^\d+$/.test(String(starKey))) {
       throw overlayError(
         'UNSUPPORTED_OVERLAY_CONFIGURATION',
-        `catalog_overlays[${carId}] star_profiles patch must be an object`,
+        `catalog_overlays[${carId}] invalid star key ${starKey}`,
       );
     }
-    for (const [starKey, profile] of Object.entries(rawProfiles)) {
-      if (!/^\d+$/.test(String(starKey))) {
+    if (!isPlainObject(profile?.stats) || Object.keys(profile.stats).length === 0) {
+      throw overlayError(
+        'UNSUPPORTED_OVERLAY_CONFIGURATION',
+        `catalog_overlays[${carId}] star_profiles[${starKey}].stats required`,
+      );
+    }
+    for (const metric of Object.keys(profile.stats)) {
+      if (!ALLOWED_SURGICAL_METRICS.includes(metric)) {
         throw overlayError(
           'UNSUPPORTED_OVERLAY_CONFIGURATION',
-          `catalog_overlays[${carId}] invalid star key ${starKey}`,
+          `catalog_overlays[${carId}] metric ${metric} is not allowlisted`,
         );
-      }
-      if (!isPlainObject(profile?.stats)) {
-        throw overlayError(
-          'UNSUPPORTED_OVERLAY_CONFIGURATION',
-          `catalog_overlays[${carId}] star_profiles[${starKey}].stats required`,
-        );
-      }
-      for (const metric of Object.keys(profile.stats)) {
-        if (!ALLOWED_SURGICAL_METRICS.includes(metric)) {
-          throw overlayError(
-            'UNSUPPORTED_OVERLAY_CONFIGURATION',
-            `catalog_overlays[${carId}] metric ${metric} is not allowlisted`,
-          );
-        }
       }
     }
   }
@@ -212,6 +256,13 @@ export function validateCatalogOverlays(overlays) {
           `catalog_overlays[${carId}].provenance.surgical must be an object`,
         );
       }
+      // Surgical corrections bind to a provider identity; merged is derived via rematch.
+      if (entry.base_provider === 'merged') {
+        throw overlayError(
+          'UNSUPPORTED_OVERLAY_CONFIGURATION',
+          `catalog_overlays[${carId}] surgical overlays require base_provider asec|a9garage (merged is derived)`,
+        );
+      }
       if (!Number.isInteger(surgical.stars) || surgical.stars < 1) {
         throw overlayError(
           'UNSUPPORTED_OVERLAY_CONFIGURATION',
@@ -244,11 +295,16 @@ export function validateCatalogOverlays(overlays) {
         `catalog_overlays[${carId}] requires provenance.surgical or allowlisted patch`,
       );
     }
-    // Conflicting: surgical + patch that targets a different nitro value
+    // Companion patch (if any) must stay allowlisted even when surgical is present.
+    if (isPlainObject(entry.patch)) {
+      assertAllowlistedPatch(entry.patch, carId);
+    }
+    // Conflicting: surgical + patch that targets a different metric value
     if (surgical && isPlainObject(entry.patch)) {
       const patchStats = entry.patch.raw?.star_profiles?.[surgical.stars]?.stats
         ?? entry.patch.raw?.star_profiles?.[String(surgical.stars)]?.stats
-        ?? entry.patch.star_profiles?.[surgical.stars]?.stats;
+        ?? entry.patch.star_profiles?.[surgical.stars]?.stats
+        ?? entry.patch.star_profiles?.[String(surgical.stars)]?.stats;
       if (isPlainObject(patchStats) && Object.prototype.hasOwnProperty.call(patchStats, surgical.metric)) {
         if (patchStats[surgical.metric] !== surgical.newValue) {
           throw overlayError(
@@ -336,31 +392,71 @@ export async function applyCatalogOverlays(catalogViews, overlays, catalog = nul
           409,
         );
       }
-      const slice = {
-        catalog: nextCatalog,
-        catalogViews: views,
-      };
-      const {state} = applyStarMetricOverlay(slice, {
-        carId,
-        stars: surgical.stars,
-        metric: surgical.metric,
-        oldValue: surgical.oldValue,
-        newValue: surgical.newValue,
-        providerView: viewKey === 'a9' ? 'a9' : viewKey,
-        provenance: {
-          kind: entry.provenance.kind,
-          at: entry.provenance.at,
-          note: entry.provenance.note,
-        },
-      });
-      views = state.catalogViews;
-      nextCatalog = state.catalog;
+      if (viewKey === 'a9') {
+        // A9 path uses the shared surgical helper (provenance + rematch).
+        const {state} = applyStarMetricOverlay({
+          catalog: nextCatalog,
+          catalogViews: views,
+        }, {
+          carId,
+          stars: surgical.stars,
+          metric: surgical.metric,
+          oldValue: surgical.oldValue,
+          newValue: surgical.newValue,
+          providerView: 'a9',
+          provenance: {
+            kind: entry.provenance.kind,
+            at: entry.provenance.at,
+            note: entry.provenance.note,
+          },
+        });
+        views = state.catalogViews;
+        nextCatalog = state.catalog;
+      } else if (viewKey === 'asec') {
+        // Patch ASEC, then rematch against unchanged A9 (not ASEC-vs-ASEC).
+        let patched = writeStarMetric(row, surgical.stars, surgical.metric, surgical.newValue);
+        if (isPlainObject(entry.provenance)) {
+          patched = {
+            ...patched,
+            raw: {
+              ...(patched.raw || {}),
+              surgical_overlays: [
+                ...((patched.raw?.surgical_overlays) || []),
+                {
+                  car_id: carId,
+                  stars: surgical.stars,
+                  metric: surgical.metric,
+                  old_value: current,
+                  new_value: surgical.newValue,
+                  provider: 'asec',
+                  kind: entry.provenance.kind,
+                  at: entry.provenance.at,
+                  note: entry.provenance.note,
+                },
+              ],
+            },
+          };
+        }
+        views.asec = {...views.asec, [carId]: patched};
+        nextCatalog = rematchAsecA9(views, carId, nextCatalog);
+      } else {
+        throw overlayError(
+          'UNSUPPORTED_OVERLAY_CONFIGURATION',
+          `catalog_overlays[${carId}] surgical overlays require base_provider asec|a9garage`,
+        );
+      }
       applied.push(carId);
       continue;
     }
 
     // Generic allowlisted patch: deep-merge star_profiles stats only, then rematch.
-    const patchProfiles = entry.patch.raw?.star_profiles ?? entry.patch.star_profiles;
+    const patchProfiles = entry.patch?.raw?.star_profiles ?? entry.patch?.star_profiles;
+    if (!isPlainObject(patchProfiles)) {
+      throw overlayError(
+        'UNSUPPORTED_OVERLAY_CONFIGURATION',
+        `catalog_overlays[${carId}] patch must include star_profiles stats`,
+      );
+    }
     let patched = structuredClone(row);
     const writeInto = isPlainObject(patched.raw?.star_profiles) ? patched.raw : patched;
     for (const [starKey, profile] of Object.entries(patchProfiles)) {

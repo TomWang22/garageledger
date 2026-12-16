@@ -74,6 +74,62 @@ test('validate rejects malformed / conflicting / bad field paths', async () => {
     }),
     (e) => e.code === 'OVERLAY_CONFLICT',
   );
+  assert.throws(
+    () => validateCatalogOverlays({
+      [VENOM_ID]: {
+        ...entry,
+        patch: {evil: true},
+      },
+    }),
+    (e) => e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION',
+  );
+  assert.throws(
+    () => validateCatalogOverlays({
+      [VENOM_ID]: {
+        ...entry,
+        base_provider: 'merged',
+      },
+    }),
+    (e) => e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION',
+  );
+  assert.throws(
+    () => validateCatalogOverlays({
+      [VENOM_ID]: {
+        base_provider: 'a9garage',
+        base_sha256: entry.base_sha256,
+        provenance: {kind: 'manual_correction'},
+        patch: {},
+      },
+    }),
+    (e) => e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION',
+  );
+});
+
+test('asec surgical rematches against a9 (not asec-vs-asec)', async () => {
+  const views = await venomViews(41.77);
+  const asecRow = views.asec[VENOM_ID];
+  const base_sha256 = await providerRowContentSha256(asecRow);
+  const result = await applyCatalogOverlays(views, {
+    [VENOM_ID]: {
+      base_provider: 'asec',
+      base_sha256,
+      provenance: {
+        kind: 'manual_correction',
+        surgical: {stars: 5, metric: 'nitro', oldValue: 41.77, newValue: 40.5},
+      },
+      engine: 'catalog-overlays-v1',
+    },
+  }, views.merged);
+  assert.deepEqual(result.applied, [VENOM_ID]);
+  assert.equal(result.catalogViews.asec[VENOM_ID].raw.star_profiles[5].stats.nitro, 40.5);
+  assert.equal(result.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.77);
+  const conflict = result.catalog[VENOM_ID].raw?.conflicts?.find(
+    (c) => c.path === 'star_profiles.5.stats.nitro',
+  );
+  assert.ok(conflict);
+  const sources = conflict.alternatives.map((a) => a.source);
+  assert.ok(sources.some((s) => String(s).includes('asec')));
+  assert.ok(sources.some((s) => String(s).includes('a9')));
 });
 
 test('apply Venom overlay: 41.77→41.09; EIP 0.96; 39.17/40.13/41.09; ranks 4889', async () => {
