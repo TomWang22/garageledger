@@ -20,6 +20,10 @@ import {
   WorkspacePinsError,
 } from '../src/workspace-reference-pins.js';
 import {loadPerformanceCatalogRelease} from './performance-catalog-store.mjs';
+import {
+  resolveWorkspaceReferencesForRestore,
+  WorkspaceRestoreError,
+} from './workspace-reference-restore.mjs';
 
 export const STORE_MODES = ['jsonb', 'dual', 'normalized'];
 export const METRICS = metrics.map(([k]) => k);
@@ -303,6 +307,11 @@ export function planNormalizedWrite(ownerKey, state, {dropCatalogMirror = false}
       blueprintInventoryVersion: 1,
       unsupportedFields: unsupported,
       ...(doc.catalogViews && {catalogViews: doc.catalogViews}),
+      ...(doc.reference_pins && {reference_pins: doc.reference_pins}),
+      ...(doc.catalog_overlays != null && {catalog_overlays: doc.catalog_overlays}),
+      ...(doc.workspace_storage != null && {workspace_storage: doc.workspace_storage}),
+      ...(doc.performance_release_trees && {performance_release_trees: doc.performance_release_trees}),
+      ...(doc.meta != null && {meta: doc.meta}),
       ...(omitMirror && {[CATALOG_MIRROR_KEY]: {...CATALOG_MIRROR_MARKER}}),
     },
     vehicles,
@@ -367,16 +376,22 @@ export function exportGarageledgerState(dump) {
     return car;
   });
 
+  const legacy = dump.legacy_payload || {};
   const state = {
     schema: 'garageledger-1',
     cars,
     imports: dump.imports || [],
     catalog: dump.catalog_cache || {},
-    ...(dump.legacy_payload?.catalogViews && {catalogViews: dump.legacy_payload.catalogViews}),
+    ...(legacy.catalogViews && {catalogViews: legacy.catalogViews}),
+    ...(legacy.reference_pins && {reference_pins: legacy.reference_pins}),
+    ...(legacy.catalog_overlays != null && {catalog_overlays: legacy.catalog_overlays}),
+    ...(legacy.workspace_storage != null && {workspace_storage: legacy.workspace_storage}),
+    ...(legacy.performance_release_trees && {performance_release_trees: legacy.performance_release_trees}),
+    ...(legacy.meta != null && {meta: legacy.meta}),
   };
-  if (dump.legacy_payload?.[CATALOG_MIRROR_KEY]) {
+  if (legacy[CATALOG_MIRROR_KEY]) {
     delete state.catalog;
-    state[CATALOG_MIRROR_KEY] = dump.legacy_payload[CATALOG_MIRROR_KEY];
+    state[CATALOG_MIRROR_KEY] = legacy[CATALOG_MIRROR_KEY];
   }
   return ingest(empty(), state);
 }
@@ -881,6 +896,21 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
           409,
         );
       }
+    }
+    // I4a: remap pins by verified sha or register embedded trees (same TX as CAS).
+    // Never activates a partial workspace on failure (ROLLBACK in catch).
+    try {
+      persisted = await resolveWorkspaceReferencesForRestore(client, persisted, {
+        registerTarget: options.performanceCatalogTarget ?? null,
+      });
+    } catch (e) {
+      if (e instanceof WorkspaceRestoreError) {
+        const err = new Error(e.message);
+        err.code = e.code;
+        err.status = e.status || 409;
+        throw err;
+      }
+      throw e;
     }
     // Atomic pin validation on the post-merge persisted snapshot (same TX as CAS).
     // Failures must not bump revision (ROLLBACK in catch).
