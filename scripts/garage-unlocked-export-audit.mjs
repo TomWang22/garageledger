@@ -56,6 +56,10 @@ import {
   serializeExportJson,
 } from '../src/garage-export.js';
 import {activePerformanceCorrections} from '../src/performance-corrections.js';
+import {
+  calculationBlockedAffectsRank,
+  conflictPathAffectsRankArithmetic,
+} from '../src/reference-rank.js';
 import {clearSavedBuildResolutionCache, evoActiveOnCar, evoReferenceForCar} from '../src/saved-build-resolution.js';
 import {resolvePerformanceSnapshot} from '../src/resolved-performance.js';
 import {standardExtendedLoaderStatus} from '../src/standard-extended-loader.js';
@@ -286,14 +290,17 @@ function conflictPaths(reference) {
 }
 
 function conflictTouches(paths, metric) {
+  // Rank gaps must follow reference-rank arithmetic: performance-only leaves
+  // (e.g. nitro) do not withhold owned-star rank targets.
+  if (metric === 'rank' || metric === 'rank_target') {
+    return paths.some((path) => conflictPathAffectsRankArithmetic(path));
+  }
   const needles = {
     top_speed: ['top_speed', 'speed'],
     ground_top_speed: ['top_speed', 'speed'],
     acceleration: ['acceleration'],
     handling: ['handling'],
     nitro: ['nitro'],
-    rank: ['rank'],
-    rank_target: ['rank'],
     upgrade_costs: ['upgrade_cost'],
   }[metric];
   if (!needles) return false;
@@ -367,7 +374,9 @@ function classifyMissing(metric, note, ctx) {
   const primary = PRIMARY_METRICS.includes(metric) || metric === 'ground_top_speed';
   if (/disagree/i.test(text)) return {classification: 'provider_conflict', reason: 'provider_disagreement'};
   if (conflictTouches(ctx.paths, metric)) return {classification: 'provider_conflict', reason: 'catalog_metric_conflict'};
-  if ((metric === 'rank' || metric === 'rank_target') && ctx.calculationBlocked && ctx.partsRecorded) {
+  if ((metric === 'rank' || metric === 'rank_target')
+    && calculationBlockedAffectsRank(ctx.reference)
+    && ctx.partsRecorded) {
     return {classification: 'provider_conflict', reason: 'calculation_blocked'};
   }
   if (!ctx.reference && primary) return {classification: 'stale_reference', reason: 'catalog_row_missing'};
@@ -537,7 +546,10 @@ function auditVehicle(car, vehicle, snapshot, catalog, policy, endpointPreferenc
   } else if (!Number.isInteger(vehicle?.identity?.owned_stars) || vehicle.identity.owned_stars <= 0) {
     gaps.push(makeGap(car, vehicle, endpoint, 'rank_target', 'missing_personal', 'owned_stars_missing', null));
     bump(matrix, 'rank_target', 'unavailable', 'missing_personal');
-  } else if (provenance.conflicts > 0 || provenance.calculation_blocked) {
+  } else if (
+    conflictTouches(paths, 'rank_target')
+    || calculationBlockedAffectsRank(reference)
+  ) {
     gaps.push(makeGap(car, vehicle, endpoint, 'rank_target', 'provider_conflict', 'owned_star_target_conflicted', null));
     bump(matrix, 'rank_target', 'unavailable', 'provider_conflict');
   } else {
