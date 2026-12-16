@@ -205,7 +205,7 @@ test('I3d Venom overlay apply on pins expand; stale withhold; malformed rejects 
     );
     assert.equal(rev.revision, '1');
 
-    // Conflicting surgical+patch fails closed without bumping revision.
+    // Surgical+patch combo fails closed without bumping revision.
     await assert.rejects(
       () => savePersonalState(pool, ownerKey, 1, {
         ...dualState,

@@ -77,8 +77,10 @@ test('validate rejects malformed / conflicting / bad field paths', async () => {
   assert.throws(
     () => validateCatalogOverlays({
       [VENOM_ID]: {
-        ...entry,
-        patch: {evil: true},
+        base_provider: 'a9garage',
+        base_sha256: entry.base_sha256,
+        provenance: {kind: 'manual_correction'},
+        patch: {raw: {star_profiles: {5: {stats: {nitro: '41.09'}}}}},
       },
     }),
     (e) => e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION',
