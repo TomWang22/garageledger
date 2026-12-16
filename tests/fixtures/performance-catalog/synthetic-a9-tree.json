@@ -1,0 +1,39 @@
+{
+  "synth-alpha": {
+    "car_id": "synth-alpha",
+    "name": "Synthetic Alpha",
+    "rank": 1005,
+    "raw": {
+      "star_profiles": {
+        "5": {
+          "stats": {
+            "rank": 1105,
+            "nitro": 51.25,
+            "handling": 60.0,
+            "acceleration": 70.0,
+            "top_speed_mph": 201.0
+          }
+        }
+      },
+      "conflicts": []
+    }
+  },
+  "synth-beta": {
+    "car_id": "synth-beta",
+    "name": "Synthetic Beta",
+    "rank": 2005,
+    "raw": {
+      "star_profiles": {
+        "3": {
+          "stats": {
+            "rank": 2105,
+            "nitro": 41.0,
+            "handling": 55.0,
+            "acceleration": 65.0,
+            "top_speed_mph": 181.0
+          }
+        }
+      }
+    }
+  }
+}
