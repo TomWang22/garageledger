@@ -1,6 +1,7 @@
 # Catalog duplication → ~34.6 MB workspace (architecture only)
 
-**Status:** investigation / design note. **No storage migration. No implementation in this wave.**
+**Status:** investigation / design note. **No storage migration. No implementation in this wave.**  
+**Superseding decision doc:** `2026-12-15-catalog-storage-separation-design.md` (Stage I).
 
 **Freeze:** tw5126 revision 78, personal data, EVO releases 42/43, Standard-extended inactivity, #80, Tier A, infrastructure freezes remain untouched.
 
