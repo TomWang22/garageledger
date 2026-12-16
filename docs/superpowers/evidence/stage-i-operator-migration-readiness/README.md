@@ -2,12 +2,12 @@
 
 **Status: STOP — single final authorization gate.** Execution package: **[EXECUTION.md](EXECUTION.md)**.
 
-**Cumulative main / pinned redeploy:** re-pin to the merge SHA of the pins-only allowlist / operator-register enablement PR before cutover (was `78c235e` after #123).  
+**Cumulative main / pinned redeploy:** `cadd707` (merge of #124).  
 **Deployed accept stack (frozen):** `7f94e20`.  
 **Analysis baseline:** Variant **C** (A9Garage + estimates); conservative: Variant **A**.  
 **Operator PG 5556:** host publish **5556** → container `inet_server_port` **5432**; pre-008; revision **78**; md5 `45bf8d6dfaa1caf7c2bf57a3de652eca`; **276** unlocked; EVO **42 / 43**; both storage flags off. #80 held.  
-**Pins-only of tw5126 / fdd44f8b:** exact-owner allowlist implemented in enablement PR; conversion **not authorized** until final operator gate.  
-**Restore rehearsal:** separate verify DB only — never overwrite accept `garageledger` during rehearsal.
+**Pins-only / operator register:** code on pin; conversion / registration / redeploy / flag enable **not authorized** until final operator gate.  
+**Restore rehearsal:** separate verify DB (`garageledger_preconvert_verify`) only — never overwrite accept `garageledger` during rehearsal.
 
 Supporting records: [FINAL.md](FINAL.md), [RECONCILIATION-57.md](RECONCILIATION-57.md), [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md). This package does not migrate, register, publish, attest, convert, or redeploy.
 
