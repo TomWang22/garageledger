@@ -1,7 +1,7 @@
 {
   "schema": "garageledger-unlocked-audit-summary-1",
-  "audited_at": "2026-12-16T20:40:30.563Z",
-  "git_head": "edf41fbcd65eb1179bae32460e1a7ad308c156c8",
+  "audited_at": "2026-12-16T20:56:32.053Z",
+  "git_head": "b4ab251dd66398376c714f872686868c77dc26b3",
   "mode": "read_only",
   "port": 5556,
   "wrote_workspace": false,
