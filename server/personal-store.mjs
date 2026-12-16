@@ -845,23 +845,6 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
       err.status = 400;
       throw err;
     }
-    // Atomic pin validation inside the same transaction as revision CAS.
-    // Failures must not bump revision (ROLLBACK in catch).
-    try {
-      await validateReferencePinsForSave(
-        persisted,
-        (pin) => loadPerformanceCatalogRelease(client, pin),
-      );
-    } catch (e) {
-      if (e instanceof WorkspacePinsError) {
-        const err = new Error(e.message);
-        err.code = e.code;
-        err.status = e.status || 409;
-        err.reference_status = e.reference_status;
-        throw err;
-      }
-      throw e;
-    }
     const tResolve = performance.now();
     if (options.omitUnchangedReferences === true) {
       const {rows: locked} = await client.query(
@@ -898,6 +881,23 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
           409,
         );
       }
+    }
+    // Atomic pin validation on the post-merge persisted snapshot (same TX as CAS).
+    // Failures must not bump revision (ROLLBACK in catch).
+    try {
+      await validateReferencePinsForSave(
+        persisted,
+        (pin) => loadPerformanceCatalogRelease(client, pin),
+      );
+    } catch (e) {
+      if (e instanceof WorkspacePinsError) {
+        const err = new Error(e.message);
+        err.code = e.code;
+        err.status = e.status || 409;
+        err.reference_status = e.reference_status;
+        throw err;
+      }
+      throw e;
     }
     mark('resolve_ms', tResolve);
     const tFingerprint = performance.now();
