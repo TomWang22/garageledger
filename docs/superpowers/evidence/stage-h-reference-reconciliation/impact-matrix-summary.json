@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-12-16T00:14:51.363Z",
+  "wrote_workspace": false,
+  "baseline": "90de26d",
+  "revision": 78,
+  "unlocked_276_preview": {
+    "row_count": 71,
+    "counts": {
+      "configured_performance_change": 5,
+      "target_only_change": 24,
+      "newly_resolved_field": 26,
+      "genuine_conflict": 0,
+      "noise_rounding": 16
+    }
+  },
+  "taxonomy_45_23": {
+    "denominators": {
+      "historical_umbrella_label": 49,
+      "star_delta_rows": 45,
+      "unique_vehicle_identities": 23,
+      "noise_rounding_rows": 16,
+      "material_star_delta_rows": 29,
+      "unlocked_workspace_configs_preview_target": 276
+    },
+    "class_counts": {
+      "noise_rounding": 16,
+      "target_only_change": 28,
+      "configured_performance_change": 1
+    }
+  },
+  "p0_configured": [
+    {
+      "carId": "chevrolet-corvette-c7-r",
+      "stars": 5,
+      "metric": "nitro",
+      "providerView": "a9",
+      "before": 57.03,
+      "after": 57.31,
+      "configured_before": 57.03,
+      "configured_after": 57.31,
+      "before_fingerprint": "fc7cfb5d1857e26b",
+      "after_fingerprint": "a8ed004ef64d28aa",
+      "rollback": {
+        "carId": "chevrolet-corvette-c7-r",
+        "stars": 5,
+        "metric": "nitro",
+        "providerView": "a9",
+        "restoreValue": 57.03,
+        "before_fingerprint": "fc7cfb5d1857e26b",
+        "after_fingerprint": "a8ed004ef64d28aa"
+      }
+    },
+    {
+      "carId": "mercedes-benz-clk-gtr",
+      "stars": 5,
+      "metric": "nitro",
+      "providerView": "a9",
+      "before": 57.24,
+      "after": 58.49,
+      "configured_before": 57.24,
+      "configured_after": 58.49,
+      "before_fingerprint": "f41b9d6225c30807",
+      "after_fingerprint": "ce8f7f8a2bda302b",
+      "rollback": {
+        "carId": "mercedes-benz-clk-gtr",
+        "stars": 5,
+        "metric": "nitro",
+        "providerView": "a9",
+        "restoreValue": 57.24,
+        "before_fingerprint": "f41b9d6225c30807",
+        "after_fingerprint": "ce8f7f8a2bda302b"
+      }
+    },
+    {
+      "carId": "ferrari-12-cilindri",
+      "stars": 1,
+      "metric": "nitro",
+      "providerView": "a9",
+      "before": 51.25,
+      "after": 54.75,
+      "configured_before": 51.25,
+      "configured_after": 54.75,
+      "before_fingerprint": "7cd06f8307e2cede",
+      "after_fingerprint": "13900d44c94840fd",
+      "rollback": {
+        "carId": "ferrari-12-cilindri",
+        "stars": 1,
+        "metric": "nitro",
+        "providerView": "a9",
+        "restoreValue": 51.25,
+        "before_fingerprint": "7cd06f8307e2cede",
+        "after_fingerprint": "13900d44c94840fd"
+      }
+    },
+    {
+      "carId": "vanda-electrics-dendrobium",
+      "stars": 6,
+      "metric": "nitro",
+      "providerView": "a9",
+      "before": 84.92,
+      "after": 84.9,
+      "configured_before": 84.92,
+      "configured_after": 84.9,
+      "before_fingerprint": "004723a4663c846d",
+      "after_fingerprint": "6df1d754370bbb50",
+      "rollback": {
+        "carId": "vanda-electrics-dendrobium",
+        "stars": 6,
+        "metric": "nitro",
+        "providerView": "a9",
+        "restoreValue": 84.92,
+        "before_fingerprint": "004723a4663c846d",
+        "after_fingerprint": "6df1d754370bbb50"
+      }
+    },
+    {
+      "carId": "hennessey-venom-f5",
+      "stars": 5,
+      "metric": "nitro",
+      "providerView": "a9",
+      "before": 41.77,
+      "after": 41.09,
+      "configured_before": 41.77,
+      "configured_after": 41.09,
+      "before_fingerprint": "e59b3995393cfb8a",
+      "after_fingerprint": "52ce02a18de96161",
+      "rollback": {
+        "carId": "hennessey-venom-f5",
+        "stars": 5,
+        "metric": "nitro",
+        "providerView": "a9",
+        "restoreValue": 41.77,
+        "before_fingerprint": "e59b3995393cfb8a",
+        "after_fingerprint": "52ce02a18de96161"
+      }
+    }
+  ]
+}
