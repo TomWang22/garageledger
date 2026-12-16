@@ -4,6 +4,18 @@
 **Extends:** `2026-12-15-catalog-dedupe-architecture.md`  
 **Baseline:** main `90de26d` · rev **78** footprint ~**34.58 MB** · browser LS budget **2 MiB**.
 
+### Option-letter remap (vs earlier dedupe note)
+
+| This Stage I doc | Earlier `catalog-dedupe-architecture.md` |
+|---|---|
+| A drop durable `catalog` mirror | A (same) |
+| B sparse provider views | B (same) |
+| C content-addressed blobs | *(new)* — not the old “server projection” |
+| D reuse `catalog_releases` pins (**preferred end-state**) | Was “normalized tables, longer horizon / out of scope” |
+| E server projection (thin GET) | Was labeled **C** in the dedupe note |
+
+D moved from out-of-scope to preferred because `catalog_releases` + EVO pointers already exist in-tree; content fingerprints from C refine D rather than replacing it.
+
 ## Goals
 
 1. Shrink durable personal workspace payloads without losing historical reproducibility.  
