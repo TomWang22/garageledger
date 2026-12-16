@@ -100,9 +100,9 @@ Legend: **R** reads, **W** writes, **R/W** both. "Raw row" means `workspaces.sta
 | File(s) | R/W | Fields | Notes / Option A impact |
 |---|---|---|---|
 | `tools/accept_gold_max_confirm_276.mjs`, `accept_no_eip_confirm_276.mjs`, `accept_selected_profile_confirm_276.mjs`, `accept_stock_confirm_276.mjs`, `apply_asec_focus_candidates_276.mjs`, `correct_stock_acceptance_provenance_276.mjs`, `accept_manual_config_workspace_copy_276.mjs` | R/W raw row | `selectCatalog(state.catalog, state.catalogViews, …)`; `UPDATE workspaces` | `validation-rc1-276` only. On a compacted row `merged_strict` falls back to `views.merged` (correct) and writes would carry the marker through. Flag never targets these rows |
-| `tools/inject_catalog_views_276.mjs` | R/W raw row | sets `catalogViews.merged = state.catalog` | **Would break on a compacted row** (no `catalog`). Must `expandCatalogMirror` first if ever run against one |
-| `tools/pr30_tracker_speed_audit.mjs`, `tools/pr31_configuration_acceptance.mjs`, `tools/venom-f5-a9-star5-nitro-overlay-dry-run.mjs`, `scripts/extended-performance-coverage-audit.mjs`, `scripts/standard-guidance-coverage-audit.mjs` | R raw row | `state.catalog`, `state.catalogViews` | Read-only. Raw SQL bypasses `readPersonalState` expansion: on a compacted row `state.catalog` is absent. Follow-up: route through `expandCatalogMirror` before enabling beyond disposable accounts |
-| `tools/evo-personal-reconciliation-audit.mjs` | R raw row | `state.catalog`, falls back to PG `catalog_releases` | Fallback masks a compacted row; wrap with expand |
+| `tools/inject_catalog_views_276.mjs` | R/W raw row | sets `catalogViews.merged = state.catalog` | **Would break on a compacted row** (no `catalog`). **Blocking:** wrap with `expandCatalogMirror` before any non-disposable enablement |
+| `tools/pr30_tracker_speed_audit.mjs`, `tools/pr31_configuration_acceptance.mjs`, `tools/venom-f5-a9-star5-nitro-overlay-dry-run.mjs`, `scripts/extended-performance-coverage-audit.mjs`, `scripts/standard-guidance-coverage-audit.mjs` | R raw row | `state.catalog`, `state.catalogViews` | Read-only. Raw SQL bypasses `readPersonalState` expansion: on a compacted row `state.catalog` is absent. **Blocking:** route through `expandCatalogMirror` before enabling beyond disposable accounts |
+| `tools/evo-personal-reconciliation-audit.mjs` | R raw row | `state.catalog`, falls back to PG `catalog_releases` | Fallback masks a compacted row. **Blocking:** wrap with expand before non-disposable enablement |
 | `tools/evo-release-recovery.mjs` | R raw row | `md5(state::text)` | Whole-row hash **changes** when a row is compacted (expected; it is a recovery diff, not a reference fingerprint) |
 | `tools/audit-cross-star-eip-coverage.mjs`, `audit-post77-editor-coverage.mjs`, `audit-published-endpoint-coverage.mjs` | R export file | `state.catalog || {}` | Read `/workspace/export` JSON (expanded) ⇒ unaffected |
 | `tools/hci_refresh_candidates_isolated.mjs` | R/W via API | asserts `catalog` / `catalogViews` unchanged | API is expanded ⇒ unaffected |
@@ -128,7 +128,10 @@ Legend: **R** reads, **W** writes, **R/W** both. "Raw row" means `workspaces.sta
 - **Does not change:** HTTP GET/export bodies (re-expanded), client PUT bodies, browser cache contents, client RAM, fingerprints, or any resolver input.
 - **Always on (flag-independent):** expansion in `ingest`, `readPersonalState`, `annotateWorkspaceRead`, `mergePreservedReferences`, `exportGarageledgerState`. This is what makes the flag reversible: turn it off and the next save re-materializes the mirror.
 - **Guards:** flag defaults off; only the exact string `"true"` enables it; owner keys matching `fdd44f8b` or `tw5126` are refused in `catalogMirrorCompactionAllowed` regardless of the flag. Drifted mirrors are never dropped.
-- **Follow-ups before any non-disposable activation (out of scope for I1):** wrap the raw-SQL tools in group G with `expandCatalogMirror`; decide whether `/dev/workspace` writes should honour the flag; re-run the Tier A bench on a disposable schema once I3/I4 land.
+- **Blocking prerequisites for any non-disposable / operational enablement (out of scope for I1):**
+  1. Wrap every raw-SQL consumer in group G with `expandCatalogMirror` (or route through `readPersonalState`) so compacted rows never surface as missing `catalog`.
+  2. Add an HTTP-level protected-owner refusal assertion (flag on + owner matching `tw5126` / `fdd44f8b` keeps durable `catalog`). Unit coverage exists today via `savePersonalState`; true session HTTP needs a seeded protected account id and is tracked here until then.
+  3. Decide whether `/dev/workspace` writes should honour the flag; re-run the Tier A bench on a disposable schema once I3/I4 land.
 
 ## Appendix — Option D refinement (design only, no code)
 

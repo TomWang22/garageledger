@@ -6,7 +6,16 @@
 
 Synthetic 276-car fixture sized to rev-78 class slices (~34.65 MiB UTF-8). Bench runs on disposable PG **5556** only (`gl_account_test_*` schemas). Frozen owners (`tw5126`, `fdd44f8b`) refuse compaction regardless of the flag.
 
-Artifact: `disposable-bench.json` (head recorded at generation; re-run after merge if needed).
+Artifact: `disposable-bench.json`.
+
+**Provenance (do not conflate):**
+| Label | SHA | Meaning |
+|---|---|---|
+| Planning baseline | `90de26d` | Stage H/I authorize baseline |
+| Measured implementation | `90de26d` | Commit the bench actually ran against |
+| PR implementation tip | `aa13569` (+ follow-ups) | Code under review; H1/H2 after the bench did not touch save/fingerprint/mirror paths |
+
+Re-run on tip is optional hygiene, not required to interpret the size-class results.
 
 ## Size classes (do not conflate)
 
