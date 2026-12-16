@@ -10,6 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {
+  expandDurableWorkspaceFromClient,
+  projectDurableWorkspacePersistence,
+} from '../server/expand-durable-workspace.mjs';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {correctMislabeledStockAcceptanceProvenance} from '../src/stock-config.js';
 import {confirmManualConfigurations, MANUAL_ACCEPTANCE_PROVENANCE} from '../src/manual-config.js';
@@ -60,7 +64,8 @@ try {
     [SOURCE],
   );
   if (!src.rows.length) throw new Error('validation-rc1-276 missing');
-  const sourceState = src.rows[0].state;
+  const storedSource = src.rows[0].state;
+  const sourceState = await expandDurableWorkspaceFromClient(client, storedSource);
   const baseline = {
     asec: cov(sourceState, 'asec_only').exact_installed_remaining_complete,
     merged: cov(sourceState, 'merged_strict').exact_installed_remaining_complete,
@@ -163,16 +168,16 @@ try {
   // Operator reconfirm one acceptance manual row on the personal copy
   const promoted = promoteAcceptanceToOperatorConfirmation(copy.state, [REPRESENTATIVE.zero_eip]);
 
-  // Persist accept + personal workspaces
+  // Persist accept + personal workspaces (keep pins-only storage shape when source is pins-only).
   await client.query(
     `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)
      ON CONFLICT (id) DO UPDATE SET revision = workspaces.revision + 1, state = EXCLUDED.state`,
-    [ACCEPT, JSON.stringify(acceptState)],
+    [ACCEPT, JSON.stringify(projectDurableWorkspacePersistence(storedSource, acceptState))],
   );
   await client.query(
     `INSERT INTO workspaces(id, revision, state) VALUES ($1, 1, $2::jsonb)
      ON CONFLICT (id) DO UPDATE SET revision = workspaces.revision + 1, state = EXCLUDED.state`,
-    [PERSONAL, JSON.stringify(promoted.state)],
+    [PERSONAL, JSON.stringify(projectDurableWorkspacePersistence(storedSource, promoted.state))],
   );
 
   const localAfter = await client.query(`SELECT revision::text AS revision FROM workspaces WHERE id='local'`);

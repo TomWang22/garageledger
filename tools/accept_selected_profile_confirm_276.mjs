@@ -11,6 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {
+  expandDurableWorkspaceFromClient,
+  projectDurableWorkspacePersistence,
+} from '../server/expand-durable-workspace.mjs';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {planSelectedProfileConfirmations} from '../src/garage-completion.js';
 import {
@@ -54,7 +58,8 @@ try {
     `SELECT revision::text AS revision, state FROM workspaces WHERE id=$1 FOR UPDATE`,
     [OWNER],
   );
-  let state = cur.rows[0].state;
+  const stored = cur.rows[0].state;
+  let state = await expandDurableWorkspaceFromClient(client, stored);
   const asec = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
   const merged = selectCatalog(state.catalog, state.catalogViews, 'merged_strict');
   const a9 = selectCatalog(state.catalog, state.catalogViews, 'a9_only');
@@ -123,6 +128,7 @@ try {
     selected_profile_confirm_note: 'Acceptance-tooling selected-profile confirmations. Not personal operator approval.',
   };
 
+  state = projectDurableWorkspacePersistence(stored, state);
   await client.query(
     `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
     [OWNER, JSON.stringify(state)],

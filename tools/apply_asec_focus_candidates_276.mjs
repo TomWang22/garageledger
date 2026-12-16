@@ -9,6 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {
+  expandDurableWorkspaceFromClient,
+  projectDurableWorkspacePersistence,
+} from '../server/expand-durable-workspace.mjs';
 import {planBatch, applyBatch} from '../src/batch-config.js';
 import {investmentCoverage} from '../src/analytics.js';
 import {selectCatalog, measureBatchEligibility} from '../src/catalog-policy.js';
@@ -40,7 +44,8 @@ try {
     [OWNER],
   );
   if (!cur.rows.length) throw new Error('validation workspace missing');
-  const state = cur.rows[0].state;
+  const stored = cur.rows[0].state;
+  let state = await expandDurableWorkspaceFromClient(client, stored);
   const asec = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
   const merged = selectCatalog(state.catalog, state.catalogViews, 'merged_strict');
   const cars = state.cars.filter((c) => c.active && c.raw?.locked === false);
@@ -77,6 +82,7 @@ try {
       asec_focus_applied_ids: toApply,
       note: 'ASEC-only calculation candidates for merge-blocked cars. Not verified in-game; parts unchanged.',
     };
+    next = projectDurableWorkspacePersistence(stored, next);
     await client.query(
       `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
       [OWNER, JSON.stringify(next)],

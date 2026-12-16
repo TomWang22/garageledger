@@ -19,6 +19,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {
   compatibleQuickCandidate,
@@ -83,9 +84,13 @@ async function readWorkspace(id) {
       `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
       [id],
     );
+    if (!rows.length) {
+      await client.query('COMMIT');
+      throw new Error(`Workspace not found: ${id}`);
+    }
+    const state = await expandDurableWorkspaceFromClient(client, rows[0].state);
     await client.query('COMMIT');
-    if (!rows.length) throw new Error(`Workspace not found: ${id}`);
-    return {revision: rows[0].revision, state: rows[0].state};
+    return {revision: rows[0].revision, state};
   } finally {
     client.release();
     await pool.end();

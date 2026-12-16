@@ -10,6 +10,7 @@
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {resolvePerformanceSnapshot} from '../src/resolved-performance.js';
 import {setEvoReferenceIndex} from '../src/evo-reference-index.js';
 import {clearSavedBuildResolutionCache, evoActiveOnCar} from '../src/saved-build-resolution.js';
@@ -85,12 +86,18 @@ function classifyGap(metricKey, availability, car, provider) {
 }
 
 async function loadWorkspace(pool) {
-  const {rows} = await pool.query(
-    `SELECT id, revision, state FROM workspaces WHERE id = $1`,
-    [OWNER],
-  );
-  if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
-  return rows[0];
+  const client = await pool.connect();
+  try {
+    const {rows} = await client.query(
+      `SELECT id, revision, state FROM workspaces WHERE id = $1`,
+      [OWNER],
+    );
+    if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
+    const state = await expandDurableWorkspaceFromClient(client, rows[0].state);
+    return {...rows[0], state};
+  } finally {
+    client.release();
+  }
 }
 
 /**

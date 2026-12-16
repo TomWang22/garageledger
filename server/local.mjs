@@ -36,6 +36,7 @@ import {
   fingerprintWorkspaceReferences,
   mergePreservedReferences,
 } from '../src/workspace-reference-fingerprint.js';
+import {expandDurableWorkspaceFromClient} from './expand-durable-workspace.mjs';
 
 const runtime = assertSafeRuntime();
 const devTools = devToolsEnabled();
@@ -313,19 +314,45 @@ http.createServer(async (req, res) => {
       const wsId = devMatch[1];
       if (!wsId) return reply(res, 400, {error: 'Workspace id required'});
       if (req.method === 'GET') {
-        const {rows} = await pool.query(
-          `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
-          [wsId],
-        );
-        if (!rows.length) return reply(res, 404, {error: 'Named workspace not found', id: wsId});
-        return reply(res, 200, await annotateWorkspaceRead({
-          revision: rows[0].revision,
-          state: rows[0].state,
-          store: 'jsonb',
-        }, {
-          id: wsId,
-          note: 'Named workspace — does not overwrite local',
-        }));
+        const client = await pool.connect();
+        try {
+          const {rows} = await client.query(
+            `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
+            [wsId],
+          );
+          if (!rows.length) return reply(res, 404, {error: 'Named workspace not found', id: wsId});
+          // I4b: expand mirror + pins so /dev readers see verified catalog trees.
+          const state = await expandDurableWorkspaceFromClient(client, rows[0].state);
+          return reply(res, 200, await annotateWorkspaceRead({
+            revision: rows[0].revision,
+            state,
+            store: 'jsonb',
+          }, {
+            id: wsId,
+            note: 'Named workspace — does not overwrite local',
+          }));
+        } catch (e) {
+          if (
+            e.code === 'REFERENCE_PIN_INCOMPLETE'
+            || e.code === 'REFERENCE_PIN_DRIFT'
+            || e.code === 'UNSUPPORTED_WORKSPACE_STORAGE'
+            || e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION'
+            || e.code === 'OVERLAY_CONFLICT'
+            || e.code === 'OVERLAY_INCOMPATIBLE'
+            || e.code === 'missing_release'
+            || e.code === 'corrupt_release'
+            || e.code === 'incompatible_release'
+          ) {
+            return reply(res, e.status || 409, {
+              error: e.message,
+              code: e.code,
+              ...(e.reference_status != null ? {reference_status: e.reference_status} : {}),
+            });
+          }
+          throw e;
+        } finally {
+          client.release();
+        }
       }
       if (req.method === 'PUT') {
         const d = await readJson(req, res);

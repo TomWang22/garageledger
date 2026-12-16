@@ -34,6 +34,9 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
+import {expandDurableWorkspaceState} from '../src/expand-durable-workspace.js';
+import {expandCatalogMirror} from '../src/catalog-mirror.js';
 import {stableStringify} from '../src/shell-chrome.js';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {parseEvoReferenceDocument} from '../src/evo-reference.js';
@@ -41,6 +44,11 @@ import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
 import {evoReleasePinsForCar} from '../src/evo-reference-index.js';
 import {inEvoReconciliationCohort, planEvoReconciliation} from '../src/evo-reconciliation.js';
 import {listEvoReleases, loadEvoVehicleRowFromCatalog} from '../server/evo-catalog-store.mjs';
+import {
+  hasEmbeddedCatalogTrees,
+  hasReferencePins,
+  isPinsV1,
+} from '../src/workspace-reference-pins.js';
 
 export const AUDIT_SCHEMA = 'garageledger-evo-reconciliation-audit-1';
 export const DISPOSABLE_DB_PORT = 5556;
@@ -186,7 +194,18 @@ function vehicleReport(row) {
 }
 
 /** Build the audit report from an already-loaded workspace (no I/O). */
-export function buildAuditReport({state, revision = null, updatedAt = null, catalog, catalogSource, referenceIndex, referenceMeta, target}) {
+export function buildAuditReport({
+  state,
+  revision = null,
+  updatedAt = null,
+  catalog,
+  catalogSource,
+  referenceIndex,
+  referenceMeta,
+  target,
+  /** Durable raw-row fingerprint for post_check; defaults to fingerprint(state). */
+  durableFingerprint = null,
+}) {
   const cars = Array.isArray(state?.cars) ? state.cars : [];
   const lookup = (carId) => referenceIndex?.[carId] ?? null;
   const plan = planEvoReconciliation(cars, catalog, {lookup});
@@ -197,7 +216,8 @@ export function buildAuditReport({state, revision = null, updatedAt = null, cata
     target,
     workspace: {
       revision,
-      fingerprint: workspaceFingerprint(state),
+      // post_check compares this to a fresh raw SELECT — must be the durable blob, not expand.
+      fingerprint: durableFingerprint ?? workspaceFingerprint(state),
       updated_at: updatedAt,
       car_count: cars.length,
       active_count: cars.filter((car) => car?.active !== false).length,
@@ -277,7 +297,14 @@ async function readWorkspace(client, workspaceId) {
 }
 
 async function readCatalog(client, state) {
-  if (state?.catalog && Object.keys(state.catalog).length) return {catalog: state.catalog, source: 'workspace_state'};
+  // Caller must pass an already-expanded state (I4b). Never treat empty pins-only
+  // catalog as "missing personal catalog" and substitute the global release set.
+  if (state?.catalog && Object.keys(state.catalog).length) {
+    return {catalog: state.catalog, source: 'workspace_state'};
+  }
+  if (isPinsV1(state) || hasReferencePins(state)) {
+    throw new Error('pins-v1 workspace expanded to empty catalog; refusing global catalog fallback');
+  }
   const {rows} = await client.query(
     `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
      FROM car_versions v JOIN cars c USING(car_id)
@@ -326,7 +353,15 @@ export async function runAudit(plan) {
   }
   if (plan.action === 'fixture') {
     const {doc, sha256} = readJson(path.resolve(plan.fixture));
-    const state = workspaceStateFrom(doc);
+    const raw = workspaceStateFrom(doc);
+    // No DB: legacy/mirror expand normally. Pre-expanded pins exports already carry
+    // catalog trees — mirror-expand only. Pins-only fixtures need --audit + registry.
+    let state;
+    if ((isPinsV1(raw) || hasReferencePins(raw)) && hasEmbeddedCatalogTrees(raw)) {
+      state = expandCatalogMirror(raw);
+    } else {
+      state = await expandDurableWorkspaceState(raw, null);
+    }
     const reference = loadDocumentReference(plan);
     return buildAuditReport({
       state,
@@ -335,6 +370,7 @@ export async function runAudit(plan) {
       catalogSource: 'fixture',
       referenceIndex: reference.index,
       referenceMeta: reference.meta,
+      durableFingerprint: workspaceFingerprint(raw),
       target: {source: 'fixture', name: path.basename(plan.fixture), sha256},
     });
   }
@@ -343,17 +379,20 @@ export async function runAudit(plan) {
   const report = await readOnlySession(plan, async (client, guard) => {
     const workspaceId = await workspaceIdFor(client, plan.db);
     const workspace = await readWorkspace(client, workspaceId);
-    const cars = Array.isArray(workspace.state?.cars) ? workspace.state.cars : [];
-    const {catalog, source} = await readCatalog(client, workspace.state);
+    const durableFingerprint = workspaceFingerprint(workspace.state);
+    const state = await expandDurableWorkspaceFromClient(client, workspace.state);
+    const cars = Array.isArray(state?.cars) ? state.cars : [];
+    const {catalog, source} = await readCatalog(client, state);
     const reference = docReference ?? await readDbReference(client, cars);
     const built = buildAuditReport({
-      state: workspace.state,
+      state,
       revision: workspace.revision,
       updatedAt: workspace.updated_at,
       catalog,
       catalogSource: source,
       referenceIndex: reference.index,
       referenceMeta: reference.meta,
+      durableFingerprint,
       target: {
         source: 'postgresql',
         port: plan.db.port,
