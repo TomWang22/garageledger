@@ -18,6 +18,8 @@ const NOT_MIGRATED_CODES = new Set(['42P01', '42703']);
 /** Only disposable isolated PG may receive registration writes. */
 export const DISPOSABLE_PG_PORT = 5556;
 export const FORBIDDEN_PG_PORTS = Object.freeze([5544, 5545]);
+/** Startup application_name required when inet_server_port is Docker-internal 5432. */
+export const DISPOSABLE_REGISTER_APP_NAME = `gl-pcat-disposable:${DISPOSABLE_PG_PORT}`;
 export const PROTECTED_SCHEMAS = Object.freeze([
   'public',
   'pg_catalog',
@@ -164,12 +166,22 @@ export async function assertDisposableRegistrationContext(client, rawTarget) {
     );
   }
   // Under Docker, inet_server_port() is often 5432 while the host publishes 5556.
-  // Accept only that reconciliation for the disposable target port — never for 5544/5545.
+  // Accept that reconciliation only with the disposable app_name marker set at pool
+  // connect (CLI/tests). Claimed target.port alone is never enough.
   if (livePort !== target.port) {
     if (!(livePort === 5432 && target.port === DISPOSABLE_PG_PORT)) {
       throw new PerformanceCatalogError(
         'target_mismatch',
         `connected port ${livePort} != target.port ${target.port}`,
+      );
+    }
+    const {rows: [appRow]} = await client.query(
+      `SELECT current_setting('application_name', true) AS application_name`,
+    );
+    if (appRow?.application_name !== DISPOSABLE_REGISTER_APP_NAME) {
+      throw new PerformanceCatalogError(
+        'ambiguous_target',
+        `Docker-mapped port requires application_name=${DISPOSABLE_REGISTER_APP_NAME} (set at pool connect); refusing forged host-port claim`,
       );
     }
   }

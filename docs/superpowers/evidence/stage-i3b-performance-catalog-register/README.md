@@ -40,7 +40,7 @@ GL_ALLOW_PERFORMANCE_CATALOG_DISPOSABLE_WRITE=1 \
 - Dry-run → register → idempotent re-register (payload + hash verified) → identity conflict
 - Concurrent identical → single release; concurrent conflicting → one win + error
 - Injected failure after header insert → full rollback (no orphan header/payload)
-- Header-only / missing payload never reports `already_registered`; verify distinguishes `missing` / `missing_payload` / `corrupt`
+- Header-only / missing payload never reports `already_registered`; verify reports `missing_payload` for header-only rows (`corrupt` path is code-covered via hash compare; not separately integration-asserted)
 - Verify returns `verified` on stored rows; deliberately altered synthetic trees diverge by hash (in-memory)
 - Merged lineage provenance; authorization-bearing grants rejected; `redistribution_authorized` stored false; no `reuse_attested`
 - Immutability of stored payloads; dry-run/verify leave no release rows or pointer/workspace side effects
