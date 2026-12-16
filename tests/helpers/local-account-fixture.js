@@ -64,7 +64,12 @@ export async function startApi(schema, extraEnv = {}, {cwd} = {}) {
     GL_PERSONAL_STORE: 'dual', GL_AUTH_MODE: 'local_account', GL_BOOTSTRAP_TOKEN: BOOTSTRAP_TOKEN,
     PGOPTIONS: `-c search_path=${schema},public`, ...extraEnv,
   };
-  const child = spawn(process.execPath, [apiScript], {cwd: cwd ?? tmpRoot, env, stdio: 'ignore'});
+  let stderr = '';
+  const child = spawn(process.execPath, [apiScript], {cwd: cwd ?? tmpRoot, env, stdio: ['ignore', 'ignore', 'pipe']});
+  child.stderr?.on('data', (chunk) => {
+    stderr += String(chunk);
+    if (stderr.length > 8000) stderr = stderr.slice(-8000);
+  });
   const exited = new Promise((resolve) => {
     child.once('exit', resolve);
     child.once('error', resolve);
@@ -80,5 +85,9 @@ export async function startApi(schema, extraEnv = {}, {cwd} = {}) {
     await new Promise((r) => setTimeout(r, 125));
   }
   await stop();
-  throw Error('Disposable account API did not start');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const lines = stderr.trim().split('\n').map((line) => line.trim()).filter(Boolean);
+  const headline = lines.find((line) => /Error:/.test(line)) || lines[0] || '';
+  const detail = headline.slice(0, 500);
+  throw Error(detail ? `Disposable account API did not start: ${detail}` : 'Disposable account API did not start');
 }
