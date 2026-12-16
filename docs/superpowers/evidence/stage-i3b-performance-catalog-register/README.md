@@ -26,7 +26,9 @@ GL_DB_PORT=5556 GL_DB_PASSWORD=… node --test \
 - Canonical hash stability (key reorder)
 - Dry-run → register → idempotent re-register → identity conflict
 - Concurrent identical → single release; concurrent conflicting → one win + error
-- Atomic rollback when payload sha mismatches header
-- Verify vs deliberately different synthetic content (hash divergence)
-- Merged lineage provenance; no `reuse_attested`
+- Payload/header sha mismatch refused by DB trigger; surrounding txn rolled back in test
+- Verify returns `verified` on stored rows; deliberately altered synthetic trees diverge by hash (in-memory)
+- Merged lineage provenance; `redistribution_authorized` forced false; no `reuse_attested`
 - Immutability of stored payloads
+
+`--lineage-json` for the CLI is a full provenance object (`{ "merged_lineage": { … } }`), not the lineage object alone.
