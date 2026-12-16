@@ -1,0 +1,781 @@
+{
+  "generated_at": "2026-12-16T01:00:32.600Z",
+  "provenance": {
+    "planning_baseline_sha": "90de26d",
+    "measured_implementation_sha": "90de26d",
+    "pr_implementation_sha": "aa13569",
+    "note": "Bench ran on planning baseline 90de26d before H1/H2 docs+preview landed. H1/H2 (#105/#106) did not change savePersonalState, fingerprint, or catalog-mirror code paths; re-run optional for tip hygiene only."
+  },
+  "head": "90de26d",
+  "node": "v22.22.3",
+  "flag": {
+    "name": "GL_DROP_DURABLE_CATALOG_MIRROR",
+    "default": false,
+    "enabled_only_on": "bench fake owner + fresh isolated schemas"
+  },
+  "guards": {
+    "personal_account_touched": false,
+    "frozen_owner_compaction_allowed": false,
+    "tw5126_compaction_allowed": false,
+    "ports_touched": [
+      5556
+    ]
+  },
+  "fixture": {
+    "synthetic": true,
+    "cars": 276,
+    "target_mib": {
+      "cars": 0.78,
+      "merged": 9.97,
+      "provider": 6.909999999999999
+    },
+    "slices_bytes": {
+      "cars": 919691,
+      "catalog": 10458469,
+      "catalogViews_merged": 10458469,
+      "catalogViews_asec": 7249969,
+      "catalogViews_a9": 7249969
+    }
+  },
+  "serialized_workspace": {
+    "definition": "UTF-8 bytes of the durable workspaces.state JSON (pre-TOAST)",
+    "flag_off_bytes": 36336793,
+    "flag_on_bytes": 25878394,
+    "saved_bytes": 10458399,
+    "flag_off_mib": 34.65,
+    "flag_on_mib": 24.68,
+    "saved_pct": 28.8
+  },
+  "http_transfer": {
+    "definition": "Request/response body bytes; server replies without Content-Encoding",
+    "get_workspace_response_bytes": {
+      "flag_off": 36336925,
+      "flag_on": 36336925
+    },
+    "put_full_request_bytes": {
+      "flag_off": 36336907,
+      "flag_on": 36336907
+    },
+    "put_omit_request_bytes": {
+      "flag_off": 920012,
+      "flag_on": 920012
+    },
+    "note": "Flag is server-side only: GET/export re-expand, PUT bodies come from the unchanged client."
+  },
+  "encoded_browser_cache": {
+    "definition": "UTF-8 bytes cacheWorkspaceLocally would write (client caches the expanded working copy)",
+    "budget_bytes": 2097152,
+    "flag_off_bytes": 36336793,
+    "flag_on_bytes": 36336793,
+    "hypothetical_compact_cache_bytes": 25878394,
+    "fits_budget": {
+      "flag_off": false,
+      "flag_on": false,
+      "hypothetical_compact": false
+    }
+  },
+  "fingerprint": {
+    "full_row": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a",
+    "compact_row": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a",
+    "get_flag_off": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a",
+    "get_flag_on": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a",
+    "parity": true,
+    "compute_ms": {
+      "flag_off": {
+        "n": 9,
+        "p50": 594.4,
+        "p95": 757,
+        "min": 578.7,
+        "max": 757
+      },
+      "flag_on": {
+        "n": 9,
+        "p50": 596.6,
+        "p95": 641.1,
+        "min": 581.7,
+        "max": 641.1
+      }
+    }
+  },
+  "save_latency_in_process": {
+    "definition": "savePersonalState CPU with a no-op pool (no network/disk). full = full snapshot incl. flag-gated deep-equal compaction; omit = merge from the stored row",
+    "jsonb": {
+      "full_save_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 747.9,
+          "p95": 766.4,
+          "min": 733.9,
+          "max": 766.4
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 719,
+          "p95": 881.2,
+          "min": 713.8,
+          "max": 881.2
+        }
+      },
+      "omit_save_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 1627.7,
+          "p95": 1721.8,
+          "min": 1588.5,
+          "max": 1721.8
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 1590.7,
+          "p95": 1743.1,
+          "min": 1556.7,
+          "max": 1743.1
+        }
+      },
+      "catalog_mirror_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 0,
+          "p95": 0,
+          "min": 0,
+          "max": 0
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 23,
+          "p95": 78,
+          "min": 22,
+          "max": 78
+        }
+      },
+      "fingerprint_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 594,
+          "p95": 619,
+          "min": 586,
+          "max": 619
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 593,
+          "p95": 711,
+          "min": 587,
+          "max": 711
+        }
+      },
+      "outcome": {
+        "flag_off": "disabled",
+        "flag_on": "omitted"
+      },
+      "workspace_row_bytes": {
+        "flag_off": 36336793,
+        "flag_on": 25878394
+      }
+    },
+    "dual": {
+      "full_save_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 1337.4,
+          "p95": 1489.8,
+          "min": 1321.6,
+          "max": 1489.8
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 1304.5,
+          "p95": 1386,
+          "min": 1297.3,
+          "max": 1386
+        }
+      },
+      "omit_save_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 2959.8,
+          "p95": 3672.1,
+          "min": 2608.4,
+          "max": 3672.1
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 2939.1,
+          "p95": 3695.5,
+          "min": 2497.7,
+          "max": 3695.5
+        }
+      },
+      "catalog_mirror_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 0,
+          "p95": 0,
+          "min": 0,
+          "max": 0
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 23,
+          "p95": 29,
+          "min": 22,
+          "max": 29
+        }
+      },
+      "fingerprint_ms": {
+        "flag_off": {
+          "n": 9,
+          "p50": 595,
+          "p95": 697,
+          "min": 587,
+          "max": 697
+        },
+        "flag_on": {
+          "n": 9,
+          "p50": 600,
+          "p95": 672,
+          "min": 589,
+          "max": 672
+        }
+      },
+      "outcome": {
+        "flag_off": "disabled",
+        "flag_on": "omitted"
+      },
+      "workspace_row_bytes": {
+        "flag_off": 36336793,
+        "flag_on": 25878394
+      },
+      "garage_catalog_cache_bytes": {
+        "flag_off": 10458469,
+        "flag_on": 2
+      },
+      "garage_legacy_payload_bytes": {
+        "flag_off": 24958528,
+        "flag_on": 24958609
+      }
+    }
+  },
+  "cold_hydration_in_process": {
+    "definition": "server: JSON.parse(row) + expand + annotate + reply JSON; client: JSON.parse(GET body) + ingest",
+    "server_read_ms": {
+      "flag_off": {
+        "n": 9,
+        "p50": 1258,
+        "p95": 1904.2,
+        "min": 1058,
+        "max": 1904.2
+      },
+      "flag_on": {
+        "n": 9,
+        "p50": 1212.7,
+        "p95": 2508.3,
+        "min": 943.5,
+        "max": 2508.3
+      }
+    },
+    "client_hydrate_ms": {
+      "flag_off": {
+        "n": 9,
+        "p50": 565.8,
+        "p95": 790.8,
+        "min": 495,
+        "max": 790.8
+      },
+      "flag_on": {
+        "n": 9,
+        "p50": 553.7,
+        "p95": 828,
+        "min": 504.7,
+        "max": 828
+      }
+    }
+  },
+  "expanded_runtime_memory": {
+    "definition": "Median V8 heapUsed delta (gc before/after) holding the parsed object; separate child per sample",
+    "server_parsed_row": {
+      "flag_off": {
+        "heap_bytes_median": 50388488,
+        "heap_mib": 48.05,
+        "samples": 3
+      },
+      "flag_on": {
+        "heap_bytes_median": 36030936,
+        "heap_mib": 34.36,
+        "samples": 3
+      }
+    },
+    "server_row_after_expand": {
+      "flag_off": {
+        "heap_bytes_median": 50389696,
+        "heap_mib": 48.06,
+        "samples": 3
+      },
+      "flag_on": {
+        "heap_bytes_median": 36033464,
+        "heap_mib": 34.36,
+        "samples": 3
+      }
+    },
+    "client_hydrated_state": {
+      "flag_off": {
+        "heap_bytes_median": 50414648,
+        "heap_mib": 48.08,
+        "samples": 3
+      },
+      "flag_on": {
+        "heap_bytes_median": 50414648,
+        "heap_mib": 48.08,
+        "samples": 3
+      }
+    },
+    "note": "Server-side expand aliases catalog to catalogViews.merged, so a compacted row stays one copy in memory. The browser parses an expanded GET body, so client RAM is unchanged."
+  },
+  "postgres_disposable": {
+    "jsonb": {
+      "flag_off": {
+        "schema_prefix": "gl_account_test_",
+        "store": "jsonb",
+        "flag": false,
+        "seed": {
+          "request_bytes": 36336922,
+          "e2e_ms": 6474,
+          "outcome": "disabled"
+        },
+        "full_save": {
+          "request_bytes": 36336924,
+          "e2e_ms": {
+            "n": 5,
+            "p50": 6332.3,
+            "p95": 7906.3,
+            "min": 6177.6,
+            "max": 7906.3
+          },
+          "api_total_ms": {
+            "n": 5,
+            "p50": 6308,
+            "p95": 7872,
+            "min": 6151,
+            "max": 7872
+          },
+          "db_ms": {
+            "n": 5,
+            "p50": 2527,
+            "p95": 2931,
+            "min": 1928,
+            "max": 2931
+          },
+          "catalog_mirror_ms": {
+            "n": 5,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "disabled"
+        },
+        "omit_save": {
+          "request_bytes": 920029,
+          "e2e_ms": {
+            "n": 9,
+            "p50": 5564,
+            "p95": 9479.5,
+            "min": 4704.4,
+            "max": 9479.5
+          },
+          "api_total_ms": {
+            "n": 9,
+            "p50": 5556,
+            "p95": 9461,
+            "min": 4694,
+            "max": 9461
+          },
+          "db_ms": {
+            "n": 9,
+            "p50": 2595,
+            "p95": 5776,
+            "min": 2117,
+            "max": 5776
+          },
+          "catalog_mirror_ms": {
+            "n": 9,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "disabled"
+        },
+        "reload": {
+          "response_bytes": 36336926,
+          "get_e2e_ms": {
+            "n": 5,
+            "p50": 1555.5,
+            "p95": 1659.4,
+            "min": 1473.7,
+            "max": 1659.4
+          },
+          "client_parse_ingest_ms": {
+            "n": 5,
+            "p50": 620.6,
+            "p95": 727.7,
+            "min": 587.8,
+            "max": 727.7
+          },
+          "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+        },
+        "export": {
+          "response_bytes": 36336966,
+          "e2e_ms": {
+            "n": 3,
+            "p50": 2322.9,
+            "p95": 3937.8,
+            "min": 2107.6,
+            "max": 3937.8
+          }
+        },
+        "durable": {
+          "workspaces_state_text_bytes": 40567701,
+          "workspaces_state_stored_bytes": 11326511,
+          "workspaces_state_has_catalog": true,
+          "personal_garages_reference_text_bytes": null,
+          "personal_garages_reference_stored_bytes": null
+        },
+        "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+      },
+      "flag_on": {
+        "schema_prefix": "gl_account_test_",
+        "store": "jsonb",
+        "flag": true,
+        "seed": {
+          "request_bytes": 36336922,
+          "e2e_ms": 7949,
+          "outcome": "omitted"
+        },
+        "full_save": {
+          "request_bytes": 36336924,
+          "e2e_ms": {
+            "n": 5,
+            "p50": 6497.2,
+            "p95": 7774.7,
+            "min": 5319.8,
+            "max": 7774.7
+          },
+          "api_total_ms": {
+            "n": 5,
+            "p50": 6446,
+            "p95": 7741,
+            "min": 5293,
+            "max": 7741
+          },
+          "db_ms": {
+            "n": 5,
+            "p50": 1755,
+            "p95": 1814,
+            "min": 1365,
+            "max": 1814
+          },
+          "catalog_mirror_ms": {
+            "n": 5,
+            "p50": 29,
+            "p95": 30,
+            "min": 24,
+            "max": 30
+          },
+          "outcome": "omitted"
+        },
+        "omit_save": {
+          "request_bytes": 920029,
+          "e2e_ms": {
+            "n": 9,
+            "p50": 3636.2,
+            "p95": 4082.6,
+            "min": 3414.7,
+            "max": 4082.6
+          },
+          "api_total_ms": {
+            "n": 9,
+            "p50": 3631,
+            "p95": 4075,
+            "min": 3411,
+            "max": 4075
+          },
+          "db_ms": {
+            "n": 9,
+            "p50": 1431,
+            "p95": 1519,
+            "min": 1334,
+            "max": 1519
+          },
+          "catalog_mirror_ms": {
+            "n": 9,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "omitted"
+        },
+        "reload": {
+          "response_bytes": 36336926,
+          "get_e2e_ms": {
+            "n": 5,
+            "p50": 1690.3,
+            "p95": 2517.3,
+            "min": 1620.8,
+            "max": 2517.3
+          },
+          "client_parse_ingest_ms": {
+            "n": 5,
+            "p50": 786.1,
+            "p95": 1292.2,
+            "min": 616,
+            "max": 1292.2
+          },
+          "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+        },
+        "export": {
+          "response_bytes": 36336966,
+          "e2e_ms": {
+            "n": 3,
+            "p50": 1915.6,
+            "p95": 2166.3,
+            "min": 1891.4,
+            "max": 2166.3
+          }
+        },
+        "durable": {
+          "workspaces_state_text_bytes": 28904940,
+          "workspaces_state_stored_bytes": 8093562,
+          "workspaces_state_has_catalog": false,
+          "personal_garages_reference_text_bytes": null,
+          "personal_garages_reference_stored_bytes": null
+        },
+        "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+      }
+    },
+    "dual": {
+      "flag_off": {
+        "schema_prefix": "gl_account_test_",
+        "store": "dual",
+        "flag": false,
+        "seed": {
+          "request_bytes": 36336922,
+          "e2e_ms": 23771,
+          "outcome": "disabled"
+        },
+        "full_save": {
+          "request_bytes": 36336924,
+          "e2e_ms": {
+            "n": 5,
+            "p50": 21435.4,
+            "p95": 24557.8,
+            "min": 18909.4,
+            "max": 24557.8
+          },
+          "api_total_ms": {
+            "n": 5,
+            "p50": 21404,
+            "p95": 24502,
+            "min": 18887,
+            "max": 24502
+          },
+          "db_ms": {
+            "n": 5,
+            "p50": 15886,
+            "p95": 19399,
+            "min": 14804,
+            "max": 19399
+          },
+          "catalog_mirror_ms": {
+            "n": 5,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "disabled"
+        },
+        "omit_save": {
+          "request_bytes": 920029,
+          "e2e_ms": {
+            "n": 9,
+            "p50": 26629.7,
+            "p95": 57401.6,
+            "min": 19604.7,
+            "max": 57401.6
+          },
+          "api_total_ms": {
+            "n": 9,
+            "p50": 26617,
+            "p95": 57390,
+            "min": 19588,
+            "max": 57390
+          },
+          "db_ms": {
+            "n": 9,
+            "p50": 23074,
+            "p95": 48982,
+            "min": 15840,
+            "max": 48982
+          },
+          "catalog_mirror_ms": {
+            "n": 9,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "disabled"
+        },
+        "reload": {
+          "response_bytes": 36336925,
+          "get_e2e_ms": {
+            "n": 5,
+            "p50": 1828.6,
+            "p95": 2026.5,
+            "min": 1524.2,
+            "max": 2026.5
+          },
+          "client_parse_ingest_ms": {
+            "n": 5,
+            "p50": 707.6,
+            "p95": 804,
+            "min": 576.6,
+            "max": 804
+          },
+          "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+        },
+        "export": {
+          "response_bytes": 36336965,
+          "e2e_ms": {
+            "n": 3,
+            "p50": 2175.7,
+            "p95": 2529.9,
+            "min": 2125.6,
+            "max": 2529.9
+          }
+        },
+        "durable": {
+          "workspaces_state_text_bytes": 40567701,
+          "workspaces_state_stored_bytes": 11326511,
+          "workspaces_state_has_catalog": true,
+          "personal_garages_reference_text_bytes": 39533077,
+          "personal_garages_reference_stored_bytes": 11251211
+        },
+        "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+      },
+      "flag_on": {
+        "schema_prefix": "gl_account_test_",
+        "store": "dual",
+        "flag": true,
+        "seed": {
+          "request_bytes": 36336922,
+          "e2e_ms": 17653,
+          "outcome": "omitted"
+        },
+        "full_save": {
+          "request_bytes": 36336924,
+          "e2e_ms": {
+            "n": 5,
+            "p50": 19640.7,
+            "p95": 24064.3,
+            "min": 16615.7,
+            "max": 24064.3
+          },
+          "api_total_ms": {
+            "n": 5,
+            "p50": 19553,
+            "p95": 24023,
+            "min": 16591,
+            "max": 24023
+          },
+          "db_ms": {
+            "n": 5,
+            "p50": 13671,
+            "p95": 19772,
+            "min": 12238,
+            "max": 19772
+          },
+          "catalog_mirror_ms": {
+            "n": 5,
+            "p50": 29,
+            "p95": 33,
+            "min": 25,
+            "max": 33
+          },
+          "outcome": "omitted"
+        },
+        "omit_save": {
+          "request_bytes": 920029,
+          "e2e_ms": {
+            "n": 9,
+            "p50": 15215.5,
+            "p95": 20519.4,
+            "min": 14628.2,
+            "max": 20519.4
+          },
+          "api_total_ms": {
+            "n": 9,
+            "p50": 15209,
+            "p95": 20511,
+            "min": 14620,
+            "max": 20511
+          },
+          "db_ms": {
+            "n": 9,
+            "p50": 12713,
+            "p95": 18153,
+            "min": 12232,
+            "max": 18153
+          },
+          "catalog_mirror_ms": {
+            "n": 9,
+            "p50": 0,
+            "p95": 0,
+            "min": 0,
+            "max": 0
+          },
+          "outcome": "omitted"
+        },
+        "reload": {
+          "response_bytes": 36336925,
+          "get_e2e_ms": {
+            "n": 5,
+            "p50": 1693.2,
+            "p95": 1756.6,
+            "min": 1517.5,
+            "max": 1756.6
+          },
+          "client_parse_ingest_ms": {
+            "n": 5,
+            "p50": 671.7,
+            "p95": 753.8,
+            "min": 625.3,
+            "max": 753.8
+          },
+          "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+        },
+        "export": {
+          "response_bytes": 36336965,
+          "e2e_ms": {
+            "n": 3,
+            "p50": 1715.4,
+            "p95": 1717.3,
+            "min": 1712.1,
+            "max": 1717.3
+          }
+        },
+        "durable": {
+          "workspaces_state_text_bytes": 28904940,
+          "workspaces_state_stored_bytes": 8093562,
+          "workspaces_state_has_catalog": false,
+          "personal_garages_reference_text_bytes": 27870331,
+          "personal_garages_reference_stored_bytes": 8018265
+        },
+        "reference_fingerprint": "a1aa62135410c6eff2c5afdd3c8dd014254790df0c6504653fc6e0476bea1f1a"
+      }
+    },
+    "fingerprint_parity": true
+  }
+}

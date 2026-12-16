@@ -5,6 +5,14 @@
 import {empty, ingest, metrics} from '../src/model.js';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {
+  CATALOG_MIRROR_KEY,
+  CATALOG_MIRROR_MARKER,
+  CatalogMirrorError,
+  catalogMirrorCompactionAllowed,
+  compactCatalogMirror,
+  expandCatalogMirror,
+} from '../src/catalog-mirror.js';
 import {fingerprintWorkspaceReferences, mergePreservedReferences, WorkspaceReferenceError} from '../src/workspace-reference-fingerprint.js';
 
 export const STORE_MODES = ['jsonb', 'dual', 'normalized'];
@@ -173,10 +181,15 @@ function collectCandidates(car) {
   return out;
 }
 
-/** Map a garageledger-1 state into relational upserts (pure). */
-export function planNormalizedWrite(ownerKey, state) {
+/**
+ * Map a garageledger-1 state into relational upserts (pure).
+ * `dropCatalogMirror` stores an empty catalog_cache plus a marker when the
+ * catalog equals catalogViews.merged; exportGarageledgerState rebuilds it.
+ */
+export function planNormalizedWrite(ownerKey, state, {dropCatalogMirror = false} = {}) {
   if (!ownerKey) throw new Error('ownerKey required');
   const doc = ingest(empty(), state);
+  const omitMirror = dropCatalogMirror === true && compactCatalogMirror(doc).outcome === 'omitted';
   const vehicles = [];
   const unsupported = [];
 
@@ -278,12 +291,13 @@ export function planNormalizedWrite(ownerKey, state) {
     owner_key: ownerKey,
     revision: null, // filled by caller from workspace revision
     imports: doc.imports || [],
-    catalog_cache: doc.catalog || {},
+    catalog_cache: omitMirror ? {} : doc.catalog || {},
     legacy_payload: {
       schema: doc.schema,
       blueprintInventoryVersion: 1,
       unsupportedFields: unsupported,
       ...(doc.catalogViews && {catalogViews: doc.catalogViews}),
+      ...(omitMirror && {[CATALOG_MIRROR_KEY]: {...CATALOG_MIRROR_MARKER}}),
     },
     vehicles,
     unsupported,
@@ -354,6 +368,10 @@ export function exportGarageledgerState(dump) {
     catalog: dump.catalog_cache || {},
     ...(dump.legacy_payload?.catalogViews && {catalogViews: dump.legacy_payload.catalogViews}),
   };
+  if (dump.legacy_payload?.[CATALOG_MIRROR_KEY]) {
+    delete state.catalog;
+    state[CATALOG_MIRROR_KEY] = dump.legacy_payload[CATALOG_MIRROR_KEY];
+  }
   return ingest(empty(), state);
 }
 
@@ -463,8 +481,8 @@ export function exportParityReport(original, restored) {
 }
 
 /** Apply a planned write inside an existing transaction client (incremental, stable IDs). */
-export async function upsertNormalizedGarage(client, ownerKey, state, workspaceRevision) {
-  const plan = planNormalizedWrite(ownerKey, state);
+export async function upsertNormalizedGarage(client, ownerKey, state, workspaceRevision, {dropCatalogMirror = false} = {}) {
+  const plan = planNormalizedWrite(ownerKey, state, {dropCatalogMirror});
   const {rows: [garage]} = await client.query(
     `INSERT INTO personal_garages(owner_key, revision, imports, catalog_cache, legacy_payload, updated_at)
      VALUES ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,now())
@@ -759,7 +777,7 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
          AND (revision > $2::bigint OR (revision = $2::bigint AND $3))`,
       [ownerKey, dump?.revision ?? -1, !dump?.legacy_payload?.blueprintInventoryVersion],
     );
-    if (snapshot) return {...snapshot, store: 'jsonb'};
+    if (snapshot) return {...snapshot, state: expandCatalogMirror(snapshot.state), store: 'jsonb'};
     if (!dump) return {revision: '0', state: null, store: mode};
     return {
       revision: String(garageRevision(dump)),
@@ -771,7 +789,7 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
     `SELECT revision::text, state FROM workspaces WHERE id = $1`,
     [ownerKey],
   );
-  return {revision: rows[0]?.revision ?? '0', state: rows[0]?.state ?? null, store: mode};
+  return {revision: rows[0]?.revision ?? '0', state: expandCatalogMirror(rows[0]?.state ?? null), store: mode};
 }
 
 function garageRevision(dump) {
@@ -798,7 +816,16 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
   try {
     await client.query('BEGIN');
     await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
-    let persisted = state;
+    let persisted;
+    try {
+      persisted = expandCatalogMirror(state);
+    } catch (e) {
+      if (!(e instanceof CatalogMirrorError)) throw e;
+      const err = new Error(e.message);
+      err.code = 'INVALID_SNAPSHOT';
+      err.status = 400;
+      throw err;
+    }
     const tResolve = performance.now();
     if (options.omitUnchangedReferences === true) {
       const {rows: locked} = await client.query(
@@ -840,6 +867,16 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
     const tFingerprint = performance.now();
     const referenceFingerprint = await fingerprintWorkspaceReferences(persisted);
     mark('fingerprint_ms', tFingerprint);
+    const tMirror = performance.now();
+    const dropCatalogMirror = catalogMirrorCompactionAllowed({
+      enabled: options.dropDurableCatalogMirror === true,
+      ownerKey,
+    });
+    const mirror = dropCatalogMirror
+      ? compactCatalogMirror(persisted)
+      : {state: persisted, outcome: 'disabled'};
+    mark('catalog_mirror_ms', tMirror);
+    if (profile) profile.catalog_mirror = mirror.outcome;
     const tDb = performance.now();
     const {rows} = await client.query(
       `INSERT INTO workspaces(id,revision,state)
@@ -851,7 +888,7 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
          updated_at = now()
        WHERE workspaces.revision = $1::bigint
        RETURNING revision::text`,
-      [revision, JSON.stringify(persisted), ownerKey],
+      [revision, JSON.stringify(mirror.state), ownerKey],
     );
     if (!rows.length) {
       await client.query('ROLLBACK');
@@ -862,11 +899,11 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
     const nextRev = rows[0].revision;
     let normalized = null;
     if (mode === 'dual' || mode === 'normalized') {
-      normalized = await upsertNormalizedGarage(client, ownerKey, persisted, Number(nextRev));
+      normalized = await upsertNormalizedGarage(client, ownerKey, persisted, Number(nextRev), {dropCatalogMirror});
     }
     await client.query('COMMIT');
     mark('db_ms', tDb);
-    return {revision: nextRev, normalized, store: mode, referenceFingerprint, profile};
+    return {revision: nextRev, normalized, store: mode, referenceFingerprint, catalogMirror: mirror.outcome, profile};
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch { /* ignore */ }
     throw e;
