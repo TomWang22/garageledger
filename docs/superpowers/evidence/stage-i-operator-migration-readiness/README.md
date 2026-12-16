@@ -1,15 +1,13 @@
 # Stage I — Operator migration readiness package
 
-**Status: STOP — awaiting explicit authorization before any operator DB migration, private reference registration, or tw5126 conversion.**
+**Status: STOP — single final authorization gate.** Execution package: **[EXECUTION.md](EXECUTION.md)**.
 
-**Cumulative main:** `c584782` (merge of #120). Stage I gates through I5 plus the finish-line audit are on this main.  
-**#119 / #120 clearance:** audit head `7a66d0c` merged; readiness refresh merged. #80 held.  
-**Finish-line inspection:** read-only unlocked export, A/B/C variants, and missing-data audit — [FINAL.md](FINAL.md), [RECONCILIATION-57.md](RECONCILIATION-57.md), [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md). It did not convert, migrate, enable flags, or redeploy.  
-**Deployed accept stack (unchanged):** `7f94e20`.  
-**Operator disposable PG 5556:** still **pre-008** (`performance_catalog_payloads` absent). Re-read 2026-12-16: revision **78**, `md5` `45bf8d6dfaa1caf7c2bf57a3de652eca`, **300** cars, **276** unlocked, legacy embedded, EVO **42 / 43**.  
-**Both storage flags:** inactive (`GL_DROP_DURABLE_CATALOG_MIRROR` unset/false, `GL_WORKSPACE_PINS_ONLY` unset/false).
+**Cumulative main:** `f07f892` (merge of #121).  
+**Proposed redeploy (when authorized):** `f07f892`. **Deployed accept stack (frozen):** `7f94e20`.  
+**Analysis baseline:** Variant **C** (A9Garage + estimates); conservative: Variant **A**.  
+**Operator PG 5556:** pre-008; revision **78**; md5 `45bf8d6dfaa1caf7c2bf57a3de652eca`; **276** unlocked; EVO **42 / 43**; both storage flags off. #80 held.
 
-This package is documentation and evidence only. It does not migrate, register, publish, attest, convert, or redeploy.
+Supporting records: [FINAL.md](FINAL.md), [RECONCILIATION-57.md](RECONCILIATION-57.md), [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md). This package does not migrate, register, publish, attest, convert, or redeploy.
 
 ---
 
