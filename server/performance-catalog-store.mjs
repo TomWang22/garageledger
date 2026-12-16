@@ -506,7 +506,9 @@ export async function dryRunPerformanceCatalogRegistration(db, input) {
  * @param {import('pg').PoolClient} client — must be a client (transactional)
  * @param {object} input
  * @param {object} target — explicit disposable registration target
- * @param {{testFailureInjection?: 'after_header_insert'}} [options]
+ * @param {{testFailureInjection?: 'after_header_insert', inTransaction?: boolean}} [options]
+ *   inTransaction: when true, caller already owns BEGIN; do not COMMIT/ROLLBACK here
+ *   (required for I4a restore nested inside savePersonalState CAS).
  */
 export async function registerPerformanceCatalogRelease(client, input, target, options = {}) {
   if (target == null) {
@@ -516,7 +518,8 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
     );
   }
   const normalized = normalizePerformanceRegistration(input);
-  await client.query('BEGIN');
+  const nested = options.inTransaction === true;
+  if (!nested) await client.query('BEGIN');
   try {
     const bound = await assertDisposableRegistrationContext(client, target);
     await client.query(
@@ -538,7 +541,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
         );
       }
       const verified = await requireVerifiedExistingRelease(client, byIdentity, normalized.sha256);
-      await client.query('COMMIT');
+      if (!nested) await client.query('COMMIT');
       return registrationSummary({
         status: 'already_registered',
         release_id: verified.release_id,
@@ -559,7 +562,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
     );
     if (bySha) {
       const verified = await requireVerifiedExistingRelease(client, bySha, normalized.sha256);
-      await client.query('COMMIT');
+      if (!nested) await client.query('COMMIT');
       return registrationSummary({
         status: 'already_registered',
         release_id: verified.release_id,
@@ -616,7 +619,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
       );
     }
 
-    await client.query('COMMIT');
+    if (!nested) await client.query('COMMIT');
     return registrationSummary({
       status: 'registered',
       release_id: created.id,
@@ -629,7 +632,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
       target_schema: bound.schema,
     });
   } catch (error) {
-    await rollbackQuietly(client);
+    if (!nested) await rollbackQuietly(client);
     if (error instanceof PerformanceCatalogError) throw error;
     assertMigrated(error);
     if (error?.code === '23505') {

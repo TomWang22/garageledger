@@ -100,15 +100,22 @@ async function verifiedBySha(client, sha256, provider) {
   return null;
 }
 
-async function registerTree(client, provider, tree, target) {
+async function registerTree(client, provider, tree, target, expectedPinSha = null) {
   const sha256 = treeContentSha256(tree);
+  if (expectedPinSha != null && expectedPinSha !== sha256) {
+    throw new WorkspaceRestoreError(
+      'REFERENCE_RESTORE_CONFLICT',
+      `Recovery tree for ${provider} sha ${sha256} does not match backup pin sha ${expectedPinSha}`,
+      409,
+    );
+  }
   const result = await registerPerformanceCatalogRelease(client, {
     provider,
     version: restoreVersionForSha(sha256),
     sourceUrl: restoreSourceUrl(provider, sha256),
     body: tree,
     expectedSha256: sha256,
-  }, target);
+  }, target, {inTransaction: true});
   if (result.status !== 'registered' && result.status !== 'already_registered') {
     throw new WorkspaceRestoreError(
       'UNRECOVERABLE_REFERENCE',
@@ -147,7 +154,9 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
   }
 
   const hasPins = isPinsV1(state) || hasReferencePins(state);
-  const hasTrees = hasEmbeddedCatalogTrees(state);
+  const hasRecoveryTrees = isPlainObject(state.performance_release_trees?.asec)
+    && isPlainObject(state.performance_release_trees?.a9);
+  const hasTrees = hasEmbeddedCatalogTrees(state) || hasRecoveryTrees;
   const mergedPolicy = hasPins
     ? normalizeReferencePins(state.reference_pins).merged_policy
     : (state.reference_pins?.merged_policy || state.meta?.policy
@@ -236,8 +245,8 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
 
   const recovery = state.performance_release_trees;
   const views = state.catalogViews;
-  const hasRecoveryTrees = isPlainObject(recovery?.asec) && isPlainObject(recovery?.a9);
-  const hasViewTrees = isPlainObject(views?.asec) && isPlainObject(views?.a9);
+  const hasViewTrees = isPlainObject(views?.asec) && isPlainObject(views?.a9)
+    && Object.keys(views.asec).length > 0 && Object.keys(views.a9).length > 0;
   if (!hasRecoveryTrees && !hasViewTrees) {
     throw new WorkspaceRestoreError(
       'UNRECOVERABLE_REFERENCE',
@@ -257,9 +266,15 @@ export async function resolveWorkspaceReferencesForRestore(client, state, option
 
   const asecTree = catalogViewToPerformanceTree(hasRecoveryTrees ? recovery.asec : views.asec);
   const a9Tree = catalogViewToPerformanceTree(hasRecoveryTrees ? recovery.a9 : views.a9);
+  const expectedAsecSha = hasPins ? normalizeReferencePins(state.reference_pins).asec.sha256 : null;
+  const expectedA9Sha = hasPins ? normalizeReferencePins(state.reference_pins).a9.sha256 : null;
   // Register both before mutating pins — failure leaves caller TX to roll back.
-  const asecReg = await registerTree(client, 'asec', asecTree, options.registerTarget);
-  const a9Reg = await registerTree(client, 'a9garage', a9Tree, options.registerTarget);
+  const asecReg = await registerTree(
+    client, 'asec', asecTree, options.registerTarget, expectedAsecSha,
+  );
+  const a9Reg = await registerTree(
+    client, 'a9garage', a9Tree, options.registerTarget, expectedA9Sha,
+  );
 
   const nextPins = pinsFromRegisteredReleases({asec: asecReg, a9: a9Reg}, mergedPolicy);
   let rebuilt = deriveCatalogViewsFromPerformanceTrees(
