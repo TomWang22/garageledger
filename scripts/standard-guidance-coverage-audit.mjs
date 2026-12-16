@@ -8,6 +8,7 @@
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {performanceGuidance, resolvePerformanceSnapshot} from '../src/resolved-performance.js';
 import {setEvoReferenceIndex} from '../src/evo-reference-index.js';
 import {clearSavedBuildResolutionCache, evoActiveOnCar} from '../src/saved-build-resolution.js';
@@ -81,14 +82,22 @@ async function main() {
   });
   try {
     await pool.query('BEGIN READ ONLY');
-    const {rows} = await pool.query(`SELECT id, revision, state FROM workspaces WHERE id = $1`, [OWNER]);
-    if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
-    const state = rows[0].state;
+    const client = await pool.connect();
+    let state;
+    let revision;
+    try {
+      const {rows} = await client.query(`SELECT id, revision, state FROM workspaces WHERE id = $1`, [OWNER]);
+      if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
+      revision = rows[0].revision;
+      state = await expandDurableWorkspaceFromClient(client, rows[0].state);
+    } finally {
+      client.release();
+    }
     const cars = (state.cars || []).filter((c) => c?.active !== false && c?.raw?.locked !== true);
     const catalog = state.catalog || {};
     const catalogViews = state.catalogViews || null;
     const evoRows = await warmEvoIndex(cars);
-    console.error(`unlocked=${cars.length} evo_index=${evoRows} revision=${rows[0].revision}`);
+    console.error(`unlocked=${cars.length} evo_index=${evoRows} revision=${revision}`);
 
     const snapshotCounts = Object.fromEntries(METRICS.map((m) => [m, {
       calculated: 0, estimated: 0, imported: 0, manual: 0, reference_only: 0, unavailable: 0,
@@ -132,7 +141,7 @@ async function main() {
     const payload = {
       audited_at: new Date().toISOString(),
       unlocked: cars.length,
-      revision: rows[0].revision,
+      revision,
       evo_index_rows: evoRows,
       package_kinds: kinds,
       snapshot_availability: snapshotCounts,

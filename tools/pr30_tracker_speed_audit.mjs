@@ -10,6 +10,7 @@
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {selectCatalog} from '../src/catalog-policy.js';
 import {candidateFields, resolveTrackerDisplayedMph, referenceMphFromCatalog} from '../src/display-capture.js';
 import {resolveCollectionStats} from '../src/collection-display.js';
@@ -43,14 +44,17 @@ async function loadState(args) {
     user: 'garageledger',
     password: process.env.GL_DB_PASSWORD,
   });
+  const client = await pool.connect();
   try {
-    const {rows} = await pool.query(
+    const {rows} = await client.query(
       `SELECT revision::text AS revision, state FROM workspaces WHERE id = $1`,
       [id],
     );
     if (!rows[0]) throw new Error('workspace not found: ' + id);
-    return {...rows[0].state, __workspace_revision: rows[0].revision, __workspace_id: id};
+    const state = await expandDurableWorkspaceFromClient(client, rows[0].state);
+    return {...state, __workspace_revision: rows[0].revision, __workspace_id: id};
   } finally {
+    client.release();
     await pool.end();
   }
 }
