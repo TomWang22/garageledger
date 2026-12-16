@@ -643,6 +643,103 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
 }
 
 /**
+ * Triad load for workspace pins: id + provider + kind=performance, then
+ * independent content-hash verify. Returns body for expandPinsV1.
+ * Read-only — does not require disposable-write authorization.
+ * @param {import('pg').Pool|import('pg').PoolClient} db
+ * @param {{release_id?: string, releaseId?: string, provider: string, sha256?: string, kind?: string}} pin
+ */
+export async function loadPerformanceCatalogRelease(db, pin = {}) {
+  const releaseId = pin.release_id ?? pin.releaseId;
+  const provider = pin.provider;
+  if (releaseId == null || provider == null) {
+    throw new PerformanceCatalogError(
+      'invalid_ref',
+      'loadPerformanceCatalogRelease requires release_id and provider (triad; id-only refused)',
+    );
+  }
+  if (pin.kind != null && pin.kind !== PERFORMANCE_RELEASE_KIND) {
+    return registrationSummary({
+      status: 'incompatible',
+      release_id: String(releaseId),
+      kind: pin.kind,
+      provider,
+    });
+  }
+  try {
+    const {rows} = await db.query(
+      `SELECT r.id::text AS id, r.provider, r.version, r.sha256, r.kind, r.provenance,
+              p.body, p.content_sha256,
+              (p.release_id IS NOT NULL) AS has_payload
+       FROM catalog_releases r
+       LEFT JOIN performance_catalog_payloads p ON p.release_id = r.id
+       WHERE r.id = $1::bigint AND r.provider = $2 AND r.kind = $3`,
+      [releaseId, provider, PERFORMANCE_RELEASE_KIND],
+    );
+    const row = rows[0];
+    if (!row) {
+      // Distinguish wrong-provider/kind hit vs missing: probe by id alone.
+      const {rows: [any]} = await db.query(
+        `SELECT id::text AS id, provider, kind FROM catalog_releases WHERE id = $1::bigint`,
+        [releaseId],
+      );
+      if (!any) {
+        return {status: 'missing', release_id: String(releaseId), provider};
+      }
+      return {
+        status: 'incompatible',
+        release_id: any.id,
+        provider: any.provider,
+        kind: any.kind,
+      };
+    }
+    if (!row.has_payload) {
+      return {
+        status: 'missing_payload',
+        release_id: row.id,
+        provider: row.provider,
+        version: row.version,
+        sha256: row.sha256,
+        kind: row.kind,
+        provenance: row.provenance,
+      };
+    }
+    const recomputed = performanceCatalogContentSha256(row.body);
+    const ok = recomputed === row.sha256 && recomputed === row.content_sha256;
+    if (pin.sha256 != null && pin.sha256 !== row.sha256) {
+      return {
+        status: 'corrupt',
+        release_id: row.id,
+        provider: row.provider,
+        version: row.version,
+        sha256: row.sha256,
+        kind: row.kind,
+        provenance: row.provenance,
+        body: row.body,
+        payload_sha256: row.content_sha256,
+        recomputed_sha256: recomputed,
+      };
+    }
+    return {
+      status: ok ? 'verified' : 'corrupt',
+      release_id: row.id,
+      provider: row.provider,
+      version: row.version,
+      sha256: row.sha256,
+      kind: row.kind,
+      provenance: row.provenance,
+      body: row.body,
+      payload_sha256: row.content_sha256,
+      recomputed_sha256: recomputed,
+    };
+  } catch (error) {
+    if (error instanceof PerformanceCatalogError) throw error;
+    assertMigrated(error);
+    throw error;
+  }
+}
+
+/**
  * Recompute content hash from stored payload and compare to registry header.
  * Distinguishes missing release, missing payload, and fingerprint mismatch.
  * @param {import('pg').Pool|import('pg').PoolClient} db

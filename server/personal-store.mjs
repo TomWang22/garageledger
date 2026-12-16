@@ -14,6 +14,12 @@ import {
   expandCatalogMirror,
 } from '../src/catalog-mirror.js';
 import {fingerprintWorkspaceReferences, mergePreservedReferences, WorkspaceReferenceError} from '../src/workspace-reference-fingerprint.js';
+import {
+  hydrateWorkspaceReferences,
+  validateReferencePinsForSave,
+  WorkspacePinsError,
+} from '../src/workspace-reference-pins.js';
+import {loadPerformanceCatalogRelease} from './performance-catalog-store.mjs';
 
 export const STORE_MODES = ['jsonb', 'dual', 'normalized'];
 export const METRICS = metrics.map(([k]) => k);
@@ -765,6 +771,13 @@ export async function loadNormalizedDump(client, ownerKey) {
   };
 }
 
+async function expandPersonalWorkspaceState(client, state) {
+  const mirrored = expandCatalogMirror(state);
+  if (mirrored == null) return mirrored;
+  const loadRelease = (pin) => loadPerformanceCatalogRelease(client, pin);
+  return hydrateWorkspaceReferences(mirrored, loadRelease);
+}
+
 export async function readPersonalState(client, ownerKey, mode = resolveStoreMode()) {
   await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
   if (mode === 'normalized') {
@@ -777,11 +790,13 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
          AND (revision > $2::bigint OR (revision = $2::bigint AND $3))`,
       [ownerKey, dump?.revision ?? -1, !dump?.legacy_payload?.blueprintInventoryVersion],
     );
-    if (snapshot) return {...snapshot, state: expandCatalogMirror(snapshot.state), store: 'jsonb'};
+    if (snapshot) {
+      return {...snapshot, state: await expandPersonalWorkspaceState(client, snapshot.state), store: 'jsonb'};
+    }
     if (!dump) return {revision: '0', state: null, store: mode};
     return {
       revision: String(garageRevision(dump)),
-      state: exportGarageledgerState(dump),
+      state: await expandPersonalWorkspaceState(client, exportGarageledgerState(dump)),
       store: mode,
     };
   }
@@ -789,7 +804,11 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
     `SELECT revision::text, state FROM workspaces WHERE id = $1`,
     [ownerKey],
   );
-  return {revision: rows[0]?.revision ?? '0', state: expandCatalogMirror(rows[0]?.state ?? null), store: mode};
+  return {
+    revision: rows[0]?.revision ?? '0',
+    state: await expandPersonalWorkspaceState(client, rows[0]?.state ?? null),
+    store: mode,
+  };
 }
 
 function garageRevision(dump) {
@@ -862,6 +881,23 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
           409,
         );
       }
+    }
+    // Atomic pin validation on the post-merge persisted snapshot (same TX as CAS).
+    // Failures must not bump revision (ROLLBACK in catch).
+    try {
+      await validateReferencePinsForSave(
+        persisted,
+        (pin) => loadPerformanceCatalogRelease(client, pin),
+      );
+    } catch (e) {
+      if (e instanceof WorkspacePinsError) {
+        const err = new Error(e.message);
+        err.code = e.code;
+        err.status = e.status || 409;
+        err.reference_status = e.reference_status;
+        throw err;
+      }
+      throw e;
     }
     mark('resolve_ms', tResolve);
     const tFingerprint = performance.now();
