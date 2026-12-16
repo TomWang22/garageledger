@@ -424,8 +424,27 @@ http.createServer(async (req, res) => {
     if (!identity) return reply(res, 401, {error: 'Authentication required'});
 
     if (req.method === 'GET') {
-      const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
-      return reply(res, 200, await annotateWorkspaceRead(out));
+      try {
+        const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
+        return reply(res, 200, await annotateWorkspaceRead(out));
+      } catch (e) {
+        if (
+          e.code === 'REFERENCE_PIN_INCOMPLETE'
+          || e.code === 'REFERENCE_PIN_DRIFT'
+          || e.code === 'UNSUPPORTED_WORKSPACE_STORAGE'
+          || e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION'
+          || e.code === 'missing_release'
+          || e.code === 'corrupt_release'
+          || e.code === 'incompatible_release'
+        ) {
+          return reply(res, e.status || 409, {
+            error: e.message,
+            code: e.code,
+            ...(e.reference_status != null ? {reference_status: e.reference_status} : {}),
+          });
+        }
+        throw e;
+      }
     }
 
     if (req.method === 'PUT') {
@@ -472,8 +491,23 @@ http.createServer(async (req, res) => {
         if (e.code === 'REVISION_CONFLICT') {
           return reply(res, 409, {error: e.message, code: e.code, ...(e.current != null ? {current: e.current} : {})});
         }
-        if (e.code === 'REFERENCE_FINGERPRINT_MISMATCH' || e.code === 'FULL_SAVE_REQUIRED' || e.code === 'INVALID_SNAPSHOT') {
-          return reply(res, e.status || 409, {error: e.message, code: e.code});
+        if (
+          e.code === 'REFERENCE_FINGERPRINT_MISMATCH'
+          || e.code === 'FULL_SAVE_REQUIRED'
+          || e.code === 'INVALID_SNAPSHOT'
+          || e.code === 'REFERENCE_PIN_INCOMPLETE'
+          || e.code === 'REFERENCE_PIN_DRIFT'
+          || e.code === 'UNSUPPORTED_WORKSPACE_STORAGE'
+          || e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION'
+          || e.code === 'missing_release'
+          || e.code === 'corrupt_release'
+          || e.code === 'incompatible_release'
+        ) {
+          return reply(res, e.status || 409, {
+            error: e.message,
+            code: e.code,
+            ...(e.reference_status != null ? {reference_status: e.reference_status} : {}),
+          });
         }
         throw e;
       }
