@@ -11,11 +11,11 @@ Calculation-correctness investigation is **closed**. Variant **C** (prefer A9Gar
 
 | Role | SHA |
 |---|---|
-| **Cumulative main** | re-pin after allowlist enablement merges (was `78c235e` = #123) |
+| **Cumulative main** | `cadd707` (merge of #124 — allowlist + operator register path) |
 | **Deployed accept stack (frozen)** | `7f94e20` |
-| **Pinned proposed redeploy** | **same as cumulative main after enablement merge** |
+| **Pinned proposed redeploy** | **`cadd707`** |
 
-Do not treat “or later main” as the deploy pin. Re-pin explicitly when enablement lands. #80 held. Both storage flags stay inactive on the deployed stack until separately authorized.
+Do not treat “or later main” as the deploy pin. Re-pin explicitly if main moves. #80 held. Both storage flags stay inactive on the deployed stack until separately authorized. Exact-owner allowlist and operator registration path are **on this pin**; conversion / register / redeploy / flag enable still require a separate authorize message.
 
 **Storage qualifications (accepted):** the ~99% durable-row reduction is per-workspace; shared immutable `catalog_releases` / payloads still occupy DB space. Expanded HTTP GET remains ~35.8 MB (cold load / browser cache still constrained). Neither requires another architecture stage.
 
@@ -253,12 +253,12 @@ node tools/register-performance-catalog-release.mjs register \
 
 ---
 
-## 11. Protected-owner conversion commands (pinned SHA must include allowlist)
+## 11. Protected-owner conversion commands (pin `cadd707`)
 
-Assumes accept API redeployed to **pinned** cumulative main (re-pin after this enablement merges), flags still default off.
+Assumes accept API redeployed to **`cadd707`**, flags still default off.
 
 ```sh
-# A) Redeploy accept stack to the pinned SHA (allowlist + operator register path)
+# A) Redeploy accept stack to cadd707 (allowlist + operator register path)
 # B) Process env for THIS stack only:
 #    GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER=account:fdd44f8b-123a-4997-b455-e47e9743ed88
 #    GL_WORKSPACE_PINS_ONLY=false          # keep off until dual-write verified
@@ -331,17 +331,16 @@ node scripts/garage-unlocked-export-audit.mjs
 
 ## 14. Coordinated cutover sequence (checklist)
 
-1. Authorize (DB host/port/name, owner, redeploy **`cc7512e`**, 008 yes/no, register yes/no, pins-only yes/no, allowlist PR SHA if not yet in pin).  
-2. Land allowlist PR if missing; re-pin deploy SHA.  
-3. Redeploy accept stack to pinned SHA; flags **off**.  
-4. §4 targeting probes.  
-5. §6 backup + §7 restore rehearsal.  
-6. §9 apply 008.  
-7. §10 register Standard primaries as private releases (if authorized).  
-8. Dual-write CAS save; verify.  
-9. Enable allowlist + `GL_WORKSPACE_PINS_ONLY=true`; CAS save; verify pins-only.  
-10. §13 exports + parity.  
-11. On failure → §12 rollback.
+1. Authorize (DB host/port/name, owner, redeploy **`cadd707`**, 008 yes/no, register yes/no, pins-only yes/no).  
+2. Redeploy accept stack to **`cadd707`**; flags **off**.  
+3. §4 targeting probes.  
+4. §6 backup + §7 restore rehearsal (separate verify DB only).  
+5. §9 apply 008.  
+6. §10 register Standard primaries as private releases (if authorized).  
+7. Dual-write CAS save; verify.  
+8. Enable allowlist + `GL_WORKSPACE_PINS_ONLY=true`; CAS save; verify pins-only.  
+9. §13 exports + parity.  
+10. On failure → §12 rollback.
 
 ---
 
@@ -350,10 +349,10 @@ node scripts/garage-unlocked-export-audit.mjs
 Authorize message must include:
 
 1. Target `host` + **host** `port` (5556) + `database` + `owner`  
-2. Redeploy pin **`cc7512e`** (or a newly named SHA)  
+2. Redeploy pin **`cadd707`** (or a newly named SHA)  
 3. Confirm Docker targeting rule (host 5556 / inet 5432) is accepted  
-4. Allowlist PR merged (for pins-only) **or** explicitly defer pins-only  
-5. 008 / register / convert / which flag — each yes/no  
+4. Pins-only yes/no (allowlist env value if yes) **or** explicitly defer pins-only  
+5. 008 / operator-register / convert / which flag — each yes/no  
 6. Confirmation that reference registration does **not** grant reuse/redistribution  
 
 Until that message: **no DDL, no conversion, no flag enable, no redeploy.**
