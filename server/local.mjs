@@ -30,6 +30,7 @@ import {EvoCatalogError, listEvoReleases, loadEvoVehicleRowFromCatalog} from './
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
 import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
+import {resolveDropDurableCatalogMirror} from '../src/catalog-mirror.js';
 import {
   annotateWorkspaceRead,
   fingerprintWorkspaceReferences,
@@ -39,6 +40,8 @@ import {
 const runtime = assertSafeRuntime();
 const devTools = devToolsEnabled();
 const storeMode = resolveStoreMode();
+// Stage I1: disposable accounts only; protected owners are refused in personal-store.
+const dropDurableCatalogMirror = resolveDropDurableCatalogMirror(process.env);
 const pools = createPools();
 const pool = pools.runtime;
 const port = Number(process.env.GL_API_PORT || 8787);
@@ -450,6 +453,7 @@ http.createServer(async (req, res) => {
           omitUnchangedReferences: omit,
           referenceFingerprint: d.reference_fingerprint,
           profile: d.profile === true,
+          dropDurableCatalogMirror,
         });
         const body = {
           revision: saved.revision,
@@ -486,4 +490,4 @@ http.createServer(async (req, res) => {
     if (e.code === 'MISSING_TENANT') return reply(res, 401, {error: 'Missing tenant context'});
     reply(res, 503, {error: 'Database unavailable or request failed'});
   }
-}).listen(port, bind, () => console.log(`Local API http://${bind}:${port} mode=${authConfig.mode} store=${storeMode} rls=${pools.rlsEnforced} devTools=${devTools}`));
+}).listen(port, bind, () => console.log(`Local API http://${bind}:${port} mode=${authConfig.mode} store=${storeMode} rls=${pools.rlsEnforced} devTools=${devTools} catalogMirror=${dropDurableCatalogMirror ? 'drop' : 'keep'}`));

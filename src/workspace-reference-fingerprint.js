@@ -2,8 +2,10 @@
  * Stable identity for embedded catalog references on a garageledger-1 snapshot.
  * Ordinary saves may omit catalog and catalogViews when this fingerprint still
  * matches the last acknowledged server copy. Canonical JSON key order does not
- * matter; car, import, and meta edits do not change the fingerprint.
+ * matter; car, import, and meta edits do not change the fingerprint. A durable
+ * row that omitted its catalog mirror hashes as its expanded legacy shape.
  */
+import {CATALOG_MIRROR_KEY, CatalogMirrorError, expandCatalogMirror} from './catalog-mirror.js';
 import {stableStringify} from './shell-chrome.js';
 
 export class WorkspaceReferenceError extends Error {
@@ -22,9 +24,10 @@ export class WorkspaceReferenceError extends Error {
 
 /** @param {object|null|undefined} state */
 export function referenceMaterial(state) {
+  const expanded = expandCatalogMirror(state);
   return {
-    catalog: state?.catalog ?? null,
-    catalogViews: state?.catalogViews ?? null,
+    catalog: expanded?.catalog ?? null,
+    catalogViews: expanded?.catalogViews ?? null,
   };
 }
 
@@ -44,15 +47,26 @@ export async function fingerprintWorkspaceReferences(state) {
  * Keep the locked snapshot's catalog and catalogViews. Cars, imports, and other
  * meta come from the incoming snapshot. Never invent an empty catalog.
  * @param {object} incoming
- * @param {object|null|undefined} stored
+ * @param {object|null|undefined} storedRow durable row; an omitted catalog mirror is rebuilt first
  * @param {string} referenceFingerprint
  */
-export async function mergePreservedReferences(incoming, stored, referenceFingerprint) {
+export async function mergePreservedReferences(incoming, storedRow, referenceFingerprint) {
   if (typeof referenceFingerprint !== 'string' || referenceFingerprint.length === 0) {
     throw new WorkspaceReferenceError(
       'FULL_SAVE_REQUIRED',
       'Omitted catalog references require reference_fingerprint; send a full snapshot',
       400,
+    );
+  }
+  let stored;
+  try {
+    stored = expandCatalogMirror(storedRow);
+  } catch (error) {
+    if (!(error instanceof CatalogMirrorError)) throw error;
+    throw new WorkspaceReferenceError(
+      'FULL_SAVE_REQUIRED',
+      'Server cannot rebuild its catalog mirror; send a full snapshot',
+      409,
     );
   }
   const storedCatalog = stored?.catalog;
@@ -74,6 +88,7 @@ export async function mergePreservedReferences(incoming, stored, referenceFinger
   const merged = {...incoming};
   delete merged.catalog;
   delete merged.catalogViews;
+  delete merged[CATALOG_MIRROR_KEY];
   merged.catalog = storedCatalog;
   if (Object.prototype.hasOwnProperty.call(stored, 'catalogViews')) {
     merged.catalogViews = stored.catalogViews;
@@ -122,12 +137,13 @@ export async function buildWorkspacePutBody({
 }
 
 /**
- * GET and export responses. State is copied through unchanged so recovery data stays embedded.
+ * GET and export responses. State is copied through in its expanded legacy shape
+ * (an omitted catalog mirror is rebuilt) so recovery data stays embedded.
  * @param {{revision?: string|number|null, state?: object|null, store?: string|null}} record
  * @param {object} [extra]
  */
 export async function annotateWorkspaceRead(record, extra = {}) {
-  const state = record?.state ?? null;
+  const state = expandCatalogMirror(record?.state ?? null);
   return {
     ...extra,
     revision: record?.revision,
