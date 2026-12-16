@@ -385,7 +385,7 @@ test('flag on projects a dual-write save to pins-only; protected owners and stac
       omitUnchangedReferences: true,
       referenceFingerprint: saved.referenceFingerprint,
     }),
-    (error) => error.code === 'INVALID_SNAPSHOT' && /Invalid backup/.test(error.message),
+    (error) => error.code === 'FULL_SAVE_REQUIRED',
   );
 
   const kept = await savePersonalState(db.pool, DISPOSABLE_OWNER, 0, bundle.dual, 'jsonb', {
