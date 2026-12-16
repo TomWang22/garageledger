@@ -53,6 +53,49 @@ test('planNormalizedWrite preserves observations and unsupported fields', () => 
   assert.equal(lotus.legacy_payload.extraFutureField.keep, true);
 });
 
+test('planNormalizedWrite / exportGarageledgerState preserve pins + overlays', () => {
+  const original = sampleState();
+  original.workspace_storage = 'pins-v1';
+  original.reference_pins = {
+    asec: {release_id: '1', sha256: 'a'.repeat(64), provider: 'asec'},
+    a9: {release_id: '2', sha256: 'b'.repeat(64), provider: 'a9garage'},
+    merged_policy: {id: 'merged_strict', version: 1},
+  };
+  original.catalog_overlays = {
+    'lotus-e-r9': {
+      base_provider: 'a9garage',
+      base_sha256: 'c'.repeat(64),
+      provenance: {kind: 'manual_correction', surgical: {stars: 5, metric: 'nitro', oldValue: 1, newValue: 2}},
+      engine: 'catalog-overlays-v1',
+    },
+  };
+  original.meta = {policy: 'merged_strict'};
+  const plan = planNormalizedWrite('local', original);
+  assert.equal(plan.legacy_payload.workspace_storage, 'pins-v1');
+  assert.equal(plan.legacy_payload.reference_pins.asec.release_id, '1');
+  assert.equal(plan.legacy_payload.catalog_overlays['lotus-e-r9'].engine, 'catalog-overlays-v1');
+  assert.equal(plan.legacy_payload.meta.policy, 'merged_strict');
+  const restored = exportGarageledgerState({
+    imports: plan.imports,
+    catalog_cache: plan.catalog_cache,
+    legacy_payload: plan.legacy_payload,
+    vehicles: plan.vehicles.map((v, i) => ({
+      id: `v${i}`,
+      ...v,
+      revisions: v.revisions.map((r) => ({
+        ...r,
+        observations: [],
+        observation_status: r.observation?.status || 'missing',
+      })),
+      candidates: [],
+    })),
+  });
+  assert.equal(restored.workspace_storage, 'pins-v1');
+  assert.equal(restored.reference_pins.a9.provider, 'a9garage');
+  assert.equal(restored.catalog_overlays['lotus-e-r9'].base_provider, 'a9garage');
+  assert.equal(restored.meta.policy, 'merged_strict');
+});
+
 test('export parity round-trip for supported fields', () => {
   const original = sampleState();
   const plan = planNormalizedWrite('local', original);

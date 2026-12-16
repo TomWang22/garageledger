@@ -740,6 +740,68 @@ export async function loadPerformanceCatalogRelease(db, pin = {}) {
 }
 
 /**
+ * Lookup a verified performance release by content sha (+ optional provider).
+ * Used by I4a restore remapping across disposable databases. Never consults
+ * evo_reference_pointers or "latest" defaults.
+ * @param {import('pg').Pool|import('pg').PoolClient} db
+ * @param {{sha256: string, provider?: string}} query
+ */
+export async function findPerformanceCatalogReleaseBySha(db, query = {}) {
+  const sha256 = query.sha256;
+  const provider = query.provider;
+  if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) {
+    throw new PerformanceCatalogError('invalid_ref', 'findPerformanceCatalogReleaseBySha requires 64-hex sha256');
+  }
+  try {
+    const params = [PERFORMANCE_RELEASE_KIND, sha256];
+    let sql = `SELECT r.id::text AS id, r.provider, r.version, r.sha256, r.kind, r.provenance,
+                      p.body, p.content_sha256,
+                      (p.release_id IS NOT NULL) AS has_payload
+               FROM catalog_releases r
+               LEFT JOIN performance_catalog_payloads p ON p.release_id = r.id
+               WHERE r.kind = $1 AND r.sha256 = $2`;
+    if (provider != null) {
+      sql += ` AND r.provider = $3`;
+      params.push(provider);
+    }
+    sql += ` ORDER BY r.id ASC LIMIT 1`;
+    const {rows} = await db.query(sql, params);
+    const row = rows[0];
+    if (!row) {
+      return {status: 'missing', sha256, provider: provider ?? null};
+    }
+    if (!row.has_payload) {
+      return {
+        status: 'missing_payload',
+        release_id: row.id,
+        provider: row.provider,
+        version: row.version,
+        sha256: row.sha256,
+        kind: row.kind,
+      };
+    }
+    const recomputed = performanceCatalogContentSha256(row.body);
+    const ok = recomputed === row.sha256 && recomputed === row.content_sha256;
+    return {
+      status: ok ? 'verified' : 'corrupt',
+      release_id: row.id,
+      provider: row.provider,
+      version: row.version,
+      sha256: row.sha256,
+      kind: row.kind,
+      provenance: row.provenance,
+      body: row.body,
+      payload_sha256: row.content_sha256,
+      recomputed_sha256: recomputed,
+    };
+  } catch (error) {
+    if (error instanceof PerformanceCatalogError) throw error;
+    assertMigrated(error);
+    throw error;
+  }
+}
+
+/**
  * Recompute content hash from stored payload and compare to registry header.
  * Distinguishes missing release, missing payload, and fingerprint mismatch.
  * @param {import('pg').Pool|import('pg').PoolClient} db
