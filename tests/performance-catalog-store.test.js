@@ -1,5 +1,5 @@
 /**
- * Stage I3b — normalize / fingerprint helpers (no Postgres).
+ * Stage I3b — normalize / fingerprint / target guards (no Postgres).
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -10,6 +10,7 @@ import {
 } from '../src/performance-catalog-release.js';
 import {
   PerformanceCatalogError,
+  normalizeDisposableRegistrationTarget,
   normalizePerformanceRegistration,
   registrationSummary,
 } from '../server/performance-catalog-store.mjs';
@@ -26,12 +27,32 @@ test('canonical hash stable across key reorder of synthetic fixture', () => {
   assert.equal(performanceCatalogContentSha256(body), performanceCatalogContentSha256(reordered));
 });
 
-test('normalize rejects bad provider and strips attestation fields', () => {
+test('normalize rejects bad provider and forbids authorization-bearing provenance grants', () => {
   assert.throws(
     () => normalizePerformanceRegistration({
       provider: 'asec-evo', version: 'v', sourceUrl: 'u', body: {a: 1},
     }),
     (e) => e instanceof PerformanceCatalogError && e.code === 'invalid_provider',
+  );
+  assert.throws(
+    () => normalizePerformanceRegistration({
+      provider: 'asec',
+      version: 'v1',
+      sourceUrl: 'fixture://t',
+      body: fixture('synthetic-asec-tree.json'),
+      provenance: {redistribution_authorized: true, note: 'keep'},
+    }),
+    (e) => e instanceof PerformanceCatalogError && e.code === 'permission_metadata_forbidden',
+  );
+  assert.throws(
+    () => normalizePerformanceRegistration({
+      provider: 'asec',
+      version: 'v1',
+      sourceUrl: 'fixture://t',
+      body: fixture('synthetic-asec-tree.json'),
+      provenance: {reuse_attested: true},
+    }),
+    (e) => e.code === 'permission_metadata_forbidden',
   );
   const normalized = normalizePerformanceRegistration({
     provider: 'asec',
@@ -39,10 +60,9 @@ test('normalize rejects bad provider and strips attestation fields', () => {
     sourceUrl: 'fixture://t',
     body: fixture('synthetic-asec-tree.json'),
     provenance: {
-      reuse_attested: true,
-      published_by: 'nope',
+      redistribution_authorized: false,
+      published_by: null,
       note: 'keep',
-      redistribution_authorized: true,
     },
   });
   assert.equal(normalized.provenance.reuse_attested, undefined);
@@ -91,4 +111,50 @@ test('registrationSummary never retains body', () => {
   const summary = registrationSummary({status: 'registered', body: {secret: true}, sha256: 'abc'});
   assert.equal(Object.hasOwn(summary, 'body'), false);
   assert.equal(summary.sha256, 'abc');
+});
+
+test('disposable target: require explicit fields; reject public/protected even with allow flag', () => {
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({}),
+    (e) => e.code === 'invalid_target',
+  );
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5545, database: 'garageledger', schema: 'gl_tmp', allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target',
+  );
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5544, database: 'garageledger', schema: 'gl_tmp', allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target',
+  );
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5556, database: 'garageledger', schema: 'public', allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target' && /public/.test(e.message),
+  );
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5556, database: 'garageledger', schema: 'gl_tmp_ok', allowDisposableWrite: false,
+    }),
+    (e) => e.code === 'authorization_required',
+  );
+  assert.throws(
+    () => normalizeDisposableRegistrationTarget({
+      port: 5557, database: 'garageledger', schema: 'gl_tmp_ok', allowDisposableWrite: true,
+    }),
+    (e) => e.code === 'forbidden_target',
+  );
+  const ok = normalizeDisposableRegistrationTarget({
+    port: 5556,
+    database: 'garageledger',
+    schema: 'gl_account_test_abc123',
+    allowDisposableWrite: true,
+  });
+  assert.equal(ok.port, 5556);
+  assert.equal(ok.schema, 'gl_account_test_abc123');
+  assert.equal(ok.allowDisposableWrite, true);
 });

@@ -1,12 +1,14 @@
 /**
  * Stage I3b — disposable PG 5556 registration / verify.
  * Synthetic fixtures only. Applies 006–008 inside throwaway schemas.
+ * Never writes to operator public schema; protected-target rejects are simulated.
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {
+  DISPOSABLE_PG_PORT,
   dryRunPerformanceCatalogRegistration,
   PerformanceCatalogError,
   registerPerformanceCatalogRelease,
@@ -21,6 +23,16 @@ const fixture = (name) => JSON.parse(readFileSync(
   fileURLToPath(new URL(`../fixtures/performance-catalog/${name}`, import.meta.url)),
   'utf8',
 ));
+
+function disposableTarget(schema, overrides = {}) {
+  return {
+    port: DISPOSABLE_PG_PORT,
+    database: process.env.GL_DB_NAME || 'garageledger',
+    schema,
+    allowDisposableWrite: true,
+    ...overrides,
+  };
+}
 
 async function withPerfSchema(fn) {
   const db = await createIsolatedSchema();
@@ -45,32 +57,35 @@ function input(overrides = {}) {
   };
 }
 
+async function register(pool, schema, payload, options = {}) {
+  const client = await pool.connect();
+  try {
+    return await registerPerformanceCatalogRelease(
+      client,
+      payload,
+      disposableTarget(schema),
+      options,
+    );
+  } finally {
+    client.release();
+  }
+}
+
 test('I3b dry-run then register idempotent; verify; conflict on different body', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
+  await withPerfSchema(async ({pool, schema}) => {
     const base = input();
     const dry = await dryRunPerformanceCatalogRegistration(pool, base);
     assert.equal(dry.status, 'would_register');
     assert.equal(Object.hasOwn(dry, 'body'), false);
 
-    const client = await pool.connect();
-    let first;
-    try {
-      first = await registerPerformanceCatalogRelease(client, base);
-    } finally {
-      client.release();
-    }
+    const first = await register(pool, schema, base);
     assert.equal(first.status, 'registered');
     assert.match(first.release_id, /^\d+$/);
+    assert.equal(first.target_schema, schema);
 
-    const client2 = await pool.connect();
-    let second;
-    try {
-      second = await registerPerformanceCatalogRelease(client2, base);
-    } finally {
-      client2.release();
-    }
+    const second = await register(pool, schema, base);
     assert.equal(second.status, 'already_registered');
     assert.equal(second.release_id, first.release_id);
 
@@ -79,32 +94,23 @@ test('I3b dry-run then register idempotent; verify; conflict on different body',
     assert.equal(verified.sha256, performanceCatalogContentSha256(base.body));
 
     const conflictBody = {...base.body, 'synth-alpha': {...base.body['synth-alpha'], rank: 9999}};
-    const client3 = await pool.connect();
-    try {
-      await assert.rejects(
-        () => registerPerformanceCatalogRelease(client3, {...base, body: conflictBody}),
-        (e) => e instanceof PerformanceCatalogError && e.code === 'identity_conflict',
-      );
-    } finally {
-      client3.release();
-    }
+    await assert.rejects(
+      () => register(pool, schema, {...base, body: conflictBody}),
+      (e) => e instanceof PerformanceCatalogError && e.code === 'identity_conflict',
+    );
   });
 });
 
 test('I3b concurrent identical registrations collapse to one release', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
+  await withPerfSchema(async ({pool, schema}) => {
     const base = input({version: 'concurrent-identical'});
-    const run = async () => {
-      const client = await pool.connect();
-      try {
-        return await registerPerformanceCatalogRelease(client, base);
-      } finally {
-        client.release();
-      }
-    };
-    const results = await Promise.all([run(), run(), run()]);
+    const results = await Promise.all([
+      register(pool, schema, base),
+      register(pool, schema, base),
+      register(pool, schema, base),
+    ]);
     const statuses = results.map((r) => r.status).sort();
     assert.ok(statuses.includes('registered'));
     assert.ok(statuses.every((s) => s === 'registered' || s === 'already_registered'));
@@ -121,20 +127,17 @@ test('I3b concurrent identical registrations collapse to one release', {
 test('I3b concurrent conflicting bodies: one wins, other conflicts or unique_violation', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
+  await withPerfSchema(async ({pool, schema}) => {
     const a = input({version: 'concurrent-conflict', body: fixture('synthetic-asec-tree.json')});
     const b = input({
       version: 'concurrent-conflict',
       body: fixture('synthetic-a9-tree.json'),
     });
     const run = async (payload) => {
-      const client = await pool.connect();
       try {
-        return await registerPerformanceCatalogRelease(client, payload);
+        return await register(pool, schema, payload);
       } catch (error) {
         return {status: 'error', code: error.code, message: error.message};
-      } finally {
-        client.release();
       }
     };
     const results = await Promise.all([run(a), run(b)]);
@@ -146,103 +149,161 @@ test('I3b concurrent conflicting bodies: one wins, other conflicts or unique_vio
   });
 });
 
-test('I3b atomic rollback when payload insert would mismatch; corrupt verify', {
+test('I3b injected failure after header insert rolls back with no orphans', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
-    const base = input({version: 'atomic-fail'});
+  await withPerfSchema(async ({pool, schema}) => {
+    const base = input({version: 'atomic-inject'});
+    await assert.rejects(
+      () => register(pool, schema, base, {testFailureInjection: 'after_header_insert'}),
+      (e) => e instanceof PerformanceCatalogError && e.code === 'test_injected_failure',
+    );
+    const {rows: headers} = await pool.query(
+      `SELECT 1 FROM catalog_releases WHERE kind='performance' AND version='atomic-inject'`,
+    );
+    const {rows: payloads} = await pool.query(
+      `SELECT 1 FROM performance_catalog_payloads`,
+    );
+    assert.equal(headers.length, 0);
+    assert.equal(payloads.length, 0);
+  });
+});
+
+test('I3b header-only and corrupt releases never report already_registered', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+}, async () => {
+  await withPerfSchema(async ({pool, schema}) => {
+    const base = input({version: 'header-only'});
+    const sha = performanceCatalogContentSha256(base.body);
     const client = await pool.connect();
+    let releaseId;
     try {
       await client.query('BEGIN');
-      const sha = performanceCatalogContentSha256(base.body);
       const {rows: [rel]} = await client.query(
         `INSERT INTO catalog_releases(provider, version, source_url, sha256, kind, provenance)
          VALUES ($1,$2,$3,$4,'performance','{"storage_registration_only":true}'::jsonb)
-         RETURNING id`,
+         RETURNING id::text AS id`,
         [base.provider, base.version, base.sourceUrl, sha],
       );
-      await assert.rejects(
-        () => client.query(
-          `INSERT INTO performance_catalog_payloads(release_id, body, content_sha256, byte_length)
-           VALUES ($1, $2::jsonb, $3, 1)`,
-          [rel.id, JSON.stringify(base.body), 'a'.repeat(64)],
-        ),
-        /content_sha256|!=/i,
-      );
-      await client.query('ROLLBACK');
+      releaseId = rel.id;
+      await client.query('COMMIT');
     } finally {
       client.release();
     }
-    const {rows} = await pool.query(
-      `SELECT 1 FROM catalog_releases WHERE kind='performance' AND version='atomic-fail'`,
-    );
-    assert.equal(rows.length, 0);
 
-    // Register cleanly then simulate corruption detection via verify recomputation path:
-    // update is blocked by immutability; instead register then compare against deliberate wrong expected.
-    const c2 = await pool.connect();
-    let registered;
-    try {
-      registered = await registerPerformanceCatalogRelease(c2, input({version: 'corrupt-check'}));
-    } finally {
-      c2.release();
-    }
-    const verified = await verifyPerformanceCatalogRelease(pool, {releaseId: registered.release_id});
-    assert.equal(verified.status, 'verified');
-    // Deliberately corrupted synthetic content: recompute differs from stored when body is altered in-memory only
-    const corruptBody = {...fixture('synthetic-asec-tree.json'), injected: {car_id: 'injected'}};
-    assert.notEqual(
-      performanceCatalogContentSha256(corruptBody),
-      verified.sha256,
+    const missingPayload = await verifyPerformanceCatalogRelease(pool, {releaseId});
+    assert.equal(missingPayload.status, 'missing_payload');
+
+    await assert.rejects(
+      () => register(pool, schema, base),
+      (e) => e instanceof PerformanceCatalogError && e.code === 'missing_payload',
     );
+
+    // Complete a distinct synthetic body, delete payload (allowed without holds),
+    // then refuse idempotent already_registered (no silent repair).
+    const complete = await register(pool, schema, input({
+      version: 'corrupt-base',
+      body: fixture('synthetic-a9-tree.json'),
+    }));
+    await pool.query(
+      `DELETE FROM performance_catalog_payloads WHERE release_id = $1::bigint`,
+      [complete.release_id],
+    );
+    const afterDelete = await verifyPerformanceCatalogRelease(pool, {releaseId: complete.release_id});
+    assert.equal(afterDelete.status, 'missing_payload');
+    await assert.rejects(
+      () => register(pool, schema, input({
+        version: 'corrupt-base',
+        body: fixture('synthetic-a9-tree.json'),
+      })),
+      (e) => e.code === 'missing_payload',
+    );
+  });
+});
+
+test('I3b disposable-target guard: missing auth, public schema, and direct store bypass', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+}, async () => {
+  await withPerfSchema(async ({pool, schema}) => {
+    const base = input({version: 'guard-check'});
+    const client = await pool.connect();
+    try {
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base),
+        (e) => e.code === 'authorization_required',
+      );
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, disposableTarget(schema, {
+          allowDisposableWrite: false,
+        })),
+        (e) => e.code === 'authorization_required',
+      );
+      // Simulated protected target — never points register at real operator public writes.
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, disposableTarget('public', {
+          allowDisposableWrite: true,
+        })),
+        (e) => e.code === 'forbidden_target',
+      );
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, disposableTarget(schema, {
+          port: 5545,
+        })),
+        (e) => e.code === 'forbidden_target',
+      );
+      await assert.rejects(
+        () => registerPerformanceCatalogRelease(client, base, disposableTarget(schema, {
+          database: 'not_the_connected_db',
+        })),
+        (e) => e.code === 'target_mismatch',
+      );
+    } finally {
+      client.release();
+    }
+
+    // search_path fallback cannot redirect: after SET LOCAL to disposable schema only,
+    // writes land in schema, not public.
+    const registered = await register(pool, schema, base);
+    const {rows: [loc]} = await pool.query(
+      `SELECT n.nspname
+       FROM catalog_releases r
+       JOIN pg_class c ON c.oid = 'catalog_releases'::regclass
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE r.id = $1::bigint`,
+      [registered.release_id],
+    );
+    assert.equal(loc.nspname, schema);
+    assert.notEqual(loc.nspname, 'public');
   });
 });
 
 test('I3b merged lineage registration; identical content under new version returns already_registered', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
+  await withPerfSchema(async ({pool, schema}) => {
     const asecBody = fixture('synthetic-asec-tree.json');
     const a9Body = fixture('synthetic-a9-tree.json');
-    const asecClient = await pool.connect();
-    let asec;
-    try {
-      asec = await registerPerformanceCatalogRelease(asecClient, {
-        provider: 'asec', version: 'lineage-asec', sourceUrl: 'fixture://asec', body: asecBody,
-      });
-    } finally {
-      asecClient.release();
-    }
-    const a9Client = await pool.connect();
-    let a9;
-    try {
-      a9 = await registerPerformanceCatalogRelease(a9Client, {
-        provider: 'a9garage', version: 'lineage-a9', sourceUrl: 'fixture://a9', body: a9Body,
-      });
-    } finally {
-      a9Client.release();
-    }
+    const asec = await register(pool, schema, {
+      provider: 'asec', version: 'lineage-asec', sourceUrl: 'fixture://asec', body: asecBody,
+    });
+    const a9 = await register(pool, schema, {
+      provider: 'a9garage', version: 'lineage-a9', sourceUrl: 'fixture://a9', body: a9Body,
+    });
     const mergedBody = {merged: true, cars: Object.keys(asecBody)};
-    const mergedClient = await pool.connect();
-    let merged;
-    try {
-      merged = await registerPerformanceCatalogRelease(mergedClient, {
-        provider: 'merged',
-        version: 'lineage-merged',
-        sourceUrl: 'fixture://merged',
-        body: mergedBody,
-        provenance: {
-          merged_lineage: {
-            asec_sha256: asec.sha256,
-            a9_sha256: a9.sha256,
-            policy_id: 'merged_strict',
-            policy_version: 1,
-          },
+    const merged = await register(pool, schema, {
+      provider: 'merged',
+      version: 'lineage-merged',
+      sourceUrl: 'fixture://merged',
+      body: mergedBody,
+      provenance: {
+        merged_lineage: {
+          asec_sha256: asec.sha256,
+          a9_sha256: a9.sha256,
+          policy_id: 'merged_strict',
+          policy_version: 1,
         },
-      });
-    } finally {
-      mergedClient.release();
-    }
+      },
+    });
     assert.equal(merged.status, 'registered');
     const {rows: [prov]} = await pool.query(
       `SELECT provenance FROM catalog_releases WHERE id = $1::bigint`, [merged.release_id],
@@ -250,28 +311,22 @@ test('I3b merged lineage registration; identical content under new version retur
     assert.equal(prov.provenance.merged_lineage.asec_sha256, asec.sha256);
     assert.equal(prov.provenance.storage_registration_only, true);
     assert.equal(prov.provenance.reuse_attested, undefined);
+    assert.equal(prov.provenance.redistribution_authorized, false);
 
-    // Same merged body, different version → content-addressed already_registered
-    const againClient = await pool.connect();
-    let again;
-    try {
-      again = await registerPerformanceCatalogRelease(againClient, {
-        provider: 'merged',
-        version: 'lineage-merged-v2',
-        sourceUrl: 'fixture://merged',
-        body: mergedBody,
-        provenance: {
-          merged_lineage: {
-            asec_sha256: asec.sha256,
-            a9_sha256: a9.sha256,
-            policy_id: 'merged_strict',
-            policy_version: 1,
-          },
+    const again = await register(pool, schema, {
+      provider: 'merged',
+      version: 'lineage-merged-v2',
+      sourceUrl: 'fixture://merged',
+      body: mergedBody,
+      provenance: {
+        merged_lineage: {
+          asec_sha256: asec.sha256,
+          a9_sha256: a9.sha256,
+          policy_id: 'merged_strict',
+          policy_version: 1,
         },
-      });
-    } finally {
-      againClient.release();
-    }
+      },
+    });
     assert.equal(again.status, 'already_registered');
     assert.equal(again.release_id, merged.release_id);
   });
@@ -280,14 +335,8 @@ test('I3b merged lineage registration; identical content under new version retur
 test('I3b immutability: registered payload cannot change; dry-run conflict status', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
-  await withPerfSchema(async ({pool}) => {
-    const client = await pool.connect();
-    let reg;
-    try {
-      reg = await registerPerformanceCatalogRelease(client, input({version: 'immutable-1'}));
-    } finally {
-      client.release();
-    }
+  await withPerfSchema(async ({pool, schema}) => {
+    const reg = await register(pool, schema, input({version: 'immutable-1'}));
     await assert.rejects(
       () => pool.query(
         `UPDATE performance_catalog_payloads SET byte_length = 0 WHERE release_id = $1::bigint`,
@@ -301,5 +350,30 @@ test('I3b immutability: registered payload cannot change; dry-run conflict statu
     }));
     assert.equal(conflictDry.status, 'conflict');
     assert.equal(conflictDry.code, 'identity_conflict');
+  });
+});
+
+test('I3b dry-run and verify remain read-only (no pointer/workspace writes)', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+}, async () => {
+  await withPerfSchema(async ({pool, schema}) => {
+    const base = input({version: 'readonly-check'});
+    await dryRunPerformanceCatalogRegistration(pool, base);
+    await verifyPerformanceCatalogRelease(pool, {provider: 'asec', version: 'readonly-check'});
+    const {rows: releases} = await pool.query(
+      `SELECT 1 FROM catalog_releases WHERE kind='performance' AND version='readonly-check'`,
+    );
+    assert.equal(releases.length, 0);
+    const {rows: pointers} = await pool.query(
+      `SELECT 1 FROM evo_reference_pointers LIMIT 1`,
+    );
+    assert.equal(pointers.length, 0);
+    // No personal workspace tables mutated by dry-run/verify; accounts exist from fixture but
+    // personal_garages remain empty of performance registration side effects.
+    const {rows: [pg]} = await pool.query(`SELECT count(*)::int AS n FROM personal_garages`);
+    assert.equal(pg.n, 0);
+    // Valid disposable registration still succeeds under the same schema.
+    const ok = await register(pool, schema, base);
+    assert.equal(ok.status, 'registered');
   });
 });
