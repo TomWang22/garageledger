@@ -69,9 +69,9 @@ Retained list ↔ live packed_v1 across shared cars, classified against owned st
 
 1. Retained list snapshot identity  
 2. Live packed_v1 unpack fingerprint  
-3. Workspace revision **78** match (independent actual read)  
+3. Workspace revision **78** match (**independent** actual server read — fixture-supplied fingerprints in Stage H evidence are evidence-only)  
 4. Catalog reference fingerprint match  
-5. Single-tab clean-copy proof (`assertConcurrencyGuardsForMutation`)
+5. Single-tab clean-copy proof via `assertConcurrencyGuardsForMutation` (gate lives here under provenance, not rollback)
 
 ### Rollback required
 
