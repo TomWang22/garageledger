@@ -866,6 +866,7 @@ export async function savePersonalState(pool, ownerKey, revision, state, mode = 
   const pinsOnlyAllowed = workspacePinsOnlyPersistenceAllowed({
     enabled: pinsOnlyEnabled,
     ownerKey,
+    allowOwnerExact: options.pinsOnlyAllowOwner ?? null,
   });
   const client = await pool.connect();
   const profile = options.profile === true ? {} : null;

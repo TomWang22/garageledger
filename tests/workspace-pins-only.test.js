@@ -24,12 +24,14 @@ import {
 import {fingerprintPinsWorkspaceReferences} from '../src/workspace-reference-fingerprint.js';
 import {
   WORKSPACE_PINS_ONLY_ENV,
+  WORKSPACE_PINS_ONLY_ALLOW_OWNER_ENV,
   assertWorkspacePinsOnlyNotStacked,
   durableCatalogMissing,
   isProtectedPinsOnlyOwner,
   pinsOnlySnapshotAllowed,
   projectPinsOnlyDurableState,
   resolveWorkspacePinsOnly,
+  resolveWorkspacePinsOnlyAllowOwner,
   workspacePinsOnlyPersistenceAllowed,
   WorkspacePinsOnlyError,
 } from '../src/workspace-pins-only.js';
@@ -248,6 +250,39 @@ test('protected owners are hard-blocked; stacking both flags is refused', () => 
   assert.doesNotThrow(() => assertWorkspacePinsOnlyNotStacked({pinsOnly: false, dropDurableCatalogMirror: true}));
 });
 
+test('exact-owner allowlist: only the named protected owner may pins-only; defaults stay hard-blocked', () => {
+  assert.equal(WORKSPACE_PINS_ONLY_ALLOW_OWNER_ENV, 'GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER');
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner(), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({}), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER: ''}), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER: 'fdd44f8b*'}), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER: 'a,b'}), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER: ' account:x'}), null);
+  assert.equal(resolveWorkspacePinsOnlyAllowOwner({GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER: FROZEN_OWNER}), FROZEN_OWNER);
+
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: FROZEN_OWNER, allowOwnerExact: FROZEN_OWNER,
+  }), true);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: FROZEN_OWNER, allowOwnerExact: 'account:fdd44f8b',
+  }), false);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: 'tw5126', allowOwnerExact: FROZEN_OWNER,
+  }), false);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: 'personal-garage-tw5126', allowOwnerExact: FROZEN_OWNER,
+  }), false);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: DISPOSABLE_OWNER, allowOwnerExact: FROZEN_OWNER,
+  }), true);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: false, ownerKey: FROZEN_OWNER, allowOwnerExact: FROZEN_OWNER,
+  }), false);
+  assert.equal(workspacePinsOnlyPersistenceAllowed({
+    enabled: true, ownerKey: FROZEN_OWNER, allowOwnerExact: null,
+  }), false);
+});
+
 test('projectPinsOnlyDurableState strips embedded trees and leaves legacy rows alone', () => {
   const legacy = {
     schema: 'garageledger-1',
@@ -429,6 +464,113 @@ test('flag on projects a dual-write save to pins-only; protected owners and stac
     () => planNormalizedWrite(DISPOSABLE_OWNER, bundle.dual, {pinsOnly: true, dropCatalogMirror: true}),
     /cannot stack/,
   );
+});
+
+test('exact-owner allowlist converts protected owner; wrong allow/owner refused; rollback re-embeds; stale rev conflicts', async () => {
+  const bundle = await venomBundle();
+  const casPool = (() => {
+    const writes = [];
+    let stored = null;
+    let storedRevision = '0';
+    const client = {
+      async query(sql, params = []) {
+        if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {rows: []};
+        if (sql.includes('set_config')) return {rows: []};
+        if (/FOR UPDATE/.test(sql)) {
+          return {rows: stored ? [{revision: storedRevision, state: stored}] : []};
+        }
+        if (sql.includes('INSERT INTO workspaces')) {
+          const expected = String(params[0]);
+          if (stored && storedRevision !== expected) return {rows: []};
+          if (!stored && expected !== '0') return {rows: []};
+          const row = JSON.parse(params[1]);
+          writes.push(row);
+          stored = row;
+          storedRevision = String(Number(expected) + 1);
+          return {rows: [{revision: storedRevision}]};
+        }
+        if (sql.includes('sha256 = $2')) {
+          const sha = params[1];
+          const provider = params[2];
+          const hit = bundle.releases.find((r) => r.sha256 === sha && r.provider === provider);
+          return {rows: hit ? [hit] : []};
+        }
+        if (sql.includes('r.id = $1')) {
+          const id = String(params[0]);
+          const provider = params[1];
+          const hit = bundle.releases.find((r) => r.id === id && r.provider === provider);
+          return {rows: hit ? [hit] : []};
+        }
+        if (sql.includes('WHERE id = $1')) {
+          const id = String(params[0]);
+          const hit = bundle.releases.find((r) => r.id === id);
+          return {rows: hit ? [{id: hit.id, provider: hit.provider, kind: hit.kind}] : []};
+        }
+        throw new Error(`Unexpected SQL in allowlist cas pool: ${sql.slice(0, 240)}`);
+      },
+      release() {},
+    };
+    return {pool: {connect: async () => client}, writes, revision: () => storedRevision};
+  })();
+
+  const refused = await savePersonalState(casPool.pool, FROZEN_OWNER, 0, bundle.dual, 'jsonb', {
+    workspacePinsOnly: true,
+    profile: true,
+  });
+  assert.equal(refused.workspacePinsOnly, 'refused');
+  assert.equal(hasEmbeddedCatalogTrees(casPool.writes.at(-1)), true);
+
+  const converted = await savePersonalState(casPool.pool, FROZEN_OWNER, casPool.revision(), bundle.dual, 'jsonb', {
+    workspacePinsOnly: true,
+    pinsOnlyAllowOwner: FROZEN_OWNER,
+    profile: true,
+  });
+  assert.equal(converted.workspacePinsOnly, 'pins_only');
+  assert.equal(hasEmbeddedCatalogTrees(casPool.writes.at(-1)), false);
+  assert.equal(Object.hasOwn(casPool.writes.at(-1), 'catalog'), false);
+
+  const other = fakePool(bundle.releases);
+  const wrongOwnerAllow = await savePersonalState(other.pool, 'tw5126', 0, bundle.dual, 'jsonb', {
+    workspacePinsOnly: true,
+    pinsOnlyAllowOwner: FROZEN_OWNER,
+    profile: true,
+  });
+  assert.equal(wrongOwnerAllow.workspacePinsOnly, 'refused');
+  assert.equal(hasEmbeddedCatalogTrees(other.writes.at(-1)), true);
+
+  const wrongAllow = await savePersonalState(casPool.pool, FROZEN_OWNER, casPool.revision(), bundle.dual, 'jsonb', {
+    workspacePinsOnly: true,
+    pinsOnlyAllowOwner: 'account:someone-else-0000-0000-0000-000000000000',
+    profile: true,
+  });
+  assert.equal(wrongAllow.workspacePinsOnly, 'refused');
+  assert.equal(hasEmbeddedCatalogTrees(casPool.writes.at(-1)), true);
+
+  await assert.rejects(
+    () => savePersonalState(casPool.pool, FROZEN_OWNER, '0', bundle.dual, 'jsonb', {
+      workspacePinsOnly: true,
+      pinsOnlyAllowOwner: FROZEN_OWNER,
+    }),
+    (error) => error.code === 'REVISION_CONFLICT',
+  );
+
+  const legacy = {
+    schema: 'garageledger-1',
+    cars: bundle.dual.cars,
+    imports: bundle.dual.imports,
+    meta: bundle.dual.meta,
+    catalog: bundle.dual.catalog,
+    catalogViews: bundle.dual.catalogViews,
+  };
+  const rolled = await savePersonalState(casPool.pool, FROZEN_OWNER, casPool.revision(), legacy, 'jsonb', {
+    workspacePinsOnly: true,
+    pinsOnlyAllowOwner: FROZEN_OWNER,
+    profile: true,
+  });
+  assert.equal(rolled.workspacePinsOnly, 'not_pins');
+  assert.equal(hasEmbeddedCatalogTrees(casPool.writes.at(-1)), true);
+  assert.equal(Object.hasOwn(casPool.writes.at(-1), 'catalog'), true);
+  assert.equal(Object.hasOwn(casPool.writes.at(-1), 'reference_pins'), false);
 });
 
 test('expand(pins-only projection of the 276 fixture) matches legacy calculation parity', {timeout: 180_000}, async () => {
