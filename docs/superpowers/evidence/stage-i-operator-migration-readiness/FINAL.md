@@ -10,6 +10,8 @@
 | #117 I5 | Merge `516cc03`. Pins-only disposable gate is on main. |
 | #118 readiness | Merge `edf41fb`. |
 | #119 final audit | Head `7a66d0c`, merge `27aeb8b`. Independent review APPROVE; CI+GG green including PostgreSQL integration. |
+| #120 readiness refresh | Merge `c584782`. |
+| A/B/C variant comparison | Read-only withhold vs A9Garage vs A9Garage+estimates on rev 78 — [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md). |
 | Disposable migration / recovery | I4d and I5 are on main. Operator PG 5556 is still pre-008. |
 | Flags | Both off. #80 held. |
 
@@ -79,13 +81,22 @@ Operator-choice and expected product behavior, not data defects:
 - **14 EVO** cars calculate maximum air speed. Their corrected real air stays `reference_only`.
 - Standard-extended published absolutes stay **permission_gated** until reuse is authorized and attested. That is one report-level gate, not 276 rows.
 
-## 57 non-blueprint actionable gaps
+## 57 → residual gaps after A/B/C variants
 
-Reconciled in [RECONCILIATION-57.md](RECONCILIATION-57.md) (deepened P0 in `~/GarageLedger-Backups/final-acceptance/p0-reconciliation.json`). Rollup: **18** reference conflicts (12 upgrade-cost + 3 rank-target + 3 metric), **32** calculated gaps where UI `displayCapture` still shows OCR values, **7** missing configuration (including F40/Onyx rank and Corvette epic parts).
+Baseline (variant **A** withhold / estimates off): [RECONCILIATION-57.md](RECONCILIATION-57.md).
 
-P0 highlights: Devel Sixteen and Venom F5 **do** calculate rank/targets; their gaps are primary dynamics (plus Venom nitro catalog conflict). F40 and Onyx **do** calculate ground top speed; their gaps are calculated rank only (OCR rank text is not a durable metric). **No confirmed product defect** required further code for final acceptance. Blueprints remain optional and are excluded from this 57.
+After prefer-A9Garage (**B**) and authorized estimates (**C**): [VARIANT-COMPARISON.md](VARIANT-COMPARISON.md).
 
-Private flat audit CSV, coverage summary, and JSON/CSV identity parity (276/276) live under `~/GarageLedger-Backups/final-acceptance/` beside the preserved export JSON/CSV.
+| Lens | Non-blueprint actionable |
+|---|---:|
+| A (withhold, estimates off) | 57 |
+| Resolved by A9Garage preference | 10 cells (incl. 3 rank targets + 12 Cilindri handling/nitro) |
+| Resolved by estimates (B→C) | 33 cells (incl. Devel/Venom primaries as `estimated`) |
+| Residual on C | **19** (12 upgrade-cost conflicts + F40/Onyx rank + Corvette epic parts) |
+
+Fixture checks: Venom **4787/4889** and Devel **4932/5038** match. F40/Onyx OCR ranks inspected only — **not applied**. **No confirmed product defect**; no implementation PR.
+
+Private exports: `variant-A-withhold/`, `variant-B-a9garage/`, `variant-C-a9garage-estimates/`, plus `variant-comparison.json` and `residual-gaps-variant-C.csv` under `~/GarageLedger-Backups/final-acceptance/`.
 
 ## Stop line
 
