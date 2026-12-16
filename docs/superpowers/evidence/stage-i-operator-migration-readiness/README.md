@@ -2,8 +2,8 @@
 
 **Status: STOP — awaiting explicit authorization before any operator DB migration, private reference registration, or tw5126 conversion.**
 
-**Cumulative main:** `edf41fb` (merge of #118). Stage I gates through I5 are on this main.  
-**#116 clearance:** I4d commit `8dbd787` is fully green and merged as `761e687`. No open sequential merges remain (#80 held).  
+**Cumulative main:** `27aeb8b` (merge of #119). Stage I gates through I5 plus the finish-line audit are on this main.  
+**#119 clearance:** head `7a66d0c`, independent review APPROVE, CI+GG green (PostgreSQL integration ran). #80 held.  
 **Finish-line inspection:** read-only unlocked export and missing-data audit, recorded in [FINAL.md](FINAL.md) and [RECONCILIATION-57.md](RECONCILIATION-57.md). It did not convert, migrate, enable flags, or redeploy.  
 **Deployed accept stack (unchanged):** `7f94e20`.  
 **Operator disposable PG 5556:** still **pre-008** (`performance_catalog_payloads` absent). Re-read 2026-12-16: revision **78**, `md5` `45bf8d6dfaa1caf7c2bf57a3de652eca`, **300** cars, **276** unlocked, legacy embedded, EVO **42 / 43**.  
