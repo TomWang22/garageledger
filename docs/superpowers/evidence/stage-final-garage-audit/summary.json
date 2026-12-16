@@ -1,7 +1,7 @@
 {
   "schema": "garageledger-unlocked-audit-summary-1",
-  "audited_at": "2026-12-16T20:56:32.053Z",
-  "git_head": "b4ab251dd66398376c714f872686868c77dc26b3",
+  "audited_at": "2026-12-16T21:03:56.390Z",
+  "git_head": "880ba683d450443e53ec7927b40d17035defe013",
   "mode": "read_only",
   "port": 5556,
   "wrote_workspace": false,
@@ -85,7 +85,9 @@
   "paths": {
     "json": "/Users/tom/GarageLedger-Backups/final-acceptance/garageledger-export-1.json",
     "csv": "/Users/tom/GarageLedger-Backups/final-acceptance/garageledger-export-1-extended.csv",
-    "audit": "/Users/tom/GarageLedger-Backups/final-acceptance/missing-data-audit.json"
+    "audit": "/Users/tom/GarageLedger-Backups/final-acceptance/missing-data-audit.json",
+    "audit_csv": "/Users/tom/GarageLedger-Backups/final-acceptance/missing-data-audit.csv",
+    "coverage_summary": "/Users/tom/GarageLedger-Backups/final-acceptance/coverage-summary.json"
   },
   "flags": {
     "GL_DROP_DURABLE_CATALOG_MIRROR": false,
@@ -425,6 +427,206 @@
         "covered": 14
       }
     }
+  },
+  "identity_parity": {
+    "matched": 276,
+    "unique": 276,
+    "order": "identical"
+  },
+  "coverage_summary": {
+    "schema": "garageledger-unlocked-coverage-summary-1",
+    "audited_at": "2026-12-16T21:03:56.390Z",
+    "git_head": "880ba683d450443e53ec7927b40d17035defe013",
+    "revision": 78,
+    "fingerprint_matches_readiness_package": true,
+    "fingerprint": {
+      "state_md5": "45bf8d6dfaa1caf7c2bf57a3de652eca",
+      "evo_pointers": {
+        "a9garage-evo": "43",
+        "asec-evo": "42"
+      },
+      "has_008": false,
+      "legacy_embedded": true
+    },
+    "roster": {
+      "unlocked": 276,
+      "expected_unlocked": 276,
+      "roster_changed": false
+    },
+    "settings": {
+      "catalog_policy": "merged_strict",
+      "catalog_policy_source": "app_default_merged_strict",
+      "workspace_endpoint_pref": null,
+      "estimate_enabled": false,
+      "ui_preference_note": "Collection catalog policy and the standard endpoint preference live in browser localStorage, not in the durable workspace. This audit uses merged_strict and no workspace endpoint preference unless GL_AUDIT_CATALOG_POLICY or GL_AUDIT_ENDPOINT_PREF is set.",
+      "standard_extended_active": false,
+      "flags": {
+        "GL_DROP_DURABLE_CATALOG_MIRROR": false,
+        "GL_WORKSPACE_PINS_ONLY": false
+      }
+    },
+    "identity_parity": {
+      "matched": 276,
+      "unique": 276,
+      "order": "identical"
+    },
+    "gap_rows": 1919,
+    "by_classification": {
+      "provider_conflict": 18,
+      "missing_personal": 315,
+      "permission_gated": 816,
+      "unsupported_calc": 770
+    },
+    "by_disposition": {
+      "actionable": 333,
+      "operator_choice": 816,
+      "expected_product_behavior": 770
+    },
+    "non_blueprint_actionable": 57,
+    "blueprint_missing_personal": 276,
+    "coverage": {
+      "top_speed": {
+        "present": 272,
+        "missing": 4,
+        "by_availability": {
+          "calculated": 271,
+          "estimated": 1,
+          "unavailable": 4
+        },
+        "by_classification": {
+          "covered": 272,
+          "missing_personal": 4
+        }
+      },
+      "acceleration": {
+        "present": 268,
+        "missing": 8,
+        "by_availability": {
+          "calculated": 267,
+          "estimated": 1,
+          "unavailable": 8
+        },
+        "by_classification": {
+          "covered": 268,
+          "missing_personal": 8
+        }
+      },
+      "handling": {
+        "present": 268,
+        "missing": 8,
+        "by_availability": {
+          "calculated": 267,
+          "unavailable": 8,
+          "estimated": 1
+        },
+        "by_classification": {
+          "covered": 268,
+          "missing_personal": 7,
+          "provider_conflict": 1
+        }
+      },
+      "nitro": {
+        "present": 265,
+        "missing": 11,
+        "by_availability": {
+          "calculated": 264,
+          "unavailable": 11,
+          "estimated": 1
+        },
+        "by_classification": {
+          "covered": 265,
+          "missing_personal": 9,
+          "provider_conflict": 2
+        }
+      },
+      "rank": {
+        "present": 274,
+        "missing": 2,
+        "by_availability": {
+          "calculated": 273,
+          "estimated": 1,
+          "unavailable": 2
+        },
+        "by_classification": {
+          "covered": 274,
+          "missing_personal": 2
+        }
+      },
+      "rank_target": {
+        "present": 273,
+        "missing": 3,
+        "by_availability": {
+          "reference": 273,
+          "unavailable": 3
+        },
+        "by_classification": {
+          "covered": 273,
+          "provider_conflict": 3
+        }
+      },
+      "parts": {
+        "present": 275,
+        "missing": 1,
+        "by_availability": {
+          "recorded": 275,
+          "partial": 1
+        },
+        "by_classification": {
+          "covered": 275,
+          "missing_personal": 1
+        }
+      },
+      "upgrade_costs": {
+        "present": 263,
+        "missing": 13,
+        "by_availability": {
+          "exact": 263,
+          "conflict": 12,
+          "partial": 1
+        },
+        "by_classification": {
+          "covered": 263,
+          "provider_conflict": 12,
+          "missing_personal": 1
+        }
+      },
+      "blueprints": {
+        "present": 0,
+        "missing": 276,
+        "by_availability": {
+          "unavailable": 276
+        },
+        "by_classification": {
+          "missing_personal": 276
+        }
+      },
+      "maximum_air_speed": {
+        "present": 14,
+        "missing": 262,
+        "by_availability": {
+          "calculated": 14,
+          "unavailable": 262
+        },
+        "by_classification": {
+          "covered": 14,
+          "unsupported_calc": 126,
+          "permission_gated": 136
+        }
+      },
+      "corrected_real_air": {
+        "present": 0,
+        "missing": 276,
+        "by_availability": {
+          "reference_only": 14,
+          "unavailable": 262
+        },
+        "by_classification": {
+          "unsupported_calc": 140,
+          "permission_gated": 136
+        }
+      }
+    },
+    "stop_before_conversion": true
   },
   "cohort_findings": [
     {
