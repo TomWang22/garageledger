@@ -34,6 +34,8 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
+import {expandDurableWorkspaceState} from '../src/expand-durable-workspace.js';
 import {stableStringify} from '../src/shell-chrome.js';
 import {mergeReferences} from '../src/catalog-merge.js';
 import {parseEvoReferenceDocument} from '../src/evo-reference.js';
@@ -41,6 +43,7 @@ import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
 import {evoReleasePinsForCar} from '../src/evo-reference-index.js';
 import {inEvoReconciliationCohort, planEvoReconciliation} from '../src/evo-reconciliation.js';
 import {listEvoReleases, loadEvoVehicleRowFromCatalog} from '../server/evo-catalog-store.mjs';
+import {hasReferencePins, isPinsV1} from '../src/workspace-reference-pins.js';
 
 export const AUDIT_SCHEMA = 'garageledger-evo-reconciliation-audit-1';
 export const DISPOSABLE_DB_PORT = 5556;
@@ -277,7 +280,14 @@ async function readWorkspace(client, workspaceId) {
 }
 
 async function readCatalog(client, state) {
-  if (state?.catalog && Object.keys(state.catalog).length) return {catalog: state.catalog, source: 'workspace_state'};
+  // Caller must pass an already-expanded state (I4b). Never treat empty pins-only
+  // catalog as "missing personal catalog" and substitute the global release set.
+  if (state?.catalog && Object.keys(state.catalog).length) {
+    return {catalog: state.catalog, source: 'workspace_state'};
+  }
+  if (isPinsV1(state) || hasReferencePins(state)) {
+    throw new Error('pins-v1 workspace expanded to empty catalog; refusing global catalog fallback');
+  }
   const {rows} = await client.query(
     `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
      FROM car_versions v JOIN cars c USING(car_id)
@@ -326,7 +336,9 @@ export async function runAudit(plan) {
   }
   if (plan.action === 'fixture') {
     const {doc, sha256} = readJson(path.resolve(plan.fixture));
-    const state = workspaceStateFrom(doc);
+    // Mirror expand only here (no DB). Pins fixtures must be pre-expanded exports
+    // or use --audit against a registry-backed database.
+    const state = await expandDurableWorkspaceState(workspaceStateFrom(doc), null);
     const reference = loadDocumentReference(plan);
     return buildAuditReport({
       state,
@@ -343,11 +355,12 @@ export async function runAudit(plan) {
   const report = await readOnlySession(plan, async (client, guard) => {
     const workspaceId = await workspaceIdFor(client, plan.db);
     const workspace = await readWorkspace(client, workspaceId);
-    const cars = Array.isArray(workspace.state?.cars) ? workspace.state.cars : [];
-    const {catalog, source} = await readCatalog(client, workspace.state);
+    const state = await expandDurableWorkspaceFromClient(client, workspace.state);
+    const cars = Array.isArray(state?.cars) ? state.cars : [];
+    const {catalog, source} = await readCatalog(client, state);
     const reference = docReference ?? await readDbReference(client, cars);
     const built = buildAuditReport({
-      state: workspace.state,
+      state,
       revision: workspace.revision,
       updatedAt: workspace.updated_at,
       catalog,

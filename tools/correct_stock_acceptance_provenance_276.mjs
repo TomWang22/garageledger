@@ -11,6 +11,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {
+  expandDurableWorkspaceFromClient,
+  projectDurableWorkspacePersistence,
+} from '../server/expand-durable-workspace.mjs';
 import {correctMislabeledStockAcceptanceProvenance} from '../src/stock-config.js';
 import {investmentCoverage} from '../src/analytics.js';
 import {selectCatalog} from '../src/catalog-policy.js';
@@ -39,7 +43,8 @@ try {
   );
   if (!cur.rows.length) throw new Error(`Workspace ${OWNER} not found`);
   const beforeRev = cur.rows[0].revision;
-  const state = cur.rows[0].state;
+  const stored = cur.rows[0].state;
+  const state = await expandDurableWorkspaceFromClient(client, stored);
   const cars = state.cars.filter((c) => c.active && !c.raw?.locked);
   const asec = selectCatalog(state.catalog, state.catalogViews, 'asec_only');
   const beforeCov = investmentCoverage(cars, asec);
@@ -72,9 +77,10 @@ try {
   };
 
   if (apply) {
+    const persisted = projectDurableWorkspacePersistence(stored, result.state);
     await client.query(
       `UPDATE workspaces SET revision = revision + 1, state = $2::jsonb WHERE id = $1`,
-      [OWNER, JSON.stringify(result.state)],
+      [OWNER, JSON.stringify(persisted)],
     );
   }
   const localAfter = await client.query(`SELECT revision::text AS revision FROM workspaces WHERE id='local'`);
