@@ -14,8 +14,8 @@ import {
   expandCatalogMirror,
 } from '../src/catalog-mirror.js';
 import {fingerprintWorkspaceReferences, mergePreservedReferences, WorkspaceReferenceError} from '../src/workspace-reference-fingerprint.js';
+import {expandDurableWorkspaceState} from '../src/expand-durable-workspace.js';
 import {
-  hydrateWorkspaceReferences,
   validateReferencePinsForSave,
   WorkspacePinsError,
 } from '../src/workspace-reference-pins.js';
@@ -787,10 +787,7 @@ export async function loadNormalizedDump(client, ownerKey) {
 }
 
 async function expandPersonalWorkspaceState(client, state) {
-  const mirrored = expandCatalogMirror(state);
-  if (mirrored == null) return mirrored;
-  const loadRelease = (pin) => loadPerformanceCatalogRelease(client, pin);
-  return hydrateWorkspaceReferences(mirrored, loadRelease);
+  return expandDurableWorkspaceState(state, (pin) => loadPerformanceCatalogRelease(client, pin));
 }
 
 export async function readPersonalState(client, ownerKey, mode = resolveStoreMode()) {
@@ -992,8 +989,10 @@ export async function backfillWorkspace(client, ownerKey, {dryRun = true} = {}) 
     };
   }
 
-  const plan = planNormalizedWrite(ownerKey, ws.state);
-  const parityPreview = exportParityReport(ws.state, exportGarageledgerState({
+  // I4b: expand mirror + pins before projecting catalog_cache (never empty pins-only).
+  const expanded = await expandPersonalWorkspaceState(client, ws.state);
+  const plan = planNormalizedWrite(ownerKey, expanded);
+  const parityPreview = exportParityReport(expanded, exportGarageledgerState({
     imports: plan.imports,
     catalog_cache: plan.catalog_cache,
     legacy_payload: plan.legacy_payload,
@@ -1036,10 +1035,10 @@ export async function backfillWorkspace(client, ownerKey, {dryRun = true} = {}) 
 
   await client.query('BEGIN');
   try {
-    const result = await upsertNormalizedGarage(client, ownerKey, ws.state, Number(ws.revision));
+    const result = await upsertNormalizedGarage(client, ownerKey, expanded, Number(ws.revision));
     const dump = await loadNormalizedDump(client, ownerKey);
     const restored = exportGarageledgerState(dump);
-    const parity = exportParityReport(ws.state, restored);
+    const parity = exportParityReport(expanded, restored);
     await client.query(
       `INSERT INTO personal_migration_runs(garage_id, owner_key, dry_run, status, report, finished_at)
        VALUES ($1,$2,false,'succeeded',$3::jsonb,now())`,

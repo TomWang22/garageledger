@@ -9,6 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {
+  assertNotPinsOnlyConversion,
+  expandDurableWorkspaceFromClient,
+} from '../server/expand-durable-workspace.mjs';
 import {buildCatalogViews} from '../src/catalog-policy.js';
 import {investmentCoverage} from '../src/analytics.js';
 import {measureBatchEligibility} from '../src/catalog-policy.js';
@@ -51,7 +55,9 @@ try {
     [OWNER],
   );
   if (!cur.rows.length) throw new Error('validation workspace missing');
-  const state = cur.rows[0].state;
+  const stored = cur.rows[0].state;
+  assertNotPinsOnlyConversion(stored, 'inject_catalog_views_276');
+  const state = await expandDurableWorkspaceFromClient(client, stored);
   // Keep state.catalog as the already-persisted strict merge; attach views for calculation policy.
   state.catalogViews = {
     merged: state.catalog,

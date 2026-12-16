@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import pg from 'pg';
+import {expandDurableWorkspaceFromClient} from '../server/expand-durable-workspace.mjs';
 import {estimateCustomBuildStats} from '../src/custom-build-estimate.js';
 import {
   applyStarMetricOverlay,
@@ -47,12 +48,22 @@ async function main() {
     password,
   });
   try {
-    const {rows} = await pool.query(
-      'SELECT id, revision, state FROM workspaces WHERE id = $1',
-      [OWNER],
-    );
-    if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
-    const {id, revision, state} = rows[0];
+    const client = await pool.connect();
+    let id;
+    let revision;
+    let state;
+    try {
+      const {rows} = await client.query(
+        'SELECT id, revision, state FROM workspaces WHERE id = $1',
+        [OWNER],
+      );
+      if (!rows.length) throw new Error(`Workspace not found: ${OWNER}`);
+      id = rows[0].id;
+      revision = rows[0].revision;
+      state = await expandDurableWorkspaceFromClient(client, rows[0].state);
+    } finally {
+      client.release();
+    }
     const car = (state.cars || []).find((c) => c?.raw?.carId === 'hennessey-venom-f5');
     const beforeA9 = state.catalogViews?.a9?.['hennessey-venom-f5']?.raw?.star_profiles?.[5]?.stats?.nitro
       ?? state.catalogViews?.a9?.['hennessey-venom-f5']?.raw?.star_profiles?.['5']?.stats?.nitro;
