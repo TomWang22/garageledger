@@ -1,7 +1,7 @@
 {
   "schema": "garageledger-unlocked-audit-summary-1",
-  "audited_at": "2026-12-16T21:03:56.390Z",
-  "git_head": "880ba683d450443e53ec7927b40d17035defe013",
+  "audited_at": "2026-12-16T21:20:08.359Z",
+  "git_head": "7a66d0c33dca1824e12e1ef94df76e5dc2ef5dce",
   "mode": "read_only",
   "port": 5556,
   "wrote_workspace": false,
@@ -435,8 +435,8 @@
   },
   "coverage_summary": {
     "schema": "garageledger-unlocked-coverage-summary-1",
-    "audited_at": "2026-12-16T21:03:56.390Z",
-    "git_head": "880ba683d450443e53ec7927b40d17035defe013",
+    "audited_at": "2026-12-16T21:20:08.359Z",
+    "git_head": "7a66d0c33dca1824e12e1ef94df76e5dc2ef5dce",
     "revision": 78,
     "fingerprint_matches_readiness_package": true,
     "fingerprint": {
