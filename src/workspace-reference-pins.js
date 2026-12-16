@@ -241,7 +241,17 @@ export function deriveCatalogViewsFromPerformanceTrees(asecBody, a9Body, mergedP
   }
   const asecRows = performanceTreeToMergeRows(asecBody, 'asec', ids.asecReleaseId, ids.asecVersion ?? null);
   const a9Rows = performanceTreeToMergeRows(a9Body, 'a9garage', ids.a9ReleaseId, ids.a9Version ?? null);
-  const toMap = (rows) => Object.fromEntries(mergeReferences(rows).map((r) => [r.car_id, r]));
+  const toMap = (rows) => {
+    try {
+      return Object.fromEntries(mergeReferences(rows).map((r) => [r.car_id, r]));
+    } catch (error) {
+      throw pinError(
+        'corrupt_release',
+        `performance tree merge failed: ${error.message}`,
+        'corrupt_release',
+      );
+    }
+  };
   const asec = asecRows.length ? toMap(asecRows) : {};
   const a9 = a9Rows.length ? toMap(a9Rows) : {};
   const merged = toMap([...asecRows, ...a9Rows]);
@@ -411,7 +421,16 @@ export async function hydrateWorkspaceReferences(state, loadRelease = null) {
 
 /** @param {object|null|undefined} state */
 export function hasEmbeddedCatalogTrees(state) {
-  return isPlainObject(state?.catalog) || isPlainObject(state?.catalogViews);
+  const catalog = state?.catalog;
+  const views = state?.catalogViews;
+  const catalogHasCars = isPlainObject(catalog) && Object.keys(catalog).length > 0;
+  const viewsHaveCars = isPlainObject(views) && (
+    Object.keys(views.asec || {}).length > 0
+    || Object.keys(views.a9 || {}).length > 0
+    || Object.keys(views.a9garage || {}).length > 0
+    || Object.keys(views.merged || {}).length > 0
+  );
+  return catalogHasCars || viewsHaveCars;
 }
 
 /**

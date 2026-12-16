@@ -186,7 +186,7 @@ test('I3c dual-write save/read expand equals embedded trees; bad pin does not bu
   });
 });
 
-test('I3c missing release and id-only triad refusal; default pointers unused', {
+test('I3c missing release rejected; default pointers unused', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
 }, async () => {
   await withPerfSchema(async ({pool, schema}) => {
