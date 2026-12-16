@@ -506,7 +506,9 @@ export async function dryRunPerformanceCatalogRegistration(db, input) {
  * @param {import('pg').PoolClient} client — must be a client (transactional)
  * @param {object} input
  * @param {object} target — explicit disposable registration target
- * @param {{testFailureInjection?: 'after_header_insert'}} [options]
+ * @param {{testFailureInjection?: 'after_header_insert', inTransaction?: boolean}} [options]
+ *   inTransaction: when true, caller already owns BEGIN; do not COMMIT/ROLLBACK here
+ *   (required for I4a restore nested inside savePersonalState CAS).
  */
 export async function registerPerformanceCatalogRelease(client, input, target, options = {}) {
   if (target == null) {
@@ -516,7 +518,8 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
     );
   }
   const normalized = normalizePerformanceRegistration(input);
-  await client.query('BEGIN');
+  const nested = options.inTransaction === true;
+  if (!nested) await client.query('BEGIN');
   try {
     const bound = await assertDisposableRegistrationContext(client, target);
     await client.query(
@@ -538,7 +541,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
         );
       }
       const verified = await requireVerifiedExistingRelease(client, byIdentity, normalized.sha256);
-      await client.query('COMMIT');
+      if (!nested) await client.query('COMMIT');
       return registrationSummary({
         status: 'already_registered',
         release_id: verified.release_id,
@@ -559,7 +562,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
     );
     if (bySha) {
       const verified = await requireVerifiedExistingRelease(client, bySha, normalized.sha256);
-      await client.query('COMMIT');
+      if (!nested) await client.query('COMMIT');
       return registrationSummary({
         status: 'already_registered',
         release_id: verified.release_id,
@@ -616,7 +619,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
       );
     }
 
-    await client.query('COMMIT');
+    if (!nested) await client.query('COMMIT');
     return registrationSummary({
       status: 'registered',
       release_id: created.id,
@@ -629,7 +632,7 @@ export async function registerPerformanceCatalogRelease(client, input, target, o
       target_schema: bound.schema,
     });
   } catch (error) {
-    await rollbackQuietly(client);
+    if (!nested) await rollbackQuietly(client);
     if (error instanceof PerformanceCatalogError) throw error;
     assertMigrated(error);
     if (error?.code === '23505') {
@@ -720,6 +723,68 @@ export async function loadPerformanceCatalogRelease(db, pin = {}) {
         recomputed_sha256: recomputed,
       };
     }
+    return {
+      status: ok ? 'verified' : 'corrupt',
+      release_id: row.id,
+      provider: row.provider,
+      version: row.version,
+      sha256: row.sha256,
+      kind: row.kind,
+      provenance: row.provenance,
+      body: row.body,
+      payload_sha256: row.content_sha256,
+      recomputed_sha256: recomputed,
+    };
+  } catch (error) {
+    if (error instanceof PerformanceCatalogError) throw error;
+    assertMigrated(error);
+    throw error;
+  }
+}
+
+/**
+ * Lookup a verified performance release by content sha (+ optional provider).
+ * Used by I4a restore remapping across disposable databases. Never consults
+ * evo_reference_pointers or "latest" defaults.
+ * @param {import('pg').Pool|import('pg').PoolClient} db
+ * @param {{sha256: string, provider?: string}} query
+ */
+export async function findPerformanceCatalogReleaseBySha(db, query = {}) {
+  const sha256 = query.sha256;
+  const provider = query.provider;
+  if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256)) {
+    throw new PerformanceCatalogError('invalid_ref', 'findPerformanceCatalogReleaseBySha requires 64-hex sha256');
+  }
+  try {
+    const params = [PERFORMANCE_RELEASE_KIND, sha256];
+    let sql = `SELECT r.id::text AS id, r.provider, r.version, r.sha256, r.kind, r.provenance,
+                      p.body, p.content_sha256,
+                      (p.release_id IS NOT NULL) AS has_payload
+               FROM catalog_releases r
+               LEFT JOIN performance_catalog_payloads p ON p.release_id = r.id
+               WHERE r.kind = $1 AND r.sha256 = $2`;
+    if (provider != null) {
+      sql += ` AND r.provider = $3`;
+      params.push(provider);
+    }
+    sql += ` ORDER BY r.id ASC LIMIT 1`;
+    const {rows} = await db.query(sql, params);
+    const row = rows[0];
+    if (!row) {
+      return {status: 'missing', sha256, provider: provider ?? null};
+    }
+    if (!row.has_payload) {
+      return {
+        status: 'missing_payload',
+        release_id: row.id,
+        provider: row.provider,
+        version: row.version,
+        sha256: row.sha256,
+        kind: row.kind,
+      };
+    }
+    const recomputed = performanceCatalogContentSha256(row.body);
+    const ok = recomputed === row.sha256 && recomputed === row.content_sha256;
     return {
       status: ok ? 'verified' : 'corrupt',
       release_id: row.id,

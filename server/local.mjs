@@ -503,6 +503,8 @@ http.createServer(async (req, res) => {
           || e.code === 'UNSUPPORTED_OVERLAY_CONFIGURATION'
           || e.code === 'OVERLAY_CONFLICT'
           || e.code === 'OVERLAY_INCOMPATIBLE'
+          || e.code === 'UNRECOVERABLE_REFERENCE'
+          || e.code === 'REFERENCE_RESTORE_CONFLICT'
           || e.code === 'missing_release'
           || e.code === 'corrupt_release'
           || e.code === 'incompatible_release'

@@ -173,6 +173,7 @@ export async function mergePreservedReferences(incoming, storedRow, referenceFin
   delete merged.reference_pins;
   delete merged.catalog_overlays;
   delete merged.workspace_storage;
+  delete merged.performance_release_trees;
   if (isPlainObject(storedCatalog)) merged.catalog = storedCatalog;
   if (Object.prototype.hasOwnProperty.call(stored, 'catalogViews')) {
     merged.catalogViews = stored.catalogViews;
@@ -185,6 +186,9 @@ export async function mergePreservedReferences(incoming, storedRow, referenceFin
   }
   if (Object.prototype.hasOwnProperty.call(stored, 'workspace_storage')) {
     merged.workspace_storage = stored.workspace_storage;
+  }
+  if (Object.prototype.hasOwnProperty.call(stored, 'performance_release_trees')) {
+    merged.performance_release_trees = stored.performance_release_trees;
   }
   return merged;
 }

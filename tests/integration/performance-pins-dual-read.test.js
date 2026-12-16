@@ -198,7 +198,8 @@ test('I3c missing release rejected; default pointers unused', {
         catalog: views.merged,
         catalogViews: views,
         reference_pins: {
-          asec: {release_id: '999999', sha256: performanceCatalogContentSha256(asecBody), provider: 'asec'},
+          // Unknown id AND unknown fingerprint — I4a sha-remap must not rescue this.
+          asec: {release_id: '999999', sha256: 'f'.repeat(64), provider: 'asec'},
           a9: {release_id: a9.release_id, sha256: a9.sha256, provider: 'a9garage'},
           merged_policy: {id: 'merged_strict', version: 1},
         },

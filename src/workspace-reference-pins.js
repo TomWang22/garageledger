@@ -354,6 +354,12 @@ export async function expandPinsV1(state, loadRelease) {
     },
   );
 
+  // Immutable recovery trees (pre-overlay) for I4a portable register-or-pin.
+  const performance_release_trees = {
+    asec: structuredClone(asecLoaded.body),
+    a9: structuredClone(a9Loaded.body),
+  };
+
   let catalog = catalogViews.merged;
   let overlay_results = null;
   if (overlays != null) {
@@ -378,6 +384,7 @@ export async function expandPinsV1(state, loadRelease) {
     ...state,
     catalogViews,
     catalog,
+    performance_release_trees,
   };
   if (overlays != null) next.catalog_overlays = overlays;
   if (overlay_results) next.overlay_results = overlay_results;
