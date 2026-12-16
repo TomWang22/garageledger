@@ -293,10 +293,11 @@ export function validateCatalogOverlays(overlays) {
           `catalog_overlays[${carId}] surgical.metric not allowlisted`,
         );
       }
-      if (typeof surgical.oldValue !== 'number' || typeof surgical.newValue !== 'number') {
+      if (typeof surgical.oldValue !== 'number' || !Number.isFinite(surgical.oldValue)
+        || typeof surgical.newValue !== 'number' || !Number.isFinite(surgical.newValue)) {
         throw overlayError(
           'UNSUPPORTED_OVERLAY_CONFIGURATION',
-          `catalog_overlays[${carId}] surgical oldValue/newValue required`,
+          `catalog_overlays[${carId}] surgical oldValue/newValue must be finite numbers`,
         );
       }
       if (surgical.oldValue === surgical.newValue) {
