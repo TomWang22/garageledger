@@ -2,13 +2,13 @@
 
 **Mode:** one skipped-unless-5556 test. `GL_WORKSPACE_PINS_ONLY` and `GL_DROP_DURABLE_CATALOG_MIRROR` stay unset. No tw5126 / `fdd44f8b` / port 5545 / 5544.
 
-**Base:** main `59ae79f` (merge of #115, Stage I4c). Artifact `head` is that commit because this run executed in the working tree before the commit that adds the test. Re-run on the PR tip to pin the JSON to that SHA. A re-run rewrites `rehearsal.json` (API ports and `gl_account_test_*` names change).
+**Base:** main `59ae79f` (merge of #115, Stage I4c). Artifact `head` records the commit that produced `rehearsal.json` (see that field). A re-run rewrites `rehearsal.json` (API ports and `gl_account_test_*` names change).
 
 Artifact: `rehearsal.json`.
 
 ## What the test runs
 
-Synthetic Venom F5 asec/a9 trees (nitro 41.77), four throwaway schemas, migrations 006–008 applied inside each schema. Primary workspace uses HTTP `/workspace`. Side schemas use `savePersonalState` in `jsonb` mode. Postgres host port is 5556. API listen ports in this run were ephemeral loopback ports `56909`, `56917`, and `56925`.
+Synthetic Venom F5 asec/a9 trees (nitro 41.77), four throwaway schemas, migrations 006–008 applied inside each schema. Primary workspace uses HTTP `/workspace`. Side schemas use `savePersonalState` in `jsonb` mode. Postgres host port is 5556. Ephemeral API listen ports for each run are recorded in `rehearsal.json` (`ports.api`).
 
 | Step | Revision | Result |
 |---|---|---|
