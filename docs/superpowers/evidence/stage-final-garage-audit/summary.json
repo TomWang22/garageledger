@@ -1,0 +1,787 @@
+{
+  "schema": "garageledger-unlocked-audit-summary-1",
+  "audited_at": "2026-12-16T21:03:56.390Z",
+  "git_head": "880ba683d450443e53ec7927b40d17035defe013",
+  "mode": "read_only",
+  "port": 5556,
+  "wrote_workspace": false,
+  "workspace_unchanged_during_read": true,
+  "stop_before_conversion": true,
+  "owner": "account:fdd44f8b-123a-4997-b455-e47e9743ed88",
+  "revision": 78,
+  "fingerprint_matches_readiness_package": true,
+  "fingerprint": {
+    "revision": 78,
+    "state_md5": "45bf8d6dfaa1caf7c2bf57a3de652eca",
+    "utf8_bytes": 37034125,
+    "toast_bytes": 5227708,
+    "stored_car_count": 300,
+    "expanded_car_count": 300,
+    "legacy_embedded": true,
+    "has_008": false,
+    "evo_pointers": {
+      "a9garage-evo": "43",
+      "asec-evo": "42"
+    },
+    "catalog_release_kinds": [
+      {
+        "kind": "catalog",
+        "n": 1
+      },
+      {
+        "kind": "evo_reference",
+        "n": 2
+      }
+    ],
+    "server_port": 5432,
+    "client_port": 5556
+  },
+  "roster": {
+    "expected_unlocked": 276,
+    "unlocked": 276,
+    "roster_changed": false,
+    "total_cars": 300,
+    "active": 276,
+    "locked_active": 0,
+    "inactive": 24,
+    "duplicate_car_ids": 0
+  },
+  "export_contract": {
+    "schema": "garageledger-export-1",
+    "scope": "unlocked",
+    "source": "durable",
+    "include_extended": true,
+    "include_investment": true,
+    "include_blueprints": true,
+    "catalog_policy": "merged_strict",
+    "catalog_policy_source": "app_default_merged_strict",
+    "workspace_endpoint_pref": null,
+    "estimate_enabled": false,
+    "ui_preference_note": "Collection catalog policy and the standard endpoint preference live in browser localStorage, not in the durable workspace. This audit uses merged_strict and no workspace endpoint preference unless GL_AUDIT_CATALOG_POLICY or GL_AUDIT_ENDPOINT_PREF is set.",
+    "builder": "buildExportVehicle",
+    "catalog_selector": "selectCatalog"
+  },
+  "analysis_versus_recovery": {
+    "produced": "garageledger-export-1 personal analysis export (JSON + extended CSV) plus this missing-data audit",
+    "not_produced": "garageledger-1 portable workspace backup, pg_dump, or re-import payload",
+    "analysis_note": "This garageledger-export-1 document is a personal analysis export. It is not a full workspace recovery or re-import format. The product does not import it. Unknown values are null, not zero. Reference-only readings are not calculated absolutes.",
+    "recovery_note": "Portable recovery remains a garageledger-1 workspace backup or a database dump. This run created neither, did not apply migration 008, did not enable storage flags, and did not write workspaces.",
+    "stop": "Stop before personal conversion of tw5126 / fdd44f8b, flag enable, redeploy, and 008 apply."
+  },
+  "evo_index": {
+    "source": "db",
+    "rows": 17,
+    "releases_loaded": 2,
+    "pointers": {
+      "a9garage-evo": "43",
+      "asec-evo": "42"
+    }
+  },
+  "standard_extended": {
+    "active": false,
+    "classification": "permission_gated",
+    "note": "No attested Standard-extended document was activated. Export matches the app default: published gold-max-class absolutes stay inactive until reuse is authorized and attested. That gate is report-level, not one row per car."
+  },
+  "paths": {
+    "json": "/Users/tom/GarageLedger-Backups/final-acceptance/garageledger-export-1.json",
+    "csv": "/Users/tom/GarageLedger-Backups/final-acceptance/garageledger-export-1-extended.csv",
+    "audit": "/Users/tom/GarageLedger-Backups/final-acceptance/missing-data-audit.json",
+    "audit_csv": "/Users/tom/GarageLedger-Backups/final-acceptance/missing-data-audit.csv",
+    "coverage_summary": "/Users/tom/GarageLedger-Backups/final-acceptance/coverage-summary.json"
+  },
+  "flags": {
+    "GL_DROP_DURABLE_CATALOG_MIRROR": false,
+    "GL_WORKSPACE_PINS_ONLY": false
+  },
+  "cross_check": {
+    "provider_selection": {
+      "withhold": 276
+    },
+    "selected_provider": {
+      "none": 276
+    },
+    "package_kind": {
+      "package_fill": 169,
+      "regulars_complete_custom_eip": 38,
+      "stock": 69
+    },
+    "completion_kind": {
+      "gold_max": 150,
+      "custom": 38,
+      "stock": 69,
+      "regulars_no_eip": 8,
+      "upgraded_through": 11
+    },
+    "parts": {
+      "recorded": 275,
+      "partial": 1
+    },
+    "blueprints": {
+      "unavailable": 276
+    },
+    "catalog_rows": 276,
+    "catalog_missing": 0,
+    "calculation_blocked": 6,
+    "cars_with_conflicts": 19,
+    "evo_active": 14,
+    "evo_incomplete_active": 0,
+    "evo_bundle_resolved": 14,
+    "upgrade_schedule_complete": 264,
+    "upgrade_schedule_conflict": 12,
+    "upgrade_exact": 263,
+    "stale_correction_rows": 0,
+    "cars_with_stale_corrections": 0,
+    "dynamics_provenance_omitted": {
+      "acceleration": 268,
+      "handling": 268,
+      "nitro": 265
+    },
+    "dynamics_provenance_note": "Resolved-performance dynamics rows do not carry a provenance string, so the export leaves acceleration, handling, and nitro provenance empty unless a manual or imported correction sets one. Rank and speed rows do carry provenance. Empty dynamics provenance is not counted as a per-car defect."
+  },
+  "classification_totals": {
+    "by_classification": {
+      "provider_conflict": 18,
+      "missing_personal": 315,
+      "permission_gated": 816,
+      "unsupported_calc": 770
+    },
+    "by_disposition": {
+      "actionable": 333,
+      "operator_choice": 816,
+      "expected_product_behavior": 770
+    },
+    "gap_rows": 1919
+  },
+  "coverage_matrix": {
+    "top_speed": {
+      "evaluated": 276,
+      "present": 272,
+      "missing": 4,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 271,
+        "estimated": 1,
+        "unavailable": 4
+      },
+      "by_classification": {
+        "covered": 272,
+        "missing_personal": 4
+      }
+    },
+    "acceleration": {
+      "evaluated": 276,
+      "present": 268,
+      "missing": 8,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 267,
+        "estimated": 1,
+        "unavailable": 8
+      },
+      "by_classification": {
+        "covered": 268,
+        "missing_personal": 8
+      }
+    },
+    "handling": {
+      "evaluated": 276,
+      "present": 268,
+      "missing": 8,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 267,
+        "unavailable": 8,
+        "estimated": 1
+      },
+      "by_classification": {
+        "covered": 268,
+        "missing_personal": 7,
+        "provider_conflict": 1
+      }
+    },
+    "nitro": {
+      "evaluated": 276,
+      "present": 265,
+      "missing": 11,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 264,
+        "unavailable": 11,
+        "estimated": 1
+      },
+      "by_classification": {
+        "covered": 265,
+        "missing_personal": 9,
+        "provider_conflict": 2
+      }
+    },
+    "rank": {
+      "evaluated": 276,
+      "present": 274,
+      "missing": 2,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 273,
+        "estimated": 1,
+        "unavailable": 2
+      },
+      "by_classification": {
+        "covered": 274,
+        "missing_personal": 2
+      }
+    },
+    "ground_top_speed": {
+      "evaluated": 276,
+      "present": 272,
+      "missing": 4,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 271,
+        "estimated": 1,
+        "unavailable": 4
+      },
+      "by_classification": {
+        "covered": 272,
+        "missing_personal": 4
+      }
+    },
+    "maximum_air_speed": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 262,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "covered": 14,
+        "unsupported_calc": 126,
+        "permission_gated": 136
+      }
+    },
+    "corrected_real_air": {
+      "evaluated": 276,
+      "present": 0,
+      "missing": 276,
+      "not_applicable": 0,
+      "by_availability": {
+        "reference_only": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "unsupported_calc": 140,
+        "permission_gated": 136
+      }
+    },
+    "nitro_mode_normal": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 262,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "covered": 14,
+        "unsupported_calc": 126,
+        "permission_gated": 136
+      }
+    },
+    "nitro_mode_triple_tap": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 262,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "covered": 14,
+        "unsupported_calc": 126,
+        "permission_gated": 136
+      }
+    },
+    "nitro_mode_perfect": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 262,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "covered": 14,
+        "unsupported_calc": 126,
+        "permission_gated": 136
+      }
+    },
+    "nitro_mode_shockwave": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 262,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14,
+        "unavailable": 262
+      },
+      "by_classification": {
+        "covered": 14,
+        "unsupported_calc": 126,
+        "permission_gated": 136
+      }
+    },
+    "rank_target": {
+      "evaluated": 276,
+      "present": 273,
+      "missing": 3,
+      "not_applicable": 0,
+      "by_availability": {
+        "reference": 273,
+        "unavailable": 3
+      },
+      "by_classification": {
+        "covered": 273,
+        "provider_conflict": 3
+      }
+    },
+    "parts": {
+      "evaluated": 276,
+      "present": 275,
+      "missing": 1,
+      "not_applicable": 0,
+      "by_availability": {
+        "recorded": 275,
+        "partial": 1
+      },
+      "by_classification": {
+        "covered": 275,
+        "missing_personal": 1
+      }
+    },
+    "blueprints": {
+      "evaluated": 276,
+      "present": 0,
+      "missing": 276,
+      "not_applicable": 0,
+      "by_availability": {
+        "unavailable": 276
+      },
+      "by_classification": {
+        "missing_personal": 276
+      }
+    },
+    "upgrade_costs": {
+      "evaluated": 276,
+      "present": 263,
+      "missing": 13,
+      "not_applicable": 0,
+      "by_availability": {
+        "exact": 263,
+        "conflict": 12,
+        "partial": 1
+      },
+      "by_classification": {
+        "covered": 263,
+        "provider_conflict": 12,
+        "missing_personal": 1
+      }
+    },
+    "provider_selection": {
+      "evaluated": 276,
+      "present": 276,
+      "missing": 0,
+      "not_applicable": 0,
+      "by_availability": {
+        "withhold": 276
+      },
+      "by_classification": {
+        "covered": 276
+      }
+    },
+    "evo_status": {
+      "evaluated": 276,
+      "present": 14,
+      "missing": 0,
+      "not_applicable": 262,
+      "by_availability": {
+        "resolved": 14,
+        "not_applicable": 262
+      },
+      "by_classification": {
+        "covered": 14
+      }
+    },
+    "archetype": {
+      "evaluated": 14,
+      "present": 14,
+      "missing": 0,
+      "not_applicable": 0,
+      "by_availability": {
+        "calculated": 14
+      },
+      "by_classification": {
+        "covered": 14
+      }
+    }
+  },
+  "identity_parity": {
+    "matched": 276,
+    "unique": 276,
+    "order": "identical"
+  },
+  "coverage_summary": {
+    "schema": "garageledger-unlocked-coverage-summary-1",
+    "audited_at": "2026-12-16T21:03:56.390Z",
+    "git_head": "880ba683d450443e53ec7927b40d17035defe013",
+    "revision": 78,
+    "fingerprint_matches_readiness_package": true,
+    "fingerprint": {
+      "state_md5": "45bf8d6dfaa1caf7c2bf57a3de652eca",
+      "evo_pointers": {
+        "a9garage-evo": "43",
+        "asec-evo": "42"
+      },
+      "has_008": false,
+      "legacy_embedded": true
+    },
+    "roster": {
+      "unlocked": 276,
+      "expected_unlocked": 276,
+      "roster_changed": false
+    },
+    "settings": {
+      "catalog_policy": "merged_strict",
+      "catalog_policy_source": "app_default_merged_strict",
+      "workspace_endpoint_pref": null,
+      "estimate_enabled": false,
+      "ui_preference_note": "Collection catalog policy and the standard endpoint preference live in browser localStorage, not in the durable workspace. This audit uses merged_strict and no workspace endpoint preference unless GL_AUDIT_CATALOG_POLICY or GL_AUDIT_ENDPOINT_PREF is set.",
+      "standard_extended_active": false,
+      "flags": {
+        "GL_DROP_DURABLE_CATALOG_MIRROR": false,
+        "GL_WORKSPACE_PINS_ONLY": false
+      }
+    },
+    "identity_parity": {
+      "matched": 276,
+      "unique": 276,
+      "order": "identical"
+    },
+    "gap_rows": 1919,
+    "by_classification": {
+      "provider_conflict": 18,
+      "missing_personal": 315,
+      "permission_gated": 816,
+      "unsupported_calc": 770
+    },
+    "by_disposition": {
+      "actionable": 333,
+      "operator_choice": 816,
+      "expected_product_behavior": 770
+    },
+    "non_blueprint_actionable": 57,
+    "blueprint_missing_personal": 276,
+    "coverage": {
+      "top_speed": {
+        "present": 272,
+        "missing": 4,
+        "by_availability": {
+          "calculated": 271,
+          "estimated": 1,
+          "unavailable": 4
+        },
+        "by_classification": {
+          "covered": 272,
+          "missing_personal": 4
+        }
+      },
+      "acceleration": {
+        "present": 268,
+        "missing": 8,
+        "by_availability": {
+          "calculated": 267,
+          "estimated": 1,
+          "unavailable": 8
+        },
+        "by_classification": {
+          "covered": 268,
+          "missing_personal": 8
+        }
+      },
+      "handling": {
+        "present": 268,
+        "missing": 8,
+        "by_availability": {
+          "calculated": 267,
+          "unavailable": 8,
+          "estimated": 1
+        },
+        "by_classification": {
+          "covered": 268,
+          "missing_personal": 7,
+          "provider_conflict": 1
+        }
+      },
+      "nitro": {
+        "present": 265,
+        "missing": 11,
+        "by_availability": {
+          "calculated": 264,
+          "unavailable": 11,
+          "estimated": 1
+        },
+        "by_classification": {
+          "covered": 265,
+          "missing_personal": 9,
+          "provider_conflict": 2
+        }
+      },
+      "rank": {
+        "present": 274,
+        "missing": 2,
+        "by_availability": {
+          "calculated": 273,
+          "estimated": 1,
+          "unavailable": 2
+        },
+        "by_classification": {
+          "covered": 274,
+          "missing_personal": 2
+        }
+      },
+      "rank_target": {
+        "present": 273,
+        "missing": 3,
+        "by_availability": {
+          "reference": 273,
+          "unavailable": 3
+        },
+        "by_classification": {
+          "covered": 273,
+          "provider_conflict": 3
+        }
+      },
+      "parts": {
+        "present": 275,
+        "missing": 1,
+        "by_availability": {
+          "recorded": 275,
+          "partial": 1
+        },
+        "by_classification": {
+          "covered": 275,
+          "missing_personal": 1
+        }
+      },
+      "upgrade_costs": {
+        "present": 263,
+        "missing": 13,
+        "by_availability": {
+          "exact": 263,
+          "conflict": 12,
+          "partial": 1
+        },
+        "by_classification": {
+          "covered": 263,
+          "provider_conflict": 12,
+          "missing_personal": 1
+        }
+      },
+      "blueprints": {
+        "present": 0,
+        "missing": 276,
+        "by_availability": {
+          "unavailable": 276
+        },
+        "by_classification": {
+          "missing_personal": 276
+        }
+      },
+      "maximum_air_speed": {
+        "present": 14,
+        "missing": 262,
+        "by_availability": {
+          "calculated": 14,
+          "unavailable": 262
+        },
+        "by_classification": {
+          "covered": 14,
+          "unsupported_calc": 126,
+          "permission_gated": 136
+        }
+      },
+      "corrected_real_air": {
+        "present": 0,
+        "missing": 276,
+        "by_availability": {
+          "reference_only": 14,
+          "unavailable": 262
+        },
+        "by_classification": {
+          "unsupported_calc": 140,
+          "permission_gated": 136
+        }
+      }
+    },
+    "stop_before_conversion": true
+  },
+  "cohort_findings": [
+    {
+      "classification": "provider_conflict",
+      "reason": "upgrade_cost_conflict",
+      "metric": "upgrade_costs",
+      "disposition": "actionable",
+      "priority": 108,
+      "count": 12,
+      "share": 0.0435
+    },
+    {
+      "classification": "missing_personal",
+      "reason": "configured_value_unavailable",
+      "metric": "acceleration",
+      "disposition": "actionable",
+      "priority": 302,
+      "count": 8,
+      "share": 0.029
+    },
+    {
+      "classification": "missing_personal",
+      "reason": "configured_value_unavailable",
+      "metric": "nitro",
+      "disposition": "actionable",
+      "priority": 304,
+      "count": 9,
+      "share": 0.0326
+    },
+    {
+      "classification": "missing_personal",
+      "reason": "blueprint_inventory_not_recorded",
+      "metric": "blueprints",
+      "disposition": "actionable",
+      "priority": 330,
+      "count": 276,
+      "share": 1
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "maximum_air_speed",
+      "disposition": "operator_choice",
+      "priority": 412,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "corrected_real_air",
+      "disposition": "operator_choice",
+      "priority": 413,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "nitro_mode_normal",
+      "disposition": "operator_choice",
+      "priority": 414,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "nitro_mode_triple_tap",
+      "disposition": "operator_choice",
+      "priority": 415,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "nitro_mode_perfect",
+      "disposition": "operator_choice",
+      "priority": 416,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "permission_gated",
+      "reason": "endpoint_withheld",
+      "metric": "nitro_mode_shockwave",
+      "disposition": "operator_choice",
+      "priority": 417,
+      "count": 136,
+      "share": 0.4928
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "maximum_air_speed",
+      "disposition": "expected_product_behavior",
+      "priority": 512,
+      "count": 126,
+      "share": 0.4565
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "corrected_real_air",
+      "disposition": "expected_product_behavior",
+      "priority": 513,
+      "count": 126,
+      "share": 0.4565
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "reference_only_not_absolute",
+      "metric": "corrected_real_air",
+      "disposition": "expected_product_behavior",
+      "priority": 513,
+      "count": 14,
+      "share": 0.0507
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "nitro_mode_normal",
+      "disposition": "expected_product_behavior",
+      "priority": 514,
+      "count": 126,
+      "share": 0.4565
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "nitro_mode_triple_tap",
+      "disposition": "expected_product_behavior",
+      "priority": 515,
+      "count": 126,
+      "share": 0.4565
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "nitro_mode_perfect",
+      "disposition": "expected_product_behavior",
+      "priority": 516,
+      "count": 126,
+      "share": 0.4565
+    },
+    {
+      "classification": "unsupported_calc",
+      "reason": "not_evaluable_for_package",
+      "metric": "nitro_mode_shockwave",
+      "disposition": "expected_product_behavior",
+      "priority": 517,
+      "count": 126,
+      "share": 0.4565
+    }
+  ],
+  "exception_count": 28
+}

@@ -2,9 +2,11 @@
 
 **Status: STOP — awaiting explicit authorization before any operator DB migration, private reference registration, or tw5126 conversion.**
 
-**Cumulative main:** `516cc03` (merge of #117, Stage I5).  
+**Cumulative main:** `edf41fb` (merge of #118). Stage I gates through I5 are on this main.  
+**#116 clearance:** I4d commit `8dbd787` is fully green and merged as `761e687`. No open sequential merges remain (#80 held).  
+**Finish-line inspection:** read-only unlocked export and missing-data audit, recorded in [FINAL.md](FINAL.md) and [RECONCILIATION-57.md](RECONCILIATION-57.md). It did not convert, migrate, enable flags, or redeploy.  
 **Deployed accept stack (unchanged):** `7f94e20`.  
-**Operator disposable PG 5556:** still **pre-008** (`performance_catalog_payloads` absent).  
+**Operator disposable PG 5556:** still **pre-008** (`performance_catalog_payloads` absent). Re-read 2026-12-16: revision **78**, `md5` `45bf8d6dfaa1caf7c2bf57a3de652eca`, **300** cars, **276** unlocked, legacy embedded, EVO **42 / 43**.  
 **Both storage flags:** inactive (`GL_DROP_DURABLE_CATALOG_MIRROR` unset/false, `GL_WORKSPACE_PINS_ONLY` unset/false).
 
 This package is documentation and evidence only. It does not migrate, register, publish, attest, convert, or redeploy.
@@ -136,8 +138,9 @@ I5 disposable measurements (flag on vs dual-write off):
 | #113 | I4a portable backup | `643ff9d` |
 | #114 | I4b raw-SQL expand | `463f7f0` |
 | #115 | I4c 276 parity + bench | `59ae79f` |
-| #116 | I4d integrated rehearsal | `761e687` |
+| #116 | I4d integrated rehearsal | `761e687` (branch `8dbd787`, fully green, merged; no sequential merge still open, #80 held) |
 | #117 | I5 pins-only flag | `516cc03` |
+| #118 | Operator migration readiness | `edf41fb` |
 
 ---
 
@@ -150,6 +153,6 @@ I5 disposable measurements (flag on vs dual-write off):
 - Convert tw5126 / `fdd44f8b` to dual-write or pins-only  
 - Enable either storage flag on the deployed accept stack  
 - Redeploy off `7f94e20`  
-- Phase 5 live garage JSON/CSV export against a newly accepted deployment  
+- Treat the finish-line analysis export as a portable `garageledger-1` recovery or as permission to convert  
 
-Phase 5 (complete unlocked garage export + coverage matrix) waits until the appropriate deployment is accepted.
+The read-only finish-line inspection against the existing pre-008 PG 5556 row is recorded in [FINAL.md](FINAL.md). Counts live in `docs/superpowers/evidence/stage-final-garage-audit/summary.json`. Personal JSON/CSV payloads stay under `~/GarageLedger-Backups/final-acceptance/` and are not in git. That inspection is not a newly accepted deployment and it is not authorization to convert.
