@@ -1,0 +1,6 @@
+class,car_name_as_visible,current_rank,max_rank_as_shown,stars,top_speed_mph,acceleration,handling,nitro,best_nitro_speed_mph,eip_top_speed,eip_acceleration,eip_handling,eip_nitro
+C,Ferrari F40,,3530,5,211.6,72.88,69.32,61.44,,2,2,2,0
+B,Porsche 911 GT3 RS,4211,4211,6,210.9,85.84,92.97,86.39,,3,3,3,3
+S,Koenigsegg Jesko Absolut,5223,5223,6,336.2,83.36,61.28,33.34,,4,4,4,4
+S,Bugatti Chiron,5205,4755,6,276.1,86.9,49.62,67.13,291.5,4,4,4,4
+S,Hennessey Venom F5,4787,4889,5,316.5,79.63,47.23,39.17,,1,0,0,0

@@ -443,10 +443,25 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     await capture(exportDialog, 'export-dialog-mobile');
     await page.setViewportSize({width: 1440, height: 1100});
 
-    // Include extended + JSON download
-    await exportDialog.getByLabel(/Include detailed speed and nitro/i).check();
-    const jsonDownloadPromise = page.waitForEvent('download');
+    // Default simplified garage list JSON
+    await expect(exportDialog.getByLabel('Simplified garage list')).toBeChecked();
+    const listJsonPromise = page.waitForEvent('download');
     await exportDialog.getByRole('button', {name: 'Confirm export'}).click();
+    const listJsonDownload = await listJsonPromise;
+    const listJsonText = await readFile(await listJsonDownload.path(), 'utf8');
+    const listJson = JSON.parse(listJsonText);
+    expect(listJson.schema).toBe('garageledger-garage-list-1');
+    expect(listJson.cars?.length).toBeGreaterThan(0);
+    expect(listJsonText).not.toMatch(/csrf|password|session/i);
+    await mkdir(SAMPLES, {recursive: true});
+    await writeFile(join(SAMPLES, 'integrated-garage-list.json'), listJsonText);
+
+    // Full analysis with extended + JSON download
+    await page.getByRole('button', {name: '↓ Export'}).click();
+    await page.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
+    await page.getByLabel(/Include detailed speed and nitro/i).check();
+    const jsonDownloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Confirm export'}).click();
     const jsonDownload = await jsonDownloadPromise;
     const jsonText = await readFile(await jsonDownload.path(), 'utf8');
     const json = JSON.parse(jsonText);
@@ -459,12 +474,12 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     expect(shelbyExport.extended.nitro_modes[0].availability).toBe('calculated');
     expect(typeof shelbyExport.extended.ground_top_speed.value_mph).toBe('number');
     expect(asecGround).toContain(String(shelbyExport.extended.ground_top_speed.value_mph));
-    await mkdir(SAMPLES, {recursive: true});
     await writeFile(join(SAMPLES, 'integrated-export.json'), jsonText);
 
-    // CSV
+    // Full CSV with extended
     await page.getByRole('button', {name: '↓ Export'}).click();
     await page.getByLabel('CSV').click();
+    await page.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
     await page.getByLabel(/Include detailed speed and nitro/i).check();
     const csvDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
@@ -478,13 +493,15 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     expect(csvText).not.toMatch(/^[=+\-@]/m);
     await writeFile(join(SAMPLES, 'integrated-export.csv'), csvText);
 
-    // Compact JSON without extended
+    // Full JSON without extended
     await page.getByRole('button', {name: '↓ Export'}).click();
     await page.getByLabel('JSON').click();
+    await page.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
     await page.getByLabel(/Include detailed speed and nitro/i).uncheck();
     const compactPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const compact = JSON.parse(await readFile(await (await compactPromise).path(), 'utf8'));
+    expect(compact.schema).toBe('garageledger-export-1');
     expect(compact.include_extended).toBe(false);
     expect(compact.vehicles[0].extended).toBeUndefined();
 
@@ -549,9 +566,11 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     await expect(dirtyExport).toBeVisible();
     await dirtyExport.getByLabel(/Working copy/i).check();
     await dirtyExport.getByLabel('JSON').click();
+    await dirtyExport.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
     const wcDl = page.waitForEvent('download');
     await dirtyExport.getByRole('button', {name: 'Confirm export'}).click();
     const wcJson = JSON.parse(await readFile(await (await wcDl).path(), 'utf8'));
+    expect(wcJson.schema).toBe('garageledger-export-1');
     expect(wcJson.source).toBe('working_copy');
     const wcStock = wcJson.vehicles.find((v) => v.identity.car_id === 'pr95-stock');
     expect(wcStock.identity.owned_stars).toBe(3);
@@ -560,10 +579,12 @@ test('integrated disposable: #95 presentation + #96 export acceptance', async ({
     const durExport = page.getByRole('dialog', {name: /Export/i});
     await durExport.getByLabel(/Durable PostgreSQL snapshot/i).check();
     await durExport.getByLabel('JSON').click();
+    await durExport.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
     await durExport.getByLabel(/Include detailed speed and nitro/i).check();
     const durableDl = page.waitForEvent('download');
     await durExport.getByRole('button', {name: 'Confirm export'}).click();
     const durableJson = JSON.parse(await readFile(await (await durableDl).path(), 'utf8'));
+    expect(durableJson.schema).toBe('garageledger-export-1');
     expect(durableJson.source).toBe('durable');
     const durableStock = durableJson.vehicles.find((v) => v.identity.car_id === 'pr95-stock');
     expect(durableStock.identity.name).toBe('PR95 Stock (durable Tier A)');
