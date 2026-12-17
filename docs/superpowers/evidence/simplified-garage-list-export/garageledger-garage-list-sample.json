@@ -1,0 +1,118 @@
+{
+  "schema": "garageledger-garage-list-1",
+  "title": "GarageLedger garage list · representative sample",
+  "exported_at": "2026-12-16T23:33:05.752Z",
+  "scope": "unlocked",
+  "source": "durable",
+  "workspace_revision": 81,
+  "workspace_id": "fixture-sample",
+  "summary_as_shown": {
+    "total_cars": 5,
+    "unique_car_names": 5,
+    "top_5_combined_rank": 19426,
+    "top_5_cars": [
+      "Koenigsegg Jesko Absolut",
+      "Bugatti Chiron",
+      "Hennessey Venom F5",
+      "Porsche 911 GT3 RS"
+    ],
+    "average_acceleration": 81.72,
+    "class_counts": {
+      "D": 0,
+      "C": 1,
+      "B": 1,
+      "A": 0,
+      "S": 3
+    },
+    "cars_with_rank": 4,
+    "cars_missing_rank": 1,
+    "cars_with_best_nitro_speed": 1
+  },
+  "cars": [
+    {
+      "class": "C",
+      "car_name_as_visible": "Ferrari F40",
+      "current_rank": null,
+      "max_rank_as_shown": 3530,
+      "stars": 5,
+      "top_speed_mph": 211.6,
+      "acceleration": 72.88,
+      "handling": 69.32,
+      "nitro": 61.44,
+      "best_nitro_speed_mph": null,
+      "eip_top_speed": 2,
+      "eip_acceleration": 2,
+      "eip_handling": 2,
+      "eip_nitro": 0
+    },
+    {
+      "class": "B",
+      "car_name_as_visible": "Porsche 911 GT3 RS",
+      "current_rank": 4211,
+      "max_rank_as_shown": 4211,
+      "stars": 6,
+      "top_speed_mph": 210.9,
+      "acceleration": 85.84,
+      "handling": 92.97,
+      "nitro": 86.39,
+      "best_nitro_speed_mph": null,
+      "eip_top_speed": 3,
+      "eip_acceleration": 3,
+      "eip_handling": 3,
+      "eip_nitro": 3
+    },
+    {
+      "class": "S",
+      "car_name_as_visible": "Koenigsegg Jesko Absolut",
+      "current_rank": 5223,
+      "max_rank_as_shown": 5223,
+      "stars": 6,
+      "top_speed_mph": 336.2,
+      "acceleration": 83.36,
+      "handling": 61.28,
+      "nitro": 33.34,
+      "best_nitro_speed_mph": null,
+      "eip_top_speed": 4,
+      "eip_acceleration": 4,
+      "eip_handling": 4,
+      "eip_nitro": 4
+    },
+    {
+      "class": "S",
+      "car_name_as_visible": "Bugatti Chiron",
+      "current_rank": 5205,
+      "max_rank_as_shown": 4755,
+      "stars": 6,
+      "top_speed_mph": 276.1,
+      "acceleration": 86.9,
+      "handling": 49.62,
+      "nitro": 67.13,
+      "best_nitro_speed_mph": 291.5,
+      "eip_top_speed": 4,
+      "eip_acceleration": 4,
+      "eip_handling": 4,
+      "eip_nitro": 4
+    },
+    {
+      "class": "S",
+      "car_name_as_visible": "Hennessey Venom F5",
+      "current_rank": 4787,
+      "max_rank_as_shown": 4889,
+      "stars": 5,
+      "top_speed_mph": 316.5,
+      "acceleration": 79.63,
+      "handling": 47.23,
+      "nitro": 39.17,
+      "best_nitro_speed_mph": null,
+      "eip_top_speed": 1,
+      "eip_acceleration": 0,
+      "eip_handling": 0,
+      "eip_nitro": 0
+    }
+  ],
+  "notes": [
+    "This garageledger-garage-list-1 document is a personal analysis export. It is not a full workspace recovery, Backup JSON, or re-import format.",
+    "max_rank_as_shown is the owned-star reference rank target, not the absolute maximum achievable EVO rank. current_rank is never clamped to that target.",
+    "Unknown values are null in JSON and empty CSV cells, not zero. Known zeros are preserved. Best nitro speed is the maximum available absolute MPH across nitro modes when present; it is never fabricated."
+  ]
+}
