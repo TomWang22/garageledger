@@ -83,9 +83,11 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
     await page.getByRole('button', {name: '↓ Export'}).click();
     await expect(page.getByRole('heading', {name: 'Export'})).toBeVisible();
     await expect(page.getByText('Selected: 2 vehicles')).toBeVisible();
-    await expect(page.getByText('Detailed speed and nitro: Off')).toBeVisible();
+    await expect(page.getByLabel('Simplified garage list')).toBeChecked();
+    await expect(page.getByText(/Detail:\s*Simplified garage list/i)).toBeVisible();
     await expect(page.getByText(/1 locked \(inactive\) excluded/i)).toBeVisible();
     await expect(page.getByRole('button', {name: '↓ Backup JSON'})).toBeVisible();
+    await expect(page.getByLabel(/Include detailed speed and nitro/i)).toHaveCount(0);
     await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog-desktop.png'), animations: 'disabled'});
     await page.setViewportSize({width: 390, height: 844});
     await page.screenshot({path: join(SCREENSHOTS, '01-export-dialog-mobile.png'), animations: 'disabled'});
@@ -94,13 +96,16 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
     const jsonDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const jsonDownload = await jsonDownloadPromise;
-    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded JSON for 2 vehicles/i);
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded garage list JSON for 2 vehicles/i);
+    expect(jsonDownload.suggestedFilename()).toMatch(/^garageledger-garage-list-.*\.json$/);
     const jsonText = await readFile(await jsonDownload.path(), 'utf8');
     const json = JSON.parse(jsonText);
-    expect(json.schema).toBe('garageledger-export-1');
-    expect(json.vehicle_count).toBe(2);
+    expect(json.schema).toBe('garageledger-garage-list-1');
+    expect(json.summary_as_shown.total_cars).toBe(2);
+    expect(json.cars).toHaveLength(2);
+    expect(json.cars.map((c) => c.car_name_as_visible).sort()).toEqual(['Export One', 'Export Two']);
     expect(jsonText).not.toMatch(/csrf|password|session/i);
-    expect(json.notes.join(' ')).toMatch(/not a full workspace recovery|re-import/i);
+    expect(json.notes.join(' ')).toMatch(/owned-star reference/i);
     await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: '↓ Export'}).click();
@@ -108,11 +113,32 @@ test('disposable: Export downloads JSON and CSV, opens print HTML, and does not 
     const csvDownloadPromise = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Confirm export'}).click();
     const csvDownload = await csvDownloadPromise;
-    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded CSV for 2 vehicles/i);
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded garage list CSV for 2 vehicles/i);
+    expect(csvDownload.suggestedFilename()).toMatch(/^garageledger-garage-list-.*\.csv$/);
     const csvText = await readFile(await csvDownload.path(), 'utf8');
-    expect(csvText.split('\n')[0]).toContain('car_id');
+    expect(csvText.split('\n')[0]).toContain('car_name_as_visible');
+    expect(csvText.split('\n')[0]).toContain('current_rank');
     expect(csvText).toContain('Export One');
     expect(csvText).not.toContain('Export Three');
+    expect(csvText).not.toContain('car_id');
+    // Field parity vs simplified JSON
+    for (const car of json.cars) {
+      expect(csvText).toContain(car.car_name_as_visible);
+    }
+    await page.getByRole('button', {name: 'Close'}).click();
+
+    await page.getByRole('button', {name: '↓ Export'}).click();
+    await page.getByLabel(/Full analysis export \(garageledger-export-1\)/i).check();
+    await expect(page.getByLabel(/Include detailed speed and nitro/i)).toBeVisible();
+    const fullJsonPromise = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Confirm export'}).click();
+    const fullJsonDownload = await fullJsonPromise;
+    await expect(page.locator('dialog.export-dialog [role="status"]')).toContainText(/Downloaded full analysis JSON for 2 vehicles/i);
+    expect(fullJsonDownload.suggestedFilename()).toMatch(/^garageledger-export-.*\.json$/);
+    const fullJson = JSON.parse(await readFile(await fullJsonDownload.path(), 'utf8'));
+    expect(fullJson.schema).toBe('garageledger-export-1');
+    expect(fullJson.vehicle_count).toBe(2);
+    expect(fullJson.notes.join(' ')).toMatch(/not a full workspace recovery|re-import/i);
     await page.getByRole('button', {name: 'Close'}).click();
 
     await page.getByRole('button', {name: '↓ Export'}).click();

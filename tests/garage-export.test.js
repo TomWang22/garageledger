@@ -610,7 +610,7 @@ describe('garage export', {concurrency: 1}, () => {
     }
   });
 
-  test('Export dialog summarizes scope, source, extended state, and locked exclusions', () => {
+  test('Export dialog defaults to simplified garage list and hides extended until full', () => {
     const unlocked = {active: true, raw: {carId: 'a', car: 'Alpha', locked: false, star: 1}, class: 'D', parts: {}};
     const locked = {active: false, raw: {carId: 'b', car: 'Beta', locked: true, star: 0}, class: 'D', parts: {}};
     const markup = renderToStaticMarkup(createElement(GarageExportDialog, {
@@ -630,9 +630,12 @@ describe('garage export', {concurrency: 1}, () => {
     assert.match(markup, /Selected:\s*1 vehicle/i);
     assert.match(markup, /Source:\s*Working copy/i);
     assert.match(markup, /Scope:\s*Entire roster/i);
-    assert.match(markup, /Detailed speed and nitro:\s*Off/i);
+    assert.match(markup, /Simplified garage list/);
+    assert.match(markup, /Full analysis export \(garageledger-export-1\)/);
+    assert.match(markup, /Detail:\s*Simplified garage list/i);
     assert.match(markup, /1 locked \(inactive\) excluded/i);
-    assert.match(markup, /Include detailed speed and nitro/);
+    assert.doesNotMatch(markup, /Include detailed speed and nitro/);
+    assert.match(markup, /Simplified garage list fields only/);
   });
 
   test('Export dialog chooses scope and source without persisting', async () => {
@@ -702,11 +705,21 @@ describe('garage export', {concurrency: 1}, () => {
       assert.equal(commits, 0);
       assert.deepEqual(puts, []);
       assert.equal(clicks.length, 1);
-      assert.match(clicks[0], /\.json$/);
+      assert.match(clicks[0], /^garageledger-garage-list-.*\.json$/);
       const status = host.querySelector('[role="status"]');
       assert.ok(status);
-      assert.match(status.textContent, /Downloaded JSON for 1 vehicle/i);
+      assert.match(status.textContent, /Downloaded garage list JSON for 1 vehicle/i);
       assert.ok(host.querySelector('dialog'), 'dialog stays open for confirmation');
+
+      const fullRadio = host.querySelector('input[name="export-detail"][value="full"]');
+      assert.ok(fullRadio);
+      await act(async () => { fullRadio.click(); });
+      assert.match(host.textContent, /Include detailed speed and nitro/);
+      clicks.length = 0;
+      await act(async () => { confirm.click(); });
+      assert.equal(clicks.length, 1);
+      assert.match(clicks[0], /^garageledger-export-.*\.json$/);
+      assert.match(host.querySelector('[role="status"]').textContent, /Downloaded full analysis JSON for 1 vehicle/i);
     } finally {
       window.HTMLAnchorElement.prototype.click = originalClick;
       globalThis.fetch = previousFetch;
