@@ -1,6 +1,8 @@
 # garageledger-export-1
 
-Personal analysis export from the toolbar **Export** action. It is separate from **Backup JSON**.
+Full analysis export from the toolbar **Export** action when **Full analysis export (garageledger-export-1)** is selected. The dialog default is the simplified consumer list (`garageledger-garage-list-1`); see [export-schema-garageledger-garage-list-1.md](./export-schema-garageledger-garage-list-1.md).
+
+This document is separate from **Backup JSON**.
 
 This document is **not** a full workspace recovery or re-import format. Nothing in the product imports `garageledger-export-1` back into a garage. Use Backup JSON (`schema: garageledger-1`) to recover a workspace. Do not treat an Export file as a backup.
 

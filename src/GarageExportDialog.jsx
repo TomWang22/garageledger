@@ -12,6 +12,12 @@ import {
   selectExportCars,
   serializeExportJson,
 } from './garage-export.js';
+import {
+  buildGarageListCsv,
+  buildGarageListDocument,
+  projectGarageListRows,
+  serializeGarageListJson,
+} from './garage-list-export.js';
 
 const SCOPE_LABELS = Object.freeze({
   roster: 'Entire roster',
@@ -34,6 +40,11 @@ const FORMAT_LABELS = Object.freeze({
   print: 'Print / Save as PDF',
 });
 
+const DETAIL_LABELS = Object.freeze({
+  simplified: 'Simplified garage list',
+  full: 'Full analysis export (garageledger-export-1)',
+});
+
 const SOURCE_LABELS = Object.freeze({
   working_copy: 'Working copy',
   durable: 'Durable PostgreSQL snapshot',
@@ -49,12 +60,22 @@ function alignFiltered(cars, filteredCars) {
   return filteredCars.map((car) => byId.get(car?.raw?.carId)).filter(Boolean);
 }
 
-function filenameFor(format, exportedAt) {
+function filenameFor(format, exportedAt, {detail = 'simplified', forPrint = false} = {}) {
   const stamp = exportedAt.slice(0, 10);
+  if (forPrint || format === 'print') return `garageledger-export-${stamp}.html`;
+  if (detail === 'full') {
+    switch (format) {
+      case 'json': return `garageledger-export-${stamp}.json`;
+      case 'csv': return `garageledger-export-${stamp}.csv`;
+      default: {
+        const unknown = format;
+        throw new Error('Unknown export format: ' + unknown);
+      }
+    }
+  }
   switch (format) {
-    case 'json': return `garageledger-export-${stamp}.json`;
-    case 'csv': return `garageledger-export-${stamp}.csv`;
-    case 'print': return `garageledger-export-${stamp}.html`;
+    case 'json': return `garageledger-garage-list-${stamp}.json`;
+    case 'csv': return `garageledger-garage-list-${stamp}.csv`;
     default: {
       const unknown = format;
       throw new Error('Unknown export format: ' + unknown);
@@ -84,6 +105,7 @@ export function GarageExportDialog({
 }) {
   const dialogRef = useRef(null);
   const [format, setFormat] = useState('json');
+  const [detail, setDetail] = useState('simplified');
   const [scope, setScope] = useState('roster');
   const [source, setSource] = useState(workspaceDirty ? '' : 'working_copy');
   const [includeExtended, setIncludeExtended] = useState(false);
@@ -94,6 +116,7 @@ export function GarageExportDialog({
   const previewCars = stateCars(previewState);
   const previewFiltered = alignFiltered(previewCars, filteredCars);
   const inactiveLockedCount = previewCars.filter((car) => car?.active !== true && car?.raw?.locked === true).length;
+  const useFullPath = format === 'print' || detail === 'full';
 
   const scopeChoices = useMemo(() => EXPORT_SCOPES.map((name) => {
     const picked = selectExportCars({
@@ -154,11 +177,6 @@ export function GarageExportDialog({
       return;
     }
     const exportedAt = new Date().toISOString();
-    const vehicles = picked.cars.map((car) => buildExportVehicle(car, catalog, {
-      estimateEnabled,
-      workspaceEndpointPref,
-      includeExtended,
-    }));
     const meta = {
       exported_at: exportedAt,
       scope,
@@ -169,32 +187,80 @@ export function GarageExportDialog({
       includeExtended,
       dirty: workspaceDirty,
     };
-    const doc = buildExportDocument({vehicles, meta});
-    const n = vehicles.length;
+
+    // Print and full analysis use garageledger-export-1. Simplified JSON/CSV
+    // still build export vehicles with extended metrics in memory so best nitro
+    // absolute MPH can be projected without shipping the full document.
+    if (format === 'print' || detail === 'full') {
+      const vehicles = picked.cars.map((car) => buildExportVehicle(car, catalog, {
+        estimateEnabled,
+        workspaceEndpointPref,
+        includeExtended,
+      }));
+      const doc = buildExportDocument({vehicles, meta});
+      const n = vehicles.length;
+      switch (format) {
+        case 'json': {
+          const saved = downloadBlob(serializeExportJson(doc), filenameFor(format, exportedAt, {detail: 'full'}), 'application/json');
+          setMessage(saved.ok
+            ? `Downloaded full analysis JSON for ${n} ${vehicleWord(n)}.`
+            : 'JSON download is unavailable in this environment.');
+          return;
+        }
+        case 'csv': {
+          const saved = downloadBlob(buildExportCsv(vehicles, {includeExtended}), filenameFor(format, exportedAt, {detail: 'full'}), 'text/csv');
+          setMessage(saved.ok
+            ? `Downloaded full analysis CSV for ${n} ${vehicleWord(n)}.`
+            : 'CSV download is unavailable in this environment.');
+          return;
+        }
+        case 'print': {
+          const opened = openPrintReport(buildExportPrintHtml(vehicles, meta));
+          if (!opened.ok) {
+            setMessage(opened.reason === 'popup_blocked'
+              ? 'The print window was blocked. Allow popups to Print / Save as PDF.'
+              : 'The print report could not be opened.');
+            return;
+          }
+          setMessage(`Opened print window for ${n} ${vehicleWord(n)}. Use the browser dialog to Save as PDF if desired — GarageLedger did not write a PDF file.`);
+          return;
+        }
+        default: {
+          const unknown = format;
+          throw new Error('Unknown export format: ' + unknown);
+        }
+      }
+    }
+
+    const projectionVehicles = picked.cars.map((car) => buildExportVehicle(car, catalog, {
+      estimateEnabled,
+      workspaceEndpointPref,
+      includeExtended: true,
+    }));
+    const listCars = projectGarageListRows(projectionVehicles);
+    const listDoc = buildGarageListDocument({cars: listCars, meta});
+    const n = listCars.length;
     switch (format) {
       case 'json': {
-        const saved = downloadBlob(serializeExportJson(doc), filenameFor(format, exportedAt), 'application/json');
+        const saved = downloadBlob(
+          serializeGarageListJson(listDoc),
+          filenameFor(format, exportedAt, {detail: 'simplified'}),
+          'application/json',
+        );
         setMessage(saved.ok
-          ? `Downloaded JSON for ${n} ${vehicleWord(n)}.`
+          ? `Downloaded garage list JSON for ${n} ${vehicleWord(n)}.`
           : 'JSON download is unavailable in this environment.');
         return;
       }
       case 'csv': {
-        const saved = downloadBlob(buildExportCsv(vehicles, {includeExtended}), filenameFor(format, exportedAt), 'text/csv');
+        const saved = downloadBlob(
+          buildGarageListCsv(listCars),
+          filenameFor(format, exportedAt, {detail: 'simplified'}),
+          'text/csv',
+        );
         setMessage(saved.ok
-          ? `Downloaded CSV for ${n} ${vehicleWord(n)}.`
+          ? `Downloaded garage list CSV for ${n} ${vehicleWord(n)}.`
           : 'CSV download is unavailable in this environment.');
-        return;
-      }
-      case 'print': {
-        const opened = openPrintReport(buildExportPrintHtml(vehicles, meta));
-        if (!opened.ok) {
-          setMessage(opened.reason === 'popup_blocked'
-            ? 'The print window was blocked. Allow popups to Print / Save as PDF.'
-            : 'The print report could not be opened.');
-          return;
-        }
-        setMessage(`Opened print window for ${n} ${vehicleWord(n)}. Use the browser dialog to Save as PDF if desired — GarageLedger did not write a PDF file.`);
         return;
       }
       default: {
@@ -219,6 +285,34 @@ export function GarageExportDialog({
             {FORMAT_LABELS[name]}
           </label>
         ))}
+      </fieldset>
+      <fieldset>
+        <legend>Detail</legend>
+        <label>
+          <input
+            type="radio"
+            name="export-detail"
+            value="simplified"
+            aria-label={DETAIL_LABELS.simplified}
+            checked={detail === 'simplified'}
+            onChange={() => setDetail('simplified')}
+          />
+          {DETAIL_LABELS.simplified}
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="export-detail"
+            value="full"
+            aria-label={DETAIL_LABELS.full}
+            checked={detail === 'full'}
+            onChange={() => setDetail('full')}
+          />
+          {DETAIL_LABELS.full}
+        </label>
+        {format === 'print' ? (
+          <p className="muted">Print / Save as PDF always uses the full analysis path.</p>
+        ) : null}
       </fieldset>
       <fieldset>
         <legend>Scope</legend>
@@ -261,16 +355,28 @@ export function GarageExportDialog({
         {durableStale && <p>The durable snapshot is stale and cannot be exported.</p>}
         {workspaceDirty && <p>This working copy has unsaved edits. Export does not save them.</p>}
       </fieldset>
-      <label>
-        <input type="checkbox" checked={includeExtended} onChange={(event) => setIncludeExtended(event.target.checked)}/>
-        Include detailed speed and nitro
-      </label>
+      {useFullPath && format !== 'print' ? (
+        <label>
+          <input type="checkbox" checked={includeExtended} onChange={(event) => setIncludeExtended(event.target.checked)}/>
+          Include detailed speed and nitro
+        </label>
+      ) : null}
+      {format === 'print' ? (
+        <label>
+          <input type="checkbox" checked={includeExtended} onChange={(event) => setIncludeExtended(event.target.checked)}/>
+          Include detailed speed and nitro
+        </label>
+      ) : null}
       <div className="export-dialog-summary" data-export-summary="true">
         <p>Selected: {count} {vehicleWord(count)}</p>
         <p>Source: {sourceReady ? (SOURCE_LABELS[source] || source) : 'Choose a source'}</p>
         <p>Scope: {SCOPE_LABELS[scope] || scope}</p>
-        <p>Detailed speed and nitro: {includeExtended ? 'On' : 'Off'}</p>
-        <p>Performance categories: primary always; extended only when On; inactive Standard-extended references stay withheld.</p>
+        <p>Detail: {format === 'print' ? 'Full analysis (print)' : DETAIL_LABELS[detail]}</p>
+        {useFullPath ? (
+          <p>Detailed speed and nitro: {includeExtended ? 'On' : 'Off'}</p>
+        ) : (
+          <p>Simplified garage list fields only (shared JSON/CSV projection).</p>
+        )}
       </div>
       {message && <p role="status">{message}</p>}
       <button type="button" disabled={!sourceReady || count === 0} onClick={confirm}>Confirm export</button>
