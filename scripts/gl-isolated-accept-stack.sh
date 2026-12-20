@@ -8,6 +8,10 @@
 #
 set -euo pipefail
 
+# launchd's default PATH omits /usr/sbin, so `lsof` is missing and every port
+# looks DOWN. That made the supervisor restart a healthy UI/API every 15s.
+export PATH="/usr/sbin:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:${PATH:-}"
+
 UI_PORT=5191
 API_PORT=8791
 DB_PORT=5556
@@ -36,13 +40,23 @@ die() {
 }
 
 port_pids() {
-  lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null || true
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null || true
+    return 0
+  fi
+  # Fallback when lsof is unavailable: TCP connect probe has no PID list.
+  if nc -z 127.0.0.1 "$1" >/dev/null 2>&1; then
+    echo "unknown"
+  fi
 }
 
 port_listening() {
   local pids
   pids="$(port_pids "$1")"
-  [[ -n "$pids" ]]
+  if [[ -n "$pids" ]]; then
+    return 0
+  fi
+  nc -z 127.0.0.1 "$1" >/dev/null 2>&1
 }
 
 assert_safe_ports() {
@@ -76,7 +90,27 @@ db_ready() {
   docker exec "$DB_CONTAINER" pg_isready -U garageledger -d garageledger >/dev/null 2>&1
 }
 
+docker_ready() {
+  docker info >/dev/null 2>&1
+}
+
+ensure_docker() {
+  if docker_ready; then
+    return 0
+  fi
+  if command -v colima >/dev/null 2>&1; then
+    log "Docker unreachable — starting Colima (not restarting a running VM)"
+    colima start >/dev/null
+    for _ in $(seq 1 40); do
+      docker_ready && return 0
+      sleep 1
+    done
+  fi
+  die "Docker is not reachable — start Colima, then re-run ensure"
+}
+
 ensure_db() {
+  ensure_docker
   if db_ready; then
     return 0
   fi
@@ -126,10 +160,10 @@ start_ui() {
 }
 
 ensure_api() {
+  if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
+    return 0
+  fi
   if port_listening "$API_PORT"; then
-    if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
-      return 0
-    fi
     log "API port :$API_PORT listening but unhealthy — leaving process (manual inspect)"
     return 0
   fi
@@ -138,7 +172,11 @@ ensure_api() {
 }
 
 ensure_ui() {
+  if curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1; then
+    return 0
+  fi
   if port_listening "$UI_PORT"; then
+    log "UI port :$UI_PORT listening but not responding — leaving process (manual inspect)"
     return 0
   fi
   log "UI down — starting on :$UI_PORT"
@@ -160,15 +198,17 @@ cmd_ensure() {
 cmd_status() {
   local db_state api_state ui_state
   if db_ready; then db_state="up:$DB_CONTAINER"; else db_state="DOWN"; fi
-  if port_listening "$API_PORT" && curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
+  if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
     api_state="up:$(port_pids "$API_PORT" | tr '\n' ',' | sed 's/,$//')"
   elif port_listening "$API_PORT"; then
     api_state="LISTEN_UNHEALTHY"
   else
     api_state="DOWN"
   fi
-  if port_listening "$UI_PORT"; then
+  if curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1; then
     ui_state="up:$(port_pids "$UI_PORT" | tr '\n' ',' | sed 's/,$//')"
+  elif port_listening "$UI_PORT"; then
+    ui_state="LISTEN_UNHEALTHY"
   else
     ui_state="DOWN"
   fi

@@ -54,6 +54,20 @@ React/Vite for interaction; Node and PostgreSQL for local snapshot persistence a
 
 Kubernetes / K3s is **not** a development or V1 dependency. Optional example manifests remain under `k8s/` and are untested.
 
+## Accepted isolated stack (one-command boot)
+
+Personal garage on this Mac: **http://127.0.0.1:5191** · API **8791** · Postgres **5556**. If a port is dead:
+
+```sh
+make boot
+make status
+make backup
+```
+
+Equivalent scripts: `./scripts/gl-boot.sh` and `./scripts/gl-backup-postgres.sh`. Restore stays gated: `GL_RESTORE_CONFIRM=restore-5556 make restore BACKUP=/path/to/pg-5556-<ts>`.
+
+See [backup, wake, and recovery](docs/BACKUP-AND-RECOVERY.md). Never point these scripts at 5545 or 5544.
+
 ## Quick start (Colima Docker + Compose)
 
 **v0.8.3 primary path: Docker Compose.** Host PostgreSQL port **5545** avoids Auction ETL **5544**, **5440** and standard **5432**. Availability must still be checked. Do not restart Colima or touch other containers. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).

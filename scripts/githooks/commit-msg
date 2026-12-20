@@ -1,0 +1,8 @@
+#!/bin/sh
+# Drop Cursor/Grok co-author trailers. GitHub maps cursoragent@cursor.com to
+# the cursoragent account and then lists that account as a contributor.
+set -eu
+msg_file="${1:?commit message file required}"
+tmp="${msg_file}.gl-strip.$$"
+grep -v -e 'cursoragent@cursor.com' -e 'Co-authored-by: Cursor' "$msg_file" > "$tmp" || true
+mv "$tmp" "$msg_file"
