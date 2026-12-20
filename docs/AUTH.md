@@ -12,7 +12,7 @@
 
 ## Local accounts (`GL_AUTH_MODE=local_account`)
 
-Design: [superpowers/specs/2026-12-10-auth-account-ownership-design.md](superpowers/specs/2026-12-10-auth-account-ownership-design.md).
+Local-account design notes stay in the operator workspace and are not published with the repo.
 
 | Concern | Implementation (`server/password-auth.mjs`) |
 |---|---|
