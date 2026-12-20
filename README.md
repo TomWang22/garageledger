@@ -68,6 +68,15 @@ Equivalent scripts: `./scripts/gl-boot.sh` and `./scripts/gl-backup-postgres.sh`
 
 See [backup, wake, and recovery](docs/BACKUP-AND-RECOVERY.md). Never point these scripts at 5545 or 5544.
 
+v2 product origin (TLS HTTP/2, production UI, API 8792, same Postgres 5556):
+
+```sh
+make v2
+make v2-status
+```
+
+See [v2 infrastructure](docs/V2-INFRA.md). v1 **5191 / 8791** stays up.
+
 ## Quick start (Colima Docker + Compose)
 
 **v0.8.3 primary path: Docker Compose.** Host PostgreSQL port **5545** avoids Auction ETL **5544**, **5440** and standard **5432**. Availability must still be checked. Do not restart Colima or touch other containers. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).

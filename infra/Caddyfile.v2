@@ -1,0 +1,35 @@
+# GarageLedger v2 product origin.
+# TLS HTTP/2 on loopback. Vite/Node stay HTTP/1.1 upstreams.
+# Never bind 5191, 8791, 5545, 5544, 8501, or 8521.
+
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://127.0.0.1:{$GL_V2_PORT:8444} {
+	bind 127.0.0.1
+	tls {$GL_V2_CERT} {$GL_V2_KEY}
+
+	@api path /health /auth /auth/* /workspace /workspace/* /catalog /catalog/* /artwork /artwork/* /artwork-manifest /dev /dev/*
+	handle @api {
+		reverse_proxy 127.0.0.1:{$GL_V2_API_PORT:8792}
+	}
+
+	handle /assets/* {
+		root * {$GL_V2_DIST}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * {$GL_V2_DIST}
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
