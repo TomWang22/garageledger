@@ -208,19 +208,27 @@ http.createServer(async (req, res) => {
          ORDER BY v.car_id,r.provider,r.id DESC`,
         [EVO_RELEASE_PROVIDER_IDS],
       );
-      return reply(res, 200, mergeReferences(rows));
+      return reply(res, 200, mergeReferences(rows), {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      });
     }
 
     const evoMatch = EVO_REFERENCE_ROUTE.exec(pathname);
     if (evoMatch) {
       if (req.method !== 'GET') return reply(res, 405, {error: 'Method not allowed'});
-      if (!evoMatch[1]) return reply(res, 200, await listEvoReleases(pool));
+      if (!evoMatch[1]) {
+        return reply(res, 200, await listEvoReleases(pool), {
+          'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        });
+      }
       const query = new URL(req.url, 'http://127.0.0.1').searchParams;
       try {
         return reply(res, 200, await loadEvoVehicleRowFromCatalog(pool, evoMatch[1], {
           asec: query.get('asec_release'),
           a9garage: query.get('a9garage_release'),
-        }));
+        }), {
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+        });
       } catch (e) {
         if (e instanceof EvoCatalogError) return reply(res, 400, {error: e.message, code: e.code});
         throw e;
