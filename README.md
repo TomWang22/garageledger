@@ -28,17 +28,25 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph Mac[macOS host]
-    UI[React Vite :5173]
-    API[Node API :8787]
-    UI --> API
-    API --> PG[Postgres 127.0.0.1:5545]
+  subgraph Personal[Accepted personal stack]
+    V1UI[Vite 5191 HTTP/1.1]
+    V1API[Node API 8791 HTTP/1.1]
+    Browser1[Browser] --> V1UI
+    Browser1 --> V1API
+    V1API --> PG[Postgres 127.0.0.1:5556]
+  end
+  subgraph V2[Parallel v2 origin]
+    Browser2[Browser] -->|TLS HTTP/2| Caddy[Caddy 8444]
+    Caddy -->|HTTP/1.1| Dist[dist files]
+    Caddy -->|HTTP/1.1| V2API[Node API 8792]
+    V2API --> PG
   end
   subgraph Colima[Colima Docker runtime]
-    GL[Compose project garageledger]
+    ISO[gl-ci-accept-pg :5556]
+    Live[Compose live :5545 untouched]
     ETL[Auction ETL :5544 untouched]
   end
-  PG --> GL
+  PG --> ISO
 ```
 
 ```mermaid
@@ -75,7 +83,7 @@ make v2
 make v2-status
 ```
 
-See [v2 infrastructure](docs/V2-INFRA.md). v1 **5191 / 8791** stays up.
+See [v2 infrastructure](docs/V2-INFRA.md), [ADR 0001](docs/adr/0001-http2-at-the-v2-origin.md), and the [v2 bug runbook](docs/V2-RUNBOOK.md). Browsers speak HTTP/2 to Caddy **8444**; API **8792** stays HTTP/1.1. v1 **5191 / 8791** stays up.
 
 ## Quick start (Colima Docker + Compose)
 

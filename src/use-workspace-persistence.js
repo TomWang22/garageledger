@@ -3,6 +3,14 @@ import {localAccountRequestInit} from './local-account.js';
 import {empty, ingest} from './model.js';
 import {saveStatusChip, stableStringify} from './shell-chrome.js';
 import {cacheWorkspaceLocally} from './workspace-browser-cache.js';
+import {
+  browserCacheWorkspaceState,
+  createHttpPerformanceReleaseLoader,
+  hydrateWorkspaceForClient,
+  memoizePerformanceReleaseLoader,
+  shouldKeepLocalHydrateCopy,
+  workspaceNeedsReferenceExpand,
+} from './workspace-client-hydrate.js';
 import {assessReferenceMutationReadiness} from './workspace-concurrency-guards.js';
 import {apiPathForWorkspace} from './workspace-slot.js';
 
@@ -24,7 +32,7 @@ function readCachedState(storageKey) {
     if (parsed?.__garageledger_browser_cache === 'skipped_over_budget') {
       return {state: empty(), hasCars: false};
     }
-    const state = ingest(empty(), parsed);
+    const state = ingest(empty(), parsed, workspaceNeedsReferenceExpand(parsed) ? {allowPinsOnly: true} : undefined);
     return {state, hasCars: Array.isArray(state.cars) && state.cars.length > 0};
   } catch {
     return {state: empty(), hasCars: false};
@@ -116,30 +124,48 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
         });
         return;
       }
-      const validated = ingest(empty(), d.state);
-      const localDiffers = stableStringify(localSnapshot) !== stableStringify(validated);
+      const loadRelease = memoizePerformanceReleaseLoader(createHttpPerformanceReleaseLoader({
+        apiBase,
+        requestInit: localOwner ? localAccountRequestInit() : undefined,
+      }));
+      const hydratedState = await hydrateWorkspaceForClient(d.state, loadRelease);
+      const validated = ingest(empty(), hydratedState);
+      let comparableLocal = localSnapshot;
+      if (workspaceNeedsReferenceExpand(localSnapshot)) {
+        comparableLocal = ingest(empty(), await hydrateWorkspaceForClient(localSnapshot, loadRelease));
+      }
       // Always fetch PG, but never clobber unsaved browser work or a cold LS
       // working copy that still differs from the server revision.
-      if (localDiffers && (dirtyLocal || lsHit)) {
+      if (shouldKeepLocalHydrateCopy({
+        localSnapshot,
+        comparableLocal,
+        validated,
+        dirtyLocal,
+        lsHit,
+      })) {
         retainDurable(validated);
+        setState(comparableLocal);
         setDb({dbRevision: d.revision ?? null, savedGen: null, referenceFingerprint: readReferenceFingerprint(d), loading: false});
         savedGenRef.current = null;
         setGarageError(null);
-        setGarageStatus(localSnapshot.cars?.length ? 'ready' : 'empty');
+        setGarageStatus(comparableLocal.cars?.length ? 'ready' : 'empty');
         setHydrateMeta({
           ms: Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0),
           bytes,
           lsHit,
           quotaCached: false,
           keptLocal: true,
-          cars: localSnapshot.cars?.length ?? 0,
+          cars: comparableLocal.cars?.length ?? 0,
         });
         setNotice(`${label} differs from the browser working copy — kept local unsaved work. Save to PostgreSQL to publish.`);
         return;
       }
       // PG-authoritative workspaces: skip full-payload LS writes that clearly
       // exceed the browser-cache budget instead of repeatedly quota-failing.
-      const cache = cacheWorkspaceLocally(storageKey, validated);
+      const cache = cacheWorkspaceLocally(
+        storageKey,
+        browserCacheWorkspaceState(workspaceNeedsReferenceExpand(d.state) ? d.state : validated),
+      );
       const quotaCached = cache.ok;
       // LS optimistic recovery only when the full payload was cached. In-memory
       // cars remain the session working copy even when the write was skipped.
@@ -203,7 +229,7 @@ export function useWorkspacePersistence({apiBase, session, localOwner, workspace
   }, [runHydrate]);
 
   function commit(next) {
-    const cache = cacheWorkspaceLocally(storageKey, next);
+    const cache = cacheWorkspaceLocally(storageKey, browserCacheWorkspaceState(next));
     const hasCars = Array.isArray(next?.cars) && next.cars.length > 0;
     // Usable browser recovery only when the full payload was actually cached.
     hasUsableCache.current = cache.ok && hasCars;

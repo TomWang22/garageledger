@@ -271,8 +271,8 @@ test('I3a retention holds block delete; rollback refuses while rows exist; clean
     await applyI3a(db.pool);
     await db.pool.query(sql('008_performance_catalog_releases_rollback.sql'));
     const {rows: [gone]} = await db.pool.query(
-      `SELECT to_regclass('performance_catalog_payloads') AS payloads,
-              to_regclass('performance_catalog_retention_holds') AS holds`,
+      `SELECT to_regclass(quote_ident(current_schema()) || '.performance_catalog_payloads') AS payloads,
+              to_regclass(quote_ident(current_schema()) || '.performance_catalog_retention_holds') AS holds`,
     );
     assert.equal(gone.payloads, null);
     assert.equal(gone.holds, null);

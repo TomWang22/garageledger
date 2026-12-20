@@ -1,25 +1,14 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import pg from 'pg';
 import {empty, ingest, save} from '../../src/model.js';
+import {createIsolatedSchema} from '../helpers/local-account-fixture.js';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const password = process.env.GL_DB_PASSWORD;
-const port = Number(process.env.GL_DB_PORT || 5545);
-
-function pool() {
-  if (!password) throw new Error('GL_DB_PASSWORD is required for integration tests');
-  return new pg.Pool({
-    host: '127.0.0.1',
-    port,
-    database: 'garageledger',
-    user: 'garageledger',
-    password,
-  });
+const FORBIDDEN_PORTS = new Set(['5544', '5545']);
+if (FORBIDDEN_PORTS.has(String(process.env.GL_DB_PORT || ''))) {
+  throw new Error(`postgres integration refuses port ${process.env.GL_DB_PORT}`);
 }
+
+const enabled = !!process.env.GL_DB_PASSWORD && Number(process.env.GL_DB_PORT) === 5556;
 
 function syntheticState() {
   const imported = ingest(empty(), {
@@ -38,17 +27,18 @@ function syntheticState() {
   }, true);
 }
 
-test('migrations create expected GarageLedger schema', async () => {
-  const p = pool();
+test('migrations create expected GarageLedger schema', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+}, async () => {
+  const db = await createIsolatedSchema();
   try {
-    await p.query(readFileSync(join(root, 'db/001.sql'), 'utf8'));
-    const {rows} = await p.query(`
+    const {rows} = await db.pool.query(`
       SELECT table_name
       FROM information_schema.tables
-      WHERE table_schema = 'public'
-        AND table_name = ANY($1::text[])
+      WHERE table_schema = $1
+        AND table_name = ANY($2::text[])
       ORDER BY table_name
-    `, [['cars', 'car_versions', 'catalog_releases', 'evo_parts', 'upgrade_costs', 'workspaces']]);
+    `, [db.schema, ['cars', 'car_versions', 'catalog_releases', 'evo_parts', 'upgrade_costs', 'workspaces']]);
     assert.deepEqual(rows.map((r) => r.table_name), [
       'car_versions',
       'cars',
@@ -57,20 +47,21 @@ test('migrations create expected GarageLedger schema', async () => {
       'upgrade_costs',
       'workspaces',
     ]);
-    const {rows: db} = await p.query('SELECT current_database() AS db, current_user AS usr');
-    assert.equal(db[0].db, 'garageledger');
-    assert.equal(db[0].usr, 'garageledger');
+    const {rows: dbInfo} = await db.pool.query('SELECT current_database() AS db, current_user AS usr');
+    assert.equal(dbInfo[0].db, 'garageledger');
+    assert.equal(dbInfo[0].usr, 'garageledger');
   } finally {
-    await p.end();
+    await db.drop();
   }
 });
 
-test('catalog release and workspace snapshot persist with revision checks', async () => {
-  const p = pool();
-  const client = await p.connect();
+test('catalog release and workspace snapshot persist with revision checks', {
+  skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
+}, async () => {
+  const db = await createIsolatedSchema();
+  const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(readFileSync(join(root, 'db/001.sql'), 'utf8'));
     const {rows: [release]} = await client.query(
       `INSERT INTO catalog_releases(provider, version, source_url, sha256)
        VALUES('fixture','0.0.1','https://example.invalid/fixture',$1)
@@ -127,6 +118,6 @@ test('catalog release and workspace snapshot persist with revision checks', asyn
     throw e;
   } finally {
     client.release();
-    await p.end();
+    await db.drop();
   }
 });

@@ -54,7 +54,7 @@ function GenericCarSilhouette() {
 }
 
 /**
- * Fixed 16/9 frame. At most 6 images are in flight.
+ * Fixed 16/9 frame. HTTP/1.1 keeps 6 images in flight; HTTP/2 allows more.
  * The slot is released on load and on error; the img stays mounted after a successful load
  * so later cards can acquire. A broken photo falls back to the silhouette and does not
  * retry the same url. The silhouette itself is an img, with an inline copy if that asset fails.

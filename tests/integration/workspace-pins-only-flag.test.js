@@ -11,6 +11,10 @@ import {readFileSync} from 'node:fs';
 import {calculateReferenceRank} from '../../src/reference-rank.js';
 import {stableStringify} from '../../src/shell-chrome.js';
 import {empty, ingest} from '../../src/model.js';
+import {
+  createHttpPerformanceReleaseLoader,
+  hydrateWorkspaceForClient,
+} from '../../src/workspace-client-hydrate.js';
 import {providerRowContentSha256} from '../../src/catalog-overlays.js';
 import {
   deriveCatalogViewsFromPerformanceTrees,
@@ -193,7 +197,7 @@ const PINS_API = {
   GL_PERSONAL_STORE: 'dual',
 };
 
-test('integration: pins-only flag strips durable trees, GET expands, protected owners are refused', {
+test('integration: pins-only flag strips durable trees, GET stays thin, protected owners are refused', {
   skip: !enabled && 'Requires GL_DB_PASSWORD and GL_DB_PORT=5556',
   timeout: 120_000,
 }, async () => {
@@ -304,12 +308,25 @@ test('integration: pins-only flag strips durable trees, GET expands, protected o
       const loadedResponse = await fetch(`${api.base}/workspace`, {headers: {cookie: owner.cookie}});
       assert.equal(loadedResponse.status, 200);
       const loaded = await loadedResponse.json();
-      assert.equal(loaded.state.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
-      assert.deepEqual(loaded.state.overlay_results.applied, [VENOM_ID]);
+      assert.equal(loaded.state.catalog, undefined);
+      assert.equal(loaded.state.catalogViews, undefined);
       assert.equal(loaded.state.workspace_storage, 'pins-v1');
       assert.equal(loaded.reference_fingerprint, createdBody.reference_fingerprint);
-      assert.equal(calculationFingerprint(loaded.state.catalog[VENOM_ID]), legacyFingerprint);
-      const hydrated = ingest(empty(), loaded.state);
+      assert.throws(() => ingest(empty(), loaded.state), /Invalid backup/);
+      const expandedGet = await hydrateWorkspaceForClient(loaded.state, load);
+      assert.equal(expandedGet.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
+      const httpExpanded = await hydrateWorkspaceForClient(
+        loaded.state,
+        createHttpPerformanceReleaseLoader({apiBase: api.base}),
+      );
+      assert.equal(httpExpanded.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
+      assert.equal(calculationFingerprint(httpExpanded.catalog[VENOM_ID]), legacyFingerprint);
+      const thinBytes = JSON.stringify(loaded).length;
+      const expandedBytes = JSON.stringify({...loaded, state: expandedGet}).length;
+      assert.ok(thinBytes < expandedBytes, `thin GET ${thinBytes} should be smaller than expanded ${expandedBytes}`);
+      assert.deepEqual(expandedGet.overlay_results.applied, [VENOM_ID]);
+      assert.equal(calculationFingerprint(expandedGet.catalog[VENOM_ID]), legacyFingerprint);
+      const hydrated = ingest(empty(), expandedGet);
       assert.equal(hydrated.cars[0].raw.carId, VENOM_ID);
       assert.equal(hydrated.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
 
@@ -362,8 +379,10 @@ test('integration: pins-only flag strips durable trees, GET expands, protected o
       owner = await login(api.base, owner);
       const restarted = await (await fetch(`${api.base}/workspace`, {headers: {cookie: owner.cookie}})).json();
       assert.equal(restarted.state.cars[0].revision, 3);
-      assert.equal(restarted.state.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
-      assert.equal(calculationFingerprint(restarted.state.catalog[VENOM_ID]), legacyFingerprint);
+      assert.equal(restarted.state.catalog, undefined);
+      const restartedExpanded = await hydrateWorkspaceForClient(restarted.state, load);
+      assert.equal(restartedExpanded.catalogViews.a9[VENOM_ID].raw.star_profiles[5].stats.nitro, 41.09);
+      assert.equal(calculationFingerprint(restartedExpanded.catalog[VENOM_ID]), legacyFingerprint);
       row = await durableRow(pool, owner.ownerKey);
       assert.equal(row.ws.has_catalog, false);
       assert.equal(row.ws.has_pins, true);
@@ -412,7 +431,7 @@ test('integration: pins-only flag strips durable trees, GET expands, protected o
         await restoreDb.drop();
       }
 
-      const legacy = {...restarted.state};
+      const legacy = {...restartedExpanded};
       delete legacy.workspace_storage;
       delete legacy.reference_pins;
       delete legacy.catalog_overlays;

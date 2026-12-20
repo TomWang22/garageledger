@@ -16,7 +16,9 @@ const DETAILS = '/Users/tom/garageledger-rc/private/a9-details-normalized.json';
 const RANK = '/tmp/a9-rank-backup.json';
 
 function load() {
-  if (!fs.existsSync(PARITY) || !fs.existsSync(CASES)) return null;
+  if (!fs.existsSync(PARITY) || !fs.existsSync(CASES) || !fs.existsSync(DETAILS) || !fs.existsSync(RANK)) {
+    return null;
+  }
   return {
     parity: JSON.parse(fs.readFileSync(PARITY, 'utf8')),
     cases: JSON.parse(fs.readFileSync(CASES, 'utf8')),

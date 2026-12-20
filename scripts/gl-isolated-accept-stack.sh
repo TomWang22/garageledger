@@ -18,7 +18,6 @@ DB_PORT=5556
 FORBIDDEN_LIVE=5545
 FORBIDDEN_ETL=5544
 
-REPO_ROOT="${GL_ISOLATED_REPO_ROOT:-/Users/tom/garageledger-rc}"
 ENV_FILE="${GL_ISOLATED_ENV_FILE:-/Users/tom/GarageLedger-Backups/ops/isolated-accept-stack.env}"
 LOG_DIR="${GL_ISOLATED_LOG_DIR:-/Users/tom/Library/Logs/GarageLedger}"
 RUN_DIR="${GL_ISOLATED_RUN_DIR:-/Users/tom/Library/Application Support/GarageLedger}"
@@ -27,7 +26,9 @@ UI_LOG="$LOG_DIR/isolated-ui-5191.log"
 SUPERVISOR_LOG="$LOG_DIR/isolated-supervisor.log"
 API_PID_FILE="$RUN_DIR/isolated-api-8791.pid"
 UI_PID_FILE="$RUN_DIR/isolated-ui-5191.pid"
+API_CODE_FILE="$RUN_DIR/isolated-api-8791.code"
 DB_CONTAINER="${GL_ISOLATED_DB_CONTAINER:-gl-ci-accept-pg}"
+REPO_ROOT=""
 
 mkdir -p "$LOG_DIR" "$RUN_DIR"
 
@@ -86,6 +87,69 @@ load_env() {
   export GL_DB_USER="${GL_DB_USER:-garageledger}"
 }
 
+resolve_repo_root() {
+  # The env file is the operator source of truth. A stale launchd export must
+  # not keep UI/API on the main checkout after the file names the worktree.
+  REPO_ROOT="${GL_ISOLATED_REPO_ROOT:-/Users/tom/garageledger-rc}"
+  [[ -d "$REPO_ROOT" ]] || die "repo root missing: $REPO_ROOT"
+}
+
+listener_cwd() {
+  local port="$1" pid
+  pid="$(port_pids "$port" | awk 'NR==1 {print; exit}')"
+  [[ -n "$pid" && "$pid" != "unknown" ]] || return 0
+  lsof -p "$pid" 2>/dev/null | awk '/cwd/ {print $NF; exit}'
+}
+
+api_healthy() {
+  curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1
+}
+
+ui_healthy() {
+  curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1
+}
+
+api_code_id() {
+  (
+    cd "$REPO_ROOT"
+    find server -type f -name '*.mjs' | LC_ALL=C sort | while IFS= read -r file; do
+      shasum -a 256 "$file"
+    done | shasum -a 256 | awk '{print $1}'
+  )
+}
+
+api_is_stale() {
+  local cwd current recorded
+  cwd="$(listener_cwd "$API_PORT")"
+  [[ -n "$cwd" && "$cwd" != "$REPO_ROOT" ]] && return 0
+  current="$(api_code_id)"
+  recorded="$(cat "$API_CODE_FILE" 2>/dev/null || true)"
+  [[ -n "$current" && "$current" != "$recorded" ]]
+}
+
+ui_is_stale() {
+  local cwd
+  cwd="$(listener_cwd "$UI_PORT")"
+  [[ -n "$cwd" && "$cwd" != "$REPO_ROOT" ]]
+}
+
+stop_port() {
+  local port="$1"
+  local pids
+  pids="$(port_pids "$port")"
+  if [[ -n "$pids" ]]; then
+    log "stopping listeners on :$port ($pids)"
+    # shellcheck disable=SC2086
+    kill $pids 2>/dev/null || true
+    sleep 1
+    pids="$(port_pids "$port")"
+    if [[ -n "$pids" ]]; then
+      # shellcheck disable=SC2086
+      kill -9 $pids 2>/dev/null || true
+    fi
+  fi
+}
+
 db_ready() {
   docker exec "$DB_CONTAINER" pg_isready -U garageledger -d garageledger >/dev/null 2>&1
 }
@@ -128,15 +192,16 @@ ensure_db() {
 
 start_api() {
   load_env
-  [[ -d "$REPO_ROOT" ]] || die "repo root missing: $REPO_ROOT"
+  resolve_repo_root
   cd "$REPO_ROOT"
   # Prefer direct node so --env-file=.env cannot silently retarget live 5545.
   # Existing process env from this script wins for GL_DB_PORT=5556.
   nohup node server/local.mjs >>"$API_LOG" 2>&1 &
   echo $! >"$API_PID_FILE"
   for _ in $(seq 1 30); do
-    if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
-      log "API up on :$API_PORT (pid $(cat "$API_PID_FILE"))"
+    if api_healthy; then
+      api_code_id >"$API_CODE_FILE"
+      log "API up on :$API_PORT (pid $(cat "$API_PID_FILE") cwd $REPO_ROOT)"
       return 0
     fi
     sleep 0.5
@@ -146,12 +211,13 @@ start_api() {
 
 start_ui() {
   load_env
+  resolve_repo_root
   cd "$REPO_ROOT"
   nohup npm exec -- vite --host 127.0.0.1 --port "$UI_PORT" --strictPort >>"$UI_LOG" 2>&1 &
   echo $! >"$UI_PID_FILE"
   for _ in $(seq 1 40); do
-    if curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1; then
-      log "UI up on :$UI_PORT (pid $(cat "$UI_PID_FILE"))"
+    if ui_healthy; then
+      log "UI up on :$UI_PORT (pid $(cat "$UI_PID_FILE") cwd $REPO_ROOT)"
       return 0
     fi
     sleep 0.5
@@ -160,85 +226,90 @@ start_ui() {
 }
 
 ensure_api() {
-  if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
-    return 0
+  load_env
+  resolve_repo_root
+  if ! api_healthy || api_is_stale; then
+    if port_listening "$API_PORT" && api_healthy && api_is_stale; then
+      log "API stale on :$API_PORT — restarting from $REPO_ROOT"
+    elif port_listening "$API_PORT" && ! api_healthy; then
+      log "API port :$API_PORT listening but unhealthy — restarting"
+    else
+      log "API down — starting on :$API_PORT (DB :$DB_PORT)"
+    fi
+    stop_port "$API_PORT"
+    rm -f "$API_CODE_FILE"
+    start_api
   fi
-  if port_listening "$API_PORT"; then
-    log "API port :$API_PORT listening but unhealthy — leaving process (manual inspect)"
-    return 0
-  fi
-  log "API down — starting on :$API_PORT (DB :$DB_PORT)"
-  start_api
 }
 
 ensure_ui() {
-  if curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1; then
-    return 0
+  load_env
+  resolve_repo_root
+  if ! ui_healthy || ui_is_stale; then
+    if port_listening "$UI_PORT" && ui_healthy && ui_is_stale; then
+      log "UI stale on :$UI_PORT — restarting from $REPO_ROOT"
+    elif port_listening "$UI_PORT" && ! ui_healthy; then
+      log "UI port :$UI_PORT listening but not responding — restarting"
+    else
+      log "UI down — starting on :$UI_PORT"
+    fi
+    stop_port "$UI_PORT"
+    start_ui
   fi
-  if port_listening "$UI_PORT"; then
-    log "UI port :$UI_PORT listening but not responding — leaving process (manual inspect)"
-    return 0
-  fi
-  log "UI down — starting on :$UI_PORT"
-  start_ui
 }
 
 cmd_ensure() {
   assert_safe_ports
+  load_env
+  resolve_repo_root
   ensure_db
   # Refuse if something unexpected owns forbidden ports (informational)
   if ! port_listening "$FORBIDDEN_LIVE"; then
     log "note: live :$FORBIDDEN_LIVE not listening (Compose DB may still be up via docker)"
   fi
-  ensure_api
+  # UI first: a thin GET /workspace is only safe after the client can hydrate.
   ensure_ui
+  ensure_api
   cmd_status
 }
 
 cmd_status() {
-  local db_state api_state ui_state
+  local db_state api_state ui_state api_cwd ui_cwd
+  load_env
+  resolve_repo_root
   if db_ready; then db_state="up:$DB_CONTAINER"; else db_state="DOWN"; fi
-  if curl -sf "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
+  if api_healthy; then
     api_state="up:$(port_pids "$API_PORT" | tr '\n' ',' | sed 's/,$//')"
   elif port_listening "$API_PORT"; then
     api_state="LISTEN_UNHEALTHY"
   else
     api_state="DOWN"
   fi
-  if curl -sf "http://127.0.0.1:${UI_PORT}/" >/dev/null 2>&1; then
+  if ui_healthy; then
     ui_state="up:$(port_pids "$UI_PORT" | tr '\n' ',' | sed 's/,$//')"
   elif port_listening "$UI_PORT"; then
     ui_state="LISTEN_UNHEALTHY"
   else
     ui_state="DOWN"
   fi
-  echo "isolated_stack db=$db_state api_$API_PORT=$api_state ui_$UI_PORT=$ui_state repo=$REPO_ROOT"
+  api_cwd="$(listener_cwd "$API_PORT")"
+  ui_cwd="$(listener_cwd "$UI_PORT")"
+  echo "isolated_stack db=$db_state api_$API_PORT=$api_state ui_$UI_PORT=$ui_state repo=$REPO_ROOT api_cwd=${api_cwd:-none} ui_cwd=${ui_cwd:-none}"
   echo "live_${FORBIDDEN_LIVE}=$(port_listening "$FORBIDDEN_LIVE" && echo listen || echo no-listen) etl_${FORBIDDEN_ETL}=$(port_listening "$FORBIDDEN_ETL" && echo listen || echo no-listen)"
 }
 
 cmd_stop() {
   # Stop only isolated UI/API — never docker stop live/ETL, never touch 5545/5544.
-  for port in "$UI_PORT" "$API_PORT"; do
-    local pids
-    pids="$(port_pids "$port")"
-    if [[ -n "$pids" ]]; then
-      log "stopping listeners on :$port ($pids)"
-      # shellcheck disable=SC2086
-      kill $pids 2>/dev/null || true
-      sleep 1
-      pids="$(port_pids "$port")"
-      if [[ -n "$pids" ]]; then
-        # shellcheck disable=SC2086
-        kill -9 $pids 2>/dev/null || true
-      fi
-    fi
-  done
-  rm -f "$API_PID_FILE" "$UI_PID_FILE"
+  stop_port "$UI_PORT"
+  stop_port "$API_PORT"
+  rm -f "$API_PID_FILE" "$UI_PID_FILE" "$API_CODE_FILE"
   cmd_status
 }
 
 cmd_supervisor() {
   assert_safe_ports
+  load_env
+  resolve_repo_root
   log "supervisor start (KeepAlive loop) repo=$REPO_ROOT"
   while true; do
     if ! cmd_ensure >>"$SUPERVISOR_LOG" 2>&1; then
@@ -252,6 +323,9 @@ usage() {
   echo "Usage: $0 ensure|status|stop|supervisor" >&2
   exit 2
 }
+
+load_env
+resolve_repo_root
 
 main() {
   local cmd="${1:-}"

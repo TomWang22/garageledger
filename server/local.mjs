@@ -1,6 +1,5 @@
 import {dispatchArtworkDevRequest, dispatchOwnerArtworkRequest, parseArtworkDevUrl} from '../src/artwork-import.js';
 import {devAllowedOrigins, handleDevCors} from './dev-cors.mjs';
-import {mergeReferences} from '../src/catalog-merge.js';
 import {resolveIdentity} from './identity.mjs';
 import {
   resolveStoreMode,
@@ -27,9 +26,10 @@ import {
 } from './password-auth.mjs';
 import {ClaimError, applyClaim, previewClaim} from './workspace-claim.mjs';
 import {EvoCatalogError, listEvoReleases, loadEvoVehicleRowFromCatalog} from './evo-catalog-store.mjs';
+import {loadPerformanceCatalogRelease} from './performance-catalog-store.mjs';
+import {loadSharedStandardCatalog} from './shared-standard-catalog.mjs';
 import http from 'node:http';
 import {empty, ingest} from '../src/model.js';
-import {EVO_RELEASE_PROVIDER_IDS} from '../src/evo-catalog-release.js';
 import {resolveDropDurableCatalogMirror} from '../src/catalog-mirror.js';
 import {
   assertWorkspacePinsOnlyNotStacked,
@@ -74,10 +74,21 @@ const allowed = devAllowedOrigins();
 const AUTH_BODY_LIMIT = 16_000;
 // Shared catalog data only (no tenant state): release list, or one car's EVO reference row.
 const EVO_REFERENCE_ROUTE = /^\/catalog\/evo-reference(?:\/([a-z0-9][a-z0-9-]{0,119}))?\/?$/;
+const PERFORMANCE_RELEASE_ROUTE = /^\/catalog\/performance-release\/(asec|a9garage)\/([0-9]+)\/?$/;
 
 function reply(res, status, data, headers = {}) {
-  res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers});
-  res.end(JSON.stringify(data));
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(body),
+    ...headers,
+  });
+  if (res.glOmitBody) {
+    res.end();
+    return;
+  }
+  res.end(body);
 }
 
 // Personal garage snapshots with display captures exceed 20MB JSON (~32MB measured).
@@ -179,6 +190,8 @@ async function handleAuthRoute(req, res, pathname) {
 
 http.createServer(async (req, res) => {
   try {
+    res.glOmitBody = req.method === 'HEAD';
+    if (res.glOmitBody) req.method = 'GET';
     if (handleDevCors(req, res, allowed)) return;
     const pathname = (req.url || '').split('?')[0];
 
@@ -200,17 +213,29 @@ http.createServer(async (req, res) => {
 
     if (pathname === '/catalog' && req.method === 'GET') {
       // EVO reference releases are served per car below and never merged into the standard catalog.
-      const {rows} = await pool.query(
-        `SELECT DISTINCT ON (v.car_id,r.provider) v.*,c.name,r.provider,r.version,r.source_url
-         FROM car_versions v JOIN cars c USING(car_id)
-         JOIN catalog_releases r ON r.id=v.release_id
-         WHERE r.provider <> ALL($1::text[])
-         ORDER BY v.car_id,r.provider,r.id DESC`,
-        [EVO_RELEASE_PROVIDER_IDS],
-      );
-      return reply(res, 200, mergeReferences(rows), {
-        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
-      });
+      // Verified Standard performance trees replace the fixture car_versions table when present.
+      try {
+        return reply(res, 200, await loadSharedStandardCatalog(pool), {
+          'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        });
+      } catch (e) {
+        return reply(res, e.status || 400, {error: e.message, code: e.code});
+      }
+    }
+
+    const performanceMatch = PERFORMANCE_RELEASE_ROUTE.exec(pathname);
+    if (performanceMatch) {
+      if (req.method !== 'GET') return reply(res, 405, {error: 'Method not allowed'});
+      try {
+        return reply(res, 200, await loadPerformanceCatalogRelease(pool, {
+          provider: performanceMatch[1],
+          release_id: performanceMatch[2],
+        }), {
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+        });
+      } catch (e) {
+        return reply(res, e.status || 400, {error: e.message, code: e.code});
+      }
     }
 
     const evoMatch = EVO_REFERENCE_ROUTE.exec(pathname);
@@ -255,14 +280,14 @@ http.createServer(async (req, res) => {
       if (!devTools) return reply(res, 403, {error: 'Developer tools are disabled (GL_AUTH_MODE=local and GL_DEV_TOOLS=true required)'});
       const artwork = await dispatchArtworkDevRequest(req, {mode: authConfig.mode, identity});
       res.writeHead(artwork.status, artwork.headers);
-      res.end(artwork.body);
+      res.end(res.glOmitBody ? undefined : artwork.body);
       return;
     }
 
     const ownerArtwork = await dispatchOwnerArtworkRequest(req, {identity});
     if (ownerArtwork) {
       res.writeHead(ownerArtwork.status, ownerArtwork.headers);
-      res.end(ownerArtwork.body);
+      res.end(res.glOmitBody ? undefined : ownerArtwork.body);
       return;
     }
 
@@ -474,7 +499,7 @@ http.createServer(async (req, res) => {
 
     if (req.method === 'GET') {
       try {
-        const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode));
+        const out = await withTenant(pool, identity, async (client) => readPersonalState(client, identity, storeMode, {expand: false}));
         return reply(res, 200, await annotateWorkspaceRead(out));
       } catch (e) {
         if (

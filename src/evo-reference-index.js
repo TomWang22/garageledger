@@ -9,6 +9,7 @@
  * Disposable Playwright fixtures may inject via window.__GL_EVO_REFERENCE_INDEX__.
  */
 import {evoReleasePinsFromSelection} from './evo-catalog-release.js';
+import {createLazyRequestQueue} from './request-concurrency.js';
 
 let runtimeIndex = null;
 let revision = 0;
@@ -16,6 +17,7 @@ let loaderConfig = {apiBase: null, fetchImpl: null};
 /** carId → {key, promise} for the latest request (dedupes repeat loads). */
 const requests = new Map();
 const listeners = new Set();
+const evoReferenceQueue = createLazyRequestQueue();
 
 function injectedIndex() {
   return typeof window !== 'undefined' && window.__GL_EVO_REFERENCE_INDEX__
@@ -97,6 +99,7 @@ export function loadEvoVehicleRow(carId, {
   if (pending?.key === path) return pending.promise;
   const promise = (async () => {
     let row = null;
+    await evoReferenceQueue.acquire();
     try {
       const response = await fetchImpl(apiBase + path);
       if (response.ok) {
@@ -105,6 +108,8 @@ export function loadEvoVehicleRow(carId, {
       }
     } catch {
       row = null;
+    } finally {
+      evoReferenceQueue.release();
     }
     if (requests.get(carId)?.key === path) storeRow(carId, row);
     return row;

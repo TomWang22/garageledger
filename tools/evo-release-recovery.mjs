@@ -309,10 +309,10 @@ async function readOnlySession(db, fn) {
 
 async function relationsPresent(client) {
   const {rows: [row]} = await client.query(
-    `SELECT to_regclass('workspaces') IS NOT NULL AS workspaces,
-            to_regclass('accounts') IS NOT NULL AS accounts,
-            to_regclass('schema_migrations') IS NOT NULL AS migrations,
-            to_regclass('evo_reference_pointers') IS NOT NULL AS evo_catalog`,
+    `SELECT to_regclass(quote_ident(current_schema()) || '.workspaces') IS NOT NULL AS workspaces,
+            to_regclass(quote_ident(current_schema()) || '.accounts') IS NOT NULL AS accounts,
+            to_regclass(quote_ident(current_schema()) || '.schema_migrations') IS NOT NULL AS migrations,
+            to_regclass(quote_ident(current_schema()) || '.evo_reference_pointers') IS NOT NULL AS evo_catalog`,
   );
   return row;
 }

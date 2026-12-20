@@ -14,6 +14,7 @@
 https://127.0.0.1:{$GL_V2_PORT:8444} {
 	bind 127.0.0.1
 	tls {$GL_V2_CERT} {$GL_V2_KEY}
+	encode zstd gzip
 
 	@api path /health /auth /auth/* /workspace /workspace/* /catalog /catalog/* /artwork /artwork/* /artwork-manifest /dev /dev/*
 	handle @api {

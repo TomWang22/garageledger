@@ -5,8 +5,8 @@
  * without embedded catalog, catalogViews, or performance_release_trees.
  * It is a separate switch from GL_DROP_DURABLE_CATALOG_MIRROR. Turning the I1
  * flag on does not enable this path, and setting both true is refused.
- * Reads still expand pins into the legacy wire shape. A later save that omits
- * pins re-embeds trees (rollback).
+ * GET /workspace returns the durable pins row. Export still expands. A later
+ * save that omits pins re-embeds trees (rollback).
  *
  * Protected personal owners (tw5126 / fdd44f8b substring match) stay hard-blocked
  * unless GL_WORKSPACE_PINS_ONLY_ALLOW_OWNER names one exact full ownerKey

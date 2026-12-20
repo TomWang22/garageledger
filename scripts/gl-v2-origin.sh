@@ -24,6 +24,7 @@ KEY="$TLS_DIR/gl-v2-key.pem"
 RUN_DIR="${GL_V2_RUN_DIR:-/Users/tom/Library/Application Support/GarageLedger}"
 LOG_DIR="${GL_V2_LOG_DIR:-/Users/tom/Library/Logs/GarageLedger}"
 API_PID_FILE="$RUN_DIR/v2-api-8792.pid"
+API_CODE_FILE="$RUN_DIR/v2-api-8792.code"
 CADDY_PID_FILE="$RUN_DIR/v2-caddy-8444.pid"
 API_LOG="$LOG_DIR/v2-api-8792.log"
 CADDY_LOG="$LOG_DIR/v2-caddy-8444.log"
@@ -42,7 +43,21 @@ need_caddy() {
   command -v caddy >/dev/null 2>&1 || die "caddy is required for the v2 HTTP/2 origin"
 }
 
+cert_is_mkcert() {
+  [[ -s "$CERT" && -s "$KEY" ]] || return 1
+  openssl x509 -in "$CERT" -noout -issuer 2>/dev/null | grep -q 'mkcert'
+}
+
 ensure_tls() {
+  if command -v mkcert >/dev/null 2>&1; then
+    if cert_is_mkcert; then
+      return 0
+    fi
+    mkcert -cert-file "$CERT" -key-file "$KEY" 127.0.0.1 localhost
+    chmod 600 "$KEY"
+    chmod 644 "$CERT"
+    return 0
+  fi
   if [[ -s "$CERT" && -s "$KEY" ]]; then
     return 0
   fi
@@ -69,6 +84,22 @@ api_healthy() {
   curl -sf "http://127.0.0.1:${V2_API_PORT}/health" >/dev/null 2>&1
 }
 
+api_code_id() {
+  (
+    cd "$REPO_ROOT"
+    find server src -type f \( -name '*.mjs' -o -name '*.js' \) | LC_ALL=C sort | while IFS= read -r file; do
+      shasum -a 256 "$file"
+    done | shasum -a 256 | awk '{print $1}'
+  )
+}
+
+api_is_stale() {
+  local current recorded
+  current="$(api_code_id)"
+  recorded="$(cat "$API_CODE_FILE" 2>/dev/null || true)"
+  [[ -n "$current" && "$current" != "$recorded" ]]
+}
+
 origin_healthy() {
   curl -skf "https://127.0.0.1:${V2_PORT}/health" >/dev/null 2>&1
 }
@@ -81,16 +112,34 @@ start_api() {
   export GL_ALLOWED_ORIGINS="https://127.0.0.1:${V2_PORT},https://localhost:${V2_PORT}"
   export GL_PERSONAL_STORE="${GL_PERSONAL_STORE:-jsonb}"
   export GL_AUTH_MODE="${GL_AUTH_MODE:-local_account}"
-  export GL_ENV="${GL_ENV:-production}"
+  # local_account is loopback development. HTTPS still requires Secure cookies.
+  export GL_ENV=development
+  export GL_COOKIE_SECURE=true
   export GL_DEV_TOOLS=false
   cd "$REPO_ROOT"
   nohup node server/local.mjs >>"$API_LOG" 2>&1 &
   echo $! >"$API_PID_FILE"
   for _ in $(seq 1 40); do
-    api_healthy && return 0
+    if api_healthy; then
+      api_code_id >"$API_CODE_FILE"
+      return 0
+    fi
     sleep 0.25
   done
   die "v2 API failed to become healthy on :$V2_API_PORT — see $API_LOG"
+}
+
+stop_api() {
+  stop_pidfile "$API_PID_FILE"
+  local pids
+  pids="$(lsof -nP -iTCP:"$V2_API_PORT" -sTCP:LISTEN -t 2>/dev/null || true)"
+  if [[ -n "$pids" ]]; then
+    # Only the v2 API port. Never 8791 / 5191.
+    kill $pids 2>/dev/null || true
+    sleep 0.4
+    kill -9 $pids 2>/dev/null || true
+  fi
+  rm -f "$API_CODE_FILE"
 }
 
 start_caddy() {
@@ -135,7 +184,8 @@ cmd_status() {
 cmd_ensure() {
   need_caddy
   gl_require_tools
-  if ! api_healthy; then
+  if ! api_healthy || api_is_stale; then
+    stop_api
     start_api
   fi
   build_ui
@@ -150,7 +200,7 @@ cmd_ensure() {
 
 cmd_stop() {
   stop_pidfile "$CADDY_PID_FILE"
-  stop_pidfile "$API_PID_FILE"
+  stop_api
   cmd_status
 }
 

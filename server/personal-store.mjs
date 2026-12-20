@@ -809,8 +809,9 @@ async function expandPersonalWorkspaceState(client, state) {
   return expandDurableWorkspaceState(state, (pin) => loadPerformanceCatalogRelease(client, pin));
 }
 
-export async function readPersonalState(client, ownerKey, mode = resolveStoreMode()) {
+export async function readPersonalState(client, ownerKey, mode = resolveStoreMode(), {expand = true} = {}) {
   await client.query(`SELECT set_config('app.owner_key', $1, true)`, [ownerKey]);
+  const maybeExpand = async (state) => (expand ? expandPersonalWorkspaceState(client, state) : state);
   if (mode === 'normalized') {
     const dump = await loadNormalizedDump(client, ownerKey);
     // A JSONB-only save (or a not-yet-backfilled account) can be ahead of the
@@ -822,12 +823,12 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
       [ownerKey, dump?.revision ?? -1, !dump?.legacy_payload?.blueprintInventoryVersion],
     );
     if (snapshot) {
-      return {...snapshot, state: await expandPersonalWorkspaceState(client, snapshot.state), store: 'jsonb'};
+      return {...snapshot, state: await maybeExpand(snapshot.state), store: 'jsonb'};
     }
     if (!dump) return {revision: '0', state: null, store: mode};
     return {
       revision: String(garageRevision(dump)),
-      state: await expandPersonalWorkspaceState(client, exportGarageledgerState(dump)),
+      state: await maybeExpand(exportGarageledgerState(dump)),
       store: mode,
     };
   }
@@ -837,7 +838,7 @@ export async function readPersonalState(client, ownerKey, mode = resolveStoreMod
   );
   return {
     revision: rows[0]?.revision ?? '0',
-    state: await expandPersonalWorkspaceState(client, rows[0]?.state ?? null),
+    state: await maybeExpand(rows[0]?.state ?? null),
     store: mode,
   };
 }

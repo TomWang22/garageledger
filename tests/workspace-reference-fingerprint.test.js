@@ -201,7 +201,7 @@ test('export and reload payloads keep embedded catalog recovery data', async () 
 test('durable save wiring keeps server fingerprints and does not grow main.jsx', () => {
   const main = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
   const persistence = fs.readFileSync(new URL('../src/use-workspace-persistence.js', import.meta.url), 'utf8');
-  const lines = main.split('\n').length;
+  const lines = main.replace(/\n$/, '').split('\n').length;
   assert.ok(lines <= 47, `main.jsx grew to ${lines}`);
   assert.match(main, /referenceFingerprint/);
   assert.match(persistence, /readReferenceFingerprint\(/);

@@ -29,6 +29,10 @@ import {readPersonalState, savePersonalState} from '../../server/personal-store.
 import {projectDurableWorkspacePersistence} from '../../src/expand-durable-workspace.js';
 import {empty, ingest} from '../../src/model.js';
 import {assertConcurrencyGuardsForMutation} from '../../src/workspace-concurrency-guards.js';
+import {
+  createHttpPerformanceReleaseLoader,
+  hydrateWorkspaceForClient,
+} from '../../src/workspace-client-hydrate.js';
 import {deriveCatalogViewsFromPerformanceTrees} from '../../src/workspace-reference-pins.js';
 import {VENOM_ID, venomTree} from '../fixtures/performance-catalog/venom-provider-row.js';
 import {BOOTSTRAP_TOKEN, createIsolatedSchema, startApi} from '../helpers/local-account-fixture.js';
@@ -642,16 +646,23 @@ test('I4d integrated rehearsal on disposable 5556', {
     assert.equal(pinsRestart.revision, projectedSaved.revision);
     assert.equal(pinsRestart.state.workspace_storage, 'pins-v1');
     assert.equal(pinsRestart.state.cars[0].raw.star, 4);
-    assert.equal(providerNitro(pinsRestart.state, 'a9'), VENOM_NITRO);
-    assert.ok(pinsRestart.state.catalog[VENOM_ID]);
+    assert.equal(pinsRestart.state.catalog, undefined);
+    assert.equal(pinsRestart.state.catalogViews, undefined);
+    const pinsRestartExpanded = await hydrateWorkspaceForClient(
+      pinsRestart.state,
+      createHttpPerformanceReleaseLoader({apiBase: api.base}),
+    );
+    assert.equal(providerNitro(pinsRestartExpanded, 'a9'), VENOM_NITRO);
+    assert.ok(pinsRestartExpanded.catalog[VENOM_ID]);
     const pinsRestartDurable = await durableSummary(primary.pool, owner.ownerKey);
     assert.equal(pinsRestartDurable.has_catalog, false);
     assert.equal(pinsRestartDurable.workspace_storage, 'pins-v1');
     assert.equal(await evoPointerCount(primary.pool), 0);
-    mark('restart_get_expanded_pins', {
+    mark('restart_get_thin_pins', {
       api_port: apiPorts.at(-1),
       revision: pinsRestart.revision,
-      get_has_catalog: true,
+      get_has_catalog: false,
+      hydrated_has_catalog: true,
       durable_has_catalog: false,
       evo_reference_pointers: 0,
     });
@@ -711,7 +722,7 @@ test('I4d integrated rehearsal on disposable 5556', {
         save_path: 'savePersonalState jsonb',
         projection: 'projectDurableWorkspacePersistence',
         durable_has_catalog: false,
-        get_after_restart_has_catalog: true,
+        get_after_restart_has_catalog: false,
       },
       revision_trace: trace,
     };

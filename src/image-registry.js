@@ -15,6 +15,10 @@ import {
   remoteFamilySuppressed,
   SILHOUETTE_ASSET_URL,
 } from './artwork-sources.js';
+import {
+  createLazyRequestQueue,
+  createRequestQueue,
+} from './request-concurrency.js';
 
 const ASPECT = '16 / 9';
 const AUTH_FILE = 'reuse_authorized.json';
@@ -256,37 +260,10 @@ export function handleArtworkError(resolution) {
 }
 
 export function createArtworkQueue(max = 6) {
-  let active = 0;
-  const waiters = [];
-  return {
-    max,
-    get active() {
-      return active;
-    },
-    get waiting() {
-      return waiters.length;
-    },
-    acquire() {
-      if (active < max) {
-        active += 1;
-        return Promise.resolve();
-      }
-      return new Promise((resolve) => {
-        waiters.push(() => {
-          active += 1;
-          resolve();
-        });
-      });
-    },
-    release() {
-      active = Math.max(0, active - 1);
-      const next = waiters.shift();
-      if (next) next();
-    },
-  };
+  return createRequestQueue(max);
 }
 
-export const artworkQueue = createArtworkQueue(6);
+export const artworkQueue = createLazyRequestQueue();
 
 export const ARTWORK_SIZES = ['thumb', 'card', 'compare'];
 

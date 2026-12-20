@@ -234,8 +234,8 @@ export async function buildWorkspacePutBody({
 }
 
 /**
- * GET and export responses. State is copied through in its expanded legacy shape
- * (an omitted catalog mirror is rebuilt) so recovery data stays embedded.
+ * GET and export responses. An omitted catalog mirror is rebuilt when present.
+ * GET /workspace may pass the durable pins row; export still expands first.
  * Pin expansion is performed by readPersonalState before annotate when needed.
  * @param {{revision?: string|number|null, state?: object|null, store?: string|null}} record
  * @param {object} [extra]

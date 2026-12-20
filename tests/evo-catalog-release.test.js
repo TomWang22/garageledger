@@ -257,6 +257,28 @@ test('lazy loader fetches one car with its pins and replaces stale rows', async 
   }
 });
 
+test('EVO row fetches stay inside the hop concurrency budget', async () => {
+  setEvoReferenceIndex(null);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const fetchImpl = async () => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    inFlight -= 1;
+    return {ok: false, json: async () => ({})};
+  };
+  try {
+    await Promise.all(Array.from({length: 8}, (_, i) => (
+      loadEvoVehicleRow(`concurrency-car-${i}`, {apiBase: 'http://api.test', fetchImpl})
+    )));
+    assert.equal(maxInFlight <= 6, true);
+    assert.equal(maxInFlight >= 1, true);
+  } finally {
+    setEvoReferenceIndex(null);
+  }
+});
+
 test('injected fixture index wins over network loading', async () => {
   const fixture = {[SHELBY_ID]: {car_id: SHELBY_ID, bundles: {asec: null, a9garage: null}}};
   globalThis.window = {__GL_EVO_REFERENCE_INDEX__: fixture};
