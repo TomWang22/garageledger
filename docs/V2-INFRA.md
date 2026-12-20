@@ -28,4 +28,4 @@ The loopback certificate is issued by the already-installed mkcert local CA when
 
 On the isolated database, `GET /catalog` serves the latest verified Standard performance releases when those trees exist, and falls back to `car_versions` otherwise. EVO rows stay on `/catalog/evo-reference`. Pins-only `GET /workspace` returns the durable pins row. The client then loads `/catalog/performance-release/:provider/:id` and expands locally. Browser cache stores that pins row after hydrate and after local edits, so a ~0.90 MB garage stays under the 2 MiB localStorage budget. A signed-in reload expands that pins cache and adopts the PostgreSQL garage unless the user already edited. `GET /workspace/export` still returns the expanded recovery snapshot.
 
-Never point v2 at live Compose **5545** or Auction ETL **5544**. Do not reuse Auction Caddy **8501** / **8521**.
+Never point v2 at retired Compose **5545** or Auction ETL **5544**. Do not reuse Auction Caddy **8501** / **8521**.

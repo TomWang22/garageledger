@@ -89,7 +89,7 @@ Moves `personal-garage` (revision 4) to your account key in one transaction. Rev
 
    ```sh
    mkdir -p private/backups
-   docker compose -p garageledger exec -T db \
+   docker exec gl-ci-accept-pg \
      pg_dump -U garageledger -d garageledger --data-only \
      -t workspaces -t personal_garages -t owned_vehicles -t configuration_revisions \
      -t metric_observations -t upgrade_slot_states -t acquisition_candidates \

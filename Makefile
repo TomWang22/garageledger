@@ -1,6 +1,6 @@
 # GarageLedger local operator targets.
 # Isolated personal stack only: UI 5191 · API 8791 · Postgres 5556.
-# Never 5545 (Compose live) or 5544 (Auction ETL).
+# Never 5545 (retired Compose) or 5544 (Auction ETL).
 
 .PHONY: boot status backup restore test test-integration hooks v2 v2-status v2-stop
 

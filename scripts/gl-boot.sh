@@ -6,7 +6,7 @@
 #   API      127.0.0.1:8791
 #   Postgres 127.0.0.1:5556   (container gl-ci-accept-pg)
 #
-# Never targets live Compose 5173/8787/5545 or Auction ETL 5544.
+# Never targets retired Compose 5173/8787/5545 or Auction ETL 5544.
 #
 # Usage:
 #   ./scripts/gl-boot.sh           # wake DB + UI + API if any port is dead

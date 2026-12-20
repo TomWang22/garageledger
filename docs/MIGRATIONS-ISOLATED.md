@@ -2,7 +2,7 @@
 
 ## Problem
 
-`db/migrate.sh` historically always targeted `docker compose -p garageledger` (host port **5545**). The authenticated acceptance stack uses container `gl-ci-accept-pg` on host port **5556**. Running the old script while intending to migrate 5556 could apply DDL to the wrong database.
+`db/migrate.sh` historically always targeted `docker compose -p garageledger` (host port **5545**). The accepted stack uses container `gl-ci-accept-pg` on host port **5556**. Compose **5545** is retired.
 
 ## Required usage
 
@@ -10,7 +10,7 @@
 # Acceptance / isolated only (authorized default for Stage E+ rollout)
 ./db/migrate.sh --target=isolated
 
-# Frozen compose/5545 — refused unless explicitly unlocked (not for routine EVO work)
+# Retired compose/5545 — refused unless explicitly unlocked (not for routine work)
 GL_MIGRATE_ALLOW_COMPOSE=1 ./db/migrate.sh --target=compose
 ```
 

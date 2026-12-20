@@ -1,6 +1,6 @@
 # Backup, wake, and local account recovery
 
-Accepted personal stack: **UI 5191 · API 8791 · Postgres 5556**. Never 5545 (Compose live) or 5544 (Auction ETL). This is one database, not an 11-port dump.
+Accepted personal stack: **UI 5191 · API 8791 · Postgres 5556**. Never 5545 (retired Compose) or 5544 (Auction ETL). This is one database, not an 11-port dump.
 
 ```sh
 make boot                         # wake Colima/DB/UI/API if any isolated port is dead

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Durable isolated acceptance stack: UI 5191 · API 8791 · Postgres 5556.
-# NEVER targets live GarageLedger 5545 or Auction ETL 5544.
+# NEVER targets retired GarageLedger 5545 or Auction ETL 5544.
 # Designed to survive agent session death via launchd KeepAlive.
 #
 # Usage:
@@ -194,7 +194,7 @@ start_api() {
   load_env
   resolve_repo_root
   cd "$REPO_ROOT"
-  # Prefer direct node so --env-file=.env cannot silently retarget live 5545.
+  # Prefer direct node so --env-file=.env cannot silently retarget retired 5545.
   # Existing process env from this script wins for GL_DB_PORT=5556.
   nohup node server/local.mjs >>"$API_LOG" 2>&1 &
   echo $! >"$API_PID_FILE"

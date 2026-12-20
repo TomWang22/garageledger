@@ -49,8 +49,14 @@ export function devToolsEnabled(env = process.env) {
   return mode === 'local' && env.GL_DEV_TOOLS === 'true' && LOOPBACK_BINDS.has(bind);
 }
 
+export const DEFAULT_PG_PORT = 5556;
+export const FORBIDDEN_PG_PORTS = Object.freeze([5544, 5545]);
+
 export function createPools(env = process.env) {
-  const port = Number(env.GL_DB_PORT || 5545);
+  const port = Number(env.GL_DB_PORT || DEFAULT_PG_PORT);
+  if (FORBIDDEN_PG_PORTS.includes(port)) {
+    throw new Error(`Refusing GL_DB_PORT=${port} (retired Compose 5545 or Auction ETL 5544). Use isolated Postgres ${DEFAULT_PG_PORT}.`);
+  }
   const admin = new pg.Pool({
     host: '127.0.0.1',
     port,

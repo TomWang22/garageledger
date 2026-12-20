@@ -41,7 +41,7 @@ Operator bugs and checks from this overhaul are in the [v2 bug runbook](../V2-RU
 - The loopback certificate is issued by the local mkcert CA when that tool is present, so the browser can open `https://127.0.0.1:8444` without a self-signed warning.
 - Isolated `/catalog` serves the latest verified Standard performance trees when they exist. Garage hydrate still loads the pinned `/catalog/performance-release/:provider/:id` bodies after a thin pins-only `GET /workspace`.
 - Pins-only `GET /workspace` returns the durable pins row so hydrate is no longer a ~36.8 MB expanded snapshot. Export still expands. HTTP/2 helps the follow-on release and asset fetches more than one giant workspace stream.
-- Live Compose **5545**, Auction ETL **5544**, and Auction Caddy **8501** / **8521** stay untouched.
+- Retired Compose **5545**, Auction ETL **5544**, and Auction Caddy **8501** / **8521** stay untouched.
 
 ## Alternatives considered
 

@@ -1,13 +1,14 @@
 # Clean installation verification (local-first)
 
-This procedure proves a **fresh** GarageLedger install without using the operator’s existing `garageledger` database on port **5545**.
+This procedure proves a **fresh** GarageLedger install without using the accepted database on port **5556**.
 
 ## Isolation rules
 
 | Resource | Port / name | Touched? |
 |---|---|---|
 | Auction ETL Postgres | 5544 / `auction-etl-db-1` | **Never** |
-| Operator GarageLedger | 5545 / project `garageledger` | **Never** |
+| Accepted GarageLedger | 5556 / `gl-ci-accept-pg` | **Never** |
+| Retired Compose GarageLedger | 5545 / project `garageledger` | **Never** |
 | Fresh install probe | **5546** / project `garageledger-fresh` | Temporary |
 
 ## Automated probe
@@ -33,16 +34,13 @@ The script:
 
 ```sh
 cp .env.example .env          # set GL_DB_PASSWORD and GL_BOOTSTRAP_TOKEN (openssl rand -hex 32); see docs/AUTH.md
-lsof -nP -iTCP:5545 -sTCP:LISTEN
-docker compose -p garageledger up -d db
-./db/migrate.sh
+make boot
+./db/migrate.sh --target=isolated
 node --env-file=.env tools/setup_app_role.mjs   # optional but recommended
 npm ci
-npm run api    # 127.0.0.1:8787
-npm run dev    # 127.0.0.1:5173
 ```
 
-Open http://127.0.0.1:5173 → **Open local workspace**.
+Open http://127.0.0.1:5191. API health: http://127.0.0.1:8791/health.
 
 ### Synthetic demo (no A9Garage / Supabase / private dumps)
 
@@ -58,4 +56,4 @@ Demo vehicles are labeled **Demo …** and `demo: true`.
 
 - UI: **↓ Backup JSON** / Import & Review → File import
 - Settings: Save / Restore PostgreSQL snapshot (revision-checked)
-- Never `docker compose down -v` on the operator `garageledger` project unless intentionally destroying data
+- Never remove volume `garageledger_pg` unless intentionally destroying the retired 5545 recovery copy. The live database is `gl-ci-accept-pg` on **5556**.

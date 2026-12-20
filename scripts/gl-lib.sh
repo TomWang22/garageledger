@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared helpers for GarageLedger backup / verify / restore / safe-start.
-# Never target Auction ETL (5544). Live operator DB is Compose project garageledger on 5545.
+# Never target Auction ETL (5544). Retired Compose GarageLedger on 5545 stays forbidden.
 
 set -euo pipefail
 

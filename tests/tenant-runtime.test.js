@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {AUTH_MODES, assertSafeRuntime, devToolsEnabled} from '../server/tenant-db.mjs';
+import {AUTH_MODES, assertSafeRuntime, createPools, devToolsEnabled} from '../server/tenant-db.mjs';
 
 test('runtime accepts exactly local, local_account, and account modes', () => {
   assert.deepEqual(AUTH_MODES, ['local', 'local_account', 'account']);
@@ -38,6 +38,23 @@ test('dev tools need local mode, GL_DEV_TOOLS=true, and a loopback bind', () => 
   assert.equal(devToolsEnabled({GL_AUTH_MODE: 'local', GL_DEV_TOOLS: 'true', GL_API_BIND: '0.0.0.0'}), false);
   assert.equal(devToolsEnabled({GL_AUTH_MODE: 'local_account', GL_DEV_TOOLS: 'true'}), false);
   assert.equal(devToolsEnabled({GL_AUTH_MODE: 'account', GL_DEV_TOOLS: 'true'}), false);
+});
+
+test('API pools default to isolated Postgres 5556 and refuse retired 5545 and ETL 5544', async () => {
+  const pools = createPools({GL_DB_PASSWORD: 'x'});
+  try {
+    assert.equal(pools.admin.options.port, 5556);
+  } finally {
+    await pools.admin.end();
+  }
+  assert.throws(() => createPools({GL_DB_PORT: '5545', GL_DB_PASSWORD: 'x'}), /5545/);
+  assert.throws(() => createPools({GL_DB_PORT: '5544', GL_DB_PASSWORD: 'x'}), /5544/);
+  const fresh = createPools({GL_DB_PORT: '5546', GL_DB_PASSWORD: 'x'});
+  try {
+    assert.equal(fresh.admin.options.port, 5546);
+  } finally {
+    await fresh.admin.end();
+  }
 });
 
 test('local server gates dev routes on devTools and CSRF-checks cookie sessions', () => {

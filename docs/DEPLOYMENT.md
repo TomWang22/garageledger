@@ -1,33 +1,33 @@
-# Local infrastructure and GitHub handoff (v0.8.3)
+# Local infrastructure and GitHub handoff
 
-## Primary path: Docker Compose on Colima Docker
+## Primary path: one GarageLedger database
 
-Kubernetes / K3s is **not** required for development or V1. GarageLedger PostgreSQL runs as an isolated Compose project on the existing Colima Docker runtime.
+Kubernetes / K3s is **not** required for development or V1. GarageLedger PostgreSQL runs as `gl-ci-accept-pg` on the existing Colima Docker runtime. Personal v1 and the parallel v2 origin share that database.
 
 | Component | Address | Port |
 |---|---|---:|
-| React/Vite | 127.0.0.1 | 5173 |
-| Node API | 127.0.0.1 | 8787 |
-| GarageLedger PostgreSQL (host) | 127.0.0.1 | 5545 |
-| PostgreSQL (container) | db:5432 | 5432 |
+| Personal Vite UI | 127.0.0.1 | 5191 |
+| Personal Node API | 127.0.0.1 | 8791 |
+| GarageLedger PostgreSQL | 127.0.0.1 | 5556 |
+| v2 HTTPS origin | 127.0.0.1 | 8444 |
+| v2 Node API | 127.0.0.1 | 8792 |
 
-Auction ETL and other workloads must remain untouched. Avoid host ports **5440** and **5544**. Availability of **5545** must still be checked on the Mac.
+Auction ETL on **5544** stays untouched. Retired Compose GarageLedger on **5545** stays down. Do not restart Colima or touch other containers.
 
-| Compose resource | Name |
+| Isolated resource | Name |
 |---|---|
-| Project | `garageledger` |
-| Container | `garageledger-db-1` |
-| Network | `garageledger_net` |
-| Volume | `garageledger_pg` |
+| Container | `gl-ci-accept-pg` |
 | Database / user | `garageledger` / `garageledger` |
 | Image | `postgres:17` |
 
 ```mermaid
 flowchart LR
-  UI[React 5173] --> API[Node 8787]
-  API --> DB[Postgres 127.0.0.1:5545]
+  UI[Vite 5191] --> API[Node 8791]
+  Caddy[Caddy 8444] --> V2API[Node 8792]
+  API --> DB[Postgres 127.0.0.1:5556]
+  V2API --> DB
   subgraph Colima[Colima Docker runtime]
-    GL[Compose project garageledger]
+    GL[gl-ci-accept-pg :5556]
     ETL[Auction ETL postgres :5544]
   end
   DB --> GL
@@ -38,31 +38,25 @@ flowchart LR
 ```sh
 colima status
 docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-lsof -nP -iTCP:5545 -sTCP:LISTEN
+make boot
+make status
 ```
 
-No output on the `lsof` check generally means 5545 is free. Never kill another application's listener. Do not restart, stop, reset or reconfigure Colima for GarageLedger.
+Never kill another application's listener. Do not restart, stop, reset or reconfigure Colima for GarageLedger. Do not start Compose project `garageledger` on **5545**.
 
 Copy `.env.example` to `.env` and set a local password (file is gitignored):
 
 ```sh
 cp .env.example .env
-# edit GL_DB_PASSWORD
-docker compose -p garageledger up -d db
-./db/migrate.sh
+# edit GL_DB_PASSWORD and GL_BOOTSTRAP_TOKEN
+./db/migrate.sh --target=isolated
 ```
 
-In separate terminals:
+Health check: `curl -fsS http://127.0.0.1:8791/health`. A successful health check does not establish production readiness.
 
-```sh
-npm ci
-npm run api
-npm run dev
-```
+Do not run a second GarageLedger Postgres on **5556**. Do not use `docker volume rm garageledger_pg`, global Docker prune, or commands that remove Auction ETL containers/volumes. The retired **5545** volume is kept only as a recovery copy.
 
-Health check: `curl -fsS http://127.0.0.1:8787/health`. A successful health check does not establish production readiness. Personal persistence is still explicit JSON snapshot save/restore against the `workspaces` table — not normalized multi-tenant storage.
-
-Do not run Compose and any optional Kubernetes Postgres on the same host port. Do not use `docker compose down -v`, global Docker prune, or commands that remove Auction ETL containers/volumes.
+v2 origin: `make v2` and `make v2-status`. See [v2 infrastructure](V2-INFRA.md).
 
 ## Optional Kubernetes examples
 
@@ -81,4 +75,4 @@ git status --short
 git diff --cached --stat
 ```
 
-Never commit `.env`, private exports, raw captures, HAR files, database dumps, tokens or third-party catalog dumps. Commit `package-lock.json`. CI uses `npm ci`, JavaScript tests, the Vite build and the Python normalization test; PostgreSQL integration tests use an isolated CI service database, never Auction ETL.
+Never commit `.env`, private exports, raw captures, HAR files, database dumps, tokens or third-party catalog dumps. Commit `package-lock.json`. CI uses `npm ci`, JavaScript tests, the Vite build and the Python normalization test; PostgreSQL integration tests use an isolated CI service database on **5556**, never Auction ETL.

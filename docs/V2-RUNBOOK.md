@@ -16,7 +16,7 @@ Use these ports only:
 | v2 HTTPS origin | **8444** |
 | v2 API | **8792** |
 
-Never point boot, backup, restore, v2, or tests at live Compose **5545** or Auction ETL **5544**. Do not reuse Auction Caddy **8501** / **8521**. Do not reset the `tw5126` password. Pins-only storage, EVO releases **42/43**, and workspace revision **81** stay as they are unless an operator explicitly authorizes a change.
+Never point boot, backup, restore, v2, or tests at retired Compose **5545** or Auction ETL **5544**. Do not reuse Auction Caddy **8501** / **8521**. Do not reset the `tw5126` password. Pins-only storage, EVO releases **42/43**, and workspace revision **81** stay as they are unless an operator explicitly authorizes a change.
 
 ```sh
 make status
@@ -84,7 +84,7 @@ A healthy isolated catalog on **8792** currently reports hundreds of cars, inclu
 
 **Symptom.** A copied backup script targeted host ports **5433–5443**.
 
-**Cause.** GarageLedger’s accepted database is one Postgres on **5556**. Live Compose **5545** and Auction ETL **5544** are different systems.
+**Cause.** GarageLedger’s accepted database is one Postgres on **5556**. Retired Compose **5545** and Auction ETL **5544** are different systems.
 
 **Check.** `GL_DB_PORT` in the isolated env must be `5556`. Restore still requires `GL_RESTORE_CONFIRM=restore-5556`.
 
@@ -460,6 +460,20 @@ curl -sS http://127.0.0.1:8791/catalog | python3 -c 'import json,sys; print(len(
 
 ---
 
+## 25. Two GarageLedger databases made the live copy unclear
+
+**Symptom.** Postgres was listening on both **5545** and **5556**. It was unclear which database the app used, and which copy was newer.
+
+**Cause.** **5545** was the original Compose operator database, created 2026-12-09. **5556** was created 2026-12-11 as the isolated accept database and later became the authenticated personal database. The signed-in app on **8791** and **8792** already used **5556**. **5545** last changed on 2026-12-11, had no accounts, and stopped at migration `006`. **5556** holds `tw5126` revision **81**, migrations through `008`, and the performance catalog releases.
+
+**Check.** `docker ps` should show `gl-ci-accept-pg` on **5556**. Port **5545** should not listen. Both APIs should have an established connection to **5556**.
+
+**Fix.** Dump **5545**, restore-rehearse that dump, then stop and remove container `garageledger-db-1`. Keep volume `garageledger_pg` and the dump under `~/GarageLedger-Backups/pg-5545-retire-<ts>/`. The API refuses **5545** and **5544**. `make boot` wakes **5556** only.
+
+**Status.** Fixed. GarageLedger has one live database: **5556**.
+
+---
+
 ## Open leftovers
 
 These are known and still true:
@@ -467,6 +481,7 @@ These are known and still true:
 1. Personal URL is still **5191 / 8791**. v2 on **8444** is parallel until an explicit cutover.
 2. Signed-in `GET /workspace` for the protected revision **81** owner is still unmeasured, because the `tw5126` credential freeze stays in effect. A disposable signed-in 300-car garage hydrated on **5191** and **8444** from a **73,731** byte pins-v1 body. The protected row remains revision **81**.
 3. Operator notes under `docs/superpowers/` stay local and unpublished.
+4. Retired Compose volume `garageledger_pg` is kept offline as a recovery copy. It is not a second live database.
 
 ## After a server or cert change
 

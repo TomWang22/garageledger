@@ -43,7 +43,7 @@ flowchart TB
   end
   subgraph Colima[Colima Docker runtime]
     ISO[gl-ci-accept-pg :5556]
-    Live[Compose live :5545 untouched]
+    Retired[Retired Compose :5545]
     ETL[Auction ETL :5544 untouched]
   end
   PG --> ISO
@@ -74,7 +74,7 @@ make backup
 
 Equivalent scripts: `./scripts/gl-boot.sh` and `./scripts/gl-backup-postgres.sh`. Restore stays gated: `GL_RESTORE_CONFIRM=restore-5556 make restore BACKUP=/path/to/pg-5556-<ts>`.
 
-See [backup, wake, and recovery](docs/BACKUP-AND-RECOVERY.md). Never point these scripts at 5545 or 5544.
+See [backup, wake, and recovery](docs/BACKUP-AND-RECOVERY.md). GarageLedger has one database: Postgres **5556**. Retired Compose **5545** and Auction ETL **5544** stay out of this path.
 
 v2 product origin (TLS HTTP/2, production UI, API 8792, same Postgres 5556):
 
@@ -85,19 +85,18 @@ make v2-status
 
 See [v2 infrastructure](docs/V2-INFRA.md), [ADR 0001](docs/adr/0001-http2-at-the-v2-origin.md), and the [v2 bug runbook](docs/V2-RUNBOOK.md). Browsers speak HTTP/2 to Caddy **8444**; API **8792** stays HTTP/1.1. v1 **5191 / 8791** stays up.
 
-## Quick start (Colima Docker + Compose)
+## Quick start
 
-**v0.8.3 primary path: Docker Compose.** Host PostgreSQL port **5545** avoids Auction ETL **5544**, **5440** and standard **5432**. Availability must still be checked. Do not restart Colima or touch other containers. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).
+The accepted stack is **5191 / 8791 / 5556**. Compose project `garageledger` on host port **5545** is retired. See [deployment and GitHub runbook](docs/DEPLOYMENT.md).
 
 ```sh
 cp .env.example .env   # set GL_DB_PASSWORD and GL_BOOTSTRAP_TOKEN (openssl rand -hex 32); see docs/AUTH.md
-lsof -nP -iTCP:5545 -sTCP:LISTEN
-docker compose -p garageledger up -d db
-./db/migrate.sh
+make boot
+make status
 npm ci
 ```
 
-In separate terminals run `npm run api` and `npm run dev`. Open http://localhost:5173. API health: http://127.0.0.1:8787/health. Change `GL_DB_PORT` only if 5545 is occupied. Historical K3s notes: [legacy setup](docs/LEGACY-SETUP.md).
+Open http://127.0.0.1:5191. API health: http://127.0.0.1:8791/health. Historical K3s notes: [legacy setup](docs/LEGACY-SETUP.md).
 
 Forgot a `local_account` password? The installation operator can run
 `scripts/gl-admin-reset-password.sh`. See [administrative password recovery](docs/AUTH.md#administrative-password-recovery).
@@ -238,7 +237,7 @@ Fresh Dec 8 coverage after joining authorized local A9Garage **details** (interm
 
 Package version `1.0.0-rc.1`. Supported scope is **local-first** operation (loopback API, local PostgreSQL, optional auth config). Hosted multi-user production remains unvalidated while live Supabase acceptance is blocked.
 
-- Fresh install probe: [CLEAN-INSTALL.md](docs/CLEAN-INSTALL.md) (`garageledger-fresh` on port 5546; never touches 5545/5544)
+- Fresh install probe: [CLEAN-INSTALL.md](docs/CLEAN-INSTALL.md) (`garageledger-fresh` on port 5546; never touches 5556/5544)
 - Synthetic demo: `node tools/seed_demo_workspace.mjs` then import `fixtures/demo-workspace.json`
 - Manual-rank vehicles may receive **performance-only** batch candidates; imported rank is preserved and calculated rank is not applied
 - Evidence matrix: [RELEASE-EVIDENCE-v1.0.0-rc.1.md](docs/RELEASE-EVIDENCE-v1.0.0-rc.1.md)

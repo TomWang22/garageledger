@@ -23,7 +23,7 @@ COMPOSE_PORT="${GL_EXPECTED_PORT:-5545}"
 usage() {
   echo "Usage: $0 --target=isolated|compose" >&2
   echo "  isolated  → container $ISOLATED_CONTAINER host port $ISOLATED_PORT (acceptance)" >&2
-  echo "  compose   → compose project $COMPOSE_PROJECT port $COMPOSE_PORT (requires GL_MIGRATE_ALLOW_COMPOSE=1)" >&2
+  echo "  compose   → retired compose project $COMPOSE_PROJECT port $COMPOSE_PORT (requires GL_MIGRATE_ALLOW_COMPOSE=1)" >&2
   exit 2
 }
 
@@ -80,7 +80,7 @@ case "$TARGET" in
     ;;
   compose)
     [ "${GL_MIGRATE_ALLOW_COMPOSE:-}" = "1" ] \
-      || die "Refusing compose/5545 target without GL_MIGRATE_ALLOW_COMPOSE=1 (frozen operator DB)"
+      || die "Refusing compose/5545 target without GL_MIGRATE_ALLOW_COMPOSE=1 (retired Compose DB)"
     [ "$COMPOSE_PORT" != "$FORBIDDEN_PORT" ] || die "Refusing Auction ETL port $FORBIDDEN_PORT"
     docker inspect "$COMPOSE_CONTAINER" >/dev/null 2>&1 \
       || die "Compose container $COMPOSE_CONTAINER not found"
