@@ -22,7 +22,7 @@ Caddy    -- HTTP/1.1          -->  Node API :8792
 ```
 
 1. HTTP/2 remains the TCP fallback. A client that does not speak HTTP/3 still gets HTTP/2.
-2. HTTP/3 is proven on the wire: UDP **8444**, QUIC version 1, and decrypted HTTP/3 requests for GarageLedger paths. curl `--http3-only` is not enough by itself.
+2. HTTP/3 is proven on the wire: UDP **8444**, QUIC version 1, and decrypted HTTP/3 requests for GarageLedger paths. curl `--http3-only` is not enough by itself. The product-wide measurement is [docs/V2-TRANSPORT-BENCHMARK.md](../V2-TRANSPORT-BENCHMARK.md).
 3. Packet captures for this origin filter to port **8444** only. Personal **5191 / 8791**, leftover proof **8443**, API **8792**, and Auction Caddy **8501 / 8521** stay out of that capture.
 4. Vite, Node, Postgres **5556**, and the personal URL are unchanged. No cutover from **5191** to **8444**.
 

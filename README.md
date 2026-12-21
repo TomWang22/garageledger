@@ -91,6 +91,7 @@ v2 serves the production UI at https://127.0.0.1:8444. API **8792** stays HTTP/1
 | Catalog publication | [docs/CATALOG.md](docs/CATALOG.md) |
 | Import and capture | [docs/EXTRACTION.md](docs/EXTRACTION.md), [docs/PERSONAL-ACQUISITION.md](docs/PERSONAL-ACQUISITION.md) |
 | v2 origin, HTTP/2, HTTP/3 | [docs/V2-INFRA.md](docs/V2-INFRA.md), [ADR 0001](docs/adr/0001-http2-at-the-v2-origin.md), [ADR 0002](docs/adr/0002-http3-at-the-v2-origin.md) |
+| Product-wide transport benchmark | [docs/V2-TRANSPORT-BENCHMARK.md](docs/V2-TRANSPORT-BENCHMARK.md) |
 | Operator checklist | [docs/OPERATOR-WALKTHROUGH.md](docs/OPERATOR-WALKTHROUGH.md) |
 
 ## Boundaries

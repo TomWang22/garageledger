@@ -6,7 +6,7 @@ v1 remains the accepted personal stack: Vite dev **5191**, API **8791**, Postgre
 
 v2 puts a TLS origin in front of a production UI and a dedicated API process. Browsers get one HTTPS host, hashed assets, and multiplexed requests over HTTP/2 or HTTP/3. Caddy then talks HTTP/1.1 to the production files and to API **8792**. That split is the design: HTTP/2 and HTTP/3 are the browser protocols; HTTP/1.1 is the loopback upstream protocol.
 
-See [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), and the [v2 bug runbook](V2-RUNBOOK.md).
+See [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), the [product-wide transport benchmark](V2-TRANSPORT-BENCHMARK.md), and the [v2 bug runbook](V2-RUNBOOK.md).
 
 | Piece | v1 | v2 |
 |---|---|---|

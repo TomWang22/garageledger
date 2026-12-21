@@ -116,7 +116,7 @@ v2 exists because the product use is repeated garage opens: many hashed assets, 
 
 Hashed `/assets/*` are immutable. HTML is `no-cache`. `/workspace` and `/auth` stay uncached. Shared catalog reads may be cached briefly. The v2 cookie is `Secure` because the browser origin is HTTPS.
 
-HTTP/3 is the last browser protocol on that origin. HTTP/2 remains the TCP fallback and advertises `Alt-Svc`. Proof is on the wire: UDP **8444**, QUIC, and the actual app paths, not a health check alone. Personal **5191 / 8791** stay up. There is no cutover unless an operator asks for one.
+HTTP/3 is the last browser protocol on that origin. HTTP/2 remains the TCP fallback and advertises `Alt-Svc`. Proof is on the wire: UDP **8444**, QUIC, and the actual app paths. The product-wide walk is 25 paths on HTTP/1.1, HTTP/2, and HTTP/3. Measured tables: [docs/V2-TRANSPORT-BENCHMARK.md](docs/V2-TRANSPORT-BENCHMARK.md). Personal **5191 / 8791** stay up. There is no cutover unless an operator asks for one.
 
 Retired Compose **5545** stays down. Auction ETL **5544** and Auction Caddy **8501 / 8521** stay out of this stack. Kubernetes is not a development dependency.
 
@@ -148,5 +148,6 @@ Health endpoints prove a process is up. Using the app means the landing page, ha
 | v2 origin | [docs/V2-INFRA.md](docs/V2-INFRA.md) |
 | HTTP/2 decision | [docs/adr/0001-http2-at-the-v2-origin.md](docs/adr/0001-http2-at-the-v2-origin.md) |
 | HTTP/3 decision | [docs/adr/0002-http3-at-the-v2-origin.md](docs/adr/0002-http3-at-the-v2-origin.md) |
+| Transport benchmark | [docs/V2-TRANSPORT-BENCHMARK.md](docs/V2-TRANSPORT-BENCHMARK.md) |
 | Infra bugs | [docs/V2-RUNBOOK.md](docs/V2-RUNBOOK.md) |
 | Remaining product gates | [docs/ROADMAP.md](docs/ROADMAP.md) |

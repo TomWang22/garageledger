@@ -2,7 +2,7 @@
 
 This is the operator record of bugs found while standing up the GarageLedger v2 origin and the isolated accept stack. Each entry has the symptom, the cause, how to check it, and the current status.
 
-Related docs: [v2 infrastructure](V2-INFRA.md), [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), [backup and wake](BACKUP-AND-RECOVERY.md).
+Related docs: [v2 infrastructure](V2-INFRA.md), [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), [transport benchmark](V2-TRANSPORT-BENCHMARK.md), [backup and wake](BACKUP-AND-RECOVERY.md).
 
 ## Safety rails
 
