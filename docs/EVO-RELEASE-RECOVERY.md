@@ -4,7 +4,7 @@ Recovery tooling for the EVO release path: personal `evo_configuration` saves
 (reference selection, equipped components, active mode), versioned EVO catalog
 releases with their pin metadata, and the runtime pointers. Everything here
 writes **only** to the isolated acceptance server on **5556**
-(`gl-ci-accept-pg`). Live 5545 and Auction ETL 5544 are never addressed, and no
+(`gl-ci-accept-pg`). Retired Compose 5545 and Auction ETL 5544 are never addressed, and no
 EVO pointer is ever activated.
 
 Read [BACKUP-AND-RECOVERY.md](BACKUP-AND-RECOVERY.md) for account password recovery.

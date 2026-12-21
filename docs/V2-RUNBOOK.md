@@ -2,7 +2,7 @@
 
 This is the operator record of bugs found while standing up the GarageLedger v2 origin and the isolated accept stack. Each entry has the symptom, the cause, how to check it, and the current status.
 
-Related docs: [v2 infrastructure](V2-INFRA.md), [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [backup and wake](BACKUP-AND-RECOVERY.md).
+Related docs: [v2 infrastructure](V2-INFRA.md), [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), [backup and wake](BACKUP-AND-RECOVERY.md).
 
 ## Safety rails
 
@@ -32,7 +32,8 @@ v1_kept ui_5191=200 api_8791=200
 
 ## Current expected v2 behavior
 
-- Browser origin: `https://127.0.0.1:8444` over TLS HTTP/2.
+- Browser origin: `https://127.0.0.1:8444` over TLS HTTP/2 on TCP and HTTP/3 on UDP.
+- HTTP/2 remains available if a client does not speak HTTP/3. HTTP/2 responses advertise `Alt-Svc: h3=":8444"`.
 - Caddy talks HTTP/1.1 to `dist/` and to API **8792**.
 - Session cookies on **8792** are `Secure`.
 - `GET /workspace` returns the durable pins row. The client loads `/catalog/performance-release/:provider/:id` and expands locally.
@@ -48,6 +49,7 @@ Personal **5191 / 8791** is still the accepted v1 URL. v2 is a parallel origin u
 # v2 API and origin
 curl -sS -o /dev/null -w '8792 health %{http_code}\n' http://127.0.0.1:8792/health
 curl -sS -o /dev/null -w '8444 health %{http_code} verify %{ssl_verify_result} http %{http_version}\n' --http2 https://127.0.0.1:8444/health
+/opt/homebrew/opt/curl/bin/curl -sS -o /dev/null -w '8444 h3 %{http_code} verify %{ssl_verify_result} http %{http_version}\n' --http3-only https://127.0.0.1:8444/health
 
 # Catalog and performance releases on v2
 curl -sS http://127.0.0.1:8792/catalog | python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d), d[0]["car_id"] if d else None)'
@@ -494,6 +496,7 @@ make v2
 
 # 3. Recheck
 curl -sS -o /dev/null -w 'tls %{ssl_verify_result} http %{http_version}\n' --http2 https://127.0.0.1:8444/health
+/opt/homebrew/opt/curl/bin/curl -sS -o /dev/null -w 'h3 %{ssl_verify_result} http %{http_version}\n' --http3-only https://127.0.0.1:8444/health
 curl -sS http://127.0.0.1:8792/catalog | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))'
 ```
 

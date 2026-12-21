@@ -40,7 +40,7 @@ That tarball includes `owners/account-<uuid>/` trees and the shared lab assets d
 
 2. Confirm `private/included.txt` lists `image-registry` and that the tarball contains `image-registry/owners/` when owner uploads exist.
 
-3. Restore into an **isolated** stack only (`./scripts/gl-restore-rehearsal.sh <backup-dir>`). Do not restore into live 5545 / Auction ETL 5544.
+3. Restore into an **isolated** stack only (`./scripts/gl-restore-rehearsal.sh <backup-dir>`). Do not restore into live Postgres **5556**, retired Compose **5545**, or Auction ETL **5544**.
 
 4. After restore, sign in as the same account UUID and `GET /artwork-manifest` — car ids must match the pre-backup owner registry.
 

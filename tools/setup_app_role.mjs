@@ -6,6 +6,7 @@
  *   node --env-file=.env tools/setup_app_role.mjs
  */
 import pg from 'pg';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const adminPassword = process.env.GL_DB_PASSWORD;
 const appPassword = process.env.GL_DB_APP_PASSWORD || adminPassword;
@@ -16,7 +17,7 @@ if (!adminPassword) {
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: adminPassword,

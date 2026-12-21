@@ -21,6 +21,7 @@ import {promoteAcceptanceToOperatorConfirmation} from '../src/confirmation-prove
 import {previewWorkspaceCopy, authorizeWorkspaceCopy} from '../src/workspace-copy.js';
 import {investmentCoverage} from '../src/analytics.js';
 import {applicableEipSlotsThroughProfile, partsThroughProfile} from '../src/selected-profile-config.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'private/validation-rc1/manual-config-workspace-copy-acceptance-276.json');
@@ -40,7 +41,7 @@ const REPRESENTATIVE = {
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

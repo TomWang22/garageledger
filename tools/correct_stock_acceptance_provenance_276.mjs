@@ -18,6 +18,7 @@ import {
 import {correctMislabeledStockAcceptanceProvenance} from '../src/stock-config.js';
 import {investmentCoverage} from '../src/analytics.js';
 import {selectCatalog} from '../src/catalog-policy.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'private/validation-rc1/stock-acceptance-provenance-correction.json');
@@ -27,7 +28,7 @@ const OWNER = wsArg ? wsArg.slice('--workspace='.length) : 'validation-rc1-276';
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

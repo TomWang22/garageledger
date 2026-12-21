@@ -4,7 +4,7 @@ Automated harnesses (`tools/operator_acceptance_v093.mjs`, Playwright) are **not
 
 ## Setup
 
-1. `npm run api` and `npm run dev` against your local GarageLedger DB (5545) **or** import the synthetic demo only.
+1. Use the accepted stack on UI **5191** / API **8791** / Postgres **5556** (`make boot`), **or** import the synthetic demo only. Do not start retired Compose **5545**.
 2. Prefer an isolated browser profile / cleared `localStorage` keys starting with `garageledger`.
 3. For a no-account evaluation: import `fixtures/demo-workspace.json` via **Import & Review → File import**.
 

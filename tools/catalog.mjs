@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import pg from 'pg';
 import {validateCatalogEnvelope} from '../src/catalog-release.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const [file, flag] = process.argv.slice(2);
 if (!file) throw Error('Usage: catalog.mjs normalized.json [--publish]');
@@ -41,10 +43,9 @@ if (d.reuse_authorized !== true) throw Error('Explicit reuse authorization requi
 if (d.redistribution_authorized === true) {
   console.warn('WARNING: redistribution_authorized=true; raw provider dumps must still stay out of git');
 }
-const {default: pg} = await import('pg');
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   user: 'garageledger',
   database: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

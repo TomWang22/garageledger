@@ -23,7 +23,7 @@ Auction ETL on **5544** stays untouched. Retired Compose GarageLedger on **5545*
 ```mermaid
 flowchart LR
   UI[Vite 5191] --> API[Node 8791]
-  Caddy[Caddy 8444] --> V2API[Node 8792]
+  Caddy[Caddy 8444 HTTP/2+HTTP/3] --> V2API[Node 8792]
   API --> DB[Postgres 127.0.0.1:5556]
   V2API --> DB
   subgraph Colima[Colima Docker runtime]

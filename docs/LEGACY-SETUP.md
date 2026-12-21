@@ -1,5 +1,7 @@
 # GarageLedger 0.1 — React local alpha
 
+Historical setup notes. The current accepted stack is UI **5191**, API **8791**, Postgres **5556**. Retired Compose **5545** and the older **5173 / 8787** lab defaults below are not the current path.
+
 Independent personal garage companion for Asphalt Legends. This is a new React/Vite frontend and local data model, not a deployed SaaS. The existing Python V2 backend is preserved in `legacy/` for reference; it is not used by the React application.
 
 ## Run

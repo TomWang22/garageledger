@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GarageLedger v2 origin: production UI + TLS HTTP/2 on 8444.
+# GarageLedger v2 origin: production UI + TLS HTTP/2 and HTTP/3 on 8444.
 # API upstream 8792 talks to isolated Postgres 5556.
 # Does not stop or replace 5191 / 8791. Never 5545 or 5544.
 #
@@ -40,7 +40,7 @@ for p in "${FORBIDDEN_PORTS[@]}"; do
 done
 
 need_caddy() {
-  command -v caddy >/dev/null 2>&1 || die "caddy is required for the v2 HTTP/2 origin"
+  command -v caddy >/dev/null 2>&1 || die "caddy is required for the v2 HTTPS origin"
 }
 
 cert_is_mkcert() {

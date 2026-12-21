@@ -10,7 +10,8 @@ import {withTenant} from '../../server/tenant-db.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const password = process.env.GL_DB_PASSWORD;
-const port = Number(process.env.GL_DB_PORT || 5545);
+const port = Number(process.env.GL_DB_PORT);
+if (port !== 5556) throw new Error(`tenant RLS requires GL_DB_PORT=5556; got ${process.env.GL_DB_PORT || 'unset'}`);
 const appPassword = process.env.GL_DB_APP_PASSWORD || password;
 
 function adminPool() {

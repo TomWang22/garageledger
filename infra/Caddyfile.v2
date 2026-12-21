@@ -1,5 +1,5 @@
 # GarageLedger v2 product origin.
-# TLS HTTP/2 on loopback. Vite/Node stay HTTP/1.1 upstreams.
+# TLS HTTP/2 and HTTP/3 on loopback. Vite/Node stay HTTP/1.1 upstreams.
 # Never bind 5191, 8791, 5545, 5544, 8501, or 8521.
 
 {
@@ -7,7 +7,7 @@
 	auto_https off
 	persist_config off
 	servers {
-		protocols h1 h2
+		protocols h1 h2 h3
 	}
 }
 

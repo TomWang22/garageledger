@@ -24,6 +24,7 @@ import {
   NO_EIP_BULK_DEFERRED_IDS,
 } from '../src/no-eip-config.js';
 import {investmentCoverage, investmentBreakdown} from '../src/analytics.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'private/validation-rc1/no-eip-confirm-acceptance-276.json');
@@ -32,7 +33,7 @@ const SUBSET_N = 3;
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

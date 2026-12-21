@@ -40,6 +40,7 @@ import {
 import {EVIDENCE_CLASSES, classifyCandidateEvidence} from '../src/configuration-evidence.js';
 import {metrics} from '../src/model.js';
 import {STOCK_PART_KINDS, STOCK_PART_METRICS} from '../src/stock-config.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = resolve(ROOT, 'private/hci-audit-2026-12-10/pr31-acceptance');
@@ -72,7 +73,7 @@ async function readWorkspace(id) {
   loadEnv();
   const pool = new pg.Pool({
     host: '127.0.0.1',
-    port: Number(process.env.GL_DB_PORT || 5545),
+    port: requireGarageLedgerPort(),
     database: 'garageledger',
     user: 'garageledger',
     password: process.env.GL_DB_PASSWORD,

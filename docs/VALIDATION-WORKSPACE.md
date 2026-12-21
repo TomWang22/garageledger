@@ -8,8 +8,8 @@ In local API mode the default PostgreSQL owner is always `local`. A second brows
 
 ## Procedure
 
-1. Ensure GarageLedger Postgres is up on **127.0.0.1:5545** and the API on **8787** (`npm run api` with `.env`).
-2. Ensure the frontend is up (`npm run dev` → **127.0.0.1:5173**).
+1. Ensure isolated GarageLedger Postgres is up on **127.0.0.1:5556**. Named `/dev/workspace` slots need a **local-mode** lab API (`GL_AUTH_MODE=local`, `GL_DEV_TOOLS=true`), not the personal `local_account` stack on **8791**.
+2. Ensure a lab frontend is up (`npm run dev` → **127.0.0.1:5173**), separate from personal UI **5191**.
 3. Open the validation garage with an explicit query param:
 
    `http://127.0.0.1:5173/?workspace=validation-rc1-276`
@@ -38,4 +38,4 @@ Local-dev API allows only `validation-rc1` or `validation-rc1-<slug>` under `/de
 
 - Serve private workspace JSON through an open CORS static server.
 - `PUT /workspace` while the validation query is active (UI routes to the named path).
-- Reset Docker, Colima, or Auction ETL (**5544**).
+- Reset Docker, Colima, Auction ETL (**5544**), or retired Compose (**5545**).

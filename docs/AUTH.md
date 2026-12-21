@@ -42,7 +42,7 @@ credentials (`PGPASSWORD`, `.pgpass`). The wrapper does not load `.env`. Host de
 `127.0.0.1`; database and user default to `garageledger`. Override with `--db-host`,
 `--db-name`, `--db-user`. **Always supply `--db-port`**; `GL_DB_PORT` is not a substitute.
 The CLI checks the connected database, role and server port (5432 inside standard Compose).
-Port 5544 is forbidden. Live 5545 requires both `--i-understand-live-5545` and
+Port 5544 is forbidden. Retired Compose 5545 is not a reset target; if that port is named, the CLI still requires both `--i-understand-live-5545` and
 `GL_ADMIN_RESET_CONFIRM_LIVE_5545=1`. The frozen username `tw5126` is refused by default;
 its exact override is `--allow-frozen-account=tw5126`. Do not use it during the freeze.
 
@@ -75,7 +75,7 @@ passwords on the command line or use these test inputs for operator recovery.
 
 ### Browser
 
-The UI checks `/health`; in `local_account` mode it shows setup/sign-in, sends `credentials: 'include'`, and keeps the CSRF token in React state only. Open the UI on the **same host** as the API (e.g. `http://127.0.0.1:5173` with API `http://127.0.0.1:8787`) so the `SameSite=Lax` cookie is same-site, and list that origin in `GL_ALLOWED_ORIGINS`.
+The UI checks `/health`; in `local_account` mode it shows setup/sign-in, sends `credentials: 'include'`, and keeps the CSRF token in React state only. Open the UI on the **same host** as the API (accepted personal stack: `http://127.0.0.1:5191` with API `http://127.0.0.1:8791`) so the `SameSite=Lax` cookie is same-site, and list that origin in `GL_ALLOWED_ORIGINS`.
 
 ### Lab / e2e workflows
 
@@ -100,8 +100,8 @@ Moves `personal-garage` (revision 4) to your account key in one transaction. Rev
 2. **Migrate** (idempotent; adds `005_accounts.sql`), and refresh app-role grants if you use `garageledger_app`:
 
    ```sh
-   ./db/migrate.sh
-   node --env-file=.env tools/setup_app_role.mjs   # only with GL_DB_APP_USER
+   ./db/migrate.sh --target=isolated
+   GL_DB_PORT=5556 node --env-file=.env tools/setup_app_role.mjs   # only with GL_DB_APP_USER
    ```
 
 3. **Configure** `.env` and restart `npm run api`:
@@ -117,7 +117,7 @@ Moves `personal-garage` (revision 4) to your account key in one transaction. Rev
 5. **Claim preview** — sign in and keep the cookie in a jar (use `read -s` so passwords stay out of shell history):
 
    ```sh
-   API=http://127.0.0.1:8787; JAR=$(mktemp)
+   API=http://127.0.0.1:8791; JAR=$(mktemp)
    read -r -p 'username: ' GL_USER; read -r -s -p 'password: ' GL_PASS; echo
    CSRF=$(curl -s -c "$JAR" -H 'Content-Type: application/json' \
      -d "$(node -e 'console.log(JSON.stringify({username:process.argv[1],password:process.argv[2]}))' "$GL_USER" "$GL_PASS")" \

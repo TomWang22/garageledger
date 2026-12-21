@@ -10,10 +10,12 @@ import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import pg from 'pg';
 import {chromium} from '@playwright/test';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const schema = `gl_pr32_smoke_${randomBytes(4).toString('hex')}`;
 const token = randomBytes(16).toString('hex');
-const pool = new pg.Pool({host: '127.0.0.1', port: 5545, database: 'garageledger', user: 'garageledger', password: process.env.GL_DB_PASSWORD, options: `-c search_path=${schema},public`});
+const dbPort = requireGarageLedgerPort();
+const pool = new pg.Pool({host: '127.0.0.1', port: dbPort, database: 'garageledger', user: 'garageledger', password: process.env.GL_DB_PASSWORD, options: `-c search_path=${schema},public`});
 await pool.query(`CREATE SCHEMA ${schema}`);
 const procs = [];
 const shots = [];
@@ -22,7 +24,7 @@ try {
     await pool.query(readFileSync(`db/${f}`, 'utf8'));
   }
   const baseEnv = {PATH: process.env.PATH, HOME: process.env.HOME};
-  procs.push(spawn(process.execPath, ['server/local.mjs'], {env: {...baseEnv, GL_DB_PASSWORD: process.env.GL_DB_PASSWORD, GL_DB_PORT: '5545', GL_API_PORT: '8799', GL_AUTH_MODE: 'local_account', GL_BOOTSTRAP_TOKEN: token, GL_ALLOWED_ORIGINS: 'http://127.0.0.1:5199', PGOPTIONS: `-c search_path=${schema},public`}, stdio: 'inherit'}));
+  procs.push(spawn(process.execPath, ['server/local.mjs'], {env: {...baseEnv, GL_DB_PASSWORD: process.env.GL_DB_PASSWORD, GL_DB_PORT: String(dbPort), GL_API_PORT: '8799', GL_AUTH_MODE: 'local_account', GL_BOOTSTRAP_TOKEN: token, GL_ALLOWED_ORIGINS: 'http://127.0.0.1:5199', PGOPTIONS: `-c search_path=${schema},public`}, stdio: 'inherit'}));
   procs.push(spawn('npx', ['vite', '--host', '127.0.0.1', '--port', '5199', '--strictPort'], {env: {...baseEnv, VITE_GL_API_URL: 'http://127.0.0.1:8799'}, stdio: 'ignore'}));
   for (let i = 0; i < 80; i += 1) {
     try { if ((await fetch('http://127.0.0.1:5199')).ok && (await fetch('http://127.0.0.1:8799/health')).ok) break; } catch { /* wait */ }

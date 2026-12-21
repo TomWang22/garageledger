@@ -1,10 +1,12 @@
 # GarageLedger v2 infrastructure
 
+Why this origin exists: [ENGINEERING.md](../ENGINEERING.md).
+
 v1 remains the accepted personal stack: Vite dev **5191**, API **8791**, Postgres **5556**. Those app ports speak HTTP/1.1.
 
-v2 puts a TLS HTTP/2 origin in front of a production UI and a dedicated API process. Browsers get one HTTPS host, hashed assets, and multiplexed requests. Caddy then talks HTTP/1.1 to the production files and to API **8792**. That split is the design: HTTP/2 is the browser protocol; HTTP/1.1 is the loopback upstream protocol.
+v2 puts a TLS origin in front of a production UI and a dedicated API process. Browsers get one HTTPS host, hashed assets, and multiplexed requests over HTTP/2 or HTTP/3. Caddy then talks HTTP/1.1 to the production files and to API **8792**. That split is the design: HTTP/2 and HTTP/3 are the browser protocols; HTTP/1.1 is the loopback upstream protocol.
 
-See [ADR 0001](adr/0001-http2-at-the-v2-origin.md) and the [v2 bug runbook](V2-RUNBOOK.md).
+See [ADR 0001](adr/0001-http2-at-the-v2-origin.md), [ADR 0002](adr/0002-http3-at-the-v2-origin.md), and the [v2 bug runbook](V2-RUNBOOK.md).
 
 | Piece | v1 | v2 |
 |---|---|---|
@@ -12,7 +14,7 @@ See [ADR 0001](adr/0001-http2-at-the-v2-origin.md) and the [v2 bug runbook](V2-R
 | UI | Vite dev server | `dist/` hashed production build |
 | API | `127.0.0.1:8791` | `127.0.0.1:8792` |
 | Database | `5556` | `5556` |
-| Protocol at the browser | HTTP/1.1 | HTTP/2 via Caddy TLS |
+| Protocol at the browser | HTTP/1.1 | HTTP/2 on TCP **8444**, HTTP/3 on UDP **8444** |
 | Protocol behind Caddy | n/a | HTTP/1.1 to files and **8792** |
 
 ```sh

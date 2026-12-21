@@ -16,6 +16,7 @@ import {mergeReferences} from '../src/catalog-merge.js';
 import {planBatch} from '../src/batch-config.js';
 import {mapGarageIdentities} from '../src/identity-map.js';
 import {preview} from '../src/quick-config.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'private/validation-rc1');
@@ -550,7 +551,7 @@ async function persistWorkspace(state) {
   }
   const pool = new pg.Pool({
     host: '127.0.0.1',
-    port: Number(process.env.GL_DB_PORT || 5545),
+    port: requireGarageLedgerPort(),
     database: 'garageledger',
     user: 'garageledger',
     password: process.env.GL_DB_PASSWORD,

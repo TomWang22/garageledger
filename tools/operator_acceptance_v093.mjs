@@ -18,6 +18,7 @@ import {
   exportGarageledgerState,
   exportParityReport,
 } from '../server/personal-store.mjs';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const garagePath = process.argv[2] || 'private/garage-2026-12-08.json';
 const ownerKey = 'acceptance-v093';
@@ -164,7 +165,7 @@ report.metrics = {
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

@@ -8,6 +8,7 @@
  */
 import pg from 'pg';
 import {backfillWorkspace} from '../server/personal-store.mjs';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const args = process.argv.slice(2);
 const dryRun = !args.includes('--apply');
@@ -20,7 +21,7 @@ if (!process.env.GL_DB_PASSWORD) {
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

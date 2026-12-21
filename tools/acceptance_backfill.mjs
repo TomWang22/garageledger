@@ -16,6 +16,7 @@ import {
   exportParityReport,
   upsertNormalizedGarage,
 } from '../server/personal-store.mjs';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 const apply = process.argv.includes('--apply');
 const garagePath = process.argv.slice(2).find((a) => !a.startsWith('--'))
@@ -36,7 +37,7 @@ const manualRank = state.cars.filter((c) => c.raw.manualRank != null).length;
 
 const pool = new pg.Pool({
   host: '127.0.0.1',
-  port: Number(process.env.GL_DB_PORT || 5545),
+  port: requireGarageLedgerPort(),
   database: 'garageledger',
   user: 'garageledger',
   password: process.env.GL_DB_PASSWORD,

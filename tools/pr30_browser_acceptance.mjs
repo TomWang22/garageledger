@@ -8,6 +8,7 @@ import {resolve} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import {storageKeyForWorkspace} from '../src/workspace-slot.js';
+import {requireGarageLedgerPort} from './require-db-port.mjs';
 
 function loadEnv() {
   const raw = readFileSync(new URL('../.env', import.meta.url), 'utf8');
@@ -23,7 +24,7 @@ async function ensureCopy() {
   loadEnv();
   const pool = new pg.Pool({
     host: '127.0.0.1',
-    port: Number(process.env.GL_DB_PORT || 5545),
+    port: requireGarageLedgerPort(),
     database: 'garageledger',
     user: 'garageledger',
     password: process.env.GL_DB_PASSWORD,

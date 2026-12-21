@@ -8,7 +8,8 @@ import {parseAsecCarSingle} from '../../src/asec-json.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const password = process.env.GL_DB_PASSWORD;
-const port = Number(process.env.GL_DB_PORT || 5545);
+const port = Number(process.env.GL_DB_PORT);
+if (port !== 5556) throw new Error(`catalog acquisition requires GL_DB_PORT=5556; got ${process.env.GL_DB_PORT || 'unset'}`);
 
 function pool() {
   if (!password) throw new Error('GL_DB_PASSWORD is required for integration tests');
